@@ -464,13 +464,49 @@ async function pedirCon(db, { turno_guardia, momento, lat, lng, motivo, detalle 
   return { id: fila.id, estado: fila.estado, pedidoEn: fila.pedido_en };
 }
 
-/** Los pedidos de autorización que están esperando a quien coordina. */
-export async function pedidosEsperandoAutorizacion(prestadoraId) {
+/**
+ * Los pedidos de autorización que están esperando a quien coordina. Cada uno ve sólo los de los
+ * turnos de guardia a su cargo: el Coordinador, los de sus Servicios; la administración, todos.
+ * Lo decide la protección por fila de la base, leyendo con la sesión de quien pide
+ * (`dbDeQuienPide`). Sin esa sesión no se lista nada.
+ */
+export async function pedidosEsperandoAutorizacion(prestadoraId, dbDeQuienPide) {
+  const visibles = await pedidosQueVe(dbDeQuienPide, prestadoraId);
+  if (visibles.length === 0) return [];
   return enLaPrestadora(prestadoraId, 'Los pedidos de autorización de ingreso', (db) =>
-    pedidosCon(db, prestadoraId));
+    pedidosCon(db, prestadoraId, visibles));
 }
 
-async function pedidosCon(db, prestadoraId) {
+/** Los pedidos esperando autorización que la base le deja ver a quien pide. */
+async function pedidosQueVe(dbDeQuienPide, prestadoraId) {
+  if (!dbDeQuienPide || !prestadoraId) throw new ErrorConMotivo('sin_permiso', 'Falta quién pide');
+  const { data, error } = await dbDeQuienPide
+    .from('turno_guardia_comprobaciones')
+    .select('id')
+    .eq('prestadora_id', prestadoraId)
+    .eq('estado', 'pendiente_de_autorizacion');
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((fila) => fila.id);
+}
+
+/**
+ * Si quien pide tiene a su cargo el turno de guardia de ese pedido. La pregunta la contesta la
+ * protección por fila, con la sesión de quien pide: un pedido de un Servicio que no coordina no
+ * se distingue de uno que no existe.
+ */
+export async function quienPideVeElPedido(dbDeQuienPide, prestadoraId, comprobacionId) {
+  if (!dbDeQuienPide || !prestadoraId || !comprobacionId) return false;
+  const { data, error } = await dbDeQuienPide
+    .from('turno_guardia_comprobaciones')
+    .select('id')
+    .eq('prestadora_id', prestadoraId)
+    .eq('id', comprobacionId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return Boolean(data?.id);
+}
+
+async function pedidosCon(db, prestadoraId, visibles) {
   const { data, error } = await db
     .from('turno_guardia_comprobaciones')
     .select(`
@@ -480,6 +516,7 @@ async function pedidosCon(db, prestadoraId) {
     `)
     .eq('prestadora_id', prestadoraId)
     .eq('estado', 'pendiente_de_autorizacion')
+    .in('id', visibles)
     .order('pedido_en', { ascending: true });
   if (error) throw new Error(error.message);
 
@@ -508,8 +545,12 @@ async function pedidosCon(db, prestadoraId) {
  * del turno, no después de este momento ni de la llegada del turno siguiente del mismo Paciente—
  * los valida la base, en el mismo camino que el cierre a mano desde el Panel.
  */
-export async function autorizarIngreso({ comprobacionId, prestadoraId, autorizadaPor, horaDeSalida = null }) {
+export async function autorizarIngreso({ comprobacionId, prestadoraId, autorizadaPor, dbDeQuienPide, horaDeSalida = null }) {
   if (!autorizadaPor) throw new ErrorConMotivo('faltan_datos', 'Falta quién autoriza');
+  // Autoriza el Coordinador de ese Servicio o la administración, y nadie más.
+  if (!(await quienPideVeElPedido(dbDeQuienPide, prestadoraId, comprobacionId))) {
+    throw new ErrorConMotivo('no_encontrado', 'No se encontró ese pedido');
+  }
 
   return enLaPrestadora(prestadoraId, 'Autorizar un ingreso', (db) =>
     autorizarCon(db, { comprobacionId, prestadoraId, autorizadaPor, horaDeSalida }));

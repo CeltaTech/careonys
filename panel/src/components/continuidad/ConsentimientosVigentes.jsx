@@ -39,7 +39,7 @@ export function ConsentimientosVigentes() {
     try {
       const { data, error: errorConsentimientos } = await supabase
         .from(TABLA)
-        .select('id, paciente_id, quien_consintio, medio, desde_at, hasta_at, nota')
+        .select('id, paciente_id, persona_id, medio, desde_at, hasta_at, nota')
         .eq('prestadora_id', prestadoraId)
         .gte('hasta_at', new Date().toISOString())
         .order('hasta_at', { ascending: true });
@@ -47,15 +47,28 @@ export function ConsentimientosVigentes() {
 
       const registros = data ?? [];
       const ids = [...new Set(registros.map((c) => c.paciente_id).filter(Boolean))];
-      // El nombre se pide aparte porque la fila guarda el identificador. Uno que no vuelva no se
-      // inventa: se dibuja un guión.
-      const { data: pacientes, error: errorPacientes } = ids.length
-        ? await supabase.from('pacientes').select(`id, ${FICHA_NOMBRE}`).in('id', ids)
-        : { data: [], error: null };
+      const idsPersonas = [...new Set(registros.map((c) => c.persona_id).filter(Boolean))];
+      // Los nombres se piden aparte porque la fila guarda los identificadores: el del Paciente y
+      // el de la persona de Contactos que aceptó. Uno que no vuelva no se inventa: se dibuja un
+      // guión.
+      const [{ data: pacientes, error: errorPacientes }, { data: personas, error: errorPersonas }] = await Promise.all([
+        ids.length
+          ? supabase.from('pacientes').select(`id, ${FICHA_NOMBRE}`).in('id', ids)
+          : { data: [], error: null },
+        idsPersonas.length
+          ? supabase.from('personas').select('id, nombre_visible').in('id', idsPersonas)
+          : { data: [], error: null },
+      ]);
       if (errorPacientes) throw errorPacientes;
+      if (errorPersonas) throw errorPersonas;
       const nombresPorId = Object.fromEntries(conSusFichas(pacientes).map((p) => [p.id, p.nombre]));
+      const personasPorId = Object.fromEntries((personas ?? []).map((p) => [p.id, p.nombre_visible]));
 
-      setFilas(registros.map((c) => ({ ...c, paciente_nombre: nombresPorId[c.paciente_id] || '—' })));
+      setFilas(registros.map((c) => ({
+        ...c,
+        paciente_nombre: nombresPorId[c.paciente_id] || '—',
+        quien_nombre: personasPorId[c.persona_id] || '—',
+      })));
       setEstado('listo');
     } catch (e) {
       setError(mensajeDeError(e, t));
@@ -82,7 +95,7 @@ export function ConsentimientosVigentes() {
           <div key={c.id} className="panel-fila-alerta seguimiento-fila">
             <div>
               <b>{t.continuidad.col_paciente}: {c.paciente_nombre}</b>
-              <span className="panel-mini">{t.continuidad.paciente_solo_quien}: {c.quien_consintio}</span>
+              <span className="panel-mini">{t.continuidad.paciente_solo_quien}: {c.quien_nombre}</span>
               <span className="panel-mini">
                 {t.continuidad.paciente_solo_medio}:{' '}
                 {t.continuidad[`paciente_solo_medio_${c.medio}`] ?? t.continuidad.paciente_solo_medio_desconocido}

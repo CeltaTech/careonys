@@ -557,7 +557,7 @@ panelTurnosGuardiaRouter.post('/:id/paciente-solo', requiereRolPanel, exigirOrga
     const { data: consentimientoId, error: errorDelPermiso } = await db.rpc('permitir_que_el_paciente_quede_solo', {
       p_turno_guardia: aCerrar.id,
       p_paciente: texto(cuerpo.pacienteId),
-      p_quien: texto(cuerpo.quien),
+      p_persona: texto(cuerpo.personaId),
       p_medio: texto(cuerpo.medio),
       p_desde: texto(cuerpo.desde),
       p_hasta: texto(cuerpo.hasta),

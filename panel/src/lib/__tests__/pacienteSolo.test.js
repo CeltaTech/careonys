@@ -27,7 +27,7 @@ import {
 /** Un consentimiento completo y bien cargado, del que cada prueba corre una sola cosa. */
 function consentimiento(resto = {}) {
   return {
-    quien_consintio: 'Hija del Paciente',
+    persona_id: '22222222-3333-4444-5555-666666666666',
     medio: MEDIOS.TELEFONO,
     desde_at: '2026-03-10T20:00:00',
     hasta_at: '2026-03-11T08:00:00',
@@ -57,17 +57,19 @@ describe('revisarConsentimiento', () => {
     expect(revisarConsentimiento(consentimiento())).toEqual({ ok: true });
   });
 
-  it('exige saber con quién se habló', () => {
-    expect(revisarConsentimiento(consentimiento({ quien_consintio: '   ' })))
-      .toEqual({ ok: false, campo: 'quien_consintio' });
-    expect(revisarConsentimiento(consentimiento({ quien_consintio: undefined })))
-      .toEqual({ ok: false, campo: 'quien_consintio' });
+  it('exige cuál persona de Contactos aceptó', () => {
+    expect(revisarConsentimiento(consentimiento({ persona_id: null })))
+      .toEqual({ ok: false, campo: 'persona_id' });
+    expect(revisarConsentimiento(consentimiento({ persona_id: undefined })))
+      .toEqual({ ok: false, campo: 'persona_id' });
+    expect(revisarConsentimiento(consentimiento({ persona_id: '' })))
+      .toEqual({ ok: false, campo: 'persona_id' });
   });
 
-  it('no acepta un nombre más largo que lo que entra', () => {
-    const largo = 'a'.repeat(LARGOS.quien_consintio + 1);
-    expect(revisarConsentimiento(consentimiento({ quien_consintio: largo })))
-      .toEqual({ ok: false, campo: 'quien_consintio' });
+  // Un nombre tecleado ya no sirve: lo que se guarda es cuál persona, no cómo se llama.
+  it('no acepta un nombre escrito en lugar de la persona', () => {
+    expect(revisarConsentimiento(consentimiento({ persona_id: 'Hija del Paciente' })))
+      .toEqual({ ok: false, campo: 'persona_id' });
   });
 
   it('no acepta un medio que no está en la lista', () => {

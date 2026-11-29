@@ -58,9 +58,8 @@ export const ORIGENES = {
 
 export const ORIGENES_POSIBLES = Object.values(ORIGENES);
 
-/** Lo más largo que puede escribirse en una nota o en un nombre. */
+/** Lo más largo que puede escribirse en una nota o en un motivo. */
 export const LARGOS = {
-  quien_consintio: 200,
   nota: 2000,
   motivo: 2000,
 };
@@ -92,8 +91,8 @@ function momento(valor) {
  * escribe texto visible.
  */
 export function revisarConsentimiento(datos) {
-  if (!textoUsable(datos?.quien_consintio, LARGOS.quien_consintio)) {
-    return { ok: false, campo: 'quien_consintio' };
+  if (!identificadorUsable(datos?.persona_id)) {
+    return { ok: false, campo: 'persona_id' };
   }
   if (!MEDIOS_POSIBLES.includes(datos?.medio)) return { ok: false, campo: 'medio' };
 

@@ -103,8 +103,25 @@ beforeEach(() => {
   respuestas.set(MARCAR_COMPROBACION, [{ id: PEDIDO }]);
 });
 
-const autorizar = (horaDeSalida) =>
-  autorizarIngreso({ comprobacionId: PEDIDO, prestadoraId: PRESTADORA, autorizadaPor: QUIEN_AUTORIZA, horaDeSalida });
+// La sesión de quien pide: contesta lo que la protección por fila le deja ver. Por omisión ve el
+// pedido, como el Coordinador de ese Servicio o la administración.
+let pedidosQueVe = [PEDIDO];
+const sesionDeQuienPide = {
+  from: () => {
+    let id = null;
+    const consulta = {
+      select: () => consulta,
+      eq: (columna, valor) => { if (columna === 'id') id = valor; return consulta; },
+      maybeSingle: async () => ({ data: pedidosQueVe.includes(id) ? { id } : null, error: null }),
+    };
+    return consulta;
+  },
+};
+
+beforeEach(() => { pedidosQueVe = [PEDIDO]; });
+
+const autorizar = (horaDeSalida, dbDeQuienPide = sesionDeQuienPide) =>
+  autorizarIngreso({ comprobacionId: PEDIDO, prestadoraId: PRESTADORA, autorizadaPor: QUIEN_AUTORIZA, dbDeQuienPide, horaDeSalida });
 
 describe('la autorización de una salida', () => {
   it('cierra el turno de guardia con la hora que puso quien registra, a su nombre y con el motivo del pedido', async () => {
@@ -151,6 +168,17 @@ describe('la autorización de una salida', () => {
     await assert.rejects(autorizar('mañana a la tarde'), (error) => error.motivo === 'hora_de_salida_obligatoria');
     assert.equal(cierres().length, 0);
     assert.equal(marcas().length, 0);
+  });
+
+  it('el Coordinador de otro Servicio no autoriza: el pedido no existe para él y no se cierra nada', async () => {
+    pedidosQueVe = [];
+    await assert.rejects(autorizar(HORA_ELEGIDA), (error) => error.motivo === 'no_encontrado');
+    assert.equal(llamadas.length, 0);
+  });
+
+  it('sin la sesión de quien pide no se autoriza nada', async () => {
+    await assert.rejects(autorizar(HORA_ELEGIDA, null), (error) => error.motivo === 'no_encontrado');
+    assert.equal(llamadas.length, 0);
   });
 
   it('un pedido que ya se resolvió no cierra nada', async () => {

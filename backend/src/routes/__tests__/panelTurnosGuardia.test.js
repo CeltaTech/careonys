@@ -551,8 +551,10 @@ describe('cerrar un turno de guardia desde el Panel', () => {
   const CERRAR = 'POST /rest/v1/rpc/cerrar_turno_guardia';
   const PERMITIR = 'POST /rest/v1/rpc/permitir_que_el_paciente_quede_solo';
   const EMPEZADO = { ...TURNO_GUARDIA_VACIA, estado: 'activa', checkin_at: '2026-09-05T08:00:00.000Z', checkout_at: null };
+  // La persona de Contactos que aceptó, inventada.
+  const QUIEN_ACEPTA = '77777777-7777-7777-7777-777777777777';
   const DATOS_DEL_PERMISO = {
-    pacienteId: ELLA, quien: 'Hija de prueba', medio: 'telefono', desde: HORA, hasta: '2026-09-05T23:00:00.000Z',
+    pacienteId: ELLA, personaId: QUIEN_ACEPTA, medio: 'telefono', desde: HORA, hasta: '2026-09-05T23:00:00.000Z',
   };
 
   beforeEach(() => {
@@ -619,6 +621,9 @@ describe('cerrar un turno de guardia desde el Panel', () => {
     assert.equal(cuerpo.estado, 'completada');
     const permiso = llamadas.find((l) => l.clave === PERMITIR);
     assert.equal(permiso.cuerpo.p_turno_guardia, TURNO_GUARDIA);
+    // Quien aceptó llega como la persona de Contactos, nunca como un nombre tecleado.
+    assert.equal(permiso.cuerpo.p_persona, QUIEN_ACEPTA);
+    assert.equal('p_quien' in permiso.cuerpo, false);
     assert.equal(permiso.cuerpo.p_reporte_atrasado, false);
     assert.equal(permiso.credencial, credencialEnviada);
     assert.equal(llamadas.some((l) => l.clave === CERRAR), false);

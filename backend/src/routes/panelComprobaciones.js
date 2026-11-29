@@ -3,6 +3,7 @@ import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
 import { topeDePedidos } from '../middleware/topeDePedidos.js';
 import { responderError } from '../utils/errorConMotivo.js';
+import { clienteDelPedido } from '../db/connection.js';
 import {
   pedidosEsperandoAutorizacion,
   autorizarIngreso,
@@ -23,17 +24,16 @@ export const panelComprobacionesRouter = Router();
  * identificador de otra Prestadora no se distingue de uno que no existe: las dos cosas contestan
  * `no_encontrado`.
  *
- * POR QUÉ ALCANZA `requiereRolPanel`. Autorizar un ingreso es trabajo operativo del turno, igual
- * que marcar una ausencia (`panelTurnosGuardia.js`), y el Coordinador es quien atiende la llamada. Si
- * alguna Prestadora quisiera reservárselo a su administración, se agrega la acción al catálogo de
- * permisos y se cuelga `requierePermiso(...)` acá; hoy ninguna lo pidió y el catálogo no se infla
- * por las dudas.
+ * QUIÉN AUTORIZA. El Coordinador de ese Servicio o la administración. Las dos rutas leen primero
+ * con la sesión de quien pide, y la protección por fila de la base decide qué pedidos ve: un
+ * Coordinador no ve ni autoriza los de un Servicio que no coordina. Recién después la autorización
+ * se registra con el trabajo de la Prestadora, a nombre de quien autorizó.
  */
 
 /** Los pedidos de autorización que están esperando a quien coordina. */
 panelComprobacionesRouter.get('/pedidos', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
   try {
-    res.json(await pedidosEsperandoAutorizacion(req.usuarioPanel.prestadoraId));
+    res.json(await pedidosEsperandoAutorizacion(req.usuarioPanel.prestadoraId, clienteDelPedido(req)));
   } catch (e) {
     responderError(res, e);
   }
@@ -52,6 +52,7 @@ panelComprobacionesRouter.post('/:id/autorizar', requiereRolPanel, exigirOrganiz
         comprobacionId: req.params.id,
         prestadoraId: req.usuarioPanel.prestadoraId,
         autorizadaPor: req.usuarioPanel.id,
+        dbDeQuienPide: clienteDelPedido(req),
         horaDeSalida: req.body?.horaDeSalida ?? null,
       }),
     );

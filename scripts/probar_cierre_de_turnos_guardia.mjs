@@ -21,7 +21,8 @@
 //   - el backend cierra la salida del Asistente sin motivo, y la autorización de una salida en
 //     nombre de quien la autorizó, que tiene que ser del Panel de esa misma Prestadora;
 //   - el permiso para que el Paciente quede solo guarda el permiso y cierra el turno en la misma
-//     operación, y el Asistente no puede darlo;
+//     operación, lo acepta una persona física de Contactos y no una jurídica, y el Asistente no
+//     puede darlo;
 //   - el Coordinador que coordina el Servicio del turno cierra y da ese permiso, y otro Coordinador
 //     de la misma Prestadora que no lo coordina no puede ninguna de las dos cosas;
 //   - y otra Prestadora no alcanza el turno: ni su Administrador ni su trabajo sin persona.
@@ -99,15 +100,16 @@ BEGIN
 END;
 $f$;
 
--- Da el permiso para que el Paciente quede solo y contesta 'cerrado' o el motivo del rechazo.
-CREATE FUNCTION pg_temp.paciente_solo(p_persona uuid, p_turno uuid, p_paciente uuid) RETURNS text
+-- Da el permiso para que el Paciente quede solo, aceptado por una persona de Contactos, y contesta
+-- 'cerrado' o el motivo del rechazo.
+CREATE FUNCTION pg_temp.paciente_solo(p_persona uuid, p_turno uuid, p_paciente uuid, p_quien uuid) RETURNS text
 LANGUAGE plpgsql AS $f$
 DECLARE
   v text;
 BEGIN
   PERFORM pg_temp.entrar(p_persona, NULL);
   BEGIN
-    PERFORM public.permitir_que_el_paciente_quede_solo(p_turno, p_paciente, 'Familiar inventado', 'telefono',
+    PERFORM public.permitir_que_el_paciente_quede_solo(p_turno, p_paciente, p_quien, 'telefono',
       now() - interval '1 hour', now() + interval '1 hour', NULL, true);
     v := 'cerrado';
   EXCEPTION WHEN OTHERS THEN v := SQLERRM;
@@ -136,6 +138,8 @@ DECLARE
   v_turno uuid;
   v_otro_turno uuid;
   v_paciente uuid;
+  v_quien uuid;
+  v_juridica uuid;
   v_llegada timestamptz := now() - interval '3 hours';
   v_m_telefono uuid;
   v_m_otro uuid;
@@ -172,6 +176,15 @@ BEGIN
   SELECT id INTO v_m_solo     FROM motivos_cierre_turno_guardia WHERE prestadora_id = v_a AND clave = 'paciente_solo_con_permiso';
   IF v_m_telefono IS NULL OR v_m_otro IS NULL OR v_m_solo IS NULL THEN
     RAISE EXCEPTION 'Faltan los motivos de cierre de la Prestadora de prueba';
+  END IF;
+  -- Quien acepta que el Paciente quede solo: una persona física de Contactos, con documento. Y una
+  -- jurídica, que la base no acepta para eso.
+  SELECT id INTO v_quien FROM personas
+   WHERE prestadora_id = v_a AND clase = 'fisica' AND documento_numero IS NOT NULL ORDER BY id LIMIT 1;
+  SELECT id INTO v_juridica FROM personas
+   WHERE prestadora_id = v_a AND clase <> 'fisica' AND documento_numero IS NOT NULL ORDER BY id LIMIT 1;
+  IF v_quien IS NULL OR v_juridica IS NULL THEN
+    RAISE EXCEPTION 'Faltan las personas de Contactos de la Prestadora de prueba';
   END IF;
 
   -- La segunda Prestadora, inventada, con su Administrador. Su configuración inicial se siembra con
@@ -247,7 +260,8 @@ BEGIN
       ('el trabajo de la Prestadora autoriza en nombre de alguien de otra', 'sin_permiso'),
       ('el Asistente da el permiso para que el Paciente quede solo', 'sin_permiso'),
       ('un Coordinador que no coordina el Servicio cierra', 'sin_permiso'),
-      ('un Coordinador que no coordina el Servicio da el permiso para que el Paciente quede solo', 'sin_permiso')
+      ('un Coordinador que no coordina el Servicio da el permiso para que el Paciente quede solo', 'sin_permiso'),
+      ('el Administrador da el permiso aceptado por una persona jurídica', 'quien_consiente_es_una_persona')
     ) AS casos(caso, esperado)
   LOOP
     v_r := NULL;
@@ -299,14 +313,18 @@ BEGIN
       ELSIF v_caso = 'el trabajo de la Prestadora autoriza en nombre de alguien de otra' THEN
         v_r := pg_temp.cerrar(NULL, v_a, v_turno, now(), true, v_m_telefono, NULL, v_admin_b);
       ELSIF v_caso = 'el Asistente da el permiso para que el Paciente quede solo' THEN
-        v_r := pg_temp.paciente_solo(v_asistente, v_turno, v_paciente);
-        SELECT count(*) INTO v_n FROM consentimientos_paciente_solo WHERE turno_guardia_id = v_turno AND quien_consintio = 'Familiar inventado';
+        v_r := pg_temp.paciente_solo(v_asistente, v_turno, v_paciente, v_quien);
+        SELECT count(*) INTO v_n FROM consentimientos_paciente_solo WHERE turno_guardia_id = v_turno AND persona_id = v_quien;
         IF v_n <> 0 THEN v_r := 'quedó guardado el permiso'; END IF;
       ELSIF v_caso = 'un Coordinador que no coordina el Servicio cierra' THEN
         v_r := pg_temp.cerrar(v_coord_ajeno, NULL, v_turno, now(), true, v_m_telefono, NULL, NULL);
       ELSIF v_caso = 'un Coordinador que no coordina el Servicio da el permiso para que el Paciente quede solo' THEN
-        v_r := pg_temp.paciente_solo(v_coord_ajeno, v_turno, v_paciente);
-        SELECT count(*) INTO v_n FROM consentimientos_paciente_solo WHERE turno_guardia_id = v_turno AND quien_consintio = 'Familiar inventado';
+        v_r := pg_temp.paciente_solo(v_coord_ajeno, v_turno, v_paciente, v_quien);
+        SELECT count(*) INTO v_n FROM consentimientos_paciente_solo WHERE turno_guardia_id = v_turno AND persona_id = v_quien;
+        IF v_n <> 0 THEN v_r := 'quedó guardado el permiso'; END IF;
+      ELSIF v_caso = 'el Administrador da el permiso aceptado por una persona jurídica' THEN
+        v_r := pg_temp.paciente_solo(v_admin, v_turno, v_paciente, v_juridica);
+        SELECT count(*) INTO v_n FROM consentimientos_paciente_solo WHERE turno_guardia_id = v_turno AND persona_id = v_juridica;
         IF v_n <> 0 THEN v_r := 'quedó guardado el permiso'; END IF;
       END IF;
 
@@ -395,10 +413,10 @@ BEGIN
 
   -- El Administrador da el permiso para que el Paciente quede solo: permiso y cierre juntos.
   BEGIN
-    v_r := pg_temp.paciente_solo(v_admin, v_turno, v_paciente);
+    v_r := pg_temp.paciente_solo(v_admin, v_turno, v_paciente, v_quien);
     SELECT * INTO v_fila FROM turnos_guardia WHERE id = v_turno;
     SELECT count(*) INTO v_n FROM consentimientos_paciente_solo
-     WHERE turno_guardia_id = v_turno AND quien_consintio = 'Familiar inventado' AND registrado_por = v_admin;
+     WHERE turno_guardia_id = v_turno AND persona_id = v_quien AND registrado_por = v_admin;
     IF v_r IS DISTINCT FROM 'cerrado' THEN
       v_fallas := v_fallas || ('el permiso del Administrador dio ' || coalesce(v_r, 'nada'));
     ELSIF v_n <> 1 OR v_fila.estado <> 'salida_sin_reporte' OR v_fila.cerrada_motivo_id IS DISTINCT FROM v_m_solo THEN
@@ -423,10 +441,10 @@ BEGIN
 
   -- Y da el permiso para que el Paciente quede solo: permiso y cierre juntos, a su nombre.
   BEGIN
-    v_r := pg_temp.paciente_solo(v_coord, v_turno, v_paciente);
+    v_r := pg_temp.paciente_solo(v_coord, v_turno, v_paciente, v_quien);
     SELECT * INTO v_fila FROM turnos_guardia WHERE id = v_turno;
     SELECT count(*) INTO v_n FROM consentimientos_paciente_solo
-     WHERE turno_guardia_id = v_turno AND quien_consintio = 'Familiar inventado' AND registrado_por = v_coord;
+     WHERE turno_guardia_id = v_turno AND persona_id = v_quien AND registrado_por = v_coord;
     IF v_r IS DISTINCT FROM 'cerrado' THEN
       v_fallas := v_fallas || ('el permiso del Coordinador del Servicio dio ' || coalesce(v_r, 'nada'));
     ELSIF v_n <> 1 OR v_fila.estado <> 'salida_sin_reporte' OR v_fila.cerrada_motivo_id IS DISTINCT FROM v_m_solo THEN

@@ -433,7 +433,8 @@ la salida o el cierre directo en la tabla lo rechaza la base con el motivo
 `el_cierre_pasa_por_la_funcion`, y lo prueba `scripts/probar_cierre_de_turnos_guardia.mjs`;
 `permitir_que_el_paciente_quede_solo`, que corre con los permisos de quien llama, sólo deja al
 Administrador o al Coordinador de ese Servicio, y guarda en una sola operación el permiso del
-Cliente y el cierre del turno de guardia;
+Cliente y el cierre del turno de guardia; quien aceptó el permiso se guarda como la persona física
+de Contactos que lo dio, con su documento, nunca como un nombre escrito;
 `asistentes_asignados_al_paciente`, que devuelve sólo quiénes tienen guardia con un Paciente de la
 Prestadora de quien pide, en todas las zonas, y sólo al Administrador y a los Coordinadores; y
 `revisar_indicacion_medicacion` y `cerrar_firma_medicacion_con_documento_firmado`, que le dejan al

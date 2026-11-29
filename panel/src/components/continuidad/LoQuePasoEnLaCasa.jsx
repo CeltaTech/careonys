@@ -108,7 +108,7 @@ export function RegistrarConsentimiento({ turnoGuardiaId, pacientes, onClose, on
   const { t } = useLocale();
   const [anotado, setAnotado] = useState(false);
   const [pacienteId, setPacienteId] = useState(pacientes[0].id);
-  const [quien, setQuien] = useState('');
+  const [personaId, setPersonaId] = useState(null);
   const [medio, setMedio] = useState(MEDIOS_POSIBLES[0]);
   const [desde, setDesde] = useState(() => ahoraParaElCampo());
   const [hasta, setHasta] = useState(() => ahoraParaElCampo(8));
@@ -117,7 +117,7 @@ export function RegistrarConsentimiento({ turnoGuardiaId, pacientes, onClose, on
   const [error, setError] = useState(null);
 
   const datos = {
-    quien_consintio: quien,
+    persona_id: personaId,
     medio,
     desde_at: desde,
     hasta_at: hasta,
@@ -136,7 +136,7 @@ export function RegistrarConsentimiento({ turnoGuardiaId, pacientes, onClose, on
           method: 'POST',
           body: JSON.stringify({
             pacienteId,
-            quien: quien.trim(),
+            personaId,
             medio,
             desde: momentoDelCampo(desde).toISOString(),
             hasta: momentoDelCampo(hasta).toISOString(),
@@ -174,11 +174,14 @@ export function RegistrarConsentimiento({ turnoGuardiaId, pacientes, onClose, on
           </FormField>
         )}
 
-        <FormField
-          label={t.continuidad.paciente_solo_quien}
+        {/* Quien lo aceptó se elige de Contactos: así queda guardada la persona que firmó, y no
+            un nombre tecleado que no se cruza con nadie. */}
+        <SelectorDePersona
           name="quien-consintio"
-          value={quien}
-          onChange={(e) => setQuien(e.target.value)}
+          label={t.continuidad.paciente_solo_quien}
+          valor={personaId}
+          alElegir={setPersonaId}
+          clase="fisica"
           required
         />
 
@@ -222,7 +225,7 @@ export function RegistrarConsentimiento({ turnoGuardiaId, pacientes, onClose, on
           onChange={(e) => setNota(e.target.value)}
         />
 
-        {!revision.ok && quien.trim() !== '' && (
+        {!revision.ok && personaId && (
           <Alert variant="error">{t.continuidad[`paciente_solo_falta_${revision.campo}`] ?? t.continuidad.paciente_solo_falta_desde_at}</Alert>
         )}
         {error && <Alert variant="error">{error}</Alert>}

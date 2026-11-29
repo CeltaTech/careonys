@@ -381,7 +381,7 @@ Ubicación de cada ficha: clave de traducción y archivo:renglón donde se usa. 
 3. Panel: `formularios.falta_hasta_cuando_vale`. Uso: `panel/src/lib/motorDeFormularios.js`, renglones 197 y 223.
 4. Clientes: `medicacion.error_campos_obligatorios`. Uso: `pwa-clientes/src/pages/Medicacion.jsx:146`.
 5. Panel: `errores.motivos.importe_invalido`, `dias_gratis_invalido`. Origen: `backend/src/routes/panelIntermediacion.js:128` y `:152`.
-6. Panel: `continuidad.paciente_solo_falta_desde_at`, usado en `panel/src/pages/continuidad/LoQuePasoEnLaCasa.jsx:228`. Sin uso: `paciente_solo_falta_quien_consintio`, `_medio`, `_hasta_at`, `_nota`.
+6. Panel: `continuidad.paciente_solo_falta_desde_at`, usado en `panel/src/pages/continuidad/LoQuePasoEnLaCasa.jsx:228`. Sin uso: `paciente_solo_falta_medio`, `_hasta_at`, `_nota`.
 7. Panel: `errores.motivos.logo_invalido`, enviado por `backend/src/routes/panelConfiguracion.js:254`. Sin uso: `errores.motivos.logo_para_impresion_invalido`.
 8. Asistentes: `errores.motivos.nombre_del_banco_invalido`, `titular_invalido`. Origen: `backend/src/routes/appAsistentes.js:438` y `:442`.
 9. Panel: `configuracion.whatsapp_escalada_minutos_turno_guardia_sin_cerrar_invalido`, `whatsapp_escalada_minutos_escalon_invalido`. Usos: `panel/src/pages/configuracion/Avisos.jsx:1487` y `:1508`.

@@ -35,6 +35,13 @@ sin Reporte Diario» y la fecha en que llegó el reporte, o «Pendiente». La fa
 aunque el reporte haya llegado. El sistema no aplica ninguna consecuencia: las decide la
 Prestadora.
 
+**Paso 31, el cierre del turno.** Un turno de guardia se cierra sólo por una de las
+cinco formas de cierre, y la base rechaza cualquier otro camino. La salida del Asistente queda
+siempre comprobada: con el código QR y la ubicación, o con la autorización del Coordinador del
+Servicio. El Reporte pendiente no traba el cierre. Cuando el Paciente queda solo con permiso, quien
+lo aceptó se elige de Contactos: tiene que ser una persona física, con documento, y nunca un
+nombre escrito a mano. Se usaron las pantallas que ya existían, sin agregar ninguna.
+
 **Paso 27, las sugerencias al armar el equipo del Servicio.** Al sumar a alguien al equipo de un
 Servicio, la lista de Asistentes viene ordenada por lugar, tareas, Especialidades, antecedentes y
 acuerdo económico, con los mismos criterios que la asignación de turnos de guardia. Si el Servicio
@@ -306,7 +313,6 @@ para el futuro.
 **Los que no esperan nada, pero necesitan pantallas nuevas.** No se hicieron, porque usted pidió
 que no saliera ninguna pantalla nueva:
 
-- Paso 31, las cinco formas de cerrar un turno.
 - Paso 33, el aviso al Cliente y el Egreso sin relevo.
 - Paso 35, las tres elecciones de horas y la confirmación previa del relevo.
 - Paso 40, los datos bancarios en la aplicación del Asistente.

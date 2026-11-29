@@ -109,11 +109,6 @@ de una Prestadora no lee nada de otra.
 
 ### El Paciente nunca queda solo
 
-**31.** **El cierre y el Reporte.** Las cinco formas de cierre y el código QR con la
-ubicación también a la salida.
-
-**Comprobación:** un turno no se cierra por ningún camino que no sea uno de los cinco.
-
 **32.** **Las alarmas y la configuración obligatoria.** El aviso al teléfono del Coordinador, el
 sonido persistente del Panel con su insistencia, y la configuración sin valores de fábrica que
 traba las guardias hasta que esté confirmada, con su paso pendiente en la guía de puesta en

@@ -64,16 +64,39 @@ $f$;
 -- Deja el turno de guardia sin llegada, sin salida y sin cierre, en el estado y la fecha pedidos.
 CREATE FUNCTION pg_temp.turno_guardia_en(p_turno_guardia uuid, p_estado text, p_fecha date) RETURNS void
 LANGUAGE sql AS $f$
+  -- Primero vuelve a no empezado: la base no deja cambiar la fecha de un turno de guardia empezado.
   UPDATE turnos_guardia
-     SET fecha = p_fecha, estado = p_estado,
+     SET estado = 'programada',
          salida_checkin_at = NULL, checkin_at = NULL, checkout_at = NULL,
          cerrada_at = NULL, cerrada_origen = NULL, cerrada_por = NULL, cerrada_motivo = NULL,
          cancelacion_origen = NULL, cancelacion_alcance = NULL
    WHERE id = p_turno_guardia;
+  UPDATE turnos_guardia SET fecha = p_fecha WHERE id = p_turno_guardia;
+  UPDATE turnos_guardia SET estado = p_estado WHERE id = p_turno_guardia;
+$f$;
+
+-- El primer día entre las dos fechas en que el turno de guardia, con sus horas, cae adentro del
+-- cronograma del Servicio para todos sus Pacientes. La base no deja mover un turno de guardia
+-- fuera del cronograma.
+CREATE FUNCTION pg_temp.fecha_en_el_cronograma(p_turno_guardia uuid, p_desde date, p_hasta date) RETURNS date
+LANGUAGE sql AS $f$
+  SELECT d::date
+    FROM turnos_guardia g, generate_series(p_desde, p_hasta, interval '1 day') d
+   WHERE g.id = p_turno_guardia
+     AND EXISTS (SELECT 1 FROM turno_guardia_pacientes tp WHERE tp.turno_guardia_id = g.id)
+     AND NOT EXISTS (
+       SELECT 1 FROM turno_guardia_pacientes tp
+        WHERE tp.turno_guardia_id = g.id
+          AND interno.guardia_que_contiene(g.prestadora_id, g.servicio_id, tp.paciente_id, d::date,
+                                           g.hora_inicio, g.hora_fin, g.dias_hasta_el_fin) IS NULL)
+   ORDER BY d
+   LIMIT 1;
 $f$;
 
 DO $prueba$
 DECLARE
+  v_futura date;
+  v_pasada date;
   v_asistente uuid;
   v_usuario uuid;
   v_prestadora uuid;
@@ -95,11 +118,15 @@ BEGIN
     JOIN usuarios u ON u.id = a.usuario_id AND u.rol = 'asistente' AND u.desactivada_en IS NULL
     JOIN turnos_guardia g ON g.asistente_id = a.id AND g.prestadora_id = a.prestadora_id
    WHERE NOT EXISTS (SELECT 1 FROM interno.turnos_guardia_que_traban_la_desactivacion(a.usuario_id, a.prestadora_id))
+     AND pg_temp.fecha_en_el_cronograma(g.id, current_date + 2, current_date + 60) IS NOT NULL
+     AND pg_temp.fecha_en_el_cronograma(g.id, current_date - 60, current_date - 2) IS NOT NULL
    ORDER BY a.id, g.fecha
    LIMIT 1;
   IF v_asistente IS NULL THEN
-    RAISE EXCEPTION 'Falta un Asistente de prueba con alguna guardia cargada';
+    RAISE EXCEPTION 'Falta un Asistente de prueba con alguna guardia que se pueda mover dentro del cronograma';
   END IF;
+  v_futura := pg_temp.fecha_en_el_cronograma(v_turno_guardia, current_date + 2, current_date + 60);
+  v_pasada := pg_temp.fecha_en_el_cronograma(v_turno_guardia, current_date - 60, current_date - 2);
   SELECT id INTO v_admin FROM usuarios
    WHERE prestadora_id = v_prestadora AND rol = 'admin_prestadora' LIMIT 1;
   IF v_admin IS NULL THEN RAISE EXCEPTION 'Falta el Administrador de la Prestadora de prueba'; END IF;
@@ -117,30 +144,30 @@ BEGIN
   LOOP
     -- El turno de guardia en el estado del caso.
     IF v_caso = 'programada por delante' THEN
-      PERFORM pg_temp.turno_guardia_en(v_turno_guardia, 'programada', current_date + 3);
+      PERFORM pg_temp.turno_guardia_en(v_turno_guardia, 'programada', v_futura);
     ELSIF v_caso = 'pasada con llegada, sin salida ni cierre' THEN
-      PERFORM pg_temp.turno_guardia_en(v_turno_guardia, 'activa', current_date - 2);
-      UPDATE turnos_guardia SET checkin_at = now() - interval '2 days' WHERE id = v_turno_guardia;
+      PERFORM pg_temp.turno_guardia_en(v_turno_guardia, 'activa', v_pasada);
+      UPDATE turnos_guardia SET checkin_at = (v_pasada + time '08:00')::timestamptz WHERE id = v_turno_guardia;
     ELSIF v_caso = 'pasada con la salida registrada' THEN
-      PERFORM pg_temp.turno_guardia_en(v_turno_guardia, 'activa', current_date - 2);
-      UPDATE turnos_guardia SET checkin_at = now() - interval '2 days',
-                          checkout_at = now() - interval '2 days' + interval '8 hours'
+      PERFORM pg_temp.turno_guardia_en(v_turno_guardia, 'activa', v_pasada);
+      UPDATE turnos_guardia SET checkin_at = (v_pasada + time '08:00')::timestamptz,
+                          checkout_at = (v_pasada + time '08:00')::timestamptz + interval '8 hours'
        WHERE id = v_turno_guardia;
     ELSIF v_caso = 'pasada sin salida, cerrada desde el Panel' THEN
-      PERFORM pg_temp.turno_guardia_en(v_turno_guardia, 'activa', current_date - 2);
-      UPDATE turnos_guardia SET checkin_at = now() - interval '2 days',
+      PERFORM pg_temp.turno_guardia_en(v_turno_guardia, 'activa', v_pasada);
+      UPDATE turnos_guardia SET checkin_at = (v_pasada + time '08:00')::timestamptz,
                           cerrada_at = now(), cerrada_origen = 'panel', cerrada_por = v_admin,
                           cerrada_motivo = 'Motivo inventado'
        WHERE id = v_turno_guardia;
     ELSIF v_caso = 'cancelada por delante' THEN
-      PERFORM pg_temp.turno_guardia_en(v_turno_guardia, 'cancelada', current_date + 3);
+      PERFORM pg_temp.turno_guardia_en(v_turno_guardia, 'cancelada', v_futura);
     ELSIF v_caso = 'ausente, pasada' THEN
-      PERFORM pg_temp.turno_guardia_en(v_turno_guardia, 'ausente', current_date - 2);
+      PERFORM pg_temp.turno_guardia_en(v_turno_guardia, 'ausente', v_pasada);
     ELSIF v_caso = 'serie vigente asignada' THEN
       -- El turno de guardia queda terminada: lo único que traba es la serie.
-      PERFORM pg_temp.turno_guardia_en(v_turno_guardia, 'completada', current_date - 2);
-      UPDATE turnos_guardia SET checkin_at = now() - interval '2 days',
-                          checkout_at = now() - interval '2 days' + interval '8 hours'
+      PERFORM pg_temp.turno_guardia_en(v_turno_guardia, 'completada', v_pasada);
+      UPDATE turnos_guardia SET checkin_at = (v_pasada + time '08:00')::timestamptz,
+                          checkout_at = (v_pasada + time '08:00')::timestamptz + interval '8 hours'
        WHERE id = v_turno_guardia;
       INSERT INTO series_turnos_guardia (prestadora_id, asistente_id, paciente_id, dias_semana, hora_inicio, hora_fin,
                                    modalidad, vigente_desde, servicio_id)

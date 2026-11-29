@@ -33,6 +33,7 @@ const REPORTES = 'GET /rest/v1/reportes';
 const CONSENTIMIENTO = 'POST /rest/v1/rpc/consentimiento_seguimiento_vigente';
 const CAMBIAR_TURNO = 'PATCH /rest/v1/turnos_guardia';
 const CERRAR = 'POST /rest/v1/rpc/cerrar_turno_guardia';
+const COMPLETAR = 'POST /rest/v1/rpc/completar_el_turno_guardia_con_el_reporte';
 const PRESTADORA_LEIDA = 'GET /rest/v1/prestadoras';
 
 const respuestas = new Map();
@@ -108,12 +109,14 @@ function prepararBase({ llegada = llegadaDelRelevo(), conReporte = false, factur
   respuestas.set(CONSENTIMIENTO, true);
   respuestas.set(CAMBIAR_TURNO, (llamada) => [{ id: llamada.filtros.get('id').replace('eq.', '') }]);
   respuestas.set(CERRAR, (llamada) => (llamada.cuerpo.p_reporte_atrasado ? ESTADO_SALIDA_SIN_REPORTE : 'completada'));
+  respuestas.set(COMPLETAR, true);
 }
 
 const cambiosDelTurno = () => llamadas.filter((l) => l.clave === CAMBIAR_TURNO);
 // El cierre pasa por la función de la base, que valida y escribe; la elección de la Prestadora
 // sobre la factura la anota la base y la prueba `scripts/probar_cierre_de_turnos_guardia.mjs`.
 const cierres = () => llamadas.filter((l) => l.clave === CERRAR);
+const completados = () => llamadas.filter((l) => l.clave === COMPLETAR);
 
 beforeEach(() => {
   respuestas.clear();
@@ -187,21 +190,27 @@ describe('el Reporte Diario llega después de la salida', () => {
 
   it('el turno pasa a completado y anota la fecha en que llegó el reporte', async () => {
     prepararBase({ conReporte: true });
-    const antes = Date.now();
 
     assert.equal(await completarSiLlegoElReporte(turno), true);
 
-    const [cambio] = cambiosDelTurno();
-    assert.equal(cambio.filtros.get('estado'), `eq.${ESTADO_SALIDA_SIN_REPORTE}`);
-    assert.equal(cambio.cuerpo.estado, 'completada');
-    assert.ok(Date.parse(cambio.cuerpo.reporte_llego_at) >= antes - 1000);
-    // La hora de salida ya fijada no se toca.
-    assert.equal(cambio.cuerpo.checkout_at, undefined);
+    // Lo completa la función de la base, que fija el estado y la fecha y no toca la hora de
+    // salida; eso lo prueba `scripts/probar_cierre_de_turnos_guardia.mjs`.
+    const [llamada] = completados();
+    assert.equal(llamada.cuerpo.p_turno_guardia, SALIENTE);
+    // Nadie escribe el cierre en la tabla por fuera de la función.
+    assert.equal(cambiosDelTurno().length, 0);
+  });
+
+  it('si la base no lo completó, no se da por completado', async () => {
+    prepararBase({ conReporte: true });
+    respuestas.set(COMPLETAR, false);
+    assert.equal(await completarSiLlegoElReporte(turno), false);
   });
 
   it('si todavía falta el reporte de algún Paciente, el turno sigue esperando', async () => {
     prepararBase({ conReporte: false });
     assert.equal(await completarSiLlegoElReporte(turno), false);
+    assert.equal(completados().length, 0);
     assert.equal(cambiosDelTurno().length, 0);
   });
 

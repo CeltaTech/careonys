@@ -124,20 +124,19 @@ async function cerrarCon(db, { relevo, lat, lng }) {
  * Llegó un Reporte Diario de un turno de guardia que espera el reporte. Si ya no le falta el de
  * ningún Paciente, el turno de guardia pasa a completado, conserva la hora de salida y anota
  * cuándo llegó el reporte. Devuelve verdadero si lo completó.
+ *
+ * Lo escribe la base, en su función: el cambio de estado es parte del cierre, y ningún camino lo
+ * escribe directo en la tabla. La base vuelve a comprobar que no falte ningún reporte.
  */
 export async function completarSiLlegoElReporte(turno_guardia) {
   if (turno_guardia?.estado !== ESTADO_SALIDA_SIN_REPORTE) return false;
   return enLaPrestadora(turno_guardia.prestadora_id, 'Llegada del Reporte pendiente', async (db) => {
     if (await faltaElReporte(db, turno_guardia)) return false;
 
-    const { data, error } = await db
-      .from('turnos_guardia')
-      .update({ estado: 'completada', reporte_llego_at: new Date().toISOString() })
-      .eq('prestadora_id', turno_guardia.prestadora_id)
-      .eq('id', turno_guardia.id)
-      .eq('estado', ESTADO_SALIDA_SIN_REPORTE)
-      .select('id');
+    const { data, error } = await db.rpc('completar_el_turno_guardia_con_el_reporte', {
+      p_turno_guardia: turno_guardia.id,
+    });
     if (error) throw new Error(error.message);
-    return Boolean(data?.length);
+    return data === true;
   });
 }

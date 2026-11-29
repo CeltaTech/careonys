@@ -9,8 +9,11 @@
 //
 // QUÉ PRUEBA. Que la base, y no la interfaz, haga cumplir el cierre de un turno de guardia:
 //
-//   - nadie con sesión escribe la salida o el cierre directo en la tabla: ni el Asistente ni el
-//     Administrador; el turno sigue abierto;
+//   - nadie escribe la salida o el cierre directo en la tabla: ni el Asistente, ni el
+//     Administrador, ni el trabajo sin persona de las tareas automáticas; el turno sigue abierto;
+//   - cuando llega el Reporte Diario atrasado, el turno pasa a completado sólo por su función, y
+//     sólo si ya no falta el de ningún Paciente; conserva la hora de salida y anota cuándo llegó;
+//     ninguna persona con sesión y ningún trabajo de otra Prestadora puede completarlo;
 //   - una persona del Panel cierra sólo con un motivo de la lista, nunca con el que escribe el
 //     sistema, y con el detalle cuando el motivo lo pide;
 //   - la hora de salida no puede estar en el futuro, ni ser anterior a la llegada, ni posterior a
@@ -82,17 +85,34 @@ END;
 $f$;
 
 -- Escribe la salida directo en la tabla, como lo haría quien se saltea el camino.
-CREATE FUNCTION pg_temp.escribir_directo(p_persona uuid, p_turno uuid) RETURNS text
+CREATE FUNCTION pg_temp.escribir_directo(p_persona uuid, p_turno uuid, p_prestadora uuid DEFAULT NULL) RETURNS text
 LANGUAGE plpgsql AS $f$
 DECLARE
   v text;
   v_n int;
 BEGIN
-  PERFORM pg_temp.entrar(p_persona, NULL);
+  PERFORM pg_temp.entrar(p_persona, p_prestadora);
   BEGIN
     UPDATE turnos_guardia SET checkout_at = now(), estado = 'completada' WHERE id = p_turno;
     GET DIAGNOSTICS v_n = ROW_COUNT;
     v := CASE WHEN v_n = 0 THEN 'ninguna_fila' ELSE 'escrito' END;
+  EXCEPTION WHEN OTHERS THEN v := SQLERRM;
+  END;
+  RESET ROLE;
+  RETURN v;
+END;
+$f$;
+
+-- Pide completar el turno porque llegó el Reporte atrasado, y contesta 'completado', 'no' o el
+-- motivo del rechazo.
+CREATE FUNCTION pg_temp.completar(p_persona uuid, p_prestadora uuid, p_turno uuid) RETURNS text
+LANGUAGE plpgsql AS $f$
+DECLARE
+  v text;
+BEGIN
+  PERFORM pg_temp.entrar(p_persona, p_prestadora);
+  BEGIN
+    v := CASE WHEN public.completar_el_turno_guardia_con_el_reporte(p_turno) THEN 'completado' ELSE 'no' END;
   EXCEPTION WHEN OTHERS THEN v := SQLERRM;
   END;
   RESET ROLE;
@@ -246,6 +266,7 @@ BEGIN
     SELECT * FROM (VALUES
       ('el Asistente escribe la salida directo', 'directo'),
       ('el Administrador escribe la salida directo', 'el_cierre_pasa_por_la_funcion'),
+      ('el trabajo sin persona escribe la salida directo', 'el_cierre_pasa_por_la_funcion'),
       ('el Administrador cierra sin motivo', 'falta_el_motivo'),
       ('el Asistente cierra con motivo', 'sin_permiso'),
       ('el Administrador usa el motivo que escribe el sistema', 'motivo_de_salida_inexistente'),
@@ -274,6 +295,8 @@ BEGIN
         END IF;
       ELSIF v_caso = 'el Administrador escribe la salida directo' THEN
         v_r := pg_temp.escribir_directo(v_admin, v_turno);
+      ELSIF v_caso = 'el trabajo sin persona escribe la salida directo' THEN
+        v_r := pg_temp.escribir_directo(NULL, v_turno, v_a);
       ELSIF v_caso = 'el Administrador cierra sin motivo' THEN
         v_r := pg_temp.cerrar(v_admin, NULL, v_turno, now(), true, NULL, NULL, NULL);
       ELSIF v_caso = 'el Asistente cierra con motivo' THEN
@@ -411,6 +434,69 @@ BEGIN
     IF SQLERRM <> 'deshacer' THEN v_fallas := v_fallas || ('autorización: ' || SQLERRM); END IF;
   END;
 
+  -- El Asistente sale sin el Reporte y después lo presenta: el turno pasa a completado sólo por su
+  -- función, y sólo cuando ya no falta ninguno.
+  BEGIN
+    v_r := pg_temp.cerrar(NULL, v_a, v_turno, now() - interval '20 minutes', true, NULL, NULL, NULL);
+    IF v_r IS DISTINCT FROM 'salida_sin_reporte' THEN
+      RAISE EXCEPTION 'la salida sin Reporte dio %', coalesce(v_r, 'nada');
+    END IF;
+    SELECT * INTO v_fila FROM turnos_guardia WHERE id = v_turno;
+
+    -- El trabajo sin persona no puede escribir directo que llegó el reporte.
+    PERFORM pg_temp.entrar(NULL, v_a);
+    BEGIN
+      UPDATE turnos_guardia SET estado = 'completada', reporte_llego_at = now() WHERE id = v_turno;
+      v_r := 'escrito';
+    EXCEPTION WHEN OTHERS THEN v_r := SQLERRM;
+    END;
+    RESET ROLE;
+    IF v_r IS DISTINCT FROM 'el_cierre_pasa_por_la_funcion' THEN
+      v_fallas := v_fallas || ('el trabajo sin persona escribió directo que llegó el reporte: ' || coalesce(v_r, 'nada'));
+    END IF;
+
+    -- Mientras falte el reporte, no se completa.
+    v_r := pg_temp.completar(NULL, v_a, v_turno);
+    IF v_r IS DISTINCT FROM 'no' THEN
+      v_fallas := v_fallas || ('sin el Reporte, completar dio ' || coalesce(v_r, 'nada'));
+    END IF;
+
+    INSERT INTO reportes (prestadora_id, turno_guardia_id, paciente_id)
+    SELECT tp.prestadora_id, tp.turno_guardia_id, tp.paciente_id
+      FROM turno_guardia_pacientes tp WHERE tp.turno_guardia_id = v_turno;
+
+    -- Ni una persona con sesión ni el trabajo de otra Prestadora lo completan.
+    v_r := pg_temp.completar(v_admin, NULL, v_turno);
+    IF v_r NOT LIKE 'permission denied%' THEN
+      v_fallas := v_fallas || ('el Administrador completó el turno: ' || coalesce(v_r, 'nada'));
+    END IF;
+    v_r := pg_temp.completar(NULL, v_b, v_turno);
+    IF v_r IS DISTINCT FROM 'no' THEN
+      v_fallas := v_fallas || ('el trabajo de otra Prestadora completó el turno: ' || coalesce(v_r, 'nada'));
+    END IF;
+    IF (SELECT estado FROM turnos_guardia WHERE id = v_turno) <> 'salida_sin_reporte' THEN
+      v_fallas := v_fallas || text 'el turno se completó antes de que lo pidiera su Prestadora';
+    END IF;
+
+    -- Con el reporte al día, su Prestadora lo completa.
+    v_r := pg_temp.completar(NULL, v_a, v_turno);
+    IF v_r IS DISTINCT FROM 'completado' THEN
+      v_fallas := v_fallas || ('con el Reporte presentado, completar dio ' || coalesce(v_r, 'nada'));
+    ELSIF NOT EXISTS (SELECT 1 FROM turnos_guardia t WHERE t.id = v_turno AND t.estado = 'completada'
+                        AND t.reporte_llego_at IS NOT NULL AND t.salio_sin_reporte
+                        AND t.checkout_at = v_fila.checkout_at) THEN
+      v_fallas := v_fallas || text 'al completar no conservó la salida o no anotó cuándo llegó el reporte';
+    END IF;
+    -- Un segundo pedido no cambia nada.
+    v_r := pg_temp.completar(NULL, v_a, v_turno);
+    IF v_r IS DISTINCT FROM 'no' THEN
+      v_fallas := v_fallas || ('el segundo pedido de completar dio ' || coalesce(v_r, 'nada'));
+    END IF;
+    RAISE EXCEPTION 'deshacer';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'deshacer' THEN v_fallas := v_fallas || ('llegada del Reporte: ' || SQLERRM); END IF;
+  END;
+
   -- El Administrador da el permiso para que el Paciente quede solo: permiso y cierre juntos.
   BEGIN
     v_r := pg_temp.paciente_solo(v_admin, v_turno, v_paciente, v_quien);
@@ -492,4 +578,4 @@ if (encontrado[1]) {
   console.error('FALLA:', encontrado[1]);
   process.exit(1);
 }
-console.log('El turno de guardia se cierra sólo por su camino, con motivo, hora válida y quién cerró; el Reporte pendiente no lo traba.');
+console.log('El turno de guardia se cierra sólo por su camino, con motivo, hora válida y quién cerró; el Reporte pendiente no lo traba, y su llegada completa el turno por su función.');

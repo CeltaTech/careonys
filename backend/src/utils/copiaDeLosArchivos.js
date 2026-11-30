@@ -106,12 +106,12 @@ function cifrado(almacenamiento, cifrar) {
  * dice en el registro— si algún archivo o alguna Prestadora no se pudo copiar, después de haber
  * intentado con todos.
  */
-export async function copiarLosArchivosAlRespaldo({ destinos = losDestinos(), avisar = (t) => console.log(t), claves } = {}) {
+export async function copiarLosArchivosAlRespaldo({ destinos = losDestinos(), avisar = (t) => console.log(t) } = {}) {
   const total = { prestadoras: 0, prestadorasFalladas: 0, copiados: 0, yaEstaban: 0, fallados: 0 };
   await paraCadaPrestadora('copia_de_respaldo', async (prestadoraId, conexion) => {
     total.prestadoras += 1;
     try {
-      const cifrar = cifradorDeLaPrestadora(prestadoraId, claves);
+      const cifrar = await cifradorDeLaPrestadora(conexion);
       const cuenta = await copiarDepositos({
         almacenamiento: cifrado(depositosDeSupabase(conexion, { carpeta: prestadoraId }), cifrar),
         destinos,

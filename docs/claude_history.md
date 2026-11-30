@@ -690,3 +690,9 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 - **Qué decía antes:** las reglas estaban escritas como texto corrido, en un orden difícil de leer.
 - **Qué dice ahora:** las mismas reglas, agrupadas en seis secciones, con un documento aparte que explica el porqué de cada una.
 - **Motivo:** que se lean mejor. Al reordenar se habían caído algunas reglas y dos datos quedaron equivocados; se devolvieron y se corrigieron contra el código.
+
+## La clave de los respaldos la fabrica y la guarda el sistema
+
+- **Qué decía antes:** cada Prestadora tenía un par de claves para sus respaldos. La pública la cargaba una persona en el servidor, y la privada la guardaba el Desarrollador afuera del sistema, a la espera de que CeltaTech la custodiara.
+- **Qué dice ahora:** el sistema fabrica el par solo, en el primer respaldo de cada Prestadora, y lo guarda la caja de secretos de la base. Sólo la cuenta de los respaldos de esa misma Prestadora puede pedirlo, cada entrega queda anotada, y al borrarse la Prestadora se borra su clave.
+- **Motivo:** el Desarrollador decidió que ni un servicio externo ni CeltaTech guardan los secretos del sistema, y que el sistema los maneja solo, sin intervención de ninguna persona, como hace el software maduro.

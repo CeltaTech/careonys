@@ -7,17 +7,18 @@
  * restaurada (`src/utils/restauracionDelRespaldo.js`). Deja la constancia en un archivo y apaga y
  * borra la base aparte al terminar, salga bien o mal. Cada semana el flujo automático
  * `.github/workflows/restauracion-semanal.yml` lo corre con `--generar si`, sin ninguna clave, y
- * guarda la constancia en el registro de esa corrida. Un respaldo real lo restaura a mano quien
- * tiene la clave de esa Prestadora, de a una por vez: las claves privadas no se juntan en ningún
- * lado, porque juntas serían una llave maestra.
+ * guarda la constancia en el registro de esa corrida. Un respaldo real lo restaura quien tiene
+ * cargado el entorno del servidor: la clave para abrir el respaldo de cada Prestadora la entrega
+ * la base, a la cuenta de la copia de respaldo de esa misma Prestadora, de a una por vez. Ninguna
+ * clave pasa por un archivo ni por la línea de comandos.
  *
  * DE DÓNDE SALE EL RESPALDO. Tres formas:
  *
  *   Del depósito principal (R2), el más nuevo de cada Prestadora, con las variables R2_* cargadas:
- *     node scripts/restaurar_respaldo.mjs --clave <archivo de las claves> --constancia <archivo.json>
+ *     node scripts/restaurar_respaldo.mjs --constancia <archivo.json>
  *
- *   Un archivo ya bajado, de R2 o de B2:
- *     node scripts/restaurar_respaldo.mjs --clave <archivo de las claves> --archivo <respaldo .json.gz.age> --constancia <archivo.json>
+ *   Un archivo ya bajado, de R2 o de B2, con la Prestadora de la que es:
+ *     node scripts/restaurar_respaldo.mjs --prestadora <id> --archivo <respaldo .json.gz.age> --constancia <archivo.json>
  *
  *   Generado en el momento desde la base local de trabajo, para probar la cadena entera sin la
  *   clave de ninguna Prestadora: lo arma `leerLosDatos` con el pase de la copia de respaldo —el
@@ -25,9 +26,9 @@
  *   abrir. La base local tiene que estar levantada:
  *     node scripts/restaurar_respaldo.mjs --generar si --constancia <archivo.json>
  *
- * LA CLAVE. Las claves privadas de las Prestadoras no se imprimen nunca y no se pasan por la línea
- * de comandos: se leen de un archivo. Sin ninguna clave, la constancia queda `no_probado` y el
- * programa termina con error: abrir el respaldo es la primera parte de la prueba.
+ * LA CLAVE. La clave para abrir el respaldo de una Prestadora sale de la base y no se imprime
+ * nunca. Si la base no la entrega, la restauración queda `roto`: abrir el respaldo es la primera
+ * parte de la prueba.
  *
  * DESPUÉS DE VOLVER A PONER UN RESPALDO EN LA BASE DE TRABAJO. Un respaldo anterior a un borrado
  * por vencimiento trae de vuelta las historias clínicas que ya se habían borrado. El registro de
@@ -49,12 +50,12 @@ import { generateX25519Identity, identityToRecipient } from 'age-encryption';
 import { S3Client, ListObjectsV2Command, GetObjectCommand } from '@aws-sdk/client-s3';
 import { IDENTIDAD } from '../src/config/identidadProducto.js';
 import { leerLosDatos } from '../src/utils/respaldoDeLosDatos.js';
-import { cifradorDeLaPrestadora } from '../src/utils/cifradoDeLosRespaldos.js';
+import { cifradorConLaClave, clavePrivadaDeLaPrestadora } from '../src/utils/cifradoDeLosRespaldos.js';
+import { enLaPrestadora } from '../src/db/connection.js';
 import { revisarElRespaldo } from '../src/utils/comprobacionDeRestauracion.js';
 import {
   abrirElRespaldo,
   armarLaConstancia,
-  clavesPrivadasDelTexto,
   configuracionAislada,
   decidirLaRestauracion,
   filasEsperadas,
@@ -161,7 +162,7 @@ async function generarDesdeLaBaseLocal(toml) {
   const ahora = new Date();
   const respaldos = [];
   for (const prestadora of prestadoras) {
-    const cifrar = cifradorDeLaPrestadora(prestadora, { [prestadora]: publica });
+    const cifrar = cifradorConLaClave(publica);
     const tablas = await leerLosDatos(conexionDeCopiaLocal(contenedor, prestadora));
     const contenido = { producto: IDENTIDAD.codigo, prestadora, hecho_en: ahora.toISOString(), tablas };
     const cifrado = await cifrar(gzipSync(Buffer.from(JSON.stringify(contenido))));
@@ -174,7 +175,15 @@ async function generarDesdeLaBaseLocal(toml) {
   return { origen: 'generado en el momento desde la base local', respaldos, migraciones };
 }
 
-async function bajarDelDeposito(privadas) {
+/** La clave para abrir el respaldo de una Prestadora, pedida con la cuenta de su copia de respaldo. */
+async function clavesDeLaPrestadora(prestadora) {
+  const privada = await enLaPrestadora(prestadora, 'restauración del respaldo', (conexion) => clavePrivadaDeLaPrestadora(conexion), {
+    rol: 'copia_de_respaldo',
+  });
+  return [privada];
+}
+
+async function bajarDelDeposito() {
   const cliente = new S3Client({
     endpoint: requireEnv('R2_ENDPOINT'),
     region: 'auto',
@@ -194,14 +203,15 @@ async function bajarDelDeposito(privadas) {
   for (const { prestadora, clave } of ultimos) {
     const objeto = await cliente.send(new GetObjectCommand({ Bucket: bucket, Key: clave }));
     const cifrado = Buffer.from(await objeto.Body.transformToByteArray());
-    respaldos.push({ archivo: basename(clave), prestadora, contenido: await abrirElRespaldo(cifrado, privadas) });
+    respaldos.push({ archivo: basename(clave), prestadora, contenido: await abrirElRespaldo(cifrado, await clavesDeLaPrestadora(prestadora)) });
   }
   return { origen: 'depósito principal de respaldo', respaldos };
 }
 
-async function abrirUnArchivo(ruta, privadas) {
-  const contenido = await abrirElRespaldo(await readFile(ruta), privadas);
-  if (!PRESTADORA.test(contenido?.prestadora ?? '')) throw new Error('El archivo no dice de qué Prestadora es.');
+async function abrirUnArchivo(ruta, prestadora) {
+  if (!PRESTADORA.test(prestadora ?? '')) throw new Error('Falta --prestadora, con el identificador de la Prestadora del archivo.');
+  const contenido = await abrirElRespaldo(await readFile(ruta), await clavesDeLaPrestadora(prestadora));
+  if (contenido?.prestadora !== prestadora) throw new Error('El archivo no es de esa Prestadora.');
   return { origen: 'archivo bajado del depósito', respaldos: [{ archivo: basename(ruta), prestadora: contenido.prestadora, contenido }] };
 }
 
@@ -262,13 +272,7 @@ async function main() {
     if (o.generar) {
       ({ origen, respaldos, migraciones } = await generarDesdeLaBaseLocal(toml));
     } else {
-      if (!o.clave) throw new Error('Falta --clave, con el archivo que guarda las claves privadas.');
-      const privadas = clavesPrivadasDelTexto(await readFile(o.clave, 'utf8').catch(() => ''));
-      if (privadas.length === 0) {
-        resultado = { estado: 'no_probado', motivos: ['No hay ninguna clave privada para abrir los respaldos: no se restauró nada.'] };
-      } else {
-        ({ origen, respaldos } = o.archivo ? await abrirUnArchivo(o.archivo, privadas) : await bajarDelDeposito(privadas));
-      }
+      ({ origen, respaldos } = o.archivo ? await abrirUnArchivo(o.archivo, o.prestadora) : await bajarDelDeposito());
     }
 
     if (!resultado) {

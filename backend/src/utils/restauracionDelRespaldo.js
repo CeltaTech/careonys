@@ -48,17 +48,11 @@ export const TABLAS_PRINCIPALES = Object.freeze([
   'auth.users',
 ]);
 
-const CLAVE_PRIVADA = /AGE-SECRET-KEY-1[0-9A-Z]+/g;
 const CARPETA_DE_DATOS = /^datos\/([0-9a-f-]{36})\//;
 const NOMBRE_DE_TABLA = /^(public|auth)\.[a-z_][a-z0-9_]*$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // --- Abrir ---------------------------------------------------------------------------------------
-
-/** Las claves privadas que hay en un texto. Nunca se imprimen. */
-export function clavesPrivadasDelTexto(texto) {
-  return String(texto ?? '').match(CLAVE_PRIVADA) ?? [];
-}
 
 /** Descifra un archivo de los depósitos con cualquiera de las claves dadas. */
 export async function descifrarElArchivo(cifrado, privadas) {

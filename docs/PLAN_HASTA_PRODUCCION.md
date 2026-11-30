@@ -62,8 +62,14 @@ Por eso no reemplaza a ninguno de los pasos anteriores.
   con el rol `copia_de_respaldo`: un archivo por Prestadora, con sus cuentas de entrada adentro, y
   cifrado con la clave pública de esa Prestadora. **La copia de los archivos se cifra igual**
   (`backend/src/utils/copiaDeLosArchivos.js`). El respaldo de GitHub sube sólo el código.
-- **Un respaldo se abre con `backend/scripts/abrir_respaldo.mjs`** y la clave privada de su
-  Prestadora; revisa que no traiga ninguna fila de otra.
+- **La clave de respaldo de cada Prestadora la fabrica el sistema solo**, en el primer respaldo de
+  esa Prestadora, y la guarda la caja de secretos de la base (Vault). Las dos mitades las guarda y
+  las entrega sólo la cuenta de la copia de esa misma Prestadora
+  (`public.guardar_la_clave_del_respaldo`, `public.clave_publica_del_respaldo` y
+  `public.clave_privada_del_respaldo`); cada entrega de la privada queda anotada en
+  `interno.entregas_de_la_clave_del_respaldo`. Al borrarse la Prestadora se borra su clave.
+- **Un respaldo se abre con `backend/scripts/abrir_respaldo.mjs`**, que pide la clave a la base con
+  la cuenta de la copia de esa Prestadora; revisa que no traiga ninguna fila de otra.
 - **Los secretos de terceros de cada Prestadora** —la conexión con WhatsApp, el proveedor de
   mensajes de texto, los secretos de firma de los avisos de facturación y de cobranzas y el acceso
   a esos dos programas— los cifra el backend con la clave de esa Prestadora
@@ -79,10 +85,7 @@ Por eso no reemplaza a ninguno de los pasos anteriores.
    alta, con una contraseña al azar que guarda en su caja de secretos de Supabase (Vault)
    (`interno.crear_las_cuentas_automaticas`). El backend la pide con la cuenta de la lista
    (`public.contrasena_de_la_cuenta_automatica`), que es la única cuya contraseña vive en
-   Railway; con el pase de una Prestadora no se puede pedir ninguna. La clave de respaldo es un par: la
-   pública la lee el backend de `CLAVES_PUBLICAS_DE_LOS_RESPALDOS` de Railway, y la privada no la
-   tiene el sistema. Sin la pública, el respaldo de esa Prestadora falla esa noche y lo dice en el
-   registro. El backend ya no firma pases: entra con esas cuentas y
+   Railway; con el pase de una Prestadora no se puede pedir ninguna. El backend ya no firma pases: entra con esas cuentas y
    el pase lo arma la base (`backend/src/db/connection.js`). **Además:** borrar de las claves de firma de
    Supabase la que firmaba el backend, `8257f604-…`, desde el 11 de diciembre de 2026. Ya está
    revocada, y Supabase rechaza el borrado antes de esa fecha.
@@ -103,8 +106,8 @@ Por eso no reemplaza a ninguno de los pasos anteriores.
 automáticas, sus contraseñas, la clave de respaldo y la clave de los secretos de terceros nacen en
 el alta de cada Prestadora. Es un manejo interno: ni el Desarrollador ni la Prestadora generan ni
 cargan claves. Las contraseñas de las cuentas las guarda la caja de secretos de la propia base.
-La clave de respaldo y la de los secretos de terceros esperan la custodia de CeltaTech, que está en
-su lista, `panel/docs/PENDIENTES.md`, `X-25`.
+La clave de respaldo también la guarda la caja de secretos de la base. Falta la de los secretos de
+terceros, que se guarda de la misma manera.
 
 **Comprobación:** las claves de una Prestadora no descifran nada de otra; ningún secreto del
 repositorio, de GitHub ni del backend alcanza a más de una Prestadora —el backend las guarda todas,
@@ -292,8 +295,8 @@ entregarle al Administrador su primera contraseña— está en la lista de Celta
   guarda sola, sin pedirle nada a nadie: las tres cuentas, la clave de respaldo y la clave de los
   secretos de terceros. Hoy las cuentas sólo las crea un guion local
   (`scripts/cuentas_automaticas_local.mjs`); sin ellas, las tareas programadas, el correo y el
-  respaldo de esa Prestadora fallan. Se construye con el paso 13, y espera la custodia de claves de
-  CeltaTech (`panel/docs/PENDIENTES.md`, `X-25`).
+  respaldo de esa Prestadora fallan. La clave de respaldo ya la fabrica el sistema en el primer
+  respaldo; la de los secretos de terceros se construye con el paso 13.
 - **La región por país.** Con una sola región alcanza; con más de una, el alta elige según el país.
 
 **Después,** recibir qué tiene habilitado cada Prestadora y que su
@@ -446,10 +449,9 @@ manda.
 
 La restauración probada y con constancia está construida (`backend/scripts/restaurar_respaldo.mjs`).
 Cada lunes, sola y sin ninguna clave, prueba la cadena entera con respaldos armados desde la siembra
-de prueba (`.github/workflows/restauracion-semanal.yml`). Un respaldo real se restaura a mano, de a
-una Prestadora, con su clave privada. Falta que esa segunda prueba también corra sola: espera la
-custodia de claves de CeltaTech (X-25 de la lista del panel), porque un secreto con todas las claves
-privadas sería una llave maestra.
+de prueba (`.github/workflows/restauracion-semanal.yml`). Un respaldo real se restaura de a una
+Prestadora, con la clave que la base entrega a la cuenta de la copia de esa Prestadora
+(`backend/scripts/restaurar_respaldo.mjs`). Falta que esa segunda prueba también corra sola.
 
 **Comprobación:** una restauración completa a un entorno aparte, con constancia de fecha y de qué
 se verificó.
@@ -1415,7 +1417,7 @@ prueba del escaneo del Asistente.
 Y queda además **una contraseña de prueba en texto plano dentro de la configuración de permisos de
 una copia de trabajo**, que no es un archivo del repositorio y por eso el barrido no la alcanzó.
 
-**98. Usted** — Abrir el último respaldo de cada Prestadora: desde `backend/`, con las variables `R2_*` del respaldo cargadas en el entorno, `node scripts/abrir_respaldo.mjs --prestadora <id> --clave <archivo con la clave privada>`. Baja el respaldo más nuevo de esa Prestadora, lo abre, muestra cuántas filas trae cada tabla y revisa que no haya ninguna de otra Prestadora. Le toca a usted porque la clave privada vive en la caja fuerte; el programa la lee del archivo y no la muestra. Se hace después de la primera noche con `CLAVES_PUBLICAS_DE_LOS_RESPALDOS` cargada en Railway, con las dos Prestadoras. **Si contesta `no_probado`, no salió mal: quiere decir que el respaldo estaba en orden y no traía ninguna fila**, y entonces hay que repetirlo con datos de prueba cargados.
+**98.** Abrir el último respaldo de cada Prestadora: desde `backend/`, con el entorno del servidor cargado, `node scripts/abrir_respaldo.mjs --prestadora <id>`. Baja el respaldo más nuevo de esa Prestadora, pide la clave a la base, lo abre, muestra cuántas filas trae cada tabla y revisa que no haya ninguna de otra Prestadora. Se hace después de la primera noche con la clave guardada en la base, con las dos Prestadoras. **Si contesta `no_probado`, no salió mal: quiere decir que el respaldo estaba en orden y no traía ninguna fila**, y entonces hay que repetirlo con datos de prueba cargados.
 
 Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
 

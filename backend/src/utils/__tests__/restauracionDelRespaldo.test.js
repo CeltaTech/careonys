@@ -7,13 +7,12 @@ import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { generateX25519Identity, identityToRecipient } from 'age-encryption';
-import { cifradorDeLaPrestadora } from '../cifradoDeLosRespaldos.js';
+import { cifradorConLaClave } from '../cifradoDeLosRespaldos.js';
 import { IDENTIDAD } from '../../config/identidadProducto.js';
 import {
   TABLAS_PRINCIPALES,
   abrirElRespaldo,
   armarLaConstancia,
-  clavesPrivadasDelTexto,
   configuracionAislada,
   decidirLaRestauracion,
   filasEsperadas,
@@ -35,18 +34,12 @@ describe('abrirElRespaldo', () => {
   it('abre lo que cifró el respaldo nocturno, y no con otra clave', async () => {
     const privada = await generateX25519Identity();
     const ajena = await generateX25519Identity();
-    const cifrar = cifradorDeLaPrestadora(UNA, { [UNA]: await identityToRecipient(privada) });
+    const cifrar = cifradorConLaClave(await identityToRecipient(privada));
     const contenido = respaldo(UNA, { 'public.prestadoras': [{ id: UNA }] });
     const cifrado = await cifrar(gzipSync(Buffer.from(JSON.stringify(contenido))));
     assert.deepEqual(await abrirElRespaldo(cifrado, [ajena, privada]), contenido);
     await assert.rejects(abrirElRespaldo(cifrado, [ajena]), /No se pudo abrir/);
     await assert.rejects(abrirElRespaldo(cifrado, []), /ninguna clave privada/);
-  });
-
-  it('saca las claves privadas de un texto', async () => {
-    const privada = await generateX25519Identity();
-    assert.deepEqual(clavesPrivadasDelTexto(`# comentario\n${privada}\n`), [privada]);
-    assert.deepEqual(clavesPrivadasDelTexto(''), []);
   });
 });
 

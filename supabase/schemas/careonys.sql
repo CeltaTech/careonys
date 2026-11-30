@@ -1338,6 +1338,39 @@ $$;
 ALTER FUNCTION "interno"."borrar_la_cuenta_automatica"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."borrar_la_clave_del_respaldo"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+BEGIN
+  DELETE FROM vault.secrets
+   WHERE name IN ('clave_publica_del_respaldo_' || OLD.id, 'clave_privada_del_respaldo_' || OLD.id);
+  RETURN NULL;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."borrar_la_clave_del_respaldo"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "interno"."prestadora_de_la_copia_de_respaldo"() RETURNS "uuid"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_prestadora uuid := interno.prestadora_actual();
+BEGIN
+  IF auth.jwt() ->> 'role' IS DISTINCT FROM 'copia_de_respaldo' OR v_prestadora IS NULL THEN
+    RAISE EXCEPTION 'Sin permiso para la clave del respaldo' USING ERRCODE = '42501';
+  END IF;
+  RETURN v_prestadora;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."prestadora_de_la_copia_de_respaldo"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "interno"."poner_contrasena_nueva"("p_cuenta" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -15764,6 +15797,75 @@ $$;
 ALTER FUNCTION "public"."tablas_del_respaldo"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."clave_privada_del_respaldo"() RETURNS "text"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_prestadora uuid := interno.prestadora_de_la_copia_de_respaldo();
+  v_privada    text;
+BEGIN
+  SELECT decrypted_secret INTO v_privada FROM vault.decrypted_secrets
+   WHERE name = 'clave_privada_del_respaldo_' || v_prestadora;
+  IF v_privada IS NOT NULL THEN
+    INSERT INTO interno.entregas_de_la_clave_del_respaldo (prestadora_id) VALUES (v_prestadora);
+  END IF;
+  RETURN v_privada;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."clave_privada_del_respaldo"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."clave_publica_del_respaldo"() RETURNS "text"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_prestadora uuid := interno.prestadora_de_la_copia_de_respaldo();
+BEGIN
+  RETURN (SELECT decrypted_secret FROM vault.decrypted_secrets
+           WHERE name = 'clave_publica_del_respaldo_' || v_prestadora);
+END;
+$$;
+
+
+ALTER FUNCTION "public"."clave_publica_del_respaldo"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."guardar_la_clave_del_respaldo"("p_publica" "text", "p_privada" "text") RETURNS "text"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $_$
+DECLARE
+  v_prestadora uuid := interno.prestadora_de_la_copia_de_respaldo();
+  v_guardada   text;
+BEGIN
+  IF p_publica IS NULL OR p_publica !~ '^age1[02-9ac-hj-np-z]{58}$'
+     OR p_privada IS NULL OR p_privada !~ '^AGE-SECRET-KEY-1[02-9AC-HJ-NP-Z]{58}$' THEN
+    RAISE EXCEPTION 'La clave del respaldo está mal formada' USING ERRCODE = '22023';
+  END IF;
+
+  -- Una Prestadora por vez: dos respaldos que llegan juntos no guardan dos claves.
+  PERFORM pg_advisory_xact_lock(hashtextextended('clave_del_respaldo_' || v_prestadora, 0));
+
+  SELECT decrypted_secret INTO v_guardada FROM vault.decrypted_secrets
+   WHERE name = 'clave_publica_del_respaldo_' || v_prestadora;
+  IF v_guardada IS NOT NULL THEN
+    RETURN v_guardada;
+  END IF;
+
+  PERFORM vault.create_secret(p_privada, 'clave_privada_del_respaldo_' || v_prestadora);
+  PERFORM vault.create_secret(p_publica, 'clave_publica_del_respaldo_' || v_prestadora);
+  RETURN p_publica;
+END;
+$_$;
+
+
+ALTER FUNCTION "public"."guardar_la_clave_del_respaldo"("p_publica" "text", "p_privada" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."terminar_responsable_de_pagos"("p_responsable" "uuid", "p_hasta" "date") RETURNS TABLE("periodo" "date", "periodo_hasta" "date")
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -16700,6 +16802,16 @@ CREATE TABLE IF NOT EXISTS "interno"."entradas_de_cuentas_automaticas" (
 
 
 ALTER TABLE "interno"."entradas_de_cuentas_automaticas" OWNER TO "postgres";
+
+
+CREATE TABLE IF NOT EXISTS "interno"."entregas_de_la_clave_del_respaldo" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "entregada_en" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "interno"."entregas_de_la_clave_del_respaldo" OWNER TO "postgres";
 
 
 CREATE TABLE IF NOT EXISTS "public"."cobros_cliente" (
@@ -23662,6 +23774,10 @@ ALTER TABLE ONLY "interno"."entradas_de_cuentas_automaticas"
     ADD CONSTRAINT "entradas_de_cuentas_automaticas_pkey" PRIMARY KEY ("id");
 
 
+ALTER TABLE ONLY "interno"."entregas_de_la_clave_del_respaldo"
+    ADD CONSTRAINT "entregas_de_la_clave_del_respaldo_pkey" PRIMARY KEY ("id");
+
+
 
 ALTER TABLE ONLY "public"."accesos_de_emergencia"
     ADD CONSTRAINT "accesos_de_emergencia_pkey" PRIMARY KEY ("id");
@@ -28240,6 +28356,9 @@ CREATE OR REPLACE TRIGGER "trg_sembrar_configuracion_prestadora" AFTER INSERT ON
 CREATE OR REPLACE TRIGGER "crear_las_cuentas_automaticas" AFTER INSERT ON "public"."prestadoras" FOR EACH ROW EXECUTE FUNCTION "interno"."crear_las_cuentas_de_la_prestadora_nueva"();
 
 
+CREATE OR REPLACE TRIGGER "borrar_la_clave_del_respaldo" AFTER DELETE ON "public"."prestadoras" FOR EACH ROW EXECUTE FUNCTION "interno"."borrar_la_clave_del_respaldo"();
+
+
 
 CREATE OR REPLACE TRIGGER "trg_servicio_de_la_serie" BEFORE INSERT ON "public"."turnos_guardia" FOR EACH ROW EXECUTE FUNCTION "public"."fn_servicio_de_la_serie"();
 
@@ -31469,6 +31588,9 @@ ALTER TABLE "interno"."cuentas_automaticas" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "interno"."entradas_de_cuentas_automaticas" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "interno"."entregas_de_la_clave_del_respaldo" ENABLE ROW LEVEL SECURITY;
 
 
 CREATE POLICY "la_anota_quien_arma_el_pase" ON "interno"."alarmas_de_cuentas_automaticas" FOR INSERT TO "supabase_auth_admin" WITH CHECK (true);
@@ -36815,6 +36937,16 @@ GRANT ALL ON FUNCTION "interno"."borrar_la_cuenta_automatica"() TO "service_role
 
 
 
+REVOKE ALL ON FUNCTION "interno"."borrar_la_clave_del_respaldo"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."borrar_la_clave_del_respaldo"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "interno"."prestadora_de_la_copia_de_respaldo"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."prestadora_de_la_copia_de_respaldo"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "interno"."poner_contrasena_nueva"("p_cuenta" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."poner_contrasena_nueva"("p_cuenta" "uuid") TO "service_role";
 GRANT ALL ON FUNCTION "interno"."poner_contrasena_nueva"("p_cuenta" "uuid") TO "supabase_auth_admin";
@@ -39502,6 +39634,24 @@ GRANT ALL ON FUNCTION "public"."sumar_intento_de_codigo"("p_tabla" "text", "p_id
 REVOKE ALL ON FUNCTION "public"."tablas_del_respaldo"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."tablas_del_respaldo"() TO "service_role";
 GRANT ALL ON FUNCTION "public"."tablas_del_respaldo"() TO "copia_de_respaldo";
+
+
+
+REVOKE ALL ON FUNCTION "public"."clave_privada_del_respaldo"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."clave_privada_del_respaldo"() TO "service_role";
+GRANT ALL ON FUNCTION "public"."clave_privada_del_respaldo"() TO "copia_de_respaldo";
+
+
+
+REVOKE ALL ON FUNCTION "public"."clave_publica_del_respaldo"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."clave_publica_del_respaldo"() TO "service_role";
+GRANT ALL ON FUNCTION "public"."clave_publica_del_respaldo"() TO "copia_de_respaldo";
+
+
+
+REVOKE ALL ON FUNCTION "public"."guardar_la_clave_del_respaldo"("p_publica" "text", "p_privada" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."guardar_la_clave_del_respaldo"("p_publica" "text", "p_privada" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."guardar_la_clave_del_respaldo"("p_publica" "text", "p_privada" "text") TO "copia_de_respaldo";
 
 
 

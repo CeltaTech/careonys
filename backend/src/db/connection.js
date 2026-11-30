@@ -173,10 +173,13 @@ export const supabase = new Proxy({}, {
 /**
  * Corre `hacer` adentro de una Prestadora, con la credencial de ese trabajo. `hacer` recibe además
  * esa conexión, para quien la quiera usar sin pasar por `supabase`.
+ *
+ * `rol` cambia el rol de la credencial, como en `paraCadaPrestadora`. Lo usa la restauración de un
+ * respaldo, que pide la clave para abrirlo con la cuenta de la copia de respaldo de esa Prestadora.
  */
-export function enLaPrestadora(prestadoraId, trabajo, hacer) {
+export function enLaPrestadora(prestadoraId, trabajo, hacer, { rol } = {}) {
   if (!prestadoraId) throw new Error(`enLaPrestadora: falta la Prestadora (${trabajo})`);
-  const conexion = conexionDelTrabajo({ prestadoraId, trabajo });
+  const conexion = conexionDelTrabajo({ prestadoraId, trabajo, rol });
   return contexto.run(conexion, () => hacer(conexion));
 }
 

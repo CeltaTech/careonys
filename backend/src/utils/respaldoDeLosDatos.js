@@ -72,13 +72,13 @@ async function yaEstaElDeHoy(destinos, prestadoraId, ahora) {
  * Respalda los datos de cada Prestadora, de a una, a los dos depósitos. Falla —y lo dice en el
  * registro— si alguna Prestadora no se pudo respaldar, después de haber intentado con todas.
  */
-export async function respaldarLosDatos({ destinos = losDestinos(), avisar = (t) => console.log(t), claves, ahora = new Date() } = {}) {
+export async function respaldarLosDatos({ destinos = losDestinos(), avisar = (t) => console.log(t), ahora = new Date() } = {}) {
   const total = { prestadoras: 0, respaldadas: 0, yaEstaban: 0, falladas: 0, filas: 0, vencidosBorrados: 0 };
   await paraCadaPrestadora('copia_de_respaldo', async (prestadoraId, conexion) => {
     total.prestadoras += 1;
     try {
       // Primero la clave: sin ella no se lee nada.
-      const cifrar = cifradorDeLaPrestadora(prestadoraId, claves);
+      const cifrar = await cifradorDeLaPrestadora(conexion);
       if (await yaEstaElDeHoy(destinos, prestadoraId, ahora)) {
         total.yaEstaban += 1;
         return;

@@ -42,6 +42,22 @@ const almacenamiento = createServer((req, res) => {
       res.end(JSON.stringify([UNA, OTRA]));
       return;
     }
+    if (ruta === '/rest/v1/rpc/clave_publica_del_respaldo') {
+      const prestadora = contenidoDe(pedido.credencial).prestadora_id;
+      if (sinClave.has(prestadora)) {
+        res.writeHead(403);
+        res.end(JSON.stringify({ message: 'sin permiso' }));
+        return;
+      }
+      res.end(JSON.stringify(guardadas[prestadora]?.publica ?? null));
+      return;
+    }
+    if (ruta === '/rest/v1/rpc/guardar_la_clave_del_respaldo') {
+      const prestadora = contenidoDe(pedido.credencial).prestadora_id;
+      guardadas[prestadora] ??= { publica: pedido.cuerpo.p_publica, privada: pedido.cuerpo.p_privada };
+      res.end(JSON.stringify(guardadas[prestadora].publica));
+      return;
+    }
     if (ruta === '/storage/v1/bucket') {
       res.end(JSON.stringify([{ id: DEPOSITO, name: DEPOSITO }]));
       return;
@@ -77,21 +93,27 @@ process.env.SUPABASE_ANON_KEY = 'clave-publica-de-mentira';
 
 const { copiarLosArchivosAlRespaldo } = await import('../copiaDeLosArchivos.js');
 
-// Una clave de mentira por Prestadora, nacida acá.
-const privadas = { [UNA]: await generateIdentity(), [OTRA]: await generateIdentity() };
-const claves = { [UNA]: await identityToRecipient(privadas[UNA]), [OTRA]: await identityToRecipient(privadas[OTRA]) };
+// Las claves que guarda la base de mentira, como la de verdad en su caja de secretos.
+let guardadas = {};
+let sinClave = new Set();
+async function conClave() {
+  const privada = await generateIdentity();
+  return { publica: await identityToRecipient(privada), privada };
+}
 
 async function abrir(prestadora, cuerpo) {
   const d = new Decrypter();
-  d.addIdentity(privadas[prestadora]);
+  d.addIdentity(guardadas[prestadora].privada);
   return d.decrypt(new Uint8Array(cuerpo), 'text');
 }
 
 after(() => almacenamiento.close());
 
-beforeEach(() => {
+beforeEach(async () => {
   pedidos = [];
   falla = null;
+  guardadas = { [UNA]: await conClave(), [OTRA]: await conClave() };
+  sinClave = new Set();
 });
 
 function destino() {
@@ -108,7 +130,7 @@ describe('la copia nocturna de los archivos', () => {
     const uno = destino();
     const otro = destino();
 
-    const cuenta = await copiarLosArchivosAlRespaldo({ destinos: [uno, otro], avisar: () => {}, claves });
+    const cuenta = await copiarLosArchivosAlRespaldo({ destinos: [uno, otro], avisar: () => {} });
 
     assert.equal(cuenta.prestadoras, 2);
     assert.equal(cuenta.copiados, 2);
@@ -140,7 +162,7 @@ describe('la copia nocturna de los archivos', () => {
     const uno = destino();
 
     await assert.rejects(
-      copiarLosArchivosAlRespaldo({ destinos: [uno], avisar: (t) => lineas.push(t), claves }),
+      copiarLosArchivosAlRespaldo({ destinos: [uno], avisar: (t) => lineas.push(t) }),
       /1 archivos no se pudieron copiar/,
     );
     assert.equal(await abrir(OTRA, uno.guardado.get(`archivos/${DEPOSITO}/${OTRA}/archivo.pdf`)), `de ${OTRA}`);
@@ -148,13 +170,27 @@ describe('la copia nocturna de los archivos', () => {
     assert.equal(lineas.some((l) => l.includes('11111111')), false);
   });
 
-  it('una Prestadora sin clave no se copia, y la otra sí', async () => {
+  it('una Prestadora cuya clave la base no entrega no se copia, y la otra sí', async () => {
+    sinClave.add(UNA);
     const uno = destino();
     await assert.rejects(
-      copiarLosArchivosAlRespaldo({ destinos: [uno], avisar: () => {}, claves: { [OTRA]: claves[OTRA] } }),
+      copiarLosArchivosAlRespaldo({ destinos: [uno], avisar: () => {} }),
       /1 Prestadoras no se pudieron copiar/,
     );
     assert.equal(uno.guardado.has(`archivos/${DEPOSITO}/${UNA}/archivo.pdf`), false);
     assert.equal(await abrir(OTRA, uno.guardado.get(`archivos/${DEPOSITO}/${OTRA}/archivo.pdf`)), `de ${OTRA}`);
+    const leyoUNA = pedidos.some((p) => p.ruta.startsWith('/storage/') && contenidoDe(p.credencial).prestadora_id === UNA);
+    assert.equal(leyoUNA, false, 'leyó los archivos de la Prestadora sin clave');
+  });
+
+  it('a una Prestadora que todavía no tiene clave el sistema le fabrica una, la guarda en la base y cifra con ella', async () => {
+    delete guardadas[UNA];
+    const uno = destino();
+    await copiarLosArchivosAlRespaldo({ destinos: [uno], avisar: () => {} });
+    assert.match(guardadas[UNA].publica, /^age1/);
+    assert.equal(await abrir(UNA, uno.guardado.get(`archivos/${DEPOSITO}/${UNA}/archivo.pdf`)), `de ${UNA}`);
+    const guardo = pedidos.find((p) => p.ruta === '/rest/v1/rpc/guardar_la_clave_del_respaldo');
+    assert.equal(contenidoDe(guardo.credencial).prestadora_id, UNA);
+    assert.equal(contenidoDe(guardo.credencial).role, 'copia_de_respaldo');
   });
 });

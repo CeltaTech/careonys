@@ -17,7 +17,7 @@ Por eso, **el aislamiento lo hace cumplir la base de datos** mediante políticas
 La clave de servicio de Supabase omite todas las políticas de seguridad por fila. Si estuviera disponible en el repositorio, cualquier error de programación podría leer o modificar registros de todas las Prestadoras a la vez. Por eso fue eliminada y apagada en Supabase, y no se admite ninguna solución que vuelva a introducir una llave maestra.
 
 ### Respaldos cifrados por cliente
-Incluso en las copias de seguridad nocturnas se mantiene la separación: el rol `copia_de_respaldo` extrae los datos de a una Prestadora por vez (`paraCadaPrestadora`) y los cifra inmediatamente usando la clave pública propia de esa Prestadora (`CLAVES_PUBLICAS_DE_LOS_RESPALDOS`). Como el sistema no guarda la clave privada, nadie en la plataforma puede abrir un respaldo ajeno sin autorización de su dueño.
+Incluso en las copias de seguridad nocturnas se mantiene la separación: el rol `copia_de_respaldo` extrae los datos de a una Prestadora por vez (`paraCadaPrestadora`) y los cifra inmediatamente usando la clave pública propia de esa Prestadora. El par de claves lo fabrica el sistema y lo guarda la caja de secretos de la base, y sólo la cuenta de la copia de esa misma Prestadora puede pedirlo: ninguna cuenta alcanza la clave de otra Prestadora, y cada entrega queda anotada.
 
 ### Esquema `interno` vs. `public` y el cuidado con los disparadores (triggers)
 En Supabase, todo lo que está en el esquema `public` queda potencialmente expuesto como punto de entrada en la API web. Para evitarlo:

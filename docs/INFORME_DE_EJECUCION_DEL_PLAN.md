@@ -135,7 +135,14 @@ una Prestadora carga para conectar otros servicios, como WhatsApp o su software 
 ya no se guardan en la caja de Supabase. Ahora se guardan cifradas con una clave propia de cada
 Prestadora. Una Prestadora no puede leer las de otra, aunque alguien se equivoque al escribir una
 consulta. En la base en la nube no había ninguna cargada, así que no hubo nada que mudar.
-La clave de cada Prestadora la va a generar el sistema solo en el alta, y la va a guardar CeltaTech.
+La clave de cada Prestadora la va a generar el sistema solo en el alta.
+
+**Paso 13, la clave de los respaldos.** Cada Prestadora tiene su propia clave para cifrar sus
+respaldos. Ahora la fabrica el sistema solo, en el primer respaldo de esa Prestadora, y la guarda
+la base en su caja de secretos. Nadie tiene que generarla ni cargarla. Sólo la cuenta de los
+respaldos de esa misma Prestadora puede pedirla, y cada vez que se pide queda anotado. Para abrir o
+restaurar un respaldo ya no hace falta su clave: el programa la pide a la base. Falta la clave de
+las contraseñas de otros servicios, que se guarda de la misma manera.
 
 **Paso 36, la confirmación del teléfono por la oficina.** Salió entera: la lista de números que
 esperaban la confirmación de la oficina, el botón «Confirmar el teléfono» y el contador del menú.
@@ -335,8 +342,6 @@ que no saliera ninguna pantalla nueva:
   maneja usted.
 - Paso 101, renombrar los dos depósitos de respaldo: mueve los respaldos guardados en un servicio
   de afuera.
-- Paso 126, probar una restauración real: necesita la clave privada de los respaldos, que tiene
-  usted.
 - Paso 127, cargar la configuración legal por país: cada texto sale del documento legal del país,
   y el contacto del delegado espera sus designaciones.
 - Paso 129, los documentos de auditoría: incluyen una prueba de seguridad hecha por un tercero.

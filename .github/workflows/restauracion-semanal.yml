@@ -13,11 +13,10 @@ name: Restauración semanal de los respaldos
 # sumadas, sin ningún dato de nadie— queda en el registro de la corrida y como archivo adjunto a
 # ella durante 90 días. Una corrida que no termina `bien` falla, y GitHub avisa.
 #
-# No usa ningún secreto. Las claves privadas de las Prestadoras no se guardan juntas en ningún
-# lado: un secreto con todas sería una llave maestra. La restauración de un respaldo real la corre
-# a mano quien tiene la clave de esa Prestadora, de a una por vez (docs/SECURITY.md). Que esa
-# prueba también sea automática depende de la custodia de claves de CeltaTech, que entrega la
-# clave de una sola Prestadora por vez y deja registro de cada entrega.
+# No usa ningún secreto. La clave para abrir el respaldo de cada Prestadora la guarda la base en
+# su caja de secretos y sólo la entrega a la cuenta de la copia de respaldo de esa Prestadora,
+# dejando registro de cada entrega. La restauración de un respaldo real usa ese mismo camino, de a
+# una Prestadora por vez (docs/SECURITY.md).
 on:
   schedule:
     - cron: '0 9 * * 1' # lunes 06:00 America/Argentina/Buenos_Aires (UTC-3)

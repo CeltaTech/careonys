@@ -65,31 +65,30 @@ tablas y la de depósitos se las pregunta a la base, para que una nueva no quede
 La estructura no se respalda acá: está en el repositorio, que sube a los mismos dos destinos todos
 los días a las 03:00 de Buenos Aires (`.github/workflows/backup-diario.yml`).
 
-**Todo sale cifrado con la clave pública de su Prestadora** (`backend/src/utils/cifradoDeLosRespaldos.js`),
-que está en `CLAVES_PUBLICAS_DE_LOS_RESPALDOS` del backend. La pública cifra y no descifra: quien
-se lleve el backend o los depósitos no lee nada. La privada, una por Prestadora, vive en la caja
-fuerte y en el gestor de contraseñas del Desarrollador, y en ningún lugar al que llegue el sistema.
-Una Prestadora sin clave pública no se respalda esa noche, y el registro lo dice.
+**Todo sale cifrado con la clave pública de su Prestadora** (`backend/src/utils/cifradoDeLosRespaldos.js`).
+La pública cifra y no descifra: quien se lleve los depósitos no lee nada. El par de claves, uno por
+Prestadora, lo fabrica el sistema solo en el primer respaldo de esa Prestadora y lo guarda la caja
+de secretos de la base (Vault). Sólo la cuenta de la copia de esa misma Prestadora lo guarda y lo
+pide; ninguna cuenta alcanza la clave de otra Prestadora. Cada entrega de la privada queda anotada,
+y al borrarse la Prestadora se borra su clave.
 
-**Un respaldo se abre con `backend/scripts/abrir_respaldo.mjs`** y la clave privada de su
-Prestadora. Baja el más nuevo, lo abre y contesta `bien`, `roto` o `no_probado`: `roto` si es de
+**Un respaldo se abre con `backend/scripts/abrir_respaldo.mjs`**, que pide la clave privada a la
+base con la cuenta de la copia de esa Prestadora. Baja el más nuevo, lo abre y contesta `bien`, `roto` o `no_probado`: `roto` si es de
 otra Prestadora o trae alguna fila de otra, y `no_probado` si estaba en orden pero no traía una sola
 fila. Muestra cantidades, nunca una fila. Qué decide cada uno está en
-`backend/src/utils/comprobacionDeRestauracion.js`. Lo corre el Desarrollador, porque pide la clave
-privada.
+`backend/src/utils/comprobacionDeRestauracion.js`. Lo corre quien tiene el entorno del servidor.
 
 **La restauración se prueba de dos maneras, y ninguna junta las claves privadas.** Juntas serían una
-llave maestra.
+llave maestra: cada una se pide de a una Prestadora.
 
 - **Cada semana, sola y sin ninguna clave** (`.github/workflows/restauracion-semanal.yml`). Levanta
   una base desde cero con la siembra de prueba, arma el respaldo de cada Prestadora con el mismo
   código que el respaldo nocturno, lo cifra con una clave de un solo uso, lo restaura en una base
   aparte y la revisa: las mismas filas, ninguna referencia rota, protección por fila en toda tabla.
   Deja la constancia en la corrida durante 90 días. Prueba la cadena entera, no los respaldos reales.
-- **Un respaldo real, a mano y de a una Prestadora** (`backend/scripts/restaurar_respaldo.mjs` con
-  `--clave` y `--archivo`). Lo corre el Desarrollador con la clave privada de esa sola Prestadora, y
-  deja la misma constancia. Que también sea automática depende de la custodia de claves de
-  CeltaTech, que entrega la clave de una sola Prestadora por vez y deja registro de cada entrega.
+- **Un respaldo real, de a una Prestadora** (`backend/scripts/restaurar_respaldo.mjs`). Baja los
+  respaldos del depósito, o abre uno ya bajado con `--prestadora` y `--archivo`, pide a la base la
+  clave de cada Prestadora con la cuenta de su copia y deja la misma constancia.
 
 **Volver a poner un respaldo en la base de trabajo no devuelve historias clínicas ya borradas.**
 El registro de los borrados por vencimiento no viaja en el respaldo. Con las filas cargadas, se corre

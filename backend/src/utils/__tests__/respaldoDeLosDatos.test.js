@@ -48,6 +48,20 @@ const base = createServer((req, res) => {
       res.end(JSON.stringify({ message: 'sin permiso' }));
       return;
     }
+    if (ruta === '/rest/v1/rpc/clave_publica_del_respaldo') {
+      if (sinClave.has(pase.prestadora_id)) {
+        res.writeHead(403);
+        res.end(JSON.stringify({ message: 'sin permiso' }));
+        return;
+      }
+      res.end(JSON.stringify(guardadas[pase.prestadora_id]?.publica ?? null));
+      return;
+    }
+    if (ruta === '/rest/v1/rpc/guardar_la_clave_del_respaldo') {
+      guardadas[pase.prestadora_id] ??= { publica: pedido.cuerpo.p_publica, privada: pedido.cuerpo.p_privada };
+      res.end(JSON.stringify(guardadas[pase.prestadora_id].publica));
+      return;
+    }
     if (ruta === '/rest/v1/rpc/tablas_del_respaldo') {
       res.end(JSON.stringify(['prestadoras', 'clientes']));
       return;
@@ -69,17 +83,28 @@ process.env.SUPABASE_ANON_KEY = 'clave-publica-de-mentira';
 
 const { respaldarLosDatos } = await import('../respaldoDeLosDatos.js');
 
-const privadas = { [UNA]: await generateIdentity(), [OTRA]: await generateIdentity() };
-const claves = { [UNA]: await identityToRecipient(privadas[UNA]), [OTRA]: await identityToRecipient(privadas[OTRA]) };
+// Las claves que guarda la base de mentira, como la de verdad en su caja de secretos.
+let guardadas = {};
+let sinClave = new Set();
+async function conClave() {
+  const privada = await generateIdentity();
+  return { publica: await identityToRecipient(privada), privada };
+}
 
 async function abrir(prestadora, cuerpo) {
   const d = new Decrypter();
-  d.addIdentity(privadas[prestadora]);
+  d.addIdentity(guardadas[prestadora].privada);
   return JSON.parse(gunzipSync(Buffer.from(await d.decrypt(new Uint8Array(cuerpo)))).toString());
 }
 
 after(() => base.close());
-beforeEach(() => { pedidos = []; });
+beforeEach(async () => {
+  pedidos = [];
+  guardadas = { [UNA]: await conClave(), [OTRA]: await conClave() };
+  sinClave = new Set();
+});
+
+const leyoLosDatosDe = (prestadora) => pedidos.some((p) => /\/(tablas|filas)_del_respaldo$/.test(p.ruta) && contenidoDe(p.credencial).prestadora_id === prestadora);
 
 function destino(yaHabia = []) {
   const guardado = new Map(yaHabia.map((k) => [k, Buffer.from('viejo')]));
@@ -98,7 +123,7 @@ describe('el respaldo de los datos', () => {
   it('deja un archivo cifrado por Prestadora, con sus filas y ninguna de la otra, en los dos destinos', async () => {
     const uno = destino();
     const otro = destino();
-    const total = await respaldarLosDatos({ destinos: [uno, otro], avisar: () => {}, claves, ahora: AHORA });
+    const total = await respaldarLosDatos({ destinos: [uno, otro], avisar: () => {}, ahora: AHORA });
 
     assert.equal(total.respaldadas, 2);
     for (const prestadora of [UNA, OTRA]) {
@@ -120,27 +145,38 @@ describe('el respaldo de los datos', () => {
     }
   });
 
-  it('una Prestadora sin clave no se lee ni se sube, y el respaldo termina con error', async () => {
+  it('una Prestadora cuya clave la base no entrega no se lee ni se sube, y el respaldo termina con error', async () => {
+    sinClave.add(UNA);
     const uno = destino();
     await assert.rejects(
-      respaldarLosDatos({ destinos: [uno], avisar: () => {}, claves: { [OTRA]: claves[OTRA] }, ahora: AHORA }),
+      respaldarLosDatos({ destinos: [uno], avisar: () => {}, ahora: AHORA }),
       /1 Prestadoras no se pudieron respaldar/,
     );
     assert.equal(archivoDe(uno, UNA), undefined);
     assert.ok(archivoDe(uno, OTRA));
-    const leyoUNA = pedidos.some((p) => p.ruta.includes('respaldo') && contenidoDe(p.credencial).prestadora_id === UNA);
-    assert.equal(leyoUNA, false, 'leyó los datos de la Prestadora sin clave');
+    assert.equal(leyoLosDatosDe(UNA), false, 'leyó los datos de la Prestadora sin clave');
+  });
+
+  it('a una Prestadora que todavía no tiene clave el sistema le fabrica una, la guarda en la base y cifra con ella', async () => {
+    delete guardadas[UNA];
+    const uno = destino();
+    await respaldarLosDatos({ destinos: [uno], avisar: () => {}, ahora: AHORA });
+    assert.match(guardadas[UNA].publica, /^age1/);
+    const contenido = await abrir(UNA, archivoDe(uno, UNA)[1]);
+    assert.equal(contenido.prestadora, UNA);
+    const guardo = pedidos.find((p) => p.ruta === '/rest/v1/rpc/guardar_la_clave_del_respaldo');
+    assert.equal(contenidoDe(guardo.credencial).prestadora_id, UNA);
+    assert.equal(contenidoDe(guardo.credencial).role, 'copia_de_respaldo');
   });
 
   it('si los dos destinos ya tienen el de hoy, esa Prestadora no se vuelve a leer', async () => {
     const deHoy = `datos/${UNA}/${IDENTIDAD.codigo}_datos_2026-11-11T01-00-00-000Z.json.gz.age`;
     const uno = destino([deHoy]);
     const otro = destino([deHoy]);
-    const total = await respaldarLosDatos({ destinos: [uno, otro], avisar: () => {}, claves, ahora: AHORA });
+    const total = await respaldarLosDatos({ destinos: [uno, otro], avisar: () => {}, ahora: AHORA });
     assert.equal(total.yaEstaban, 1);
     assert.equal(total.respaldadas, 1);
-    const leyoUNA = pedidos.some((p) => p.ruta.includes('respaldo') && contenidoDe(p.credencial).prestadora_id === UNA);
-    assert.equal(leyoUNA, false);
+    assert.equal(leyoLosDatosDe(UNA), false);
   });
 
   it('borra lo vencido de la carpeta de cada Prestadora y deja lo reciente', async () => {
@@ -149,7 +185,7 @@ describe('el respaldo de los datos', () => {
     const reciente = `datos/${UNA}/${IDENTIDAD.codigo}_datos_2026-11-01T03-00-00-000Z.json.gz.age`;
     const uno = destino([vencido, mensual, reciente]);
     const lineas = [];
-    await respaldarLosDatos({ destinos: [uno], avisar: (t) => lineas.push(t), claves, ahora: AHORA });
+    await respaldarLosDatos({ destinos: [uno], avisar: (t) => lineas.push(t), ahora: AHORA });
     assert.equal(uno.guardado.has(vencido), false);
     assert.ok(uno.guardado.has(mensual));
     assert.ok(uno.guardado.has(reciente));

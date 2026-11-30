@@ -23,10 +23,14 @@ const EMITIDA = Math.floor(Date.now() / 1000);
 /**
  * El encabezado `Authorization` de una persona de mentira.
  *
+ * Por omisión entró con su token, porque el Panel no atiende a nadie sin él
+ * (`middleware/requiereRolPanel.js`, «El token es obligatorio en el Panel»). La prueba que quiere
+ * una sesión sin token lo pide con `aal: 'aal1'`.
+ *
  * Se llama después de dejar puesta `SUPABASE_URL`: el emisor de la credencial sale de ahí, igual
  * que en una región de verdad.
  */
-export function sesionDePrueba(usuarioId, { aal = 'aal1', rol = 'authenticated', emisor } = {}) {
+export function sesionDePrueba(usuarioId, { aal = 'aal2', rol = 'authenticated', emisor } = {}) {
   process.env.SUPABASE_ANON_KEY ??= 'clave-publica-de-mentira';
   const ahora = EMITIDA;
   const cabecera = enBase64({ alg: 'HS256', typ: 'JWT' });

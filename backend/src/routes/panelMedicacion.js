@@ -2,7 +2,14 @@ import { Router } from 'express';
 import multer from 'multer';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { clienteDelPedido } from '../db/connection.js';
-import { laViaBloquea, laViaFrenteALosAsignados } from '../utils/medicacionIndicaciones.js';
+import {
+  FUNCION_DEL_AVISO_DE_LA_VIA,
+  laViaBloquea,
+  laViaFrenteALosAsignados,
+  laViaPideElAviso,
+  laViaPideHabilitacion,
+} from '../utils/medicacionIndicaciones.js';
+import { advertenciaVigente, registrarAdvertencia } from '../utils/advertenciaLegal.js';
 import { extensionDeArchivo, rutaDelDocumentoFirmado } from '../utils/archivosSubidos.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { FICHA_NOMBRE, conSuFicha } from '../utils/fichaDelPaciente.js';
@@ -15,6 +22,11 @@ import { pideLaFirma } from '../utils/consentimientoMedicacion.js';
 // asignado se acepta igual. Qué vía puede dar cada tipo de Asistente sale de sus prohibiciones
 // (utils/medicacionIndicaciones.js), y se vuelve a calcular al aceptar: lo que diga el navegador
 // no cuenta.
+//
+// EL AVISO LEGAL DE LA VÍA. Aceptar sin nadie asignado una vía que pide habilitación lleva la
+// advertencia del país. La bandeja dice en cada fila qué advertencia corresponde, el Panel la
+// muestra antes de aceptar con el mismo cartel que las demás, y al aceptar se vuelve a calcular y
+// se anota en el mismo pedido (utils/advertenciaLegal.js). La advertencia nunca frena la aceptación.
 //
 // LA FIRMA. Si la Prestadora la pide, una indicación sin firma cerrada no se acepta. La que el
 // Cliente eligió firmar a mano se imprime desde acá, y al subir el documento firmado queda cerrada.
@@ -72,18 +84,23 @@ panelMedicacionRouter.get('/pendientes', requiereRolPanel, async (req, res) => {
   try {
     const pendientes = await Promise.all(
       data.map(async ({ via, ...indicacion }) => {
-        const bloqueada = laViaBloquea(await laViaFrenteALosAsignados(
+        const frente = await laViaFrenteALosAsignados(
           db,
           req.usuarioPanel.prestadoraId,
           indicacion.pacientes.id,
           indicacion.via_administracion_id
-        ));
+        );
+        const conAviso = laViaPideElAviso(
+          frente,
+          await laViaPideHabilitacion(db, req.usuarioPanel.prestadoraId, indicacion.via_administracion_id)
+        );
         return {
           ...indicacion,
           via_clave: via?.clave ?? null,
           pacientes: conSuFicha(indicacion.pacientes),
           firma: firmaDe.get(indicacion.id) ?? null,
-          bloqueada,
+          bloqueada: laViaBloquea(frente),
+          funcion_de_la_advertencia: conAviso ? FUNCION_DEL_AVISO_DE_LA_VIA : null,
         };
       })
     );
@@ -132,6 +149,18 @@ async function revisar(db, id, estado, motivo = null, motivoClave = null) {
   return data === true;
 }
 
+// La advertencia que corresponde al aceptar, o nada. No resolverla nunca frena la aceptación: sería
+// el producto bloqueando por una razón legal.
+async function advertenciaDeLaVia(db, prestadoraId, frente, viaAdministracionId) {
+  try {
+    if (!laViaPideElAviso(frente, await laViaPideHabilitacion(db, prestadoraId, viaAdministracionId))) return null;
+    return await advertenciaVigente(prestadoraId, FUNCION_DEL_AVISO_DE_LA_VIA);
+  } catch (error) {
+    console.error('No se pudo resolver el aviso legal de la vía:', error?.message);
+    return null;
+  }
+}
+
 panelMedicacionRouter.post('/:id/aceptar', requiereRolPanel, async (req, res) => {
   const prestadoraId = req.usuarioPanel.prestadoraId;
   const db = clienteDelPedido(req);
@@ -142,6 +171,7 @@ panelMedicacionRouter.post('/:id/aceptar', requiereRolPanel, async (req, res) =>
     // Las dos condiciones se vuelven a calcular acá y no se reciben del navegador.
     const frente = await laViaFrenteALosAsignados(db, prestadoraId, indicacion.paciente_id, indicacion.via_administracion_id);
     if (laViaBloquea(frente)) throw new ErrorConMotivo('ningun_asignado_puede_dar_la_via');
+    const advertencia = await advertenciaDeLaVia(db, prestadoraId, frente, indicacion.via_administracion_id);
 
     if (await pideLaFirma({ prestadoraId, db })) {
       const firma = (await firmasDe(db, [indicacion.id])).get(indicacion.id);
@@ -149,6 +179,15 @@ panelMedicacionRouter.post('/:id/aceptar', requiereRolPanel, async (req, res) =>
     }
 
     if (!(await revisar(db, indicacion.id, 'aceptada'))) throw new ErrorConMotivo('no_encontrado');
+    // Se anota después de aceptar: una advertencia sobre algo que no llegó a pasar no es un registro.
+    if (advertencia) {
+      await registrarAdvertencia({
+        prestadoraId,
+        usuarioId: req.usuarioPanel.id,
+        funcionClave: FUNCION_DEL_AVISO_DE_LA_VIA,
+        advertencia,
+      });
+    }
     res.json({ ok: true });
   } catch (err) {
     responderError(res, err);

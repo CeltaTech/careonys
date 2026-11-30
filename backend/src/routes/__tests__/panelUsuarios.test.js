@@ -116,6 +116,7 @@ const baseFalsa = createServer((req, res) => {
       }
       respuesta = cuentaExiste;
     }
+    if (clave === 'POST /rest/v1/rpc/quitar_el_token') respuesta = cuentaExiste;
     if (clave === 'PATCH /rest/v1/usuarios') respuesta = cuentaExiste ? [{ id: CUENTA }] : [];
     if (clave === 'POST /rest/v1/rpc/desactivar_la_cuenta') {
       if (conTurnosGuardiaPorDelante) {
@@ -168,10 +169,10 @@ beforeEach(() => {
   zonaDeLaPrestadora = 'America/Argentina/Buenos_Aires';
 });
 
-async function pedir(metodo, ruta, cuerpo) {
+async function pedir(metodo, ruta, cuerpo, sesion = {}) {
   const respuesta = await fetch(`${RAIZ}${ruta}`, {
     method: metodo,
-    headers: { Authorization: sesionDePrueba(QUIEN_LLAMA), 'Content-Type': 'application/json' },
+    headers: { Authorization: sesionDePrueba(QUIEN_LLAMA, sesion), 'Content-Type': 'application/json' },
     body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
   });
   return { estado: respuesta.status, cuerpo: await respuesta.json() };
@@ -362,6 +363,64 @@ describe('las cuentas desactivadas', () => {
       assert.equal(cuerpo.motivo, motivo);
     });
   }
+});
+
+// El token de una cuenta de coordinación. Quién puede quitarlo y a quién lo decide la base
+// (`quitar_el_token`); acá, el candado del Panel, la credencial con que se le pide y la respuesta.
+describe('el token de una cuenta de coordinación', () => {
+  it('el Administrador lo quita con su propia credencial', async () => {
+    const { estado } = await pedir('POST', `/${CUENTA}/quitar-token`);
+    assert.equal(estado, 200);
+    const baja = llamadas.filter((l) => l.clave === 'POST /rest/v1/rpc/quitar_el_token');
+    assert.equal(baja.length, 1);
+    assert.equal(leerCredencial(baja[0].credencial ?? '')?.sub, QUIEN_LLAMA);
+    assert.equal(leerCredencial(baja[0].credencial ?? '')?.aal, 'aal2');
+    assert.deepEqual(JSON.parse(baja[0].cuerpo), { p_usuario: CUENTA });
+  });
+
+  for (const rol of ['coordinador', 'superadmin']) {
+    it(`un ${rol} no lo quita`, async () => {
+      rolDeQuienLlama = rol;
+      const { estado } = await pedir('POST', `/${CUENTA}/quitar-token`);
+      assert.equal(estado, 403);
+      assert.ok(!llamadas.some((l) => l.clave === 'POST /rest/v1/rpc/quitar_el_token'),
+        'el pedido llegó a la base');
+    });
+  }
+
+  it('si la base no lo quita, se contesta como inexistente', async () => {
+    cuentaExiste = false;
+    const { estado } = await pedir('POST', `/${CUENTA}/quitar-token`);
+    assert.equal(estado, 404);
+  });
+
+  it('un identificador mal formado no llega a la base', async () => {
+    const { estado } = await pedir('POST', '/cualquier-cosa/quitar-token');
+    assert.equal(estado, 404);
+    assert.ok(!llamadas.some((l) => l.clave === 'POST /rest/v1/rpc/quitar_el_token'));
+  });
+});
+
+// El Panel no atiende a nadie que entró sin su token (`middleware/requiereRolPanel.js`).
+describe('sin el token no se atiende', () => {
+  it('el Administrador que entró sólo con la contraseña recibe 403 con su código', async () => {
+    const quitar = await pedir('POST', `/${CUENTA}/quitar-token`, undefined, { aal: 'aal1' });
+    const lista = await pedir('GET', '/desactivadas', undefined, { aal: 'aal1' });
+    for (const r of [quitar, lista]) {
+      assert.equal(r.estado, 403);
+      assert.equal(r.cuerpo.codigo, 'token_requerido');
+    }
+    assert.ok(!llamadas.some((l) => l.clave === 'POST /rest/v1/rpc/quitar_el_token'),
+      'el pedido llegó a la base');
+    assert.ok(!llamadas.some((l) => l.url.searchParams.get('desactivada_en') === 'not.is.null'),
+      'la consulta llegó a la base');
+  });
+
+  it('una sesión sin nivel declarado tampoco pasa', async () => {
+    const { estado, cuerpo } = await pedir('GET', '/desactivadas', undefined, { aal: null });
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.codigo, 'token_requerido');
+  });
 });
 
 // La baja de un Asistente, desde su Legajo. Lo que la base hace cumplir —qué turnos traban y que un

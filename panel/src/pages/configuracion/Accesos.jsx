@@ -10,6 +10,7 @@ import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { con } from '../../lib/textos';
 import { MINUTOS_DE_INACTIVIDAD } from '../../lib/cierrePorInactividad';
+import { MINUTOS_DE_ACCESO_DE_EMERGENCIA } from '../../lib/duracionDelAccesoDeEmergencia';
 import '../../styles/molde-paginas.css';
 
 /* Quién puede hacer qué: los permisos de cada rol y el cierre por inactividad. */
@@ -18,6 +19,7 @@ export function ConfiguracionAccesos() {
     <div className="molde-pila">
       <TabPermisos />
       <SaludVisibleParaTodos />
+      <DuracionDelAccesoDeEmergencia />
       <CierrePorInactividad />
     </div>
   );
@@ -92,6 +94,79 @@ function SaludVisibleParaTodos() {
             </Button>
           </div>
         )}
+      </EstadoLista>
+    </section>
+  );
+}
+
+// Cuántos minutos queda abierto un acceso de emergencia a la información de salud
+// (lib/duracionDelAccesoDeEmergencia.js). El valor de fábrica lo pone la base.
+function DuracionDelAccesoDeEmergencia() {
+  const { t } = useLocale();
+  const [estado, setEstado] = useState('cargando');
+  const [error, setError] = useState(null);
+  const [minutos, setMinutos] = useState('');
+  const [bordes, setBordes] = useState(MINUTOS_DE_ACCESO_DE_EMERGENCIA);
+  const [guardando, setGuardando] = useState(false);
+  const [guardado, setGuardado] = useState(false);
+
+  const recargar = useCallback(async () => {
+    setEstado('cargando');
+    setError(null);
+    try {
+      const resultado = await llamarApi('/duracion-del-acceso-de-emergencia');
+      setMinutos(String(resultado.minutos));
+      if (resultado.bordes) setBordes(resultado.bordes);
+      setEstado('listo');
+    } catch (err) {
+      setError(mensajeDeError(err, t));
+      setEstado('error');
+    }
+  }, [t]);
+
+  useEffect(() => {
+    recargar();
+  }, [recargar]);
+
+  async function guardar() {
+    setGuardando(true);
+    setError(null);
+    setGuardado(false);
+    try {
+      await llamarApi('/duracion-del-acceso-de-emergencia', {
+        method: 'PATCH',
+        body: JSON.stringify({ minutos: Number(minutos) }),
+      });
+      setGuardado(true);
+    } catch (err) {
+      setError(mensajeDeError(err, t));
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <section className="panel-tarjeta">
+      {estado === 'listo' && error && <Alert variant="error">{error}</Alert>}
+      {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
+      <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
+        <div className="molde-formgrid">
+          <FormField
+            label={t.configuracion.acceso_de_emergencia_minutos}
+            name="minutos_de_acceso_de_emergencia"
+            type="number"
+            min={bordes.minimo}
+            max={bordes.maximo}
+            step={1}
+            value={minutos}
+            onChange={(e) => { setMinutos(e.target.value); setGuardado(false); }}
+          />
+        </div>
+        <div className="molde-acciones">
+          <Button onClick={guardar} disabled={guardando}>
+            {guardando ? t.comun.guardando : t.comun.guardar}
+          </Button>
+        </div>
       </EstadoLista>
     </section>
   );

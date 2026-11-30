@@ -198,6 +198,7 @@ const DATOS = {
   salida_con_el_paciente_excedida: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], minutos: 120 },
   salida_con_el_paciente_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', motivo: 'Consulta médica' },
   vuelta_con_el_paciente_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00' },
+  historias_clinicas_vencidas: { cantidad: '3' },
 };
 
 // Sin esto, un mensaje que existe en castellano y no en portugués saldría en castellano sin que

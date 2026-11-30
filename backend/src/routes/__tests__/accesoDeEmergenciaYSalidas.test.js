@@ -305,3 +305,96 @@ describe('las aplicaciones reciben el cierre por inactividad de su Prestadora', 
     assert.equal(await cierrePorInactividadDelPedido(baseDe({ data: null, error: null }).consulta, null), null);
   });
 });
+
+// LA LISTA DE LOS ACCESOS DE EMERGENCIA QUE SE ABRIERON. Sólo la administración la ve, se lee con
+// la sesión de quien pide y acotada a su Prestadora, trae quién, Paciente, motivo, desde y hasta,
+// y deja su renglón en el registro de actividad. Qué daría con el sistema roto: leída con el
+// trabajo de la Prestadora, la credencial no es la de la sesión; abierta al Coordinador, contesta
+// 200; sin anotar, no hay renglón.
+describe('la lista de los accesos de emergencia', () => {
+  const QUIEN_ABRIO = '77777777-7777-4777-8777-777777777777';
+  let rolDeQuienEntra = 'admin_prestadora';
+
+  beforeEach(() => {
+    rolDeQuienEntra = 'admin_prestadora';
+    // La misma tabla contesta dos preguntas: quién entra, con su rol, y los nombres de la lista.
+    respuestas.set('GET /rest/v1/usuarios', ({ url }) => ((url.searchParams.get('select') ?? '').includes('rol')
+      ? [{ id: CUENTA_PANEL, rol: rolDeQuienEntra, prestadora_id: PRESTADORA }]
+      : [{ id: QUIEN_ABRIO, nombre: 'Persona Inventada' }]));
+    respuestas.set('GET /rest/v1/accesos_de_emergencia', () => [{
+      id: ACCESO,
+      usuario_id: QUIEN_ABRIO,
+      paciente_id: PACIENTE,
+      motivo: 'Motivo inventado para la prueba',
+      desde: '2026-11-17T12:00:00Z',
+      hasta: '2026-11-17T13:00:00Z',
+    }]);
+    respuestas.set('GET /rest/v1/pacientes', () => [
+      { id: PACIENTE, persona: { nombre_visible: 'Paciente Inventado' } },
+    ]);
+  });
+
+  const lecturaDeLaLista = () => llamadas.find((l) => l.clave === 'GET /rest/v1/accesos_de_emergencia');
+
+  it('a la administración le contesta quién, Paciente, motivo, desde y hasta', async () => {
+    const { estado, cuerpo } = await pedir('GET', '/emergencia', { cuenta: CUENTA_PANEL });
+    assert.equal(estado, 200);
+    assert.deepEqual(cuerpo, {
+      accesos: [{
+        id: ACCESO,
+        persona: 'Persona Inventada',
+        paciente: 'Paciente Inventado',
+        motivo: 'Motivo inventado para la prueba',
+        desde: '2026-11-17T12:00:00Z',
+        hasta: '2026-11-17T13:00:00Z',
+      }],
+    });
+  });
+
+  it('lee con la sesión de quien pide, acotada a su Prestadora', async () => {
+    await pedir('GET', '/emergencia', { cuenta: CUENTA_PANEL });
+    const lectura = lecturaDeLaLista();
+    assert.ok(lectura, 'no se leyó la lista');
+    assert.equal(lectura.credencial?.role, 'authenticated');
+    assert.equal(lectura.credencial?.sub, CUENTA_PANEL);
+    assert.equal(lectura.url.searchParams.get('prestadora_id'), `eq.${PRESTADORA}`);
+  });
+
+  it('deja su renglón en el registro de actividad, sin el motivo', async () => {
+    await pedir('GET', '/emergencia', { cuenta: CUENTA_PANEL });
+    const [renglon] = renglones();
+    assert.ok(renglon, 'no quedó renglón');
+    const fila = Array.isArray(renglon) ? renglon[0] : renglon;
+    assert.equal(fila.accion, 'consulta_del_registro_de_accesos');
+    assert.equal(fila.usuario_id, CUENTA_PANEL);
+    assert.equal(fila.prestadora_id, PRESTADORA);
+    assert.ok(!JSON.stringify(fila).includes('Motivo inventado'));
+  });
+
+  it('si el renglón no se pudo escribir, no entrega nada', async () => {
+    respuestas.set('POST /rest/v1/registro_actividad', () => ({ errorDeLaBase: { code: 'XX000', message: 'falla inventada' } }));
+    const { estado, cuerpo } = await pedir('GET', '/emergencia', { cuenta: CUENTA_PANEL });
+    assert.notEqual(estado, 200);
+    assert.ok(!JSON.stringify(cuerpo).includes('Motivo inventado'));
+  });
+
+  it('al Coordinador no le contesta, y no lee la lista', async () => {
+    rolDeQuienEntra = 'coordinador';
+    const { estado } = await pedir('GET', '/emergencia', { cuenta: CUENTA_PANEL });
+    assert.equal(estado, 403);
+    assert.equal(lecturaDeLaLista(), undefined);
+  });
+
+  it('sin sesión no contesta', async () => {
+    const { estado } = await pedir('GET', '/emergencia');
+    assert.equal(estado, 401);
+    assert.equal(lecturaDeLaLista(), undefined);
+  });
+
+  it('sin accesos abiertos contesta la lista vacía', async () => {
+    respuestas.set('GET /rest/v1/accesos_de_emergencia', () => []);
+    const { estado, cuerpo } = await pedir('GET', '/emergencia', { cuenta: CUENTA_PANEL });
+    assert.equal(estado, 200);
+    assert.deepEqual(cuerpo, { accesos: [] });
+  });
+});

@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabaseClient';
 import { anotarActividad } from '../lib/ultimaActividad';
 import { anotarFinDeSesion, CAUSAS_DE_FIN_DE_SESION } from '../lib/finDeSesion';
 import { llamarApiPanel } from '../lib/apiPanel';
+import { estadoDelToken } from '../lib/token';
+import { ROLES_PANEL } from '../lib/roles';
 
 const AuthContext = createContext(null);
 
@@ -55,6 +57,9 @@ export function AuthProvider({ children }) {
   // en vez de un error (`celtatech/CLAUDE.md` §5, todo control de acceso falla cerrado).
   const [estado, setEstado] = useState('cargando');
   const cargando = estado === 'cargando';
+  // Si la sesión ya escribió el token (`lib/token.js`). Nulo sin sesión o para quien no es del
+  // Panel. Mientras se vuelve a leer queda el valor anterior: la pantalla espera por `estado`.
+  const [estadoToken, setEstadoToken] = useState(null);
 
   useEffect(() => {
     let activo = true;
@@ -84,7 +89,14 @@ export function AuthProvider({ children }) {
       } catch {
         traido = { usuario: null, fallo: true };
       }
+      // El token se mira con el usuario, y antes de dar la sesión por lista: ninguna pantalla del
+      // Panel se dibuja sin saber si ya se escribió.
+      let token = null;
+      if (!traido.fallo && traido.usuario && ROLES_PANEL.includes(traido.usuario.rol)) {
+        token = await estadoDelToken(supabase.auth.mfa);
+      }
       if (!activo) return;
+      setEstadoToken(token);
       if (traido.fallo) {
         // El usuario anterior no queda puesto: con la lectura fallada no se sabe quién está
         // mirando, y dejar el de antes sería contestar con un dato de otra sesión.
@@ -104,6 +116,7 @@ export function AuthProvider({ children }) {
         cargarUsuario(nuevaSesion.user.id);
       } else {
         setUsuario(null);
+        setEstadoToken(null);
         setEstado('listo');
       }
     });
@@ -153,9 +166,16 @@ export function AuthProvider({ children }) {
     setUsuario(traido.usuario);
   }
 
+  // Volver a mirar el token sin salir y entrar: al confirmarlo, y al cambiar de teléfono.
+  async function refrescarToken() {
+    const nuevo = await estadoDelToken(supabase.auth.mfa);
+    setEstadoToken(nuevo);
+    return nuevo;
+  }
+
   return (
     <AuthContext.Provider
-      value={{ session, usuario, estado, cargando, login, logout, cerrarPorInactividad, refrescarUsuario }}
+      value={{ session, usuario, estado, cargando, estadoToken, login, logout, cerrarPorInactividad, refrescarUsuario, refrescarToken }}
     >
       {children}
     </AuthContext.Provider>

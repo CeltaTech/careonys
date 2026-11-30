@@ -78,6 +78,24 @@ fila. Muestra cantidades, nunca una fila. Qué decide cada uno está en
 `backend/src/utils/comprobacionDeRestauracion.js`. Lo corre el Desarrollador, porque pide la clave
 privada.
 
+**La restauración se prueba de dos maneras, y ninguna junta las claves privadas.** Juntas serían una
+llave maestra.
+
+- **Cada semana, sola y sin ninguna clave** (`.github/workflows/restauracion-semanal.yml`). Levanta
+  una base desde cero con la siembra de prueba, arma el respaldo de cada Prestadora con el mismo
+  código que el respaldo nocturno, lo cifra con una clave de un solo uso, lo restaura en una base
+  aparte y la revisa: las mismas filas, ninguna referencia rota, protección por fila en toda tabla.
+  Deja la constancia en la corrida durante 90 días. Prueba la cadena entera, no los respaldos reales.
+- **Un respaldo real, a mano y de a una Prestadora** (`backend/scripts/restaurar_respaldo.mjs` con
+  `--clave` y `--archivo`). Lo corre el Desarrollador con la clave privada de esa sola Prestadora, y
+  deja la misma constancia. Que también sea automática depende de la custodia de claves de
+  CeltaTech, que entrega la clave de una sola Prestadora por vez y deja registro de cada entrega.
+
+**Volver a poner un respaldo en la base de trabajo no devuelve historias clínicas ya borradas.**
+El registro de los borrados por vencimiento no viaja en el respaldo. Con las filas cargadas, se corre
+`interno.reaplicar_borrados_de_historia_clinica('<Prestadora>')` por cada Prestadora restaurada, y
+vuelve a borrar lo que ya se había borrado. Lo escrito después del borrado se queda.
+
 ### Si hay que dejar el servicio de identidad de Supabase
 
 No hay ninguna decisión de migrar. Esto es lo que se hace si Supabase deja de servir para

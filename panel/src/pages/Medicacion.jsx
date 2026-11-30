@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale } from '../i18n/LocaleContext';
 import { T } from '../i18n/translations';
 import { llamadorDe } from '../lib/apiPanel';
+import { useAdvertenciaLegal } from '../context/AdvertenciaLegalContext';
+import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
 import { useModalAccesible } from '../hooks/useModalAccesible';
 import { Button } from '../components/ui/Button';
 import { PieDeFirmas } from '../components/ui/PieDeFirmas';
@@ -19,6 +21,8 @@ const MOTIVO_VIA = 'ningun_asignado_puede_dar_la_via';
 
 export function Medicacion() {
   const { t } = useLocale();
+  const prestadoraId = usePrestadoraActual();
+  const { verificarAntesDeActivar } = useAdvertenciaLegal();
   const [pendientes, setPendientes] = useState([]);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
@@ -60,7 +64,17 @@ export function Medicacion() {
     }
   }
 
+  // La advertencia legal va antes de aceptar, con el mismo cartel que las demás: sirve para decidir.
+  // La anota el backend en el mismo pedido que acepta.
   async function aceptar(fila) {
+    if (fila.funcion_de_la_advertencia) {
+      const respuesta = await verificarAntesDeActivar(prestadoraId, fila.funcion_de_la_advertencia);
+      if (respuesta === 'error') {
+        setError(t.comun.error_generico);
+        return;
+      }
+      if (respuesta !== 'seguir') return;
+    }
     if (await ejecutar(fila, () => llamarApi(`/${fila.id}/aceptar`, { method: 'POST' }))) recargar();
   }
 

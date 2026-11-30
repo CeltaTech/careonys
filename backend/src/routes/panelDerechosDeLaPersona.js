@@ -6,6 +6,8 @@ import { clienteDelPedido } from '../db/connection.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { ACCION_EXPORTACION, registrarActividadSinFalta } from '../utils/registroDeActividad.js';
 import { DERECHOS_DE_LA_PERSONA } from '../i18n/derechosDeLaPersona.js';
+import { derechosQueSePuedenPedir } from '../utils/derechosQueSePuedenPedir.js';
+import { normalizarIdioma } from '../i18n/idiomas.js';
 import { datosDeLaPersona } from '../utils/datosDeLaPersona.js';
 
 // LO QUE UNA PERSONA PIDE SOBRE SUS DATOS, visto desde el Panel. Lo maneja sólo la administración
@@ -32,8 +34,22 @@ function motivoDeLaBase(error) {
   return new Error(error?.message ?? 'error de la base');
 }
 
+// El plazo viene con sus días de aviso: desde ahí la pantalla marca la solicitud que está por vencer.
 const COLUMNAS = 'id, persona_id, tipo, recibida_en, vence_en, estado, respondida_en, cargada_en, '
-  + 'persona:personas(nombre, apellido)';
+  + 'persona:personas(nombre, apellido, nombre_visible), plazo:plazos_de_respuesta_de_derechos(dias_de_aviso)';
+
+// Los derechos que se pueden pedir, en el orden del catálogo de la base y con su nombre en el idioma
+// de quien mira. Va antes que toda ruta con identificador.
+panelDerechosDeLaPersonaRouter.get('/tipos', ...deLaAdministracion, async (req, res) => {
+  try {
+    const { data, error } = await derechosQueSePuedenPedir(
+      clienteDelPedido(req), normalizarIdioma(req.query.idioma), req.usuarioPanel.prestadoraId);
+    if (error) throw motivoDeLaBase(error);
+    res.json(data);
+  } catch (err) {
+    responderError(res, err);
+  }
+});
 
 // Cargar una solicitud. La fecha en que se recibió es opcional: sin ella, ahora.
 panelDerechosDeLaPersonaRouter.post('/', ...deLaAdministracion, async (req, res) => {

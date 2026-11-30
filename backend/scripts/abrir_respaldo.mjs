@@ -32,11 +32,10 @@
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
-import { Decrypter } from 'age-encryption';
 import { S3Client, ListObjectsV2Command, GetObjectCommand } from '@aws-sdk/client-s3';
 import { elegirElUltimoRespaldo, revisarElRespaldo } from '../src/utils/comprobacionDeRestauracion.js';
+import { clavesPrivadasDelTexto, descifrarElArchivo } from '../src/utils/restauracionDelRespaldo.js';
 
-const CLAVE_PRIVADA = /AGE-SECRET-KEY-1[0-9A-Z]+/g;
 const PRESTADORA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function opciones(argumentos) {
@@ -83,18 +82,11 @@ async function main() {
     throw new Error('Para los datos, falta --prestadora. Para un archivo de la copia, faltan --archivo y --salida.');
   }
 
-  const privadas = (await readFile(o.clave, 'utf8')).match(CLAVE_PRIVADA) ?? [];
+  const privadas = clavesPrivadasDelTexto(await readFile(o.clave, 'utf8'));
   if (privadas.length === 0) throw new Error('El archivo de la clave no tiene ninguna clave privada.');
-  const descifrador = new Decrypter();
-  for (const privada of privadas) descifrador.addIdentity(privada);
 
   const cifrado = o.archivo ? await readFile(o.archivo) : await bajarElUltimo(o.prestadora);
-  let abierto;
-  try {
-    abierto = Buffer.from(await descifrador.decrypt(new Uint8Array(cifrado)));
-  } catch {
-    throw new Error('No se pudo abrir: el archivo no está cifrado con ninguna de esas claves, o está dañado.');
-  }
+  const abierto = await descifrarElArchivo(cifrado, privadas);
 
   if (!o.prestadora) {
     await writeFile(o.salida, abierto);

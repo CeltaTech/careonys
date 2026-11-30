@@ -1,9 +1,15 @@
 import { Router } from 'express';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
-import { clienteDelPedido } from '../db/connection.js';
+import { clienteDelPedido, enLaPrestadora } from '../db/connection.js';
 import { esIdentificador } from '../utils/intercambioDeFacturacion.js';
-import { yaQuedoRegistrado } from '../utils/registroDeActividad.js';
+import { esAdminOSuperior } from '../utils/roles.js';
+import { responderError } from '../utils/errorConMotivo.js';
+import {
+  yaQuedoRegistrado,
+  registrarActividadSinFalta,
+  ACCION_CONSULTA_DEL_REGISTRO_DE_ACCESOS,
+} from '../utils/registroDeActividad.js';
 
 /* El acceso de emergencia a la información de salud.
    ==================================================
@@ -54,4 +60,75 @@ panelAccesoDeEmergenciaRouter.post('/', requiereRolPanel, exigirOrganizacionActi
   // La constancia ya la dejó la base, en la misma operación que abrió el acceso.
   yaQuedoRegistrado(res);
   return res.status(201).json({ id: data.id, hasta: data.hasta });
+});
+
+// LOS ACCESOS DE EMERGENCIA QUE SE ABRIERON, para que la administración los revise.
+//
+// Sólo la administración, y sólo los de su Prestadora: se leen con la sesión de quien pide, y la
+// base los acota a la Prestadora de la sesión. El nombre de cada persona se lee con el trabajo de
+// la Prestadora, porque con la sesión cada persona lee sólo su propia fila de usuarios.
+//
+// Ver esta lista deja su renglón en el registro de actividad, como cualquier vista del registro
+// de accesos: el motivo puede describir la salud del Paciente. Si el renglón no se pudo escribir,
+// no se entrega nada.
+const TOPE_DE_ACCESOS = 500;
+
+panelAccesoDeEmergenciaRouter.get('/', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+  const { rol, prestadoraId } = req.usuarioPanel;
+  if (!esAdminOSuperior(rol) || !prestadoraId) {
+    return res.status(403).json({ error: 'sin_permiso', motivo: 'sin_permiso' });
+  }
+
+  try {
+    const db = clienteDelPedido(req);
+    const { data: filas, error } = await db
+      .from('accesos_de_emergencia')
+      .select('id, usuario_id, paciente_id, motivo, desde, hasta')
+      .eq('prestadora_id', prestadoraId)
+      .order('desde', { ascending: false })
+      .limit(TOPE_DE_ACCESOS);
+    if (error) throw error;
+    const accesos = filas ?? [];
+
+    const idsPacientes = [...new Set(accesos.map((a) => a.paciente_id).filter(Boolean))];
+    const pacientePorId = new Map();
+    if (idsPacientes.length) {
+      const { data, error: errorPacientes } = await db
+        .from('pacientes')
+        .select('id, persona:personas!pacientes_persona_de_la_misma_prestadora(nombre_visible)')
+        .in('id', idsPacientes);
+      if (errorPacientes) throw errorPacientes;
+      for (const p of data ?? []) pacientePorId.set(p.id, p.persona?.nombre_visible ?? null);
+    }
+
+    const idsUsuarios = [...new Set(accesos.map((a) => a.usuario_id).filter(Boolean))];
+    const personaPorId = new Map();
+    if (idsUsuarios.length) {
+      const { data, error: errorUsuarios } = await enLaPrestadora(prestadoraId, 'nombres de los accesos de emergencia', (conexion) => conexion
+        .from('usuarios')
+        .select('id, nombre')
+        .eq('prestadora_id', prestadoraId)
+        .in('id', idsUsuarios));
+      if (errorUsuarios) throw errorUsuarios;
+      for (const u of data ?? []) personaPorId.set(u.id, u.nombre ?? null);
+    }
+
+    await registrarActividadSinFalta(req.usuarioPanel, ACCION_CONSULTA_DEL_REGISTRO_DE_ACCESOS, {
+      tablaAfectada: 'accesos_de_emergencia',
+      detalle: { vista: 'accesos_de_emergencia' },
+    });
+
+    res.json({
+      accesos: accesos.map((a) => ({
+        id: a.id,
+        persona: personaPorId.get(a.usuario_id) ?? null,
+        paciente: pacientePorId.get(a.paciente_id) ?? null,
+        motivo: a.motivo,
+        desde: a.desde,
+        hasta: a.hasta,
+      })),
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
 });

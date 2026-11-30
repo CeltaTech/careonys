@@ -2,6 +2,7 @@ import { enLaPrestadora } from '../db/connection.js';
 import { notificarCoordinador } from './whatsapp.js';
 import { mensajeDelSistema } from '../i18n/avisos.js';
 import { idiomaDeLaPrestadora } from '../i18n/idiomaDeLaPrestadora.js';
+import { formatearImporte } from './dinero.js';
 
 // LA BAJA DE UN SERVICIO CON DEUDA.
 //
@@ -27,8 +28,7 @@ export async function avisarLaBajaConDeuda(prestadoraId, bajaId) {
     const idioma = await enLaPrestadora(prestadoraId, TRABAJO, (db) => idiomaDeLaPrestadora(db, prestadoraId));
 
     for (const aviso of avisos) {
-      const importe = new Intl.NumberFormat(idioma, { style: 'currency', currency: aviso.moneda })
-        .format(Number(aviso.importe));
+      const importe = formatearImporte(aviso.importe, aviso.moneda, idioma);
       await notificarCoordinador({
         evento: 'baja_servicio_con_deuda',
         prestadoraId,

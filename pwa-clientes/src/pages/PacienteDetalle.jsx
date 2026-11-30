@@ -12,6 +12,7 @@ import EnlaceAlMapa from '../components/EnlaceAlMapa';
 import AvisoInstruccionPendiente from '../components/AvisoInstruccionPendiente';
 import TarjetaAcciones from '../components/TarjetaAcciones';
 import TarjetaSignosVitales from '../components/TarjetaSignosVitales';
+import AccesosALaSaludDelPaciente from '../components/AccesosALaSaludDelPaciente';
 import PacienteSinAsistente from '../components/PacienteSinAsistente';
 
 // Lo mismo que espera la aplicación del Asistente entre un punto y el siguiente: pedir más
@@ -183,6 +184,9 @@ export default function PacienteDetalle() {
       )}
 
       {puedeVer('persona_autorizada_ficha_del_paciente') && <TarjetaSignosVitales pacienteId={id} />}
+
+      {/* La misma condición que pone la base: el titular, o quien puede ver los datos del Paciente. */}
+      {puedeVer('persona_autorizada_ficha_del_paciente') && <AccesosALaSaludDelPaciente pacienteId={id} />}
 
       {/* Ver turnos de guardia va primero a propósito: arriba se ve un solo turno de guardia, y la pregunta que
           sigue siempre es qué pasa el resto de la semana. */}

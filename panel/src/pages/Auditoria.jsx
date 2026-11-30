@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useLocale } from '../i18n/LocaleContext';
 import { Cabecera } from '../components/ui/Cabecera';
 import { supabase } from '../lib/supabaseClient';
@@ -9,7 +10,13 @@ import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { armarCsv, bajarCsv } from '../lib/exportarCsv';
 import { encabezadosDelRegistroDeAccesos, renglonDelRegistroDeAccesos } from '../lib/planillaDelRegistroDeAccesos';
+import { RevisionDelRegistro } from './auditoria/RevisionDelRegistro';
+import { AccesosDeEmergencia } from './auditoria/AccesosDeEmergencia';
+import { PedidosDeDerechos } from './auditoria/PedidosDeDerechos';
+import { IncidentesDeSeguridad } from './auditoria/IncidentesDeSeguridad';
+import { ConservacionDeDatos } from './auditoria/ConservacionDeDatos';
 import '../styles/molde-paginas.css';
+import './tarjetas.css';
 import { fechaYHoraDelMomento } from '../lib/horarios';
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -73,11 +80,73 @@ function RegistroDeAccesosPorBorrar() {
   );
 }
 
+// Las pestañas de la página, en el orden en que se muestran. La elegida viaja en la dirección
+// (`?pestania=`), para que un enlace o el botón de volver abran la misma.
+export const PESTANIAS_DE_AUDITORIA = [
+  'registro',
+  'revision',
+  'accesos_de_emergencia',
+  'pedidos_de_derechos',
+  'incidentes_de_seguridad',
+  'conservacion_de_datos',
+];
+
+export function pestaniaDeAuditoria(valor) {
+  return PESTANIAS_DE_AUDITORIA.includes(valor) ? valor : PESTANIAS_DE_AUDITORIA[0];
+}
+
+export function Auditoria() {
+  const { t } = useLocale();
+  const [parametros, setParametros] = useSearchParams();
+  const pestania = pestaniaDeAuditoria(parametros.get('pestania'));
+
+  function elegir(otra) {
+    setParametros((actuales) => {
+      const nuevos = new URLSearchParams(actuales);
+      if (otra === PESTANIAS_DE_AUDITORIA[0]) nuevos.delete('pestania');
+      else nuevos.set('pestania', otra);
+      return nuevos;
+    });
+  }
+
+  return (
+    <div>
+      <Cabecera titulo={t.auditoria.titulo} />
+
+      <div className="molde-pila">
+        <section className="panel-tarjeta">
+          <div className="panel-tabs" role="tablist">
+            {PESTANIAS_DE_AUDITORIA.map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={pestania === id}
+                className={`panel-tab ${pestania === id ? 'panel-tab-activo' : ''}`}
+                onClick={() => elegir(id)}
+              >
+                {t.auditoria[`pestania_${id}`]}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {pestania === 'registro' && <RegistroDeAuditoria />}
+        {pestania === 'revision' && <RevisionDelRegistro />}
+        {pestania === 'accesos_de_emergencia' && <AccesosDeEmergencia />}
+        {pestania === 'pedidos_de_derechos' && <PedidosDeDerechos />}
+        {pestania === 'incidentes_de_seguridad' && <IncidentesDeSeguridad />}
+        {pestania === 'conservacion_de_datos' && <ConservacionDeDatos />}
+      </div>
+    </div>
+  );
+}
+
 // Lectura del registro de los accesos (auditoria_de_accesos) y del registro de actividad de la
 // Prestadora. El alcance lo decide el backend, no esta pantalla: se ve el registro de una sola
 // Organización. El porqué está escrito en `backend/src/routes/panelAuditoria.js`, que es donde
 // vive el filtro.
-export function Auditoria() {
+function RegistroDeAuditoria() {
   const { t, locale } = useLocale();
   const [eventos, setEventos] = useState([]);
   const [estado, setEstado] = useState('cargando');
@@ -137,79 +206,75 @@ export function Auditoria() {
   }
 
   return (
-    <div>
-      <Cabecera titulo={t.auditoria.titulo} />
-
-      <div className="molde-pila">
-        <RegistroDeAccesosPorBorrar />
-        <section className="panel-tarjeta">
-          <div className="panel-tarjeta-titulo">
-            <h2>{t.auditoria.titulo}</h2>
-            {estado === 'listo' && <span className="panel-mini">{eventos.length}</span>}
-          </div>
-          <EstadoLista
-            estado={estado}
-            error={error}
-            vacio={estado === 'listo' && eventos.length === 0}
-            recargar={recargar}
-          >
-            <table className="panel-tabla">
-              <thead>
-                <tr>
-                  <th>{t.auditoria.col_fecha}</th>
-                  <th>{t.auditoria.col_admin}</th>
-                  <th>{t.auditoria.col_prestadora}</th>
-                  <th>{t.auditoria.col_evento}</th>
+    <>
+      <RegistroDeAccesosPorBorrar />
+      <section className="panel-tarjeta">
+        <div className="panel-tarjeta-titulo">
+          <h2>{t.auditoria.titulo}</h2>
+          {estado === 'listo' && <span className="panel-mini">{eventos.length}</span>}
+        </div>
+        <EstadoLista
+          estado={estado}
+          error={error}
+          vacio={estado === 'listo' && eventos.length === 0}
+          recargar={recargar}
+        >
+          <table className="panel-tabla">
+            <thead>
+              <tr>
+                <th>{t.auditoria.col_fecha}</th>
+                <th>{t.auditoria.col_admin}</th>
+                <th>{t.auditoria.col_prestadora}</th>
+                <th>{t.auditoria.col_evento}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {eventos.map((evento) => (
+                <tr key={evento.id}>
+                  <td className="panel-mini">{fechaYHoraDelMomento(evento.created_at, locale)}</td>
+                  <td><b>{evento.usuarios?.nombre || '—'}</b></td>
+                  <td>{evento.prestadoras?.nombre_fantasia || '—'}</td>
+                  <td>{descripcionEvento(evento)}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {eventos.map((evento) => (
-                  <tr key={evento.id}>
-                    <td className="panel-mini">{fechaYHoraDelMomento(evento.created_at, locale)}</td>
-                    <td><b>{evento.usuarios?.nombre || '—'}</b></td>
-                    <td>{evento.prestadoras?.nombre_fantasia || '—'}</td>
-                    <td>{descripcionEvento(evento)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </EstadoLista>
-        </section>
+              ))}
+            </tbody>
+          </table>
+        </EstadoLista>
+      </section>
 
-        <section className="panel-tarjeta">
-          <div className="panel-tarjeta-titulo">
-            <h2>{t.auditoria.actividad_titulo}</h2>
-            {estadoActividad === 'listo' && <span className="panel-mini">{actividad.length}</span>}
-          </div>
-          <EstadoLista
-            estado={estadoActividad}
-            error={errorActividad}
-            vacio={estadoActividad === 'listo' && actividad.length === 0}
-            recargar={recargarActividad}
-          >
-            <table className="panel-tabla">
-              <thead>
-                <tr>
-                  <th>{t.auditoria.col_fecha}</th>
-                  <th>{t.auditoria.col_admin}</th>
-                  <th>{t.auditoria.col_accion}</th>
-                  <th>{t.auditoria.col_que_cambio}</th>
+      <section className="panel-tarjeta">
+        <div className="panel-tarjeta-titulo">
+          <h2>{t.auditoria.actividad_titulo}</h2>
+          {estadoActividad === 'listo' && <span className="panel-mini">{actividad.length}</span>}
+        </div>
+        <EstadoLista
+          estado={estadoActividad}
+          error={errorActividad}
+          vacio={estadoActividad === 'listo' && actividad.length === 0}
+          recargar={recargarActividad}
+        >
+          <table className="panel-tabla">
+            <thead>
+              <tr>
+                <th>{t.auditoria.col_fecha}</th>
+                <th>{t.auditoria.col_admin}</th>
+                <th>{t.auditoria.col_accion}</th>
+                <th>{t.auditoria.col_que_cambio}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {actividad.map((fila) => (
+                <tr key={fila.id}>
+                  <td className="panel-mini">{fechaYHoraDelMomento(fila.created_at, locale)}</td>
+                  <td><b>{fila.usuarios?.nombre || (fila.usuario_id ? '—' : t.clientes.accesos_salud.sistema)}</b></td>
+                  <td>{nombreDeLaAccion(fila, t)}</td>
+                  <td>{queCambio(fila, t)}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {actividad.map((fila) => (
-                  <tr key={fila.id}>
-                    <td className="panel-mini">{fechaYHoraDelMomento(fila.created_at, locale)}</td>
-                    <td><b>{fila.usuarios?.nombre || (fila.usuario_id ? '—' : t.clientes.accesos_salud.sistema)}</b></td>
-                    <td>{nombreDeLaAccion(fila, t)}</td>
-                    <td>{queCambio(fila, t)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </EstadoLista>
-        </section>
-      </div>
-    </div>
+              ))}
+            </tbody>
+          </table>
+        </EstadoLista>
+      </section>
+    </>
   );
 }

@@ -6,10 +6,11 @@ import { useEmpresa } from '../../context/EmpresaContext';
 import { zonaHorariaAnotada } from '../../lib/horarios';
 import { useLocale } from '../../i18n/LocaleContext';
 import { esAdminOSuperior, ROLES_PANEL } from '../../lib/roles';
+import { ESTADO_DEL_TOKEN } from '../../lib/token';
 import { Alert } from '../ui/Alert';
 
 export function ProtectedRoute({ children, soloAdmin = false, roles = null, permiso = null, modalidad = null }) {
-  const { session, usuario, estado: estadoSesion } = useAuth();
+  const { session, usuario, estado: estadoSesion, estadoToken } = useAuth();
   const { puede, estado: estadoPermisos } = usePermisos();
   const { tieneModalidad, estado: estadoModalidades } = useModalidades();
   const { estado: estadoEmpresa } = useEmpresa();
@@ -39,6 +40,11 @@ export function ProtectedRoute({ children, soloAdmin = false, roles = null, perm
   if (!session || !usuario || !ROLES_PANEL.includes(usuario.rol)) {
     return <Navigate to="/login" replace />;
   }
+
+  // EL TOKEN ES OBLIGATORIO EN EL PANEL (`lib/token.js`). Sin haberlo escrito no se abre ninguna
+  // pantalla: se lo configura o se lo pide. Falla cerrado: lo que no sea «ya lo escribió» no pasa.
+  if (estadoToken === ESTADO_DEL_TOKEN.ERROR) return mensajeDeFalla();
+  if (estadoToken !== ESTADO_DEL_TOKEN.OK) return <Navigate to="/token" replace />;
 
   // El reloj de la Prestadora. Toda pantalla del Panel cuenta «hoy» y los turnos de guardia con la
   // zona horaria de la Prestadora (lib/horarios.js), que llega con su fila. Mientras no llega no

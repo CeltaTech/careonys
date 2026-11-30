@@ -73,7 +73,7 @@ const documento = (persona, estado) => `
           ${estado === 'cerrado' ? "'documento_firmado', now()" : 'NULL, NULL'}, '${ADMINISTRADOR}');`;
 
 const comoAdministrador = (usuario) => `
-  PERFORM set_config('request.jwt.claims', '{"sub":"${usuario}","role":"authenticated"}', true);
+  PERFORM set_config('request.jwt.claims', '{"sub":"${usuario}","role":"authenticated","aal":"aal2"}', true);
   PERFORM set_config('request.jwt.claim.sub', '${usuario}', true);`;
 
 const SQL = `

@@ -60,7 +60,10 @@ export function revisarElRespaldo(contenido, prestadoraEsperada) {
     filasPorTabla[tabla] = lista.length;
     filas += lista.length;
     if (lista.length > 0) conDatos += 1;
-    const ajenas = lista.filter((fila) => fila && 'prestadora_id' in fila && fila.prestadora_id !== prestadoraEsperada).length;
+    // Una fila sin Prestadora es común a todas —un mensaje del sistema, un tipo de Asistente que
+    // trae el producto— y viaja en el respaldo de cada una: no es ajena. Una cuenta sí es de alguien.
+    const ajenas = lista.filter((fila) => fila && 'prestadora_id' in fila && fila.prestadora_id !== prestadoraEsperada
+      && (fila.prestadora_id !== null || tabla === 'public.usuarios')).length;
     if (ajenas > 0) motivos.push(`${tabla}: ${ajenas} filas de otra Prestadora.`);
   }
 

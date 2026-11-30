@@ -304,7 +304,9 @@ describe('el incidente de prueba, de punta a punta', () => {
     const lista = await pedir('GET', '/');
     assert.equal(lista.estado, 200);
     assert.equal(lista.cuerpo.incidentes.length, 1);
+    assert.deepEqual(lista.cuerpo.incidentes[0].plazos, CUENTA_REGRESIVA, 'cada incidente trae su cuenta regresiva');
     todoConLaPersona('GET /rest/v1/incidentes_de_seguridad');
+    todoConLaPersona('POST /rest/v1/rpc/cuenta_regresiva_del_incidente');
   });
 });
 
@@ -338,7 +340,7 @@ describe('lo que no entra', () => {
       ocurrido_at: '2026-11-04T09:30:00Z', conocido_at: '2026-11-02T13:00:00Z', descripcion: 'algo',
     });
     assert.equal(alta.estado, 400);
-    assert.equal(alta.cuerpo.motivo, 'fecha_anterior');
+    assert.equal(alta.cuerpo.motivo, 'conocido_antes_de_ocurrir');
   });
 
   it('un paciente de otra Prestadora no entra, y se contesta como si no existiera', async () => {
@@ -418,7 +420,7 @@ describe('los avisos dados', () => {
       destinatario: 'autoridad', notificado_at: '2026-10-01T00:00:00Z',
     });
     assert.equal(anterior.estado, 400);
-    assert.equal(anterior.cuerpo.motivo, 'fecha_anterior');
+    assert.equal(anterior.cuerpo.motivo, 'aviso_antes_de_ocurrir');
     assert.equal(llamadasA('PATCH /rest/v1/incidentes_de_seguridad').length, 0);
   });
 });

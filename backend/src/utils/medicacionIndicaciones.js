@@ -102,6 +102,37 @@ export function laViaBloquea({ hayAsignados, alguienPuede }) {
   return hayAsignados && !alguienPuede;
 }
 
+// LA ADVERTENCIA LEGAL DE LA VÍA. Con asignados y ninguno que pueda, la indicación sólo se rechaza:
+// es la tarea que la ley le prohíbe a ese tipo, y esa no se asigna. Sin nadie asignado se acepta,
+// y ahí el documento legal del país avisa el riesgo de aceptarla sin un Asistente habilitado
+// (`docs/legal/argentina.md`, sección de la habilitación por vía). Sólo cuando la vía pide
+// habilitación: la oral la puede dar cualquiera, y avisar sobre ella sería avisar de nada. El
+// texto sale de `advertencias_legales` con esta clave; si el país no lo tiene, no hay aviso.
+export const FUNCION_DEL_AVISO_DE_LA_VIA = 'aceptar_medicacion_sin_asistente_habilitado';
+
+// ¿Esta vía pide una habilitación? Sí, si algún tipo de Asistente activo de esta Prestadora la
+// tiene prohibida. Si no se pueden leer las prohibiciones de algún tipo, se contesta que sí: el
+// aviso no frena nada, y callarlo por una lectura fallida es peor que mostrarlo de más.
+export async function laViaPideHabilitacion(db, prestadoraId, viaAdministracionId) {
+  if (!viaAdministracionId) return false;
+  const { data: tipos, error } = await db
+    .from('tipos_asistente')
+    .select('id')
+    .eq('activo', true)
+    .or(`prestadora_id.is.null,prestadora_id.eq.${prestadoraId}`);
+  if (error || !tipos) return true;
+  for (const tipo of tipos) {
+    const prohibidas = await viasProhibidasAlTipo(db, prestadoraId, tipo.id);
+    if (!prohibidas || prohibidas.has(viaAdministracionId)) return true;
+  }
+  return false;
+}
+
+// Se avisa cuando la indicación se puede aceptar —nadie asignado todavía— y la vía pide habilitación.
+export function laViaPideElAviso({ hayAsignados }, pideHabilitacion) {
+  return !hayAsignados && pideHabilitacion === true;
+}
+
 // Qué tipos de Asistente pueden dar esta vía en esta Prestadora: los activos —generales o
 // propios— a los que ninguna prohibición les alcanza esa vía. Sin vía, ninguno.
 export async function tiposQuePuedenDarLaVia(db, prestadoraId, viaAdministracionId) {

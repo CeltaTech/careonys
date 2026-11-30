@@ -236,6 +236,11 @@ export const GRUPOS = [
     ],
   },
   {
+    que: 'los bordes de cuántos minutos vale un acceso de emergencia a la información de salud',
+    original: 'panel/src/lib/duracionDelAccesoDeEmergencia.js',
+    copias: ['backend/src/utils/duracionDelAccesoDeEmergencia.js'],
+  },
+  {
     que: 'cuándo un turno vacío se vuelve un incidente grave y cómo puede cerrarse',
     original: 'panel/src/lib/incidenteTurnoGuardiaSinCubrir.js',
     copias: ['backend/src/utils/incidenteTurnoGuardiaSinCubrir.js'],
@@ -465,7 +470,7 @@ export const GRUPOS = [
   {
     que: 'cómo se muestra un importe con su moneda',
     original: 'panel/src/lib/dinero.js',
-    copias: ['pwa-clientes/src/lib/dinero.js'],
+    copias: ['pwa-clientes/src/lib/dinero.js', 'backend/src/utils/dinero.js'],
   },
   {
     que: 'la pantalla que muestra el código de presencia para que lo lea quien llega',

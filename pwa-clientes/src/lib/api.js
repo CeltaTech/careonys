@@ -154,4 +154,12 @@ export const api = {
   contactosDeEmergencia: (idioma) => pedido(`/contactos-de-emergencia?idioma=${encodeURIComponent(idioma)}`),
   guardarContactosDeEmergencia: (contactos, idioma) =>
     pedido(`/contactos-de-emergencia?idioma=${encodeURIComponent(idioma)}`, { method: 'PUT', body: JSON.stringify({ contactos }) }),
+  // LOS DERECHOS SOBRE LOS DATOS: bajarse los propios datos, pedir un derecho y ver lo pedido, y ver
+  // quién accedió a la información de salud de un Paciente.
+  misDatos: () => pedido('/derechos/mis-datos'),
+  derechosQueSePuedenPedir: (idioma) => pedido(`/derechos/tipos?idioma=${encodeURIComponent(idioma)}`),
+  solicitudesDeDerechos: (idioma) => pedido(`/derechos/solicitudes?idioma=${encodeURIComponent(idioma)}`),
+  pedirDerecho: (datos, idioma) =>
+    pedido(`/derechos/solicitudes?idioma=${encodeURIComponent(idioma)}`, { method: 'POST', body: JSON.stringify(datos) }),
+  accesosALaSaludDelPaciente: (pacienteId) => pedido(`/derechos/pacientes/${pacienteId}/accesos`),
 };

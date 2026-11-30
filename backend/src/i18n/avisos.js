@@ -946,6 +946,12 @@ const ARMADORES = {
     asunto: t('paciente_sin_asistente.asunto'),
     texto: [lineaTurnoGuardia(t, d), t('paciente_sin_asistente.texto')].join('\n'),
   }),
+
+  // A la administración, cuando hay historias clínicas con el plazo de conservación cumplido.
+  historias_clinicas_vencidas: (t, d) => ({
+    asunto: t('historias_clinicas_vencidas.asunto', { cantidad: d.cantidad }),
+    texto: t('historias_clinicas_vencidas.texto', { cantidad: d.cantidad }) + pie(t),
+  }),
 };
 
 /** Las claves del catálogo, para que una prueba pueda recorrerlas sin que nadie las escriba dos veces. */

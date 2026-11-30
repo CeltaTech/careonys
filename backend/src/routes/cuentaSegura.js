@@ -96,9 +96,21 @@ export function escribirMiCuenta(cuenta, cambios) {
  * - `soloElDuenoDelTelefono`: comprobaciones extra para verificar y cambiar el número. El Panel
  *   pone acá la que cierra esas puertas a la cuenta del Administrador; las aplicaciones no ponen
  *   nada.
+ * - `requiereSesionAlSalir`: la comprobación para anotar el fin de la sesión. Si no se da, es la
+ *   misma `requiereSesion`. El Panel pone acá una que acepta la sesión todavía sin token: quien
+ *   no llegó a escribirlo también tiene que poder salir.
  */
-export function rutasDeLaCuentaSegura({ requiereSesion, quienPide, soloElDuenoDelTelefono = [] }) {
-  if (typeof requiereSesion !== 'function' || typeof quienPide !== 'function') {
+export function rutasDeLaCuentaSegura({
+  requiereSesion,
+  quienPide,
+  soloElDuenoDelTelefono = [],
+  requiereSesionAlSalir = requiereSesion,
+}) {
+  if (
+    typeof requiereSesion !== 'function' ||
+    typeof quienPide !== 'function' ||
+    typeof requiereSesionAlSalir !== 'function'
+  ) {
     throw new Error('rutasDeLaCuentaSegura: faltan la comprobación de sesión o quién pide');
   }
 
@@ -353,7 +365,7 @@ export function rutasDeLaCuentaSegura({ requiereSesion, quienPide, soloElDuenoDe
   // El fin de la sesión, a mano o por inactividad. La pantalla lo avisa justo antes de cerrar,
   // con la sesión que todavía vale, y cierra igual aunque esto falle: anotar acompaña a la salida,
   // no la frena. Nada de lo que viene en el pedido elige a quién se le anota: es la sesión.
-  router.post('/fin-de-sesion', requiereSesion, async (req, res) => {
+  router.post('/fin-de-sesion', requiereSesionAlSalir, async (req, res) => {
     const causa = req.body?.causa;
     if (!causaDeFinDeSesionValida(causa)) return responderError(res, new ErrorConMotivo('faltan_datos'));
     await registrarFinDeSesion(quienPide(req), causa);

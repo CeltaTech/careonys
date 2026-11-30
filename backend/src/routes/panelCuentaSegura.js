@@ -1,4 +1,4 @@
-import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
+import { requiereRolPanel, requiereRolPanelAunSinToken } from '../middleware/requiereRolPanel.js';
 import { clienteDelPedido } from '../db/connection.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { cambiarLaClave } from '../utils/claveActual.js';
@@ -26,10 +26,13 @@ function noParaLaAdministracion(req, res, next) {
   next();
 }
 
+// Salir es lo único de acá que se puede hacer sin haber escrito el token
+// (`middleware/requiereRolPanel.js`, «El token es obligatorio en el Panel»).
 export const panelCuentaSeguraRouter = rutasDeLaCuentaSegura({
   requiereSesion: requiereRolPanel,
   quienPide: (req) => req.usuarioPanel,
   soloElDuenoDelTelefono: [noParaLaAdministracion],
+  requiereSesionAlSalir: requiereRolPanelAunSinToken,
 });
 
 // Cambiar la contraseña propia.

@@ -14,6 +14,7 @@ import { avisosDelDocumento, nombreDelTipo, normalizarDni, normalizarNumero } fr
 import { useGeneros } from '../../hooks/useGeneros';
 import { TelefonosDeLaPersona } from './TelefonosDeLaPersona';
 import { cargarUnTelefono } from '../../lib/apiPersonasTelefonos';
+import { hoyISO } from '../../lib/horarios';
 
 /* El alta y la corrección de los datos de una persona.
    ==========================================================================
@@ -65,6 +66,9 @@ export function PersonaModal({ persona, prestadoraId, tiposDeDocumento, onClose,
   const [nombre, setNombre] = useState(persona?.nombre ?? '');
   const [apellido, setApellido] = useState(persona?.apellido ?? '');
   const [fechaNacimiento, setFechaNacimiento] = useState(persona?.fecha_nacimiento ?? '');
+  const [fechaFallecimiento, setFechaFallecimiento] = useState(persona?.fecha_fallecimiento ?? '');
+  // La corrección que se abrió sin la fecha de fallecimiento a la vista no la toca.
+  const traeFallecimiento = !corrigiendo || Object.hasOwn(persona, 'fecha_fallecimiento');
   const [documentoTipo, setDocumentoTipo] = useState(persona?.documento_tipo ?? '');
   const [documentoNumero, setDocumentoNumero] = useState(persona?.documento_numero ?? '');
   const [documentoPais, setDocumentoPais] = useState(persona?.documento_pais ?? '');
@@ -164,6 +168,7 @@ export function PersonaModal({ persona, prestadoraId, tiposDeDocumento, onClose,
         nombre: nombre.trim(),
         apellido: esJuridica ? null : apellido.trim(),
         fecha_nacimiento: esJuridica ? null : fechaNacimiento || null,
+        ...(traeFallecimiento ? { fecha_fallecimiento: esJuridica ? null : fechaFallecimiento || null } : {}),
         documento_tipo: documentoTipo,
         documento_numero: normalizarNumero(documentoNumero, tipo.verifica_modulo_11),
         documento_pais: tipo.lleva_pais ? documentoPais : null,
@@ -256,6 +261,17 @@ export function PersonaModal({ persona, prestadoraId, tiposDeDocumento, onClose,
               type="date"
               value={fechaNacimiento}
               onChange={(e) => setFechaNacimiento(e.target.value)}
+              disabled={guardando}
+            />
+          )}
+          {!esJuridica && traeFallecimiento && (
+            <FormField
+              label={t.personas.fecha_fallecimiento}
+              name="fecha_fallecimiento"
+              type="date"
+              max={hoyISO()}
+              value={fechaFallecimiento}
+              onChange={(e) => setFechaFallecimiento(e.target.value)}
               disabled={guardando}
             />
           )}

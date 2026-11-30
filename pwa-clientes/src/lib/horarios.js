@@ -30,11 +30,16 @@ const MS_POR_HORA = 60 * 60 * 1000;
 
 let zonaAnotada = null;
 
+// POR QUÉ ESTAS CUENTAS VAN EN UN IDIOMA FIJO: leen con `formatToParts` qué día y qué hora marca
+// el reloj de una zona, y el resultado no se muestra. El idioma fijo asegura que los números salgan
+// con cifras comunes, sea cual sea el idioma del aparato.
+const IDIOMA_DE_LAS_CUENTAS = 'en-US';
+
 /** ¿Es el nombre de una zona de la base internacional de zonas horarias? */
 function esZonaConocida(zona) {
   if (typeof zona !== 'string' || !zona) return false;
   try {
-    new Intl.DateTimeFormat('en-US', { timeZone: zona });
+    new Intl.DateTimeFormat(IDIOMA_DE_LAS_CUENTAS, { timeZone: zona });
     return true;
   } catch {
     return false;
@@ -57,7 +62,7 @@ export function zonaHorariaAnotada() {
 
 /** Lo que marca el reloj de esa zona en ese momento, en números sueltos. */
 function relojEnLaZona(momento, zona) {
-  const partes = new Intl.DateTimeFormat('en-US', {
+  const partes = new Intl.DateTimeFormat(IDIOMA_DE_LAS_CUENTAS, {
     timeZone: zona,
     year: 'numeric',
     month: '2-digit',

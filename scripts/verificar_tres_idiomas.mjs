@@ -81,6 +81,12 @@ const IGUALES_A_PROPOSITO = new Map([
   // Nombres de los números del organismo fiscal argentino: se llaman así en todo idioma.
   ['CUIT / CUIL', 'nombre propio de un documento argentino'],
   ['DNI', 'nombre propio de un documento argentino'],
+  ['CUIL', 'nombre propio de un documento argentino'],
+  ['DNI {dni}', 'nombre propio de un documento argentino, con su número'],
+  // Palabra aprobada por el glosario, igual en los tres idiomas.
+  ['Token', 'palabra aprobada por el glosario, igual en los tres idiomas'],
+  ['Subtotal', 'se escribe igual en los tres idiomas'],
+  ['Manual', 'se escribe igual en los tres idiomas'],
   // La abreviatura de minutos, que es la misma en los tres idiomas.
   ['min', 'se escribe igual en los tres idiomas'],
   // Palabras que se escriben igual en castellano, inglés y portugués.

@@ -70,7 +70,7 @@ BEGIN
     RAISE EXCEPTION 'La base local no tiene la Prestación de la siembra. Siémbrela con «supabase db reset --local».';
   END IF;
 
-  PERFORM set_config('request.jwt.claims', '{"sub":"${ADMINISTRADOR}","role":"authenticated"}', true);
+  PERFORM set_config('request.jwt.claims', '{"sub":"${ADMINISTRADOR}","role":"authenticated","aal":"aal2"}', true);
   PERFORM set_config('request.jwt.claim.sub', '${ADMINISTRADOR}', true);
   v_hoy := interno.hoy_de_la_prestadora('${PRESTADORA}');
 

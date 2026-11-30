@@ -10,6 +10,7 @@ import { MINIMO_DE_CARACTERES, claveAceptable } from '../lib/reglaDeClave';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { TelefonoDeLaCuenta } from '../components/cuenta/TelefonoDeLaCuenta';
 import { AvisosEnEsteAparato } from '../components/cuenta/AvisosEnEsteAparato';
+import { TokenDeLaCuenta } from '../components/cuenta/TokenDeLaCuenta';
 import { useCuentaSegura } from '../components/cuenta/useCuentaSegura';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
@@ -17,10 +18,10 @@ import { FormField } from '../components/ui/FormField';
 import '../styles/molde-paginas.css';
 import { fechaYHoraDelMomento } from '../lib/horarios';
 
-/* LA SEGURIDAD DE LA PROPIA CUENTA, en una sola página y tres bloques: Contraseña, Verificación
-   de identidad, y Dispositivos y sesiones.
+/* LA SEGURIDAD DE LA PROPIA CUENTA, en una sola página: Contraseña, Verificación de identidad,
+   Token, y Dispositivos y sesiones.
 
-   EL ADMINISTRADOR VE SÓLO EL TERCERO. Su cuenta es de CeltaTech, que es quien le da y le cambia
+   EL ADMINISTRADOR NO VE LOS DOS PRIMEROS. El token y los dispositivos los ven todos. Su cuenta es de CeltaTech, que es quien le da y le cambia
    la contraseña y el teléfono (`CLAUDE.md` del producto, §5). El backend le cierra esas dos puertas
    igual: esconderlas acá es para no ofrecer lo que no puede usar, no la defensa.
 
@@ -44,6 +45,7 @@ export function Seguridad() {
           <div className="molde-pila">
             {cuentaPropia && <Contrasena />}
             {cuentaPropia && <TelefonoDeLaCuenta datos={datos} recargar={recargar} />}
+            <TokenDeLaCuenta />
             <DispositivosYSesiones datos={datos} locale={locale} />
             <AvisosEnEsteAparato />
           </div>

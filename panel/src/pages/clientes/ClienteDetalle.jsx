@@ -34,6 +34,8 @@ import { llamarApiPanel } from '../../lib/apiPanel';
 import { con } from '../../lib/textos';
 import { FICHA_COMPLETA, conSusFichas } from '../../lib/fichaDelPaciente';
 import { informacionDeSalud } from '../../lib/informacionDeSalud';
+import { abrirAccesoDeEmergencia, pacientesSinAlcance } from '../../lib/accesoDeEmergencia';
+import { horaDelMomento } from '../../lib/horarios';
 import { palabrasDelDomicilio } from '../../lib/partesDeDomicilio';
 import '../../styles/molde-paginas.css';
 import '../tarjetas.css';
@@ -96,6 +98,12 @@ export function ClienteDetalle() {
   const [documentoAVer, setDocumentoAVer] = useState(null);
   const [documentoAConfirmar, setDocumentoAConfirmar] = useState(null);
   const [quitandoUsuarioId, setQuitandoUsuarioId] = useState(null);
+  // Los Pacientes cuya información de salud la sesión no alcanza, el acceso de emergencia que se
+  // abrió (hasta cuándo vale) y a qué Paciente se le está abriendo ahora.
+  const [sinAlcance, setSinAlcance] = useState(() => new Set());
+  const [accesoDeEmergencia, setAccesoDeEmergencia] = useState(null);
+  const [abriendoAcceso, setAbriendoAcceso] = useState(null);
+  const [errorDeAcceso, setErrorDeAcceso] = useState(null);
   // Quien llega desde un documento pendiente de la Situación operativa entra en la solapa donde
   // se resuelve.
   const location = useLocation();
@@ -139,6 +147,7 @@ export function ClienteDetalle() {
       saludPorPaciente = new Map((salud ?? []).map((s) => [s.paciente_id, s]));
     }
     const pacientes = (data.pacientes ?? []).map((p) => ({ ...p, salud: saludPorPaciente.get(p.id) ?? null }));
+    setSinAlcance(await pacientesSinAlcance(ids.filter((pid) => !saludPorPaciente.has(pid))));
 
     setCliente({ ...data, pacientes: conSusFichas(pacientes, palabrasDelDomicilio(t)) });
     setEstado('listo');
@@ -186,6 +195,36 @@ export function ClienteDetalle() {
       setErrorPersonasAutorizadas(mensajeDeError(err, t));
     } finally {
       setQuitandoUsuarioId(null);
+    }
+  }
+
+  // El «break the glass»: el motivo se pide en la ventana, la base abre el acceso y deja la
+  // constancia, y la información se pone en la fila sin recargar la página.
+  async function abrirAcceso(paciente) {
+    const motivo = await confirmarDestructivo({
+      texto: t.clientes.acceso_de_emergencia_confirmacion,
+      confirmar: t.clientes.acceso_de_emergencia,
+      motivo: true,
+    });
+    if (!motivo) return;
+    setAbriendoAcceso(paciente.id);
+    setErrorDeAcceso(null);
+    try {
+      const { hasta, salud } = await abrirAccesoDeEmergencia(paciente.id, motivo);
+      setCliente((actual) => ({
+        ...actual,
+        pacientes: actual.pacientes.map((p) => (p.id === paciente.id && salud ? { ...p, ...salud } : p)),
+      }));
+      setSinAlcance((actuales) => {
+        const quedan = new Set(actuales);
+        quedan.delete(paciente.id);
+        return quedan;
+      });
+      setAccesoDeEmergencia({ hasta });
+    } catch (err) {
+      setErrorDeAcceso(mensajeDeError(err, t));
+    } finally {
+      setAbriendoAcceso(null);
     }
   }
 
@@ -261,6 +300,12 @@ export function ClienteDetalle() {
                 </Button>
               )}
             </div>
+            {accesoDeEmergencia && (
+              <Alert variant="warning">
+                {t.clientes.acceso_de_emergencia_vence.replace('{{hora}}', horaDelMomento(accesoDeEmergencia.hasta, locale))}
+              </Alert>
+            )}
+            {errorDeAcceso && <Alert variant="error">{errorDeAcceso}</Alert>}
             {cliente.pacientes?.length ? (
               <table className="panel-tabla">
                 <thead>
@@ -277,7 +322,15 @@ export function ClienteDetalle() {
                     <tr key={p.id}>
                       <td><b>{p.nombre}</b></td>
                       <td>{p.fecha_nacimiento || '—'}</td>
-                      <td>{t.clientes.niveles_complejidad[p.nivel_complejidad] || '—'}</td>
+                      <td>
+                        {sinAlcance.has(p.id) ? (
+                          <Button variant="secondary" onClick={() => abrirAcceso(p)} disabled={abriendoAcceso !== null}>
+                            {t.clientes.acceso_de_emergencia}
+                          </Button>
+                        ) : (
+                          t.clientes.niveles_complejidad[p.nivel_complejidad] || '—'
+                        )}
+                      </td>
                       <td>{p.domicilio || '—'}</td>
                       <td>
                         {puedeEditarPaciente && (

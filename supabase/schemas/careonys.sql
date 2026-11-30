@@ -384,6 +384,22 @@ $$;
 ALTER FUNCTION "interno"."alerta_temprana_encendida"("p_prestadora" "uuid", "p_fuente" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."anotar_alta_de_solicitud_de_derecho"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+BEGIN
+  INSERT INTO registro_actividad (prestadora_id, usuario_id, accion, tabla_afectada, registro_id)
+  VALUES (NEW.prestadora_id, NEW.cargada_por, 'alta_de_solicitud_de_derecho',
+          'solicitudes_de_derechos', NEW.id);
+  RETURN NULL;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."anotar_alta_de_solicitud_de_derecho"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "interno"."anotar_cambio_de_fecha_de_ausencia"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
@@ -770,17 +786,24 @@ $$;
 ALTER FUNCTION "interno"."anotar_turnos_sin_cubrir"() OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "interno"."anotar_version_clinica"() RETURNS "trigger"
-    LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public', 'interno'
-    AS $$
+CREATE OR REPLACE FUNCTION interno.anotar_version_clinica()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'interno'
+AS $function$
 DECLARE
   v_fila      jsonb;
   v_anterior  jsonb;
   v_operacion text;
   v_version   integer;
   v_prest     uuid;
+  v_paciente  uuid;
 BEGIN
+  IF interno.hay_un_borrado_en_curso() THEN
+    RETURN NULL;
+  END IF;
+
   IF TG_OP = 'DELETE' THEN
     v_fila := to_jsonb(OLD);
     v_operacion := 'baja';
@@ -803,6 +826,13 @@ BEGIN
     RAISE EXCEPTION 'Un registro clínico sin Prestadora no se puede versionar';
   END IF;
 
+  v_paciente := (v_fila ->> 'paciente_id')::uuid;
+  IF v_paciente IS NULL AND (v_fila ->> 'indicacion_id') IS NOT NULL THEN
+    SELECT i.paciente_id INTO v_paciente
+      FROM indicaciones_medicacion i
+     WHERE i.id = (v_fila ->> 'indicacion_id')::uuid;
+  END IF;
+
   SELECT COALESCE(MAX(version), 0) + 1 INTO v_version
     FROM versiones_registro_clinico
    WHERE tabla = TG_TABLE_NAME AND registro_id = (v_fila ->> 'id')::uuid;
@@ -811,13 +841,14 @@ BEGIN
     (prestadora_id, paciente_id, tabla, registro_id, version, operacion, datos,
      nota_aclaratoria, autor_id, credencial_rol)
   VALUES
-    (v_prest, (v_fila ->> 'paciente_id')::uuid, TG_TABLE_NAME, (v_fila ->> 'id')::uuid, v_version,
+    (v_prest, v_paciente, TG_TABLE_NAME, (v_fila ->> 'id')::uuid, v_version,
      v_operacion, v_fila, CASE WHEN TG_OP = 'DELETE' THEN NULL ELSE v_fila ->> 'nota_aclaratoria' END,
      auth.uid(), COALESCE(auth.jwt() ->> 'role', session_user::text));
 
   RETURN NULL;
 END;
-$$;
+$function$
+;
 
 
 ALTER FUNCTION "interno"."anotar_version_clinica"() OWNER TO "postgres";
@@ -3288,15 +3319,20 @@ COMMENT ON FUNCTION "interno"."el_estado_se_resuelve_no_se_pisa"() IS 'Impide es
 
 
 
-CREATE OR REPLACE FUNCTION "interno"."el_historial_clinico_no_se_toca"() RETURNS "trigger"
-    LANGUAGE "plpgsql"
-    SET "search_path" TO 'public', 'interno'
-    AS $$
+CREATE OR REPLACE FUNCTION interno.el_historial_clinico_no_se_toca()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'interno'
+AS $function$
 BEGIN
+  IF TG_OP = 'DELETE' AND interno.hay_un_borrado_en_curso() THEN
+    RETURN OLD;
+  END IF;
   RAISE EXCEPTION 'El historial del registro clínico no se edita y no se borra'
     USING ERRCODE = '42501';
 END;
-$$;
+$function$
+;
 
 
 ALTER FUNCTION "interno"."el_historial_clinico_no_se_toca"() OWNER TO "postgres";
@@ -3632,15 +3668,20 @@ $$;
 ALTER FUNCTION "interno"."el_reporte_esta_atrasado"("p_turno_guardia" "uuid") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "interno"."el_reporte_no_se_modifica"() RETURNS "trigger"
-    LANGUAGE "plpgsql"
-    SET "search_path" TO 'public', 'interno'
-    AS $$
+CREATE OR REPLACE FUNCTION interno.el_reporte_no_se_modifica()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'interno'
+AS $function$
 BEGIN
+  IF TG_OP = 'DELETE' AND interno.hay_un_borrado_en_curso() THEN
+    RETURN OLD;
+  END IF;
   RAISE EXCEPTION 'El Reporte forma parte de la historia clínica y no se modifica ni se borra: se corrige con una aclaración'
     USING ERRCODE = '42501';
 END;
-$$;
+$function$
+;
 
 
 ALTER FUNCTION "interno"."el_reporte_no_se_modifica"() OWNER TO "postgres";
@@ -3870,11 +3911,13 @@ $$;
 ALTER FUNCTION "interno"."equipo_servicio_marca_el_cambio"() OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "interno"."es_admin_prestadora"() RETURNS boolean
-    LANGUAGE "sql" STABLE SECURITY DEFINER
-    SET "search_path" TO 'public', 'interno'
-    AS $$
-  SELECT EXISTS (
+CREATE OR REPLACE FUNCTION interno.es_admin_prestadora()
+RETURNS boolean
+LANGUAGE sql
+STABLE SECURITY DEFINER
+SET search_path TO 'public', 'interno'
+AS $$
+  SELECT interno.sesion_con_token() AND EXISTS (
     SELECT 1 FROM usuarios u
     WHERE u.id = auth.uid() AND u.rol = 'admin_prestadora'
   );
@@ -3918,11 +3961,14 @@ $$;
 ALTER FUNCTION "interno"."es_cliente"() OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "interno"."es_coordinador"() RETURNS boolean
-    LANGUAGE "sql" STABLE SECURITY DEFINER
-    SET "search_path" TO 'public', 'interno'
-    AS $$
-  SELECT EXISTS (SELECT 1 FROM usuarios u WHERE u.id = auth.uid() AND u.rol = 'coordinador');
+CREATE OR REPLACE FUNCTION interno.es_coordinador()
+RETURNS boolean
+LANGUAGE sql
+STABLE SECURITY DEFINER
+SET search_path TO 'public', 'interno'
+AS $$
+  SELECT interno.sesion_con_token()
+     AND EXISTS (SELECT 1 FROM usuarios u WHERE u.id = auth.uid() AND u.rol = 'coordinador');
 $$;
 
 
@@ -4000,15 +4046,17 @@ $$;
 ALTER FUNCTION "interno"."es_la_importacion"() OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "interno"."es_personal_de_la_prestadora"() RETURNS boolean
-    LANGUAGE "sql" STABLE SECURITY DEFINER
-    SET "search_path" TO 'public', 'interno'
-    AS $$
-  SELECT interno.es_superadmin() OR EXISTS (
+CREATE OR REPLACE FUNCTION interno.es_personal_de_la_prestadora()
+RETURNS boolean
+LANGUAGE sql
+STABLE SECURITY DEFINER
+SET search_path TO 'public', 'interno'
+AS $$
+  SELECT interno.es_superadmin() OR (interno.sesion_con_token() AND EXISTS (
     SELECT 1 FROM usuarios u
      WHERE u.id = auth.uid()
        AND u.rol IN ('admin_prestadora', 'coordinador')
-  );
+  ));
 $$;
 
 
@@ -4035,11 +4083,14 @@ COMMENT ON FUNCTION "interno"."es_su_propio_legajo_de_asistente"("p_asistente_id
 
 
 
-CREATE OR REPLACE FUNCTION "interno"."es_superadmin"() RETURNS boolean
-    LANGUAGE "sql" STABLE SECURITY DEFINER
-    SET "search_path" TO 'public', 'interno'
-    AS $$
-  SELECT EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND rol = 'superadmin');
+CREATE OR REPLACE FUNCTION interno.es_superadmin()
+RETURNS boolean
+LANGUAGE sql
+STABLE SECURITY DEFINER
+SET search_path TO 'public', 'interno'
+AS $$
+  SELECT interno.sesion_con_token()
+     AND EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND rol = 'superadmin');
 $$;
 
 
@@ -4995,15 +5046,20 @@ $$;
 ALTER FUNCTION "interno"."interrupcion_que_tapa"("p_prestadora" "uuid", "p_servicio" "uuid", "p_prestaciones" bigint[], "p_serie" "uuid", "p_turno_guardia" "uuid", "p_fecha" "date") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "interno"."la_aclaracion_no_se_modifica"() RETURNS "trigger"
-    LANGUAGE "plpgsql"
-    SET "search_path" TO 'public', 'interno'
-    AS $$
+CREATE OR REPLACE FUNCTION interno.la_aclaracion_no_se_modifica()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'interno'
+AS $function$
 BEGIN
+  IF TG_OP = 'DELETE' AND interno.hay_un_borrado_en_curso() THEN
+    RETURN OLD;
+  END IF;
   RAISE EXCEPTION 'La aclaración del Reporte forma parte de la historia clínica y no se modifica ni se borra'
     USING ERRCODE = '42501';
 END;
-$$;
+$function$
+;
 
 
 ALTER FUNCTION "interno"."la_aclaracion_no_se_modifica"() OWNER TO "postgres";
@@ -6901,6 +6957,33 @@ $$;
 ALTER FUNCTION "interno"."personal_ve_la_calificacion"("p_asistente" "uuid", "p_turno_guardia" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."personas_que_pide_la_sesion"() RETURNS SETOF "uuid"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  SELECT c.contratante_persona_id
+    FROM clientes c
+   WHERE c.usuario_id = auth.uid()
+     AND c.prestadora_id = interno.prestadora_actual()
+     AND c.contratante_persona_id IS NOT NULL
+  UNION
+  SELECT p.persona_id
+    FROM pacientes p
+    JOIN clientes c ON c.id = p.cliente_id AND c.prestadora_id = p.prestadora_id
+   WHERE c.usuario_id = auth.uid()
+     AND c.prestadora_id = interno.prestadora_actual()
+     AND p.persona_id IS NOT NULL
+  UNION
+  SELECT a.persona_id
+    FROM personas_autorizadas a
+   WHERE a.usuario_id = auth.uid()
+     AND a.prestadora_id = interno.prestadora_actual()
+$$;
+
+
+ALTER FUNCTION "interno"."personas_que_pide_la_sesion"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "interno"."personas_vinculadas_al_cliente"("p_cliente" "uuid") RETURNS TABLE("persona_id" "uuid", "es_contratante" boolean, "es_paciente" boolean, "es_responsable_de_pagos" boolean, "es_persona_autorizada" boolean, "es_contacto_de_emergencia" boolean)
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -6998,23 +7081,31 @@ $$;
 ALTER FUNCTION "interno"."prestacion_desciende_de"("p_prestacion" bigint, "p_raiz" bigint) OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "interno"."prestadora_actual"() RETURNS "uuid"
-    LANGUAGE "sql" STABLE SECURITY DEFINER
-    SET "search_path" TO 'public', 'interno'
-    AS $$
+CREATE OR REPLACE FUNCTION interno.prestadora_actual()
+RETURNS uuid
+LANGUAGE sql
+STABLE SECURITY DEFINER
+SET search_path TO 'public', 'interno'
+AS $$
   SELECT COALESCE(
     -- 1. El permiso de acceso que CeltaTech abrió para esta cuenta, mientras está vigente. Tapa
-    --    todo lo demás.
+    --    todo lo demás. Lo abre siempre una cuenta del Panel, así que exige el token.
     (SELECT s.prestadora_id FROM permisos_de_acceso s
       WHERE s.admin_id = auth.uid()
         AND s.salida_at IS NULL
         AND s.expira_at > NOW()
         AND s.ultima_actividad_at > NOW() - INTERVAL '5 minutes'
+        AND interno.sesion_con_token()
       ORDER BY s.entrada_at DESC LIMIT 1),
 
     -- 2. La Prestadora de la cuenta con la que se entró, si la cuenta no está desactivada. Es una
     --    sola: para trabajar en otra hay que salir de ésta y entrar allá, con la cuenta de allá.
-    (SELECT prestadora_id FROM usuarios WHERE id = auth.uid() AND desactivada_en IS NULL),
+    --    Las cuentas del Panel, además, sólo con el token.
+    (SELECT prestadora_id FROM usuarios
+      WHERE id = auth.uid()
+        AND desactivada_en IS NULL
+        AND (rol NOT IN ('admin_prestadora', 'coordinador', 'superadmin')
+             OR interno.sesion_con_token())),
 
     -- 3. El trabajo sin persona y la copia de respaldo: la Prestadora para la que el backend
     --    generó su credencial.
@@ -7757,6 +7848,25 @@ $$;
 ALTER FUNCTION "interno"."servicio_de_la_fila"("p_tabla" "text", "p_fila" "jsonb") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION interno.sesion_con_token()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path TO 'public', 'interno'
+AS $$
+  SELECT coalesce(auth.jwt() ->> 'aal', '') = 'aal2';
+$$;
+
+COMMENT ON FUNCTION interno.sesion_con_token() IS
+  'Verdadero si la sesión de quien consulta entró con el token. Única definición: la usan la Prestadora de la sesión, los roles del Panel y las reglas de acceso que miran el rol por su cuenta.';
+
+-- Las reglas de acceso con rol {public} la evalúan también para quien no inició sesión: sin este
+-- permiso, esas lecturas fallarían en vez de devolver cero filas.
+REVOKE ALL ON FUNCTION interno.sesion_con_token() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION interno.sesion_con_token()
+  TO anon, authenticated, service_role, trabajo_sin_persona, copia_de_respaldo;
+
+
 CREATE OR REPLACE FUNCTION "interno"."sin_coordinador_no_hay_turnos_guardia"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'interno'
@@ -7879,34 +7989,40 @@ $$;
 ALTER FUNCTION "interno"."solicitud_de_derecho_la_escribe_la_base"() OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "interno"."sumar_dias_habiles"("p_pais" "text", "p_desde" timestamp with time zone, "p_dias" integer) RETURNS timestamp with time zone
+CREATE OR REPLACE FUNCTION "interno"."sumar_dias_habiles"("p_prestadora" "uuid", "p_desde" timestamp with time zone, "p_dias" integer) RETURNS timestamp with time zone
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'interno'
     AS $$
 DECLARE
+  v_pais   text;
   v_zona   text;
   v_local  timestamp;
   v_dia    date;
   v_cuenta integer := 0;
 BEGIN
-  IF p_desde IS NULL OR p_dias IS NULL THEN
+  IF p_prestadora IS NULL OR p_desde IS NULL OR p_dias IS NULL THEN
     RETURN NULL;
   END IF;
   IF p_dias < 0 OR p_dias > 3650 THEN
     RAISE EXCEPTION 'dato_invalido' USING ERRCODE = '22023';
   END IF;
+
+  SELECT pr.pais INTO v_pais FROM prestadoras pr WHERE pr.id = p_prestadora;
+  IF v_pais IS NULL THEN
+    RETURN NULL;
+  END IF;
   IF p_dias = 0 THEN
     RETURN p_desde;
   END IF;
 
-  v_zona  := interno.zona_horaria_de_la_prestadora(interno.prestadora_actual());
+  v_zona  := interno.zona_horaria_de_la_prestadora(p_prestadora);
   v_local := p_desde AT TIME ZONE v_zona;
   v_dia   := v_local::date;
 
   WHILE v_cuenta < p_dias LOOP
     v_dia := v_dia + 1;
     IF extract(isodow FROM v_dia) < 6
-       AND NOT EXISTS (SELECT 1 FROM feriados_por_pais f WHERE f.pais = p_pais AND f.fecha = v_dia) THEN
+       AND NOT EXISTS (SELECT 1 FROM feriados_por_pais f WHERE f.pais = v_pais AND f.fecha = v_dia) THEN
       v_cuenta := v_cuenta + 1;
     END IF;
   END LOOP;
@@ -7916,7 +8032,7 @@ END;
 $$;
 
 
-ALTER FUNCTION "interno"."sumar_dias_habiles"("p_pais" "text", "p_desde" timestamp with time zone, "p_dias" integer) OWNER TO "postgres";
+ALTER FUNCTION "interno"."sumar_dias_habiles"("p_prestadora" "uuid", "p_desde" timestamp with time zone, "p_dias" integer) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "interno"."suspender_por_la_internacion"("p_hospitalizacion" "uuid") RETURNS "void"
@@ -8601,7 +8717,7 @@ CREATE OR REPLACE FUNCTION "interno"."vencimiento_de_la_solicitud"("p_prestadora
          CASE pz.unidad
            WHEN 'horas' THEN p_recibida + make_interval(hours => pz.cantidad)
            WHEN 'dias_corridos' THEN p_recibida + make_interval(days => pz.cantidad)
-           ELSE interno.sumar_dias_habiles(l.pais, p_recibida, pz.cantidad)
+           ELSE interno.sumar_dias_habiles(p_prestadora, p_recibida, pz.cantidad)
          END
     FROM lugar l
     JOIN plazos_de_respuesta_de_derechos pz
@@ -10261,10 +10377,12 @@ $$;
 ALTER FUNCTION "public"."bloquear_edicion_laboral_coordinador"() OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."borrar_consultas_a_hce_vencidas"() RETURNS TABLE("anio" integer, "renglones" bigint)
-    LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public', 'interno'
-    AS $$
+CREATE OR REPLACE FUNCTION public.borrar_consultas_a_hce_vencidas()
+ RETURNS TABLE(anio integer, renglones bigint)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'interno'
+AS $function$
 DECLARE
   v_prest    uuid := interno.prestadora_actual();
   v          record;
@@ -10279,6 +10397,19 @@ BEGIN
   -- El mismo candado que la anotación: mientras se borra, nadie se cuelga de un renglón que se va.
   PERFORM pg_advisory_xact_lock(hashtextextended('consultas_a_hce:' || v_prest::text, 0));
 
+  -- Lo que se guardó aparte por un congelamiento que ya terminó se borra ahora.
+  WITH sueltas AS (
+    DELETE FROM consultas_a_hce_congeladas k
+     WHERE k.prestadora_id = v_prest
+       AND NOT interno.paciente_congelado(v_prest, k.paciente_id)
+    RETURNING 1)
+  SELECT count(*) INTO v_cuantos FROM sueltas;
+  IF v_cuantos > 0 THEN
+    INSERT INTO registro_actividad (prestadora_id, usuario_id, accion, tabla_afectada, registro_id, detalle)
+    VALUES (v_prest, NULL, 'borrado_por_vencimiento', 'consultas_a_hce_congeladas', NULL,
+            jsonb_build_object('renglones', v_cuantos));
+  END IF;
+
   LOOP
     SELECT * INTO v FROM interno.consultas_a_hce_por_vencer(v_prest);
     EXIT WHEN v.anio IS NULL OR v.se_borra_el > interno.hoy_de_la_prestadora(v_prest);
@@ -10292,6 +10423,24 @@ BEGIN
     SELECT count(*) INTO v_cuantos
       FROM consultas_a_hce a
      WHERE a.prestadora_id = v_prest AND a.numero <= v_hasta.numero;
+
+    -- Los renglones de un Paciente congelado no se pierden: se guardan aparte antes del corte.
+    INSERT INTO consultas_a_hce_congeladas
+      (id, prestadora_id, usuario_id, paciente_id, categorias, momento, origen, credencial_rol,
+       numero, congelamiento_id)
+    SELECT a.id, a.prestadora_id, a.usuario_id, a.paciente_id, a.categorias, a.momento, a.origen,
+           a.credencial_rol, a.numero,
+           (SELECT c.id FROM congelamientos_por_reclamo c
+             WHERE c.prestadora_id = v_prest AND c.paciente_id = a.paciente_id
+               AND c.levantado_el IS NULL
+               AND c.desde <= interno.hoy_de_la_prestadora(v_prest)
+               AND c.hasta >= interno.hoy_de_la_prestadora(v_prest)
+             ORDER BY c.hasta DESC LIMIT 1)
+      FROM consultas_a_hce a
+     WHERE a.prestadora_id = v_prest AND a.numero <= v_hasta.numero
+       AND a.paciente_id IS NOT NULL
+       AND interno.paciente_congelado(v_prest, a.paciente_id)
+    ON CONFLICT (id) DO NOTHING;
 
     INSERT INTO cortes_de_consultas_a_hce (prestadora_id, anio, hasta_numero, ultimo_resumen, renglones)
     VALUES (v_prest, v.anio, v_hasta.numero, v_hasta.resumen, v_cuantos)
@@ -10309,7 +10458,8 @@ BEGIN
     RETURN NEXT;
   END LOOP;
 END;
-$$;
+$function$
+;
 
 
 ALTER FUNCTION "public"."borrar_consultas_a_hce_vencidas"() OWNER TO "postgres";
@@ -11467,7 +11617,7 @@ BEGIN
            CASE pz.unidad
              WHEN 'horas' THEN pz.desde_at + make_interval(hours => pz.cantidad)
              WHEN 'dias_corridos' THEN pz.desde_at + make_interval(days => pz.cantidad)
-             ELSE interno.sumar_dias_habiles(v_pais, pz.desde_at, pz.cantidad)
+             ELSE interno.sumar_dias_habiles(v_incidente.prestadora_id, pz.desde_at, pz.cantidad)
            END AS vence_at
       FROM plazos pz
   ),
@@ -12452,6 +12602,7 @@ DECLARE
   v_prestadora uuid := interno.prestadora_actual();
   v_nombre     text[];
   v_filtro     text;
+  v_sin_persona text;
   v_orden      text;
   v_filas      jsonb;
 BEGIN
@@ -12467,12 +12618,31 @@ BEGIN
 
   v_nombre := pg_catalog.parse_ident(p_tabla);
 
-  v_filtro := CASE p_tabla
-    WHEN 'public.prestadoras'  THEN 't.id = $1'
-    WHEN 'auth.users'          THEN 't.id IN (SELECT u.id FROM public.usuarios u WHERE u.prestadora_id = $1)'
-    WHEN 'auth.identities'     THEN 't.user_id IN (SELECT u.id FROM public.usuarios u WHERE u.prestadora_id = $1)'
-    WHEN 'auth.mfa_factors'    THEN 't.user_id IN (SELECT u.id FROM public.usuarios u WHERE u.prestadora_id = $1)'
-    ELSE 't.prestadora_id = $1'
+  -- Una tabla de las Prestadoras puede tener filas comunes, sin Prestadora, que trae el producto
+  -- para todas: entran también. Pero sólo las que no son de ninguna persona: una fila sin
+  -- Prestadora que apunta a una cuenta es de alguien, y no es común.
+  SELECT coalesce(string_agg(format(' AND t.%I IS NULL', a.attname), '' ORDER BY a.attnum), '')
+    INTO v_sin_persona
+    FROM pg_catalog.pg_constraint k
+    JOIN pg_catalog.pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = ANY (k.conkey)
+   WHERE k.conrelid = format('%I.%I', v_nombre[1], v_nombre[2])::regclass AND k.contype = 'f'
+     AND k.confrelid IN ('public.usuarios'::regclass, 'auth.users'::regclass);
+
+  v_filtro := CASE
+    WHEN p_tabla = 'public.prestadoras'  THEN 't.id = $1'
+    WHEN p_tabla = 'auth.users'          THEN 't.id IN (SELECT u.id FROM public.usuarios u WHERE u.prestadora_id = $1)'
+    WHEN p_tabla = 'auth.identities'     THEN 't.user_id IN (SELECT u.id FROM public.usuarios u WHERE u.prestadora_id = $1)'
+    WHEN p_tabla = 'auth.mfa_factors'    THEN 't.user_id IN (SELECT u.id FROM public.usuarios u WHERE u.prestadora_id = $1)'
+    WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
+                  WHERE a.attrelid = format('%I.%I', v_nombre[1], v_nombre[2])::regclass
+                    AND a.attname = 'prestadora_id' AND NOT a.attisdropped AND NOT a.attnotnull)
+                                         THEN '(t.prestadora_id = $1 OR (t.prestadora_id IS NULL' || v_sin_persona || '))'
+    WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
+                  WHERE a.attrelid = format('%I.%I', v_nombre[1], v_nombre[2])::regclass
+                    AND a.attname = 'prestadora_id' AND NOT a.attisdropped)
+                                         THEN 't.prestadora_id = $1'
+    -- Un catálogo general: es de todas las Prestadoras y entra entero.
+    ELSE 'true'
   END;
 
   -- Siempre el mismo orden, el de la clave primaria, para que los tramos no se pisen.
@@ -13521,6 +13691,39 @@ $$;
 ALTER FUNCTION "public"."nombrar_apoderado"("p_cliente" "uuid", "p_funcion" "text", "p_nombre" "text", "p_apellido" "text", "p_cuil" "text", "p_archivo" "text", "p_usuario" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."pedir_derecho_sobre_los_datos"("p_persona" "uuid", "p_tipo" "text") RETURNS TABLE("id" "uuid", "tipo" "text", "recibida_en" timestamp with time zone, "vence_en" timestamp with time zone, "estado" "text")
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+#variable_conflict use_column
+DECLARE
+  v_usuario    uuid := auth.uid();
+  v_prestadora uuid := interno.prestadora_actual();
+BEGIN
+  IF v_usuario IS NULL OR v_prestadora IS NULL THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_tipo IS NULL OR NOT EXISTS (SELECT 1 FROM catalogo_derechos_de_la_persona d
+                                    WHERE d.clave = p_tipo) THEN
+    RAISE EXCEPTION 'dato_invalido' USING ERRCODE = '22023';
+  END IF;
+
+  IF p_persona IS NULL OR p_persona NOT IN (SELECT interno.personas_que_pide_la_sesion()) THEN
+    RAISE EXCEPTION 'no_encontrado' USING ERRCODE = 'P0002';
+  END IF;
+
+  RETURN QUERY
+  INSERT INTO solicitudes_de_derechos AS s (prestadora_id, persona_id, tipo, recibida_en)
+  VALUES (v_prestadora, p_persona, p_tipo, now())
+  RETURNING s.id, s.tipo, s.recibida_en, s.vence_en, s.estado;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."pedir_derecho_sobre_los_datos"("p_persona" "uuid", "p_tipo" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."pedir_medicacion"("p_paciente" "uuid", "p_medicamento" "text", "p_dosis" "text", "p_frecuencia" "text", "p_via" "uuid", "p_prescripcion" "text", "p_desde" "date", "p_hasta" "date", "p_documento" "jsonb") RETURNS "uuid"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
@@ -13877,6 +14080,70 @@ $$;
 
 
 ALTER FUNCTION "public"."quitar_apoderado"("p_cliente" "uuid", "p_funcion" "text", "p_usuario" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION public.quitar_el_token(p_usuario uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'interno'
+AS $$
+DECLARE
+  v_quien uuid := auth.uid();
+  v_prestadora uuid;
+  v_borrados integer;
+BEGIN
+  IF v_quien IS NULL OR p_usuario IS NULL THEN
+    RETURN false;
+  END IF;
+
+  -- Quien pide tiene que haber entrado con su token.
+  IF coalesce(auth.jwt() ->> 'aal', '') <> 'aal2' THEN
+    RETURN false;
+  END IF;
+
+  IF NOT coalesce(interno.es_admin_prestadora(), false) THEN
+    RETURN false;
+  END IF;
+
+  v_prestadora := interno.prestadora_actual();
+  IF v_prestadora IS NULL THEN
+    RETURN false;
+  END IF;
+
+  -- Sólo un Coordinador de la misma Prestadora.
+  PERFORM 1
+     FROM usuarios
+    WHERE id = p_usuario
+      AND prestadora_id = v_prestadora
+      AND rol = 'coordinador'
+      FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+
+  DELETE FROM auth.mfa_factors WHERE user_id = p_usuario;
+  GET DIAGNOSTICS v_borrados = ROW_COUNT;
+
+  -- Sin sesiones abiertas, la cuenta vuelve a pasar por la configuración del token.
+  DELETE FROM auth.sessions WHERE user_id = p_usuario;
+
+  IF v_borrados > 0 THEN
+    INSERT INTO registro_actividad (prestadora_id, usuario_id, accion, tabla_afectada, registro_id)
+    VALUES (v_prestadora, v_quien, 'baja_del_token', 'usuarios', p_usuario);
+  END IF;
+
+  RETURN true;
+END;
+$$;
+
+COMMENT ON FUNCTION public.quitar_el_token(uuid) IS
+  'El Administrador le quita el token a un Coordinador de su Prestadora. Exige que quien pide haya entrado con su token. Borra el token y las sesiones de esa cuenta y deja constancia en el registro de actividad.';
+
+REVOKE ALL ON FUNCTION public.quitar_el_token(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.quitar_el_token(uuid) FROM anon;
+GRANT EXECUTE ON FUNCTION public.quitar_el_token(uuid) TO authenticated;
+GRANT ALL ON FUNCTION public.quitar_el_token(uuid) TO service_role;
 
 
 CREATE OR REPLACE FUNCTION "public"."reactivar_el_servicio"("p_servicio" "uuid", "p_motivo" "uuid", "p_motivo_detalle" "text") RETURNS "uuid"
@@ -15206,13 +15473,34 @@ BEGIN
   END IF;
 
   RETURN QUERY
+    WITH RECURSIVE de_la_prestadora AS (
+      SELECT c.oid
+        FROM pg_catalog.pg_class c
+       WHERE c.relnamespace = 'public'::regnamespace
+         AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+         AND (c.relname = 'prestadoras'
+              OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
+                          WHERE a.attrelid = c.oid AND a.attname = 'prestadora_id' AND NOT a.attisdropped))
+    ),
+    apuntadas (oid) AS (
+      SELECT k.confrelid FROM pg_catalog.pg_constraint k
+       WHERE k.contype = 'f' AND k.conrelid IN (SELECT oid FROM de_la_prestadora)
+      UNION
+      SELECT k.confrelid FROM pg_catalog.pg_constraint k JOIN apuntadas p ON k.conrelid = p.oid
+       WHERE k.contype = 'f'
+    )
     SELECT 'public.prestadoras'
     UNION ALL
     (SELECT 'public.' || c.relname::text
        FROM pg_catalog.pg_class c
-       JOIN pg_catalog.pg_attribute a
-         ON a.attrelid = c.oid AND a.attname = 'prestadora_id' AND NOT a.attisdropped
-      WHERE c.relnamespace = 'public'::regnamespace
+      WHERE c.oid IN (SELECT oid FROM de_la_prestadora) AND c.relname <> 'prestadoras'
+      ORDER BY c.relname)
+    UNION ALL
+    (SELECT 'public.' || c.relname::text
+       FROM pg_catalog.pg_class c
+      WHERE c.oid IN (SELECT oid FROM apuntadas)
+        AND c.oid NOT IN (SELECT oid FROM de_la_prestadora)
+        AND c.relnamespace = 'public'::regnamespace
         AND c.relkind IN ('r', 'p') AND NOT c.relispartition
       ORDER BY c.relname)
     UNION ALL
@@ -16524,6 +16812,7 @@ CREATE TABLE IF NOT EXISTS "public"."alertas" (
     "resuelta_at" timestamp with time zone,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "reportes_relacionados" "uuid"[],
+    "nota_aclaratoria" "text",
     CONSTRAINT "alertas_nivel_check" CHECK (("nivel" = ANY (ARRAY['verde'::"text", 'amarilla'::"text", 'roja'::"text"])))
 );
 
@@ -18142,6 +18431,7 @@ CREATE TABLE IF NOT EXISTS "public"."consentimientos_medicacion" (
     "firmante_nombre" "text",
     "cargado_por" "uuid",
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "nota_aclaratoria" "text",
     CONSTRAINT "consentimientos_medicacion_cerrado_como_check" CHECK ((("cerrado_como" IS NULL) OR ("cerrado_como" = ANY (ARRAY['documento_firmado'::"text", 'confirmado_en_la_app'::"text"])))),
     CONSTRAINT "consentimientos_medicacion_check" CHECK ((("estado" = 'cerrado'::"text") = (("cerrado_como" IS NOT NULL) AND ("cerrado_en" IS NOT NULL)))),
     CONSTRAINT "consentimientos_medicacion_check1" CHECK (((("firmante_persona_id" IS NULL) AND ("firmante_nombre" IS NULL)) OR (("firmante_persona_id" IS NOT NULL) AND ("length"("btrim"("firmante_nombre")) > 0)))),
@@ -19651,6 +19941,7 @@ CREATE TABLE IF NOT EXISTS "public"."hospitalizaciones_paciente" (
     "registrado_por" "uuid" NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "forma" "text" NOT NULL,
+    "nota_aclaratoria" "text",
     CONSTRAINT "hospitalizaciones_paciente_forma_check" CHECK (("forma" = ANY (ARRAY['suspende'::"text", 'muda'::"text", 'sigue'::"text"])))
 );
 
@@ -19868,6 +20159,7 @@ CREATE TABLE IF NOT EXISTS "public"."informes_obra_social" (
     "anulado_por" "uuid",
     "anulado_en" timestamp with time zone,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "nota_aclaratoria" "text",
     CONSTRAINT "informes_obra_social_anulacion_check" CHECK ((("estado" = 'anulado'::"text") OR (("anulado_por" IS NULL) AND ("anulado_en" IS NULL) AND ("motivo_anulacion" IS NULL)))),
     CONSTRAINT "informes_obra_social_estado_check" CHECK (("estado" = ANY (ARRAY['validado'::"text", 'anulado'::"text"]))),
     CONSTRAINT "informes_obra_social_tipo_check" CHECK (("tipo" = ANY (ARRAY['planilla_asistencia'::"text", 'resumen_mensual'::"text"])))
@@ -20854,7 +21146,9 @@ END) STORED,
     "codigo_postal" "text",
     "dni" "text",
     "genero" "text",
+    "fecha_fallecimiento" "date",
     CONSTRAINT "personas_clase_conocida" CHECK (("clase" = ANY (ARRAY['fisica'::"text", 'juridica'::"text"]))),
+    CONSTRAINT "personas_el_fallecimiento_es_de_una_persona_fisica" CHECK ((("clase" = 'fisica'::"text") OR ("fecha_fallecimiento" IS NULL))),
     CONSTRAINT "personas_el_documento_va_entero" CHECK ((("documento_tipo" IS NULL) = ("documento_numero" IS NULL))),
     CONSTRAINT "personas_el_nombre_no_va_vacio" CHECK (("btrim"("nombre") <> ''::"text")),
     CONSTRAINT "personas_la_fisica_lleva_apellido" CHECK ((("clase" <> 'fisica'::"text") OR (("apellido" IS NOT NULL) AND ("btrim"("apellido") <> ''::"text")))),
@@ -21613,6 +21907,7 @@ CREATE TABLE IF NOT EXISTS "public"."reglas_de_conservacion" (
     "dias_de_notificacion" smallint,
     CONSTRAINT "reglas_de_conservacion_accion_conocida" CHECK (("al_vencer" = ANY (ARRAY['borrar'::"text", 'desasociar'::"text", 'avisar'::"text", 'conservar'::"text", 'seudonimizar'::"text"]))),
     CONSTRAINT "reglas_de_conservacion_cita_su_norma" CHECK (("btrim"("fuente") <> ''::"text")),
+    CONSTRAINT "reglas_de_conservacion_clase_conocida" CHECK (("clase_de_registro" = ANY (ARRAY['consultas_a_hce'::"text", 'historia_clinica'::"text"]))),
     CONSTRAINT "reglas_de_conservacion_dias_de_aviso_en_orden" CHECK (((("dias_de_preaviso" IS NULL) AND ("dias_de_notificacion" IS NULL)) OR (("dias_de_notificacion" >= 1) AND ("dias_de_preaviso" > "dias_de_notificacion")))),
     CONSTRAINT "reglas_de_conservacion_el_plazo_no_es_negativo" CHECK ((("plazo_meses" IS NULL) OR ("plazo_meses" >= 0))),
     CONSTRAINT "reglas_de_conservacion_el_tramo_empieza_en_uno" CHECK (("tramo" >= 1)),
@@ -21620,6 +21915,7 @@ CREATE TABLE IF NOT EXISTS "public"."reglas_de_conservacion" (
     CONSTRAINT "reglas_de_conservacion_jurisdiccion_es_un_pais" CHECK (("jurisdiccion" ~ '^[A-Z]{2}$'::"text")),
     CONSTRAINT "reglas_de_conservacion_la_clase_no_va_vacia" CHECK (("btrim"("clase_de_registro") <> ''::"text")),
     CONSTRAINT "reglas_de_conservacion_la_vigencia_no_termina_antes_de_empezar" CHECK ((("vigencia_hasta" IS NULL) OR ("vigencia_hasta" >= "vigencia_desde"))),
+    CONSTRAINT "reglas_de_conservacion_la_historia_clinica_avisa_y_espera" CHECK ((("clase_de_registro" <> 'historia_clinica'::"text") OR (("hecho_de_inicio" = ANY (ARRAY['ultima_atencion'::"text", 'ultimo_registro'::"text", 'fallecimiento'::"text"])) AND ("al_vencer" = ANY (ARRAY['avisar'::"text", 'conservar'::"text"]))))),
     CONSTRAINT "reglas_de_conservacion_lo_que_se_borra_se_avisa" CHECK ((("al_vencer" <> 'borrar'::"text") OR (("dias_de_preaviso" IS NOT NULL) AND ("dias_de_notificacion" IS NOT NULL)))),
     CONSTRAINT "reglas_de_conservacion_sin_plazo_se_conserva" CHECK ((("plazo_meses" IS NOT NULL) OR ("al_vencer" = 'conservar'::"text")))
 );
@@ -26865,6 +27161,10 @@ CREATE OR REPLACE TRIGGER "la_persona_del_rol_tiene_documento_titular" BEFORE IN
 
 
 
+CREATE OR REPLACE TRIGGER "la_solicitud_de_derecho_queda_registrada" AFTER INSERT ON "public"."solicitudes_de_derechos" FOR EACH ROW EXECUTE FUNCTION "interno"."anotar_alta_de_solicitud_de_derecho"();
+
+
+
 CREATE OR REPLACE TRIGGER "la_persona_no_cambia_de_organizacion" BEFORE UPDATE ON "public"."personas" FOR EACH ROW EXECUTE FUNCTION "interno"."la_persona_no_cambia_de_organizacion"();
 
 
@@ -31083,15 +31383,23 @@ CREATE POLICY "admin_prestadora_lee_asignaciones_con_aviso" ON "public"."auditor
 
 
 
-CREATE POLICY "admin_prestadora_lee_auditoria_de_su_prestadora" ON "public"."auditoria_de_accesos" FOR SELECT USING ((EXISTS ( SELECT 1
-   FROM "public"."usuarios" "u"
-  WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text") AND ("u"."prestadora_id" = "auditoria_de_accesos"."prestadora_id")))));
+CREATE POLICY admin_prestadora_lee_auditoria_de_su_prestadora ON public.auditoria_de_accesos
+  FOR SELECT
+  USING (interno.sesion_con_token() AND EXISTS (
+    SELECT 1 FROM public.usuarios u
+     WHERE u.id = auth.uid()
+       AND u.rol = 'admin_prestadora'
+       AND u.prestadora_id = auditoria_de_accesos.prestadora_id));
 
 
 
-CREATE POLICY "admin_prestadora_lee_los_cambios_de_su_prestadora" ON "public"."auditoria_cambio_dueno_push" FOR SELECT USING ((EXISTS ( SELECT 1
-   FROM "public"."usuarios" "u"
-  WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text") AND ("u"."prestadora_id" = "auditoria_cambio_dueno_push"."prestadora_id")))));
+CREATE POLICY admin_prestadora_lee_los_cambios_de_su_prestadora ON public.auditoria_cambio_dueno_push
+  FOR SELECT
+  USING (interno.sesion_con_token() AND EXISTS (
+    SELECT 1 FROM public.usuarios u
+     WHERE u.id = auth.uid()
+       AND u.rol = 'admin_prestadora'
+       AND u.prestadora_id = auditoria_cambio_dueno_push.prestadora_id));
 
 
 
@@ -31101,9 +31409,13 @@ CREATE POLICY "admin_prestadora_lee_su_auditoria_legal" ON "public"."auditoria_a
 
 
 
-CREATE POLICY "admin_prestadora_lee_su_prestadora" ON "public"."prestadoras" FOR SELECT USING ((EXISTS ( SELECT 1
-   FROM "public"."usuarios" "u"
-  WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text") AND ("u"."prestadora_id" = "prestadoras"."id")))));
+CREATE POLICY admin_prestadora_lee_su_prestadora ON public.prestadoras
+  FOR SELECT
+  USING (interno.sesion_con_token() AND EXISTS (
+    SELECT 1 FROM public.usuarios u
+     WHERE u.id = auth.uid()
+       AND u.rol = 'admin_prestadora'
+       AND u.prestadora_id = prestadoras.id));
 
 
 
@@ -32371,9 +32683,13 @@ CREATE POLICY "coordinador_lee_salidas_con_el_paciente" ON "public"."salidas_con
 
 
 
-CREATE POLICY "coordinador_lee_su_prestadora" ON "public"."prestadoras" FOR SELECT USING ((EXISTS ( SELECT 1
-   FROM "public"."usuarios" "u"
-  WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text") AND ("u"."prestadora_id" = "prestadoras"."id")))));
+CREATE POLICY coordinador_lee_su_prestadora ON public.prestadoras
+  FOR SELECT
+  USING (interno.sesion_con_token() AND EXISTS (
+    SELECT 1 FROM public.usuarios u
+     WHERE u.id = auth.uid()
+       AND u.rol = 'coordinador'
+       AND u.prestadora_id = prestadoras.id));
 
 
 
@@ -33078,6 +33394,10 @@ CREATE POLICY "las_solicitudes_las_responde_la_administracion" ON "public"."soli
 
 
 
+CREATE POLICY "las_solicitudes_propias_las_lee_el_cliente" ON "public"."solicitudes_de_derechos" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("persona_id" IN ( SELECT "interno"."personas_que_pide_la_sesion"() AS "personas_que_pide_la_sesion"))));
+
+
+
 CREATE POLICY "lectura_del_catalogo_de_periodos" ON "public"."catalogo_periodos_cobro" FOR SELECT TO "authenticated" USING (true);
 
 
@@ -33508,9 +33828,7 @@ CREATE POLICY "panel_gestiona_zonas_cobertura" ON "public"."zonas_cobertura" USI
 
 
 
-CREATE POLICY "panel_lee_advertencias_legales" ON "public"."advertencias_legales" FOR SELECT USING (("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
-   FROM "public"."usuarios" "u"
-  WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text"))))));
+CREATE POLICY "panel_lee_advertencias_legales" ON "public"."advertencias_legales" FOR SELECT USING ("interno"."es_personal_de_la_prestadora"());
 
 
 
@@ -33522,9 +33840,12 @@ CREATE POLICY "panel_lee_antecedentes_del_legajo" ON "public"."antecedentes_del_
 
 
 
-CREATE POLICY "panel_lee_catalogo_funciones_intermediacion" ON "public"."catalogo_funciones_intermediacion" FOR SELECT TO "authenticated" USING (("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
-   FROM "public"."usuarios" "u"
-  WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = ANY (ARRAY['admin_prestadora'::"text", 'coordinador'::"text"])))))));
+CREATE POLICY panel_lee_catalogo_funciones_intermediacion ON public.catalogo_funciones_intermediacion
+  FOR SELECT TO authenticated
+  USING (interno.es_superadmin() OR (interno.sesion_con_token() AND EXISTS (
+    SELECT 1 FROM public.usuarios u
+     WHERE u.id = auth.uid()
+       AND u.rol IN ('admin_prestadora', 'coordinador'))));
 
 
 
@@ -33564,9 +33885,12 @@ CREATE POLICY "panel_lee_entrevistas_postulacion" ON "public"."entrevistas_postu
 
 
 
-CREATE POLICY "panel_lee_escalas_legales" ON "public"."escalas_legales" FOR SELECT USING (("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
-   FROM "public"."usuarios" "u"
-  WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text"))))));
+CREATE POLICY panel_lee_escalas_legales ON public.escalas_legales
+  FOR SELECT
+  USING (interno.es_superadmin() OR (interno.sesion_con_token() AND EXISTS (
+    SELECT 1 FROM public.usuarios u
+     WHERE u.id = auth.uid()
+       AND u.rol = 'admin_prestadora')));
 
 
 
@@ -35857,6 +36181,11 @@ GRANT ALL ON FUNCTION "interno"."alerta_temprana_encendida"("p_prestadora" "uuid
 
 
 
+REVOKE ALL ON FUNCTION "interno"."anotar_alta_de_solicitud_de_derecho"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."anotar_alta_de_solicitud_de_derecho"() TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."anotar_alta_de_solicitud_de_derecho"() TO "service_role";
+
+
 REVOKE ALL ON FUNCTION "interno"."anotar_cambio_de_fecha_de_ausencia"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."anotar_cambio_de_fecha_de_ausencia"() TO "authenticated";
 GRANT ALL ON FUNCTION "interno"."anotar_cambio_de_fecha_de_ausencia"() TO "service_role";
@@ -37315,6 +37644,11 @@ GRANT ALL ON FUNCTION "interno"."personal_ve_la_calificacion"("p_asistente" "uui
 
 
 
+REVOKE ALL ON FUNCTION "interno"."personas_que_pide_la_sesion"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."personas_que_pide_la_sesion"() TO "service_role";
+GRANT ALL ON FUNCTION "interno"."personas_que_pide_la_sesion"() TO "authenticated";
+
+
 REVOKE ALL ON FUNCTION "interno"."personas_vinculadas_al_cliente"("p_cliente" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."personas_vinculadas_al_cliente"("p_cliente" "uuid") TO "service_role";
 
@@ -37512,10 +37846,10 @@ GRANT ALL ON FUNCTION "interno"."solicitud_de_derecho_la_escribe_la_base"() TO "
 
 
 
-REVOKE ALL ON FUNCTION "interno"."sumar_dias_habiles"("p_pais" "text", "p_desde" timestamp with time zone, "p_dias" integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION "interno"."sumar_dias_habiles"("p_pais" "text", "p_desde" timestamp with time zone, "p_dias" integer) TO "service_role";
-GRANT ALL ON FUNCTION "interno"."sumar_dias_habiles"("p_pais" "text", "p_desde" timestamp with time zone, "p_dias" integer) TO "authenticated";
-GRANT ALL ON FUNCTION "interno"."sumar_dias_habiles"("p_pais" "text", "p_desde" timestamp with time zone, "p_dias" integer) TO "trabajo_sin_persona";
+REVOKE ALL ON FUNCTION "interno"."sumar_dias_habiles"("p_prestadora" "uuid", "p_desde" timestamp with time zone, "p_dias" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."sumar_dias_habiles"("p_prestadora" "uuid", "p_desde" timestamp with time zone, "p_dias" integer) TO "service_role";
+GRANT ALL ON FUNCTION "interno"."sumar_dias_habiles"("p_prestadora" "uuid", "p_desde" timestamp with time zone, "p_dias" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."sumar_dias_habiles"("p_prestadora" "uuid", "p_desde" timestamp with time zone, "p_dias" integer) TO "trabajo_sin_persona";
 
 
 
@@ -38413,6 +38747,11 @@ GRANT ALL ON FUNCTION "public"."nombrar_apoderado"("p_cliente" "uuid", "p_funcio
 GRANT ALL ON FUNCTION "public"."nombrar_apoderado"("p_cliente" "uuid", "p_funcion" "text", "p_nombre" "text", "p_apellido" "text", "p_cuil" "text", "p_archivo" "text", "p_usuario" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."nombrar_apoderado"("p_cliente" "uuid", "p_funcion" "text", "p_nombre" "text", "p_apellido" "text", "p_cuil" "text", "p_archivo" "text", "p_usuario" "uuid") TO "trabajo_sin_persona";
 
+
+
+REVOKE ALL ON FUNCTION "public"."pedir_derecho_sobre_los_datos"("p_persona" "uuid", "p_tipo" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."pedir_derecho_sobre_los_datos"("p_persona" "uuid", "p_tipo" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."pedir_derecho_sobre_los_datos"("p_persona" "uuid", "p_tipo" "text") TO "authenticated";
 
 
 REVOKE ALL ON FUNCTION "public"."pedir_medicacion"("p_paciente" "uuid", "p_medicamento" "text", "p_dosis" "text", "p_frecuencia" "text", "p_via" "uuid", "p_prescripcion" "text", "p_desde" "date", "p_hasta" "date", "p_documento" "jsonb") FROM PUBLIC;
@@ -42536,6 +42875,815 @@ GRANT SELECT ON TABLE "public"."zonas_cobertura" TO "trabajo_sin_persona";
 
 
 
+
+-- El motor de conservación de la historia clínica: los borrados en curso, los congelamientos ante
+-- una queja, el registro de accesos que guardan, las historias borradas y sus archivos.
+
+CREATE TABLE IF NOT EXISTS "interno"."borrados_en_curso" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "paciente_id" "uuid" NOT NULL,
+    "txid" bigint NOT NULL,
+    CONSTRAINT "borrados_en_curso_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "borrados_en_curso_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id")
+);
+ALTER TABLE "interno"."borrados_en_curso" OWNER TO "postgres";
+ALTER TABLE "interno"."borrados_en_curso" ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE "interno"."borrados_en_curso" FROM PUBLIC, "anon", "authenticated", "service_role";
+GRANT ALL ON TABLE "interno"."borrados_en_curso" TO "postgres";
+
+CREATE TABLE IF NOT EXISTS "public"."congelamientos_por_reclamo" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "paciente_id" "uuid" NOT NULL,
+    "motivo" "text" NOT NULL,
+    "desde" "date" NOT NULL,
+    "hasta" "date" NOT NULL,
+    "creado_por" "uuid" NOT NULL,
+    "creado_el" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "levantado_por" "uuid",
+    "levantado_el" timestamp with time zone,
+    CONSTRAINT "congelamientos_por_reclamo_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "congelamientos_por_reclamo_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id"),
+    CONSTRAINT "congelamientos_por_reclamo_creado_por_fkey" FOREIGN KEY ("creado_por") REFERENCES "auth"."users"("id"),
+    CONSTRAINT "congelamientos_por_reclamo_levantado_por_fkey" FOREIGN KEY ("levantado_por") REFERENCES "auth"."users"("id"),
+    CONSTRAINT "congelamiento_del_paciente_de_la_prestadora" FOREIGN KEY ("paciente_id", "prestadora_id") REFERENCES "public"."pacientes"("id", "prestadora_id"),
+    CONSTRAINT "el_motivo_no_va_vacio" CHECK (("btrim"("motivo") <> ''::"text")),
+    CONSTRAINT "dura_hasta_diez_anios" CHECK ((("hasta" >= "desde") AND ("hasta" <= (("desde" + '10 years'::interval))::"date"))),
+    CONSTRAINT "se_levanta_con_quien_lo_levanto" CHECK ((("levantado_el" IS NULL) = ("levantado_por" IS NULL)))
+);
+ALTER TABLE "public"."congelamientos_por_reclamo" OWNER TO "postgres";
+CREATE INDEX "congelamientos_por_reclamo_del_paciente" ON "public"."congelamientos_por_reclamo" USING "btree" ("prestadora_id", "paciente_id");
+ALTER TABLE "public"."congelamientos_por_reclamo" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "lo_lee_la_administracion_de_la_prestadora" ON "public"."congelamientos_por_reclamo" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_admin_prestadora"()));
+GRANT ALL ON TABLE "public"."congelamientos_por_reclamo" TO "service_role";
+GRANT SELECT ON TABLE "public"."congelamientos_por_reclamo" TO "authenticated";
+
+CREATE TABLE IF NOT EXISTS "public"."consultas_a_hce_congeladas" (
+    "id" "uuid" NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "usuario_id" "uuid",
+    "paciente_id" "uuid",
+    "categorias" "text"[],
+    "momento" timestamp with time zone NOT NULL,
+    "origen" "text",
+    "credencial_rol" "text",
+    "numero" bigint NOT NULL,
+    "congelamiento_id" "uuid" NOT NULL,
+    "guardada_el" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "consultas_a_hce_congeladas_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "consultas_a_hce_congeladas_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id"),
+    CONSTRAINT "consultas_a_hce_congeladas_congelamiento_id_fkey" FOREIGN KEY ("congelamiento_id") REFERENCES "public"."congelamientos_por_reclamo"("id")
+);
+ALTER TABLE "public"."consultas_a_hce_congeladas" OWNER TO "postgres";
+CREATE INDEX "consultas_a_hce_congeladas_del_paciente" ON "public"."consultas_a_hce_congeladas" USING "btree" ("prestadora_id", "paciente_id");
+ALTER TABLE "public"."consultas_a_hce_congeladas" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "lo_lee_la_administracion_de_la_prestadora" ON "public"."consultas_a_hce_congeladas" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
+GRANT ALL ON TABLE "public"."consultas_a_hce_congeladas" TO "service_role";
+GRANT SELECT ON TABLE "public"."consultas_a_hce_congeladas" TO "authenticated";
+
+CREATE TABLE IF NOT EXISTS "interno"."borrados_de_historia_clinica" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "paciente_id" "uuid" NOT NULL,
+    "hasta" timestamp with time zone NOT NULL,
+    "regla_id" "uuid",
+    "borrado_por" "uuid",
+    "borrado_el" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "borrados_de_historia_clinica_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "borrados_de_historia_clinica_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id"),
+    CONSTRAINT "borrados_de_historia_clinica_regla_id_fkey" FOREIGN KEY ("regla_id") REFERENCES "public"."reglas_de_conservacion"("id")
+);
+ALTER TABLE "interno"."borrados_de_historia_clinica" OWNER TO "postgres";
+CREATE INDEX "borrados_de_historia_clinica_de_la_prestadora" ON "interno"."borrados_de_historia_clinica" USING "btree" ("prestadora_id", "borrado_el");
+ALTER TABLE "interno"."borrados_de_historia_clinica" ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE "interno"."borrados_de_historia_clinica" FROM PUBLIC, "anon", "authenticated", "service_role";
+GRANT ALL ON TABLE "interno"."borrados_de_historia_clinica" TO "postgres";
+
+CREATE TABLE IF NOT EXISTS "public"."archivos_por_borrar" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "paciente_id" "uuid" NOT NULL,
+    "deposito" "text" NOT NULL,
+    "ruta" "text" NOT NULL,
+    "anotado_el" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "archivos_por_borrar_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "un_archivo_una_vez" UNIQUE ("deposito", "ruta"),
+    CONSTRAINT "archivos_por_borrar_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id"),
+    CONSTRAINT "deposito_de_la_historia_clinica" CHECK (("deposito" = ANY (ARRAY['reportes-fotos'::"text", 'prescripciones-medicacion'::"text", 'historia-anterior-pacientes'::"text"])))
+);
+ALTER TABLE "public"."archivos_por_borrar" OWNER TO "postgres";
+ALTER TABLE "public"."archivos_por_borrar" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "lo_lee_la_administracion_de_la_prestadora" ON "public"."archivos_por_borrar" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_admin_prestadora"()));
+GRANT ALL ON TABLE "public"."archivos_por_borrar" TO "service_role";
+GRANT SELECT ON TABLE "public"."archivos_por_borrar" TO "authenticated";
+
+CREATE OR REPLACE FUNCTION interno.el_fallecimiento_es_valido()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'interno'
+AS $function$
+BEGIN
+  IF NEW.fecha_fallecimiento IS NOT NULL
+     AND (NEW.fecha_fallecimiento > interno.hoy_de_la_prestadora(NEW.prestadora_id)
+          OR NEW.fecha_fallecimiento < NEW.fecha_nacimiento) THEN
+    RAISE EXCEPTION 'fallecimiento_no_valido' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$
+;
+
+ALTER FUNCTION interno.el_fallecimiento_es_valido() OWNER TO "postgres";
+REVOKE ALL ON FUNCTION interno.el_fallecimiento_es_valido() FROM PUBLIC;
+GRANT ALL ON FUNCTION interno.el_fallecimiento_es_valido() TO "service_role";
+
+CREATE OR REPLACE FUNCTION interno.auditar_la_fecha_de_fallecimiento()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'interno'
+AS $function$
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW.fecha_fallecimiento IS NOT DISTINCT FROM OLD.fecha_fallecimiento THEN
+    RETURN NULL;
+  END IF;
+  IF TG_OP = 'INSERT' AND NEW.fecha_fallecimiento IS NULL THEN
+    RETURN NULL;
+  END IF;
+  INSERT INTO registro_actividad (prestadora_id, usuario_id, accion, tabla_afectada, registro_id, campos_cambiados)
+  VALUES (NEW.prestadora_id, auth.uid(), 'cambio_de_fecha_de_fallecimiento', 'personas', NEW.id,
+          ARRAY['fecha_fallecimiento']);
+  RETURN NULL;
+END;
+$function$
+;
+
+ALTER FUNCTION interno.auditar_la_fecha_de_fallecimiento() OWNER TO "postgres";
+REVOKE ALL ON FUNCTION interno.auditar_la_fecha_de_fallecimiento() FROM PUBLIC;
+GRANT ALL ON FUNCTION interno.auditar_la_fecha_de_fallecimiento() TO "service_role";
+
+CREATE OR REPLACE FUNCTION interno.el_paciente_no_se_borra()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'interno'
+AS $function$
+BEGIN
+  RAISE EXCEPTION 'paciente_no_se_borra';
+END;
+$function$
+;
+
+ALTER FUNCTION interno.el_paciente_no_se_borra() OWNER TO "postgres";
+REVOKE ALL ON FUNCTION interno.el_paciente_no_se_borra() FROM PUBLIC;
+GRANT ALL ON FUNCTION interno.el_paciente_no_se_borra() TO "service_role";
+
+CREATE OR REPLACE FUNCTION interno.hay_un_borrado_en_curso()
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'interno'
+AS $function$
+  SELECT EXISTS (SELECT 1 FROM interno.borrados_en_curso WHERE txid = txid_current());
+$function$
+;
+
+ALTER FUNCTION interno.hay_un_borrado_en_curso() OWNER TO "postgres";
+REVOKE ALL ON FUNCTION interno.hay_un_borrado_en_curso() FROM PUBLIC;
+GRANT ALL ON FUNCTION interno.hay_un_borrado_en_curso() TO "service_role";
+GRANT ALL ON FUNCTION interno.hay_un_borrado_en_curso() TO "authenticated";
+GRANT ALL ON FUNCTION interno.hay_un_borrado_en_curso() TO "trabajo_sin_persona";
+GRANT ALL ON FUNCTION interno.hay_un_borrado_en_curso() TO "copia_de_respaldo";
+
+CREATE OR REPLACE FUNCTION interno.paciente_congelado(p_prestadora uuid, p_paciente uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public', 'interno'
+AS $function$
+  SELECT EXISTS (
+    SELECT 1 FROM congelamientos_por_reclamo c
+     WHERE c.prestadora_id = p_prestadora
+       AND c.paciente_id = p_paciente
+       AND c.levantado_el IS NULL
+       AND c.desde <= interno.hoy_de_la_prestadora(p_prestadora)
+       AND c.hasta >= interno.hoy_de_la_prestadora(p_prestadora));
+$function$
+;
+
+ALTER FUNCTION interno.paciente_congelado(uuid,uuid) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION interno.paciente_congelado(uuid,uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION interno.paciente_congelado(uuid,uuid) TO "service_role";
+
+CREATE OR REPLACE FUNCTION public.congelar_por_reclamo(p_paciente uuid, p_motivo text, p_hasta date)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'interno'
+AS $function$
+DECLARE
+  v_prest uuid := interno.prestadora_actual();
+  v_hoy   date;
+  v_id    uuid;
+BEGIN
+  IF v_prest IS NULL OR NOT interno.es_admin_prestadora() THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pacientes WHERE id = p_paciente AND prestadora_id = v_prest) THEN
+    RAISE EXCEPTION 'paciente_no_encontrado' USING ERRCODE = 'P0002';
+  END IF;
+  IF p_motivo IS NULL OR btrim(p_motivo) = '' OR p_hasta IS NULL THEN
+    RAISE EXCEPTION 'faltan_datos' USING ERRCODE = '22023';
+  END IF;
+  v_hoy := interno.hoy_de_la_prestadora(v_prest);
+  IF p_hasta < v_hoy OR p_hasta > (v_hoy + interval '10 years')::date THEN
+    RAISE EXCEPTION 'fecha_invalida' USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO congelamientos_por_reclamo (prestadora_id, paciente_id, motivo, desde, hasta, creado_por)
+  VALUES (v_prest, p_paciente, btrim(p_motivo), v_hoy, p_hasta, auth.uid())
+  RETURNING id INTO v_id;
+
+  INSERT INTO registro_actividad (prestadora_id, usuario_id, accion, tabla_afectada, registro_id, detalle)
+  VALUES (v_prest, auth.uid(), 'alta_de_congelamiento', 'congelamientos_por_reclamo', v_id,
+          jsonb_build_object('hasta', p_hasta));
+  RETURN v_id;
+END;
+$function$
+;
+
+ALTER FUNCTION public.congelar_por_reclamo(uuid,text,date) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION public.congelar_por_reclamo(uuid,text,date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.congelar_por_reclamo(uuid,text,date) TO "service_role";
+GRANT ALL ON FUNCTION public.congelar_por_reclamo(uuid,text,date) TO "authenticated";
+
+CREATE OR REPLACE FUNCTION public.levantar_congelamiento(p_id uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'interno'
+AS $function$
+DECLARE
+  v_prest uuid := interno.prestadora_actual();
+BEGIN
+  IF v_prest IS NULL OR NOT interno.es_admin_prestadora() THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE congelamientos_por_reclamo
+     SET levantado_el = now(), levantado_por = auth.uid()
+   WHERE id = p_id AND prestadora_id = v_prest AND levantado_el IS NULL;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'no_encontrado' USING ERRCODE = 'P0002';
+  END IF;
+
+  INSERT INTO registro_actividad (prestadora_id, usuario_id, accion, tabla_afectada, registro_id)
+  VALUES (v_prest, auth.uid(), 'levantamiento_de_congelamiento', 'congelamientos_por_reclamo', p_id);
+  RETURN true;
+END;
+$function$
+;
+
+ALTER FUNCTION public.levantar_congelamiento(uuid) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION public.levantar_congelamiento(uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.levantar_congelamiento(uuid) TO "service_role";
+GRANT ALL ON FUNCTION public.levantar_congelamiento(uuid) TO "authenticated";
+
+CREATE OR REPLACE FUNCTION public.congelamientos_vigentes()
+ RETURNS TABLE(id uuid, paciente_id uuid, nombre text, motivo text, desde date, hasta date)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'interno'
+AS $function$
+DECLARE
+  v_prest uuid := interno.prestadora_actual();
+BEGIN
+  IF v_prest IS NULL OR NOT interno.es_admin_prestadora() THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY
+    SELECT c.id, c.paciente_id, pe.nombre_visible, c.motivo, c.desde, c.hasta
+      FROM congelamientos_por_reclamo c
+      JOIN pacientes pa ON pa.id = c.paciente_id AND pa.prestadora_id = c.prestadora_id
+      JOIN personas pe ON pe.id = pa.persona_id
+     WHERE c.prestadora_id = v_prest
+       AND c.levantado_el IS NULL
+       AND c.hasta >= interno.hoy_de_la_prestadora(v_prest)
+     ORDER BY c.hasta, pe.nombre_visible;
+END;
+$function$
+;
+
+ALTER FUNCTION public.congelamientos_vigentes() OWNER TO "postgres";
+REVOKE ALL ON FUNCTION public.congelamientos_vigentes() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.congelamientos_vigentes() TO "service_role";
+GRANT ALL ON FUNCTION public.congelamientos_vigentes() TO "authenticated";
+
+CREATE OR REPLACE FUNCTION interno.ultimos_hechos_de_las_historias(p_prestadora uuid)
+ RETURNS TABLE(paciente_id uuid, ultimo_registro timestamp with time zone, ultima_atencion timestamp with time zone)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public', 'interno'
+AS $function$
+  WITH registros(paciente_id, momento) AS (
+    SELECT r.paciente_id, r.created_at FROM reportes r WHERE r.prestadora_id = p_prestadora
+    UNION ALL
+    SELECT a.paciente_id, a.escrita_at FROM aclaraciones_reporte a WHERE a.prestadora_id = p_prestadora
+    UNION ALL
+    SELECT a.paciente_id, a.created_at FROM alertas a WHERE a.prestadora_id = p_prestadora
+    UNION ALL
+    SELECT c.paciente_id, c.cargado_en FROM cargas_sujetas_a_aprobacion c WHERE c.prestadora_id = p_prestadora
+    UNION ALL
+    SELECT g.paciente_id, e.reportado_at
+      FROM emergencias_turno_guardia e JOIN turnos_guardia g ON g.id = e.turno_guardia_id
+     WHERE e.prestadora_id = p_prestadora
+    UNION ALL
+    SELECT h.paciente_id, h.created_at FROM historia_anterior_del_paciente h WHERE h.prestadora_id = p_prestadora
+    UNION ALL
+    -- La internación que se vació al borrar una historia queda sólo por las ausencias que cita.
+    SELECT h.paciente_id, h.created_at FROM hospitalizaciones_paciente h
+     WHERE h.prestadora_id = p_prestadora AND NOT (h.institucion = '' AND h.motivo IS NULL)
+    UNION ALL
+    SELECT i.paciente_id, GREATEST(i.created_at, i.updated_at) FROM indicaciones_medicacion i
+     WHERE i.prestadora_id = p_prestadora
+    UNION ALL
+    SELECT i.paciente_id, c.created_at
+      FROM consentimientos_medicacion c JOIN indicaciones_medicacion i ON i.id = c.indicacion_id
+     WHERE c.prestadora_id = p_prestadora
+    UNION ALL
+    SELECT s.paciente_id, GREATEST(s.created_at, s.updated_at) FROM informacion_de_salud_del_paciente s
+     WHERE s.prestadora_id = p_prestadora
+    UNION ALL
+    SELECT o.paciente_id, o.created_at FROM informes_obra_social o WHERE o.prestadora_id = p_prestadora
+    UNION ALL
+    SELECT v.paciente_id, GREATEST(v.created_at, v.updated_at) FROM rangos_referencia_vitales v
+     WHERE v.prestadora_id = p_prestadora AND v.paciente_id IS NOT NULL
+    UNION ALL
+    SELECT v.paciente_id, v.momento FROM versiones_registro_clinico v
+     WHERE v.prestadora_id = p_prestadora AND v.paciente_id IS NOT NULL
+       AND v.tabla = ANY (interno.tablas_de_salud() || 'consentimientos_medicacion'::text)
+  ), ultimos AS (
+    SELECT r.paciente_id, max(r.momento) AS ultimo_registro
+      FROM registros r
+     WHERE r.momento IS NOT NULL
+     GROUP BY r.paciente_id
+  ), llegadas(paciente_id, momento) AS (
+    SELECT g.paciente_id, g.checkin_at FROM turnos_guardia g
+     WHERE g.prestadora_id = p_prestadora AND g.checkin_at IS NOT NULL
+    UNION ALL
+    SELECT gp.paciente_id, g.checkin_at
+      FROM turno_guardia_pacientes gp JOIN turnos_guardia g ON g.id = gp.turno_guardia_id
+     WHERE g.prestadora_id = p_prestadora AND g.checkin_at IS NOT NULL
+  )
+  SELECT u.paciente_id, u.ultimo_registro,
+         GREATEST(u.ultimo_registro, (SELECT max(l.momento) FROM llegadas l WHERE l.paciente_id = u.paciente_id))
+    FROM ultimos u;
+$function$
+;
+
+ALTER FUNCTION interno.ultimos_hechos_de_las_historias(uuid) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION interno.ultimos_hechos_de_las_historias(uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION interno.ultimos_hechos_de_las_historias(uuid) TO "service_role";
+
+CREATE OR REPLACE FUNCTION interno.conservacion_de_historias_clinicas(p_prestadora uuid)
+ RETURNS TABLE(paciente_id uuid, vencida boolean, vence_el date, regla_id uuid, hecho_de_inicio text, inicio date, plazo_meses integer, al_vencer text, fuente text, jurisdiccion text, congelada boolean)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public', 'interno'
+AS $function$
+  WITH pr AS (
+    SELECT p.id, p.pais, p.zona_horaria, interno.hoy_de_la_prestadora(p.id) AS hoy
+      FROM prestadoras p WHERE p.id = p_prestadora
+  ), reglas AS (
+    SELECT DISTINCT ON (r.tramo) r.*
+      FROM reglas_de_conservacion r, pr
+     WHERE r.jurisdiccion = pr.pais
+       AND r.clase_de_registro = 'historia_clinica'
+       AND r.vigencia_desde <= pr.hoy
+       AND (r.vigencia_hasta IS NULL OR r.vigencia_hasta >= pr.hoy)
+     ORDER BY r.tramo, r.vigencia_desde DESC
+  ), hechos AS (
+    SELECT h.paciente_id,
+           (h.ultimo_registro AT TIME ZONE pr.zona_horaria)::date AS ultimo_registro,
+           (h.ultima_atencion AT TIME ZONE pr.zona_horaria)::date AS ultima_atencion,
+           pe.fecha_fallecimiento AS fallecimiento
+      FROM interno.ultimos_hechos_de_las_historias(p_prestadora) h
+      CROSS JOIN pr
+      JOIN pacientes pa ON pa.id = h.paciente_id AND pa.prestadora_id = p_prestadora
+      JOIN personas pe ON pe.id = pa.persona_id
+  ), candidatas AS (
+    SELECT h.paciente_id, r.id AS regla_id, r.tramo, r.hecho_de_inicio, r.plazo_meses, r.al_vencer,
+           r.fuente, r.jurisdiccion,
+           CASE r.hecho_de_inicio
+             WHEN 'ultima_atencion' THEN h.ultima_atencion
+             WHEN 'ultimo_registro' THEN h.ultimo_registro
+             WHEN 'fallecimiento'   THEN h.fallecimiento
+           END AS inicio
+      FROM hechos h CROSS JOIN reglas r
+  ), calculadas AS (
+    SELECT c.*,
+           CASE WHEN c.al_vencer = 'conservar' OR c.plazo_meses IS NULL OR c.inicio IS NULL THEN NULL
+                ELSE (c.inicio + make_interval(months => c.plazo_meses))::date
+           END AS vence_el
+      FROM candidatas c
+  )
+  SELECT DISTINCT ON (k.paciente_id)
+         k.paciente_id, COALESCE(k.vence_el <= pr.hoy, false), k.vence_el, k.regla_id,
+         k.hecho_de_inicio, k.inicio, k.plazo_meses, k.al_vencer, k.fuente, k.jurisdiccion,
+         interno.paciente_congelado(p_prestadora, k.paciente_id)
+    FROM calculadas k CROSS JOIN pr
+   ORDER BY k.paciente_id, k.vence_el DESC NULLS FIRST, k.tramo;
+$function$
+;
+
+ALTER FUNCTION interno.conservacion_de_historias_clinicas(uuid) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION interno.conservacion_de_historias_clinicas(uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION interno.conservacion_de_historias_clinicas(uuid) TO "service_role";
+
+CREATE OR REPLACE FUNCTION public.historias_clinicas_vencidas()
+ RETURNS TABLE(paciente_id uuid, nombre text, hecho_de_inicio text, inicio date, vence_el date, plazo_meses integer, fuente text, jurisdiccion text, congelada boolean)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'interno'
+AS $function$
+DECLARE
+  v_prest uuid := interno.prestadora_actual();
+BEGIN
+  IF v_prest IS NULL OR NOT interno.es_admin_prestadora() THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY
+    SELECT m.paciente_id, pe.nombre_visible, m.hecho_de_inicio, m.inicio, m.vence_el, m.plazo_meses,
+           m.fuente, m.jurisdiccion, m.congelada
+      FROM interno.conservacion_de_historias_clinicas(v_prest) m
+      JOIN pacientes pa ON pa.id = m.paciente_id AND pa.prestadora_id = v_prest
+      JOIN personas pe ON pe.id = pa.persona_id
+     WHERE m.vencida
+     ORDER BY m.vence_el, pe.nombre_visible;
+END;
+$function$
+;
+
+ALTER FUNCTION public.historias_clinicas_vencidas() OWNER TO "postgres";
+REVOKE ALL ON FUNCTION public.historias_clinicas_vencidas() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.historias_clinicas_vencidas() TO "service_role";
+GRANT ALL ON FUNCTION public.historias_clinicas_vencidas() TO "authenticated";
+
+CREATE OR REPLACE FUNCTION interno.vaciar_historia_clinica(p_prestadora uuid, p_paciente uuid, p_hasta timestamp with time zone)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'interno'
+AS $function$
+DECLARE
+  v_reportes     uuid[];
+  v_indicaciones uuid[];
+  v_ids          uuid[] := '{}';
+  v_parte        uuid[];
+  v_vaciadas     integer;
+BEGIN
+  INSERT INTO interno.borrados_en_curso (prestadora_id, paciente_id, txid)
+  VALUES (p_prestadora, p_paciente, txid_current());
+
+  SELECT COALESCE(array_agg(r.id), '{}') INTO v_reportes
+    FROM reportes r
+   WHERE r.prestadora_id = p_prestadora AND r.paciente_id = p_paciente AND r.created_at <= p_hasta;
+
+  SELECT COALESCE(array_agg(i.id), '{}') INTO v_indicaciones
+    FROM indicaciones_medicacion i
+   WHERE i.prestadora_id = p_prestadora AND i.paciente_id = p_paciente
+     AND COALESCE(i.created_at, i.updated_at, '-infinity') <= p_hasta;
+
+  INSERT INTO archivos_por_borrar (prestadora_id, paciente_id, deposito, ruta)
+  SELECT p_prestadora, p_paciente, x.deposito, x.ruta FROM (
+    SELECT 'reportes-fotos' AS deposito, r.foto_url AS ruta FROM reportes r
+     WHERE r.id = ANY (v_reportes) AND r.foto_url IS NOT NULL
+    UNION
+    SELECT 'prescripciones-medicacion', i.prescripcion_archivo_url FROM indicaciones_medicacion i
+     WHERE i.id = ANY (v_indicaciones) AND i.prescripcion_archivo_url IS NOT NULL
+    UNION
+    SELECT 'prescripciones-medicacion', c.archivo_firmado_url FROM consentimientos_medicacion c
+     WHERE c.indicacion_id = ANY (v_indicaciones) AND c.archivo_firmado_url IS NOT NULL
+    UNION
+    SELECT 'historia-anterior-pacientes', h.documento_ruta FROM historia_anterior_del_paciente h
+     WHERE h.prestadora_id = p_prestadora AND h.paciente_id = p_paciente
+       AND h.created_at <= p_hasta AND h.documento_ruta IS NOT NULL
+  ) x
+  ON CONFLICT ON CONSTRAINT un_archivo_una_vez DO NOTHING;
+
+  WITH d AS (DELETE FROM aclaraciones_reporte a WHERE a.reporte_id = ANY (v_reportes) RETURNING a.id)
+  SELECT array_agg(d.id) INTO v_parte FROM d;
+  v_ids := v_ids || COALESCE(v_parte, '{}');
+
+  WITH d AS (DELETE FROM reportes r WHERE r.id = ANY (v_reportes) RETURNING r.id)
+  SELECT array_agg(d.id) INTO v_parte FROM d;
+  v_ids := v_ids || COALESCE(v_parte, '{}');
+
+  WITH d AS (DELETE FROM consentimientos_medicacion c WHERE c.indicacion_id = ANY (v_indicaciones) RETURNING c.id)
+  SELECT array_agg(d.id) INTO v_parte FROM d;
+  v_ids := v_ids || COALESCE(v_parte, '{}');
+
+  WITH d AS (DELETE FROM indicaciones_medicacion i WHERE i.id = ANY (v_indicaciones) RETURNING i.id)
+  SELECT array_agg(d.id) INTO v_parte FROM d;
+  v_ids := v_ids || COALESCE(v_parte, '{}');
+
+  WITH d AS (DELETE FROM alertas a
+              WHERE a.prestadora_id = p_prestadora AND a.paciente_id = p_paciente AND a.created_at <= p_hasta
+             RETURNING a.id)
+  SELECT array_agg(d.id) INTO v_parte FROM d;
+  v_ids := v_ids || COALESCE(v_parte, '{}');
+
+  WITH d AS (DELETE FROM cargas_sujetas_a_aprobacion c
+              WHERE c.prestadora_id = p_prestadora AND c.paciente_id = p_paciente AND c.cargado_en <= p_hasta
+             RETURNING c.id)
+  SELECT array_agg(d.id) INTO v_parte FROM d;
+  v_ids := v_ids || COALESCE(v_parte, '{}');
+
+  WITH d AS (DELETE FROM historia_anterior_del_paciente h
+              WHERE h.prestadora_id = p_prestadora AND h.paciente_id = p_paciente AND h.created_at <= p_hasta
+             RETURNING h.id)
+  SELECT array_agg(d.id) INTO v_parte FROM d;
+  v_ids := v_ids || COALESCE(v_parte, '{}');
+
+  WITH d AS (DELETE FROM informacion_de_salud_del_paciente s
+              WHERE s.prestadora_id = p_prestadora AND s.paciente_id = p_paciente AND s.created_at <= p_hasta
+             RETURNING s.id)
+  SELECT array_agg(d.id) INTO v_parte FROM d;
+  v_ids := v_ids || COALESCE(v_parte, '{}');
+
+  WITH d AS (DELETE FROM informes_obra_social o
+              WHERE o.prestadora_id = p_prestadora AND o.paciente_id = p_paciente AND o.created_at <= p_hasta
+             RETURNING o.id)
+  SELECT array_agg(d.id) INTO v_parte FROM d;
+  v_ids := v_ids || COALESCE(v_parte, '{}');
+
+  WITH d AS (DELETE FROM rangos_referencia_vitales v
+              WHERE v.prestadora_id = p_prestadora AND v.paciente_id = p_paciente
+                AND COALESCE(v.created_at, v.updated_at, '-infinity') <= p_hasta
+             RETURNING v.id)
+  SELECT array_agg(d.id) INTO v_parte FROM d;
+  v_ids := v_ids || COALESCE(v_parte, '{}');
+
+  -- La internación que citan las ausencias de un Servicio o un domicilio temporal se vacía; las
+  -- demás se borran.
+  UPDATE hospitalizaciones_paciente h
+     SET institucion = '', motivo = NULL
+   WHERE h.prestadora_id = p_prestadora AND h.paciente_id = p_paciente AND h.created_at <= p_hasta
+     AND NOT (h.institucion = '' AND h.motivo IS NULL)
+     AND (EXISTS (SELECT 1 FROM interrupciones_de_cobertura i WHERE i.hospitalizacion_id = h.id)
+          OR EXISTS (SELECT 1 FROM domicilios_temporales_paciente t WHERE t.hospitalizacion_id = h.id));
+  GET DIAGNOSTICS v_vaciadas = ROW_COUNT;
+
+  WITH d AS (DELETE FROM hospitalizaciones_paciente h
+              WHERE h.prestadora_id = p_prestadora AND h.paciente_id = p_paciente AND h.created_at <= p_hasta
+                AND NOT EXISTS (SELECT 1 FROM interrupciones_de_cobertura i WHERE i.hospitalizacion_id = h.id)
+                AND NOT EXISTS (SELECT 1 FROM domicilios_temporales_paciente t WHERE t.hospitalizacion_id = h.id)
+             RETURNING h.id)
+  SELECT array_agg(d.id) INTO v_parte FROM d;
+  v_ids := v_ids || COALESCE(v_parte, '{}');
+
+  WITH d AS (DELETE FROM emergencias_turno_guardia e
+              USING turnos_guardia g
+              WHERE g.id = e.turno_guardia_id AND g.paciente_id = p_paciente
+                AND e.prestadora_id = p_prestadora AND e.reportado_at <= p_hasta
+             RETURNING e.id)
+  SELECT array_agg(d.id) INTO v_parte FROM d;
+  v_ids := v_ids || COALESCE(v_parte, '{}');
+
+  WITH d AS (DELETE FROM versiones_registro_clinico v
+              WHERE v.prestadora_id = p_prestadora
+                AND v.tabla = ANY (interno.tablas_de_salud() || 'consentimientos_medicacion'::text)
+                AND ((v.paciente_id = p_paciente AND v.momento <= p_hasta) OR v.registro_id = ANY (v_ids))
+             RETURNING v.id)
+  SELECT array_agg(d.id) INTO v_parte FROM d;
+
+  DELETE FROM interno.borrados_en_curso WHERE txid = txid_current() AND paciente_id = p_paciente;
+
+  RETURN cardinality(v_ids) + COALESCE(cardinality(v_parte), 0) + v_vaciadas;
+END;
+$function$
+;
+
+ALTER FUNCTION interno.vaciar_historia_clinica(uuid,uuid,timestamp with time zone) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION interno.vaciar_historia_clinica(uuid,uuid,timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION interno.vaciar_historia_clinica(uuid,uuid,timestamp with time zone) TO "service_role";
+
+CREATE OR REPLACE FUNCTION public.borrar_historia_clinica(p_paciente uuid)
+ RETURNS TABLE(deposito text, ruta text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'interno'
+AS $function$
+DECLARE
+  v_prest    uuid := interno.prestadora_actual();
+  v          record;
+  v_cuantos  integer;
+BEGIN
+  IF v_prest IS NULL OR NOT interno.es_admin_prestadora() THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pacientes WHERE id = p_paciente AND prestadora_id = v_prest) THEN
+    RAISE EXCEPTION 'paciente_no_encontrado' USING ERRCODE = 'P0002';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended('historia_clinica:' || p_paciente::text, 0));
+
+  SELECT * INTO v FROM interno.conservacion_de_historias_clinicas(v_prest) m WHERE m.paciente_id = p_paciente;
+  IF v.paciente_id IS NULL OR NOT v.vencida THEN
+    RAISE EXCEPTION 'historia_no_vencida' USING ERRCODE = '55000';
+  END IF;
+  IF v.congelada THEN
+    RAISE EXCEPTION 'historia_congelada' USING ERRCODE = '55000';
+  END IF;
+
+  v_cuantos := interno.vaciar_historia_clinica(v_prest, p_paciente, now());
+
+  INSERT INTO interno.borrados_de_historia_clinica (prestadora_id, paciente_id, hasta, regla_id, borrado_por)
+  VALUES (v_prest, p_paciente, now(), v.regla_id, auth.uid());
+
+  INSERT INTO registro_actividad (prestadora_id, usuario_id, accion, tabla_afectada, registro_id, detalle)
+  VALUES (v_prest, auth.uid(), 'borrado_de_historia_clinica', 'pacientes', p_paciente,
+          jsonb_build_object('renglones', v_cuantos));
+
+  RETURN QUERY
+    SELECT a.deposito, a.ruta FROM archivos_por_borrar a
+     WHERE a.prestadora_id = v_prest
+     ORDER BY a.anotado_el;
+END;
+$function$
+;
+
+ALTER FUNCTION public.borrar_historia_clinica(uuid) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION public.borrar_historia_clinica(uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.borrar_historia_clinica(uuid) TO "service_role";
+GRANT ALL ON FUNCTION public.borrar_historia_clinica(uuid) TO "authenticated";
+
+CREATE OR REPLACE FUNCTION public.anotar_archivos_borrados(p_deposito text, p_rutas text[])
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'interno'
+AS $function$
+DECLARE
+  v_prest   uuid := interno.prestadora_actual();
+  v_cuantos integer;
+BEGIN
+  IF v_prest IS NULL OR NOT interno.es_admin_prestadora() THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  DELETE FROM archivos_por_borrar a
+   WHERE a.prestadora_id = v_prest
+     AND a.deposito = p_deposito
+     AND a.ruta = ANY (p_rutas)
+     AND NOT EXISTS (SELECT 1 FROM storage.objects o WHERE o.bucket_id = a.deposito AND o.name = a.ruta);
+  GET DIAGNOSTICS v_cuantos = ROW_COUNT;
+  RETURN v_cuantos;
+END;
+$function$
+;
+
+ALTER FUNCTION public.anotar_archivos_borrados(text,text[]) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION public.anotar_archivos_borrados(text,text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.anotar_archivos_borrados(text,text[]) TO "service_role";
+GRANT ALL ON FUNCTION public.anotar_archivos_borrados(text,text[]) TO "authenticated";
+
+CREATE OR REPLACE FUNCTION interno.reaplicar_borrados_de_historia_clinica(p_prestadora uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'interno'
+AS $function$
+DECLARE
+  b         record;
+  v_cuantos integer := 0;
+BEGIN
+  FOR b IN
+    SELECT d.paciente_id, max(d.hasta) AS hasta
+      FROM interno.borrados_de_historia_clinica d
+     WHERE d.prestadora_id = p_prestadora
+     GROUP BY d.paciente_id
+  LOOP
+    v_cuantos := v_cuantos + interno.vaciar_historia_clinica(p_prestadora, b.paciente_id, b.hasta);
+  END LOOP;
+  RETURN v_cuantos;
+END;
+$function$
+;
+
+ALTER FUNCTION interno.reaplicar_borrados_de_historia_clinica(uuid) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION interno.reaplicar_borrados_de_historia_clinica(uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION interno.reaplicar_borrados_de_historia_clinica(uuid) TO "service_role";
+
+CREATE OR REPLACE FUNCTION interno.aviso_de_historias_clinicas_vencidas_pendiente(p_prestadora uuid)
+ RETURNS integer
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public', 'interno'
+AS $function$
+  WITH vencidas AS (
+    SELECT m.paciente_id, m.vence_el
+      FROM interno.conservacion_de_historias_clinicas(p_prestadora) m
+     WHERE m.vencida AND NOT m.congelada
+  ), entrada AS (
+    SELECT v.paciente_id,
+           GREATEST(v.vence_el,
+                    (SELECT max(COALESCE((c.levantado_el AT TIME ZONE p.zona_horaria)::date, c.hasta + 1))
+                       FROM congelamientos_por_reclamo c
+                      WHERE c.prestadora_id = p_prestadora AND c.paciente_id = v.paciente_id)) AS entro_el
+      FROM vencidas v, prestadoras p
+     WHERE p.id = p_prestadora
+  ), ultimo AS (
+    SELECT (max(r.created_at) AT TIME ZONE p.zona_horaria)::date AS dia
+      FROM registro_actividad r, prestadoras p
+     WHERE p.id = p_prestadora
+       AND r.prestadora_id = p_prestadora
+       AND r.accion = 'aviso_de_historias_clinicas_vencidas'
+     GROUP BY p.zona_horaria
+  )
+  SELECT CASE
+           WHEN EXISTS (SELECT 1 FROM entrada e
+                         WHERE NOT EXISTS (SELECT 1 FROM ultimo)
+                            OR e.entro_el > (SELECT u.dia FROM ultimo u))
+           THEN (SELECT count(*) FROM vencidas)::integer
+           ELSE 0
+         END;
+$function$
+;
+
+ALTER FUNCTION interno.aviso_de_historias_clinicas_vencidas_pendiente(uuid) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION interno.aviso_de_historias_clinicas_vencidas_pendiente(uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION interno.aviso_de_historias_clinicas_vencidas_pendiente(uuid) TO "service_role";
+
+CREATE OR REPLACE FUNCTION public.aviso_de_historias_clinicas_vencidas_pendiente()
+ RETURNS integer
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'interno'
+AS $function$
+DECLARE
+  v_prest uuid := interno.prestadora_actual();
+BEGIN
+  IF v_prest IS NULL OR COALESCE(auth.jwt() ->> 'role', '') <> 'trabajo_sin_persona' THEN
+    RAISE EXCEPTION 'sin_permiso_para_avisar_las_historias_clinicas_vencidas' USING ERRCODE = '42501';
+  END IF;
+  RETURN interno.aviso_de_historias_clinicas_vencidas_pendiente(v_prest);
+END;
+$function$
+;
+
+ALTER FUNCTION public.aviso_de_historias_clinicas_vencidas_pendiente() OWNER TO "postgres";
+REVOKE ALL ON FUNCTION public.aviso_de_historias_clinicas_vencidas_pendiente() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.aviso_de_historias_clinicas_vencidas_pendiente() TO "service_role";
+GRANT ALL ON FUNCTION public.aviso_de_historias_clinicas_vencidas_pendiente() TO "trabajo_sin_persona";
+
+CREATE OR REPLACE FUNCTION public.anotar_aviso_de_historias_clinicas_vencidas(p_cantidad integer)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'interno'
+AS $function$
+DECLARE
+  v_prest uuid := interno.prestadora_actual();
+BEGIN
+  IF v_prest IS NULL OR COALESCE(auth.jwt() ->> 'role', '') <> 'trabajo_sin_persona' THEN
+    RAISE EXCEPTION 'sin_permiso_para_avisar_las_historias_clinicas_vencidas' USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended('aviso_de_historias_clinicas:' || v_prest::text, 0));
+
+  IF interno.aviso_de_historias_clinicas_vencidas_pendiente(v_prest) = 0 THEN
+    RETURN false;
+  END IF;
+
+  INSERT INTO registro_actividad (prestadora_id, usuario_id, accion, tabla_afectada, registro_id, detalle)
+  VALUES (v_prest, NULL, 'aviso_de_historias_clinicas_vencidas', 'pacientes', NULL,
+          jsonb_build_object('cantidad', p_cantidad));
+  RETURN true;
+END;
+$function$
+;
+
+ALTER FUNCTION public.anotar_aviso_de_historias_clinicas_vencidas(integer) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION public.anotar_aviso_de_historias_clinicas_vencidas(integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.anotar_aviso_de_historias_clinicas_vencidas(integer) TO "service_role";
+GRANT ALL ON FUNCTION public.anotar_aviso_de_historias_clinicas_vencidas(integer) TO "trabajo_sin_persona";
+
+CREATE OR REPLACE TRIGGER "el_fallecimiento_es_valido" BEFORE INSERT OR UPDATE OF "fecha_fallecimiento", "fecha_nacimiento" ON "public"."personas" FOR EACH ROW EXECUTE FUNCTION "interno"."el_fallecimiento_es_valido"();
+CREATE OR REPLACE TRIGGER "se_audita_la_fecha_de_fallecimiento" AFTER INSERT OR UPDATE OF "fecha_fallecimiento" ON "public"."personas" FOR EACH ROW EXECUTE FUNCTION "interno"."auditar_la_fecha_de_fallecimiento"();
+CREATE OR REPLACE TRIGGER "el_paciente_no_se_borra" BEFORE DELETE ON "public"."pacientes" FOR EACH ROW EXECUTE FUNCTION "interno"."el_paciente_no_se_borra"();
+CREATE OR REPLACE TRIGGER "trg_versiones_del_registro_clinico" AFTER INSERT OR DELETE OR UPDATE ON "public"."alertas" FOR EACH ROW EXECUTE FUNCTION "interno"."anotar_version_clinica"();
+CREATE OR REPLACE TRIGGER "trg_la_nota_es_de_una_version" BEFORE UPDATE ON "public"."alertas" FOR EACH ROW EXECUTE FUNCTION "interno"."la_nota_aclaratoria_es_de_una_version"();
+CREATE OR REPLACE TRIGGER "trg_versiones_del_registro_clinico" AFTER INSERT OR DELETE OR UPDATE ON "public"."hospitalizaciones_paciente" FOR EACH ROW EXECUTE FUNCTION "interno"."anotar_version_clinica"();
+CREATE OR REPLACE TRIGGER "trg_la_nota_es_de_una_version" BEFORE UPDATE ON "public"."hospitalizaciones_paciente" FOR EACH ROW EXECUTE FUNCTION "interno"."la_nota_aclaratoria_es_de_una_version"();
+CREATE OR REPLACE TRIGGER "trg_versiones_del_registro_clinico" AFTER INSERT OR DELETE OR UPDATE ON "public"."informes_obra_social" FOR EACH ROW EXECUTE FUNCTION "interno"."anotar_version_clinica"();
+CREATE OR REPLACE TRIGGER "trg_la_nota_es_de_una_version" BEFORE UPDATE ON "public"."informes_obra_social" FOR EACH ROW EXECUTE FUNCTION "interno"."la_nota_aclaratoria_es_de_una_version"();
+CREATE OR REPLACE TRIGGER "trg_versiones_del_registro_clinico" AFTER INSERT OR DELETE OR UPDATE ON "public"."consentimientos_medicacion" FOR EACH ROW EXECUTE FUNCTION "interno"."anotar_version_clinica"();
+CREATE OR REPLACE TRIGGER "trg_la_nota_es_de_una_version" BEFORE UPDATE ON "public"."consentimientos_medicacion" FOR EACH ROW EXECUTE FUNCTION "interno"."la_nota_aclaratoria_es_de_una_version"();
+
+
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "interno" GRANT ALL ON FUNCTIONS TO "service_role";
 
 
@@ -42574,6 +43722,14 @@ ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" REVOKE ALL ON FUNCTIONS FROM PUBLIC
 --
 
 CREATE OR REPLACE TRIGGER "la_clave_de_la_administracion_la_cambia_celtatech" BEFORE UPDATE OF "encrypted_password" ON "auth"."users" FOR EACH ROW WHEN ((("old"."encrypted_password")::"text" IS DISTINCT FROM ("new"."encrypted_password")::"text")) EXECUTE FUNCTION "interno"."la_clave_de_la_administracion_la_cambia_celtatech"();
+
+
+
+CREATE POLICY "historia_vencida_la_borra_la_administracion" ON "storage"."objects" FOR DELETE TO "authenticated" USING ((("bucket_id" = ANY (ARRAY['reportes-fotos'::"text", 'prescripciones-medicacion'::"text", 'historia-anterior-pacientes'::"text"])) AND (("storage"."foldername"("name"))[1] = ("interno"."prestadora_actual"())::"text") AND "interno"."es_admin_prestadora"() AND (EXISTS ( SELECT 1 FROM "public"."archivos_por_borrar" "a" WHERE (("a"."prestadora_id" = "interno"."prestadora_actual"()) AND ("a"."deposito" = "objects"."bucket_id") AND ("a"."ruta" = "objects"."name"))))));
+
+
+
+CREATE POLICY "historia_vencida_la_ve_la_administracion" ON "storage"."objects" FOR SELECT TO "authenticated" USING ((("bucket_id" = ANY (ARRAY['reportes-fotos'::"text", 'prescripciones-medicacion'::"text", 'historia-anterior-pacientes'::"text"])) AND (("storage"."foldername"("name"))[1] = ("interno"."prestadora_actual"())::"text") AND "interno"."es_admin_prestadora"() AND (EXISTS ( SELECT 1 FROM "public"."archivos_por_borrar" "a" WHERE (("a"."prestadora_id" = "interno"."prestadora_actual"()) AND ("a"."deposito" = "objects"."bucket_id") AND ("a"."ruta" = "objects"."name"))))));
 
 
 

@@ -54,6 +54,7 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { createHmac, randomUUID } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -167,7 +168,63 @@ async function entrar(base, llavePublica, email, prestadoraId) {
   return cuerpo.access_token;
 }
 
-const verde = (t) => `\x1b[32m${t}\x1b[0m`;
+// El código de 6 cifras que mostraría la aplicación del teléfono para ese secreto, en este momento.
+function codigoDelToken(secretoEnBase32) {
+  const alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const letra of secretoEnBase32.replace(/=+$/, '').toUpperCase()) {
+    const valor = alfabeto.indexOf(letra);
+    if (valor < 0) throw new Error('El secreto del token no es base 32.');
+    bits += valor.toString(2).padStart(5, '0');
+  }
+  const secreto = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const contador = Buffer.alloc(8);
+  contador.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const firma = createHmac('sha1', secreto).update(contador).digest();
+  const corte = firma[firma.length - 1] & 0x0f;
+  return String((firma.readUInt32BE(corte) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+// Los tokens que la prueba le agregó a las cuentas del Panel, para sacarlos al terminar y dejar
+// las cuentas como estaban.
+const tokensAgregados = [];
+
+// Las cuentas del Panel entran con el token: la base no le da Prestadora ni rol a una sesión del
+// Panel que no lo escribió. La prueba le agrega uno a la cuenta, lo verifica como lo haría la
+// aplicación del teléfono, y usa la sesión que queda. Al terminar lo saca.
+async function entrarConToken(base, llavePublica, email, prestadoraId) {
+  const sinToken = await entrar(base, llavePublica, email, prestadoraId);
+  const pedir = async (ruta, token, cuerpo, metodo = 'POST') => {
+    const r = await fetch(`${base}/auth/v1/factors${ruta}`, {
+      method: metodo,
+      headers: { apikey: llavePublica, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+    });
+    const datos = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`No se pudo poner el token de prueba a ${email} (${r.status}).`);
+    return datos;
+  };
+  const alta = await pedir('', sinToken, { factor_type: 'totp', friendly_name: `prueba de aislamiento ${randomUUID()}` });
+  const pendiente = { base, llavePublica, id: alta.id, token: sinToken };
+  tokensAgregados.push(pendiente);
+  const desafio = await pedir(`/${alta.id}/challenge`, sinToken, {});
+  const conToken = await pedir(`/${alta.id}/verify`, sinToken, { challenge_id: desafio.id, code: codigoDelToken(alta.totp.secret) });
+  if (!conToken.access_token) throw new Error(`La verificación del token de ${email} no devolvió sesión.`);
+  pendiente.token = conToken.access_token;
+  return conToken.access_token;
+}
+
+async function sacarLosTokensAgregados() {
+  for (const { base, llavePublica, id, token } of tokensAgregados.splice(0)) {
+    const r = await fetch(`${base}/auth/v1/factors/${id}`, {
+      method: 'DELETE',
+      headers: { apikey: llavePublica, Authorization: `Bearer ${token}` },
+    }).catch(() => null);
+    if (!r?.ok) console.error(`No se pudo sacar el token de prueba ${id}: sáquelo con  npx supabase db reset`);
+  }
+}
+
+const verde =(t) => `\x1b[32m${t}\x1b[0m`;
 const rojo = (t) => `\x1b[31m${t}\x1b[0m`;
 const gris = (t) => `\x1b[90m${t}\x1b[0m`;
 
@@ -755,8 +812,8 @@ async function principal() {
 
   const [sesiones, piezas] = await Promise.all([
     (async () => ({
-      adminA: await entrar(entorno.base, entorno.llavePublica, `admin${PRESTADORA_A.sufijo}`, idA),
-      adminB: await entrar(entorno.base, entorno.llavePublica, `admin${PRESTADORA_B.sufijo}`, idB),
+      adminA: await entrarConToken(entorno.base, entorno.llavePublica, `admin${PRESTADORA_A.sufijo}`, idA),
+      adminB: await entrarConToken(entorno.base, entorno.llavePublica, `admin${PRESTADORA_B.sufijo}`, idB),
       clienteA: await entrar(entorno.base, entorno.llavePublica, `cliente.gomez${PRESTADORA_A.sufijo}`, idA),
       clienteB: await entrar(entorno.base, entorno.llavePublica, `cliente.rios${PRESTADORA_B.sufijo}`, idB),
       asistenteA: await entrar(entorno.base, entorno.llavePublica, `ana.asistente${PRESTADORA_A.sufijo}`, idA),
@@ -810,6 +867,7 @@ async function principal() {
     console.log(gris('   Levántelo con:  cd backend && npm run dev'));
   }
 
+  await sacarLosTokensAgregados();
   console.log('');
   if (respuestasVacias.length) {
     // Esto no hace fallar la prueba a propósito: el aislamiento aguantó, no se
@@ -829,7 +887,8 @@ async function principal() {
   console.log('');
 }
 
-principal().catch((e) => {
+principal().catch(async (e) => {
   console.error(rojo(`\n${e.message}\n`));
+  await sacarLosTokensAgregados();
   process.exit(1);
 });

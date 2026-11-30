@@ -321,11 +321,31 @@ de la historia clínica de ese país; y Brasil tiene además un piso que no es d
 seis meses de registros de acceso por el art. 15 del Marco Civil de Internet, bajo secreto y
 entregables sólo por orden judicial.
 
-**Antes de construirlo se contesta:** qué clases de registro existen, porque la tabla las guarda
-como texto libre; quién carga las reglas, que hoy sólo entran por migración; si la fecha de
-fallecimiento va en los datos de la persona, que el Paciente ya cita; si su cambio se audita; cómo se
-borra lo vencido del historial del registro clínico, que hoy no lo puede borrar nadie; y qué otras
-tablas son clínicas y se versionan, además de las cuatro que ya lo hacen.
+**Lo que queda contestado:**
+
+- **Las clases de registro son dos:** el registro de accesos y la historia clínica. La base no
+  acepta otra. La regla de la historia clínica corre desde la última atención, el último registro o
+  el fallecimiento, y al vencer sólo puede avisar o conservar: nunca borra sola.
+- **Las reglas se cargan por migración, como dato.** Cada país entra cuando se escribe su documento
+  legal, sin tocar código. La de Argentina ya está: diez años desde la última atención, al vencer
+  avisa (Ley 26.529, art. 18).
+- **La fecha de fallecimiento va en los datos de la persona**, en Contactos. Es optativa, sólo para
+  personas físicas, no puede ser futura ni anterior al nacimiento, y su cambio queda en el registro
+  de actividad.
+- **Lo vencido se borra a mano, una historia por vez.** Una tarea diaria le escribe a la
+  administración de la Prestadora cuántas historias vencieron. En el Panel, la administración ve la
+  lista con la regla que aplicó cada una y borra desde la fila, después de confirmar en una ventana
+  emergente. Ese borrado es el único camino que pasa por encima de las protecciones del historial
+  clínico. El Paciente y sus datos de Contactos se conservan.
+- **Se versionan cuatro tablas clínicas más:** las alertas, las internaciones, los informes a la
+  obra social y los consentimientos de medicación. Ningún Paciente se puede borrar.
+- **El congelamiento ante una queja** lo carga y lo levanta sólo la administración, con motivo,
+  fecha de inicio y fecha de fin, hasta diez años. Queda en el registro de actividad. Mientras está
+  vigente, la historia de ese Paciente no se puede borrar.
+- **Los respaldos no se editan.** Cada borrado queda anotado, y después de restaurar un respaldo se
+  vuelven a aplicar los borrados de esa Prestadora.
+- **Los datos de un Servicio cerrado hace años** siguen la regla de la historia clínica de su país:
+  cuando vence, se borra la historia clínica, y la persona y el Paciente quedan.
 
 Lo que la tabla tiene que poder expresar, porque hay un país que obliga a cada forma:
 
@@ -420,10 +440,12 @@ certificables del référentiel HDS.
 **semanales** con verificación de integridad. Es el único plazo numérico del relevamiento, así que
 manda.
 
-Se construye la restauración probada **y con constancia**, no la promesa de que se puede. Lo que hay
-hoy es un programa que se corre a mano, `backend/scripts/abrir_respaldo.mjs`, que abre el respaldo
-y cuenta sus filas, pero no lo restaura en ningún lado. Falta la restauración, que deje constancia,
-que se repita sola y que quede atada a la frecuencia peruana.
+La restauración probada y con constancia está construida (`backend/scripts/restaurar_respaldo.mjs`).
+Cada lunes, sola y sin ninguna clave, prueba la cadena entera con respaldos armados desde la siembra
+de prueba (`.github/workflows/restauracion-semanal.yml`). Un respaldo real se restaura a mano, de a
+una Prestadora, con su clave privada. Falta que esa segunda prueba también corra sola: espera la
+custodia de claves de CeltaTech (X-25 de la lista del panel), porque un secreto con todas las claves
+privadas sería una llave maestra.
 
 **Comprobación:** una restauración completa a un entorno aparte, con constancia de fecha y de qué
 se verificó.

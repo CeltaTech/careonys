@@ -111,6 +111,8 @@ import { panelDerechosDeLaPersonaRouter } from './routes/panelDerechosDeLaPerson
 import { appClientesDerechosRouter } from './routes/appClientesDerechos.js';
 import { avisarLosDerechosPorVencer } from './utils/avisoDeVencimientoDeDerechos.js';
 import { panelIncidentesDeSeguridadRouter } from './routes/panelIncidentesDeSeguridad.js';
+import { panelConservacionRouter } from './routes/panelConservacion.js';
+import { avisarLasHistoriasClinicasVencidas } from './utils/avisoDeHistoriasClinicasVencidas.js';
 import { panelAccesoDeEmergenciaRouter } from './routes/panelAccesoDeEmergencia.js';
 
 const app = express();
@@ -239,6 +241,7 @@ app.use('/api/panel/avisos-en-vivo', panelAvisosEnVivoRouter);
 app.use('/api/panel/derechos-de-la-persona', panelDerechosDeLaPersonaRouter);
 app.use('/api/app-clientes/derechos', appClientesDerechosRouter);
 app.use('/api/panel/incidentes-de-seguridad', panelIncidentesDeSeguridadRouter);
+app.use('/api/panel/conservacion', panelConservacionRouter);
 
 // Las tareas automatizadas. Cada una corre de a una Prestadora por vez, con la credencial de esa
 // sola Prestadora (db/connection.js): lo que la tarea consulta, la base se lo recorta a esa
@@ -278,6 +281,8 @@ function programar(tarea, cadaMs, { conLaPrestadora = false } = {}) {
 
 const UN_DIA_MS = 24 * 60 * 60 * 1000;
 programar(revisarVencimientos, UN_DIA_MS, { conLaPrestadora: true });
+// Las historias clínicas con el plazo de conservación cumplido: un aviso a la administración.
+programar(avisarLasHistoriasClinicasVencidas, UN_DIA_MS, { conLaPrestadora: true });
 
 // Margen de tolerancia se mide en minutos (no en días como los vencimientos), por eso
 // corre cada 5 minutos en vez de una vez por día.

@@ -45,6 +45,13 @@ describe('revisarElRespaldo', () => {
     assert.equal(r.motivos.join(' ').includes('secreto'), false);
   });
 
+  it('una fila común, sin Prestadora, no es ajena; una cuenta sin Prestadora sí', () => {
+    const comun = revisarElRespaldo(contenido({ mensajes: [{ id: 'm', prestadora_id: null }], clientes: [{ id: 'a', prestadora_id: UNA }] }), UNA);
+    assert.equal(comun.estado, 'bien');
+    const cuenta = revisarElRespaldo(contenido({ 'public.usuarios': [{ id: 'u', prestadora_id: null }] }), UNA);
+    assert.equal(cuenta.estado, 'roto');
+  });
+
   it('roto, si el respaldo es de otra Prestadora', () => {
     assert.equal(revisarElRespaldo(contenido({ clientes: [{ id: 'a', prestadora_id: OTRA }] }, OTRA), UNA).estado, 'roto');
   });

@@ -35,7 +35,17 @@
 //       // POR QUÉ ESTE DOCUMENTO VA EN UN IDIOMA FIJO: ...el motivo...
 //       export const IDIOMA_DEL_DOCUMENTO = 'es-AR';
 //
-//   y de ahí en más usa ese nombre en vez del literal. No hay lista de archivos
+//   y de ahí en más usa ese nombre en vez del literal.
+//
+//   El otro caso legítimo es una cuenta que no se muestra: leer con
+//   `formatToParts` qué día y qué hora marca el reloj de una zona. Ahí el idioma
+//   fijo garantiza que los números salgan con cifras comunes, y el resultado no
+//   lo lee nadie. Se declara igual, arriba y con su motivo:
+//
+//       // POR QUÉ ESTAS CUENTAS VAN EN UN IDIOMA FIJO: ...el motivo...
+//       const IDIOMA_DE_LAS_CUENTAS = 'en-US';
+//
+//   No hay lista de archivos
 //   perdonados que alguien tenga que mantener: el permiso se pide en el archivo
 //   mismo, al lado del motivo, y se lee junto con el código que lo usa.
 //
@@ -93,7 +103,7 @@ const IDIOMA_ESCRITO =
   /\b(?:toLocaleDateString|toLocaleTimeString|toLocaleString|Intl\.[A-Za-z]+)\s*\(\s*(?:\[\s*)?(?:'[^'\n]*'|"[^"\n]*"|`[^`\n$]*`)/;
 
 // La declaración del permiso, y el comentario que tiene que estar arriba.
-const DECLARA_IDIOMA_FIJO = /^\s*(?:export\s+)?const\s+IDIOMA_DEL_DOCUMENTO\s*=/;
+const DECLARA_IDIOMA_FIJO = /^\s*(?:export\s+)?const\s+(?:IDIOMA_DEL_DOCUMENTO|IDIOMA_DE_LAS_CUENTAS)\s*=/;
 
 // La plata armada a mano en vez de pedírsela a `formatearImporte`.
 const IMPORTE_A_MANO = /style\s*:\s*(?:'currency'|"currency")/;
@@ -105,6 +115,8 @@ const IMPORTES_DECLARADOS = new Map([
   ['panel/src/lib/dinero.js',
    'es el punto único: la función que todos usan para mostrar plata.'],
   ['pwa-clientes/src/lib/dinero.js',
+   'es la copia declarada del punto único (ver scripts/copias_entre_apps.mjs).'],
+  ['backend/src/utils/dinero.js',
    'es la copia declarada del punto único (ver scripts/copias_entre_apps.mjs).'],
 ]);
 
@@ -145,7 +157,7 @@ for (const carpeta of CARPETAS) {
         const hayMotivo = encima.some((r) => (r.startsWith('//') || r.startsWith('*')) && r.length > 12);
         if (!hayMotivo) {
           permisosMalDeclarados.push(
-            `${corta}:${i + 1} declara IDIOMA_DEL_DOCUMENTO sin decir arriba por qué ese documento va en un idioma fijo.`,
+            `${corta}:${i + 1} declara un idioma fijo sin decir arriba por qué.`,
           );
         }
         return;
@@ -163,7 +175,7 @@ for (const carpeta of CARPETAS) {
 
     if (declaraciones > 1) {
       permisosMalDeclarados.push(
-        `${corta} declara IDIOMA_DEL_DOCUMENTO ${declaraciones} veces. Va una sola, arriba de todo.`,
+        `${corta} declara un idioma fijo ${declaraciones} veces. Va una sola, arriba de todo.`,
       );
     }
   }
@@ -188,6 +200,8 @@ const NO_TIENE_QUE_DOLER = [
   '  return numero.toLocaleString(locale, { style: "currency", currency: moneda });',
   '  return new Date(f).toLocaleDateString();',
   "  const IDIOMA_DEL_DOCUMENTO = 'es-AR';",
+  "  const IDIOMA_DE_LAS_CUENTAS = 'en-US';",
+  '  const partes = new Intl.DateTimeFormat(IDIOMA_DE_LAS_CUENTAS, { timeZone: zona });',
   "  const zonas = paises.map((p) => p.codigo).join(', ');",
 ];
 
@@ -217,7 +231,7 @@ const falla1 = informar(
 const falla2 = informar(
   'Hay fechas, horas o importes con el idioma escrito adentro:',
   conIdiomaEscrito,
-  'En pantalla, el idioma sale de `locale`. En un documento de idioma fijo, de IDIOMA_DEL_DOCUMENTO declarado arriba con su motivo.',
+  'En pantalla, el idioma sale de `locale`. En un documento de idioma fijo, de IDIOMA_DEL_DOCUMENTO declarado arriba con su motivo; en una cuenta que no se muestra, de IDIOMA_DE_LAS_CUENTAS.',
 );
 const falla3 = informar(
   'Hay un permiso de idioma fijo mal declarado:',

@@ -13,6 +13,12 @@ import { sumarDias } from './fechas.js';
 // FALLA CERRADO. Una zona vacía o que no existe no cae a la hora del servidor: corta, para que la
 // tarea no trabaje con un día equivocado.
 
+
+// POR QUÉ ESTAS CUENTAS VAN EN UN IDIOMA FIJO: leen con `formatToParts` qué día y qué hora marca
+// el reloj de una zona, y el resultado no se muestra. El idioma fijo asegura que los números salgan
+// con cifras comunes, sea cual sea el idioma del aparato.
+const IDIOMA_DE_LAS_CUENTAS = 'en-US';
+
 /**
  * El día (`2026-08-20`) y la hora de reloj (`22:30`, de 24 horas) de ese momento en esa zona.
  *
@@ -25,7 +31,7 @@ export function diaYHoraEnLaZona(ahora, zona) {
   if (!(ahora instanceof Date) || Number.isNaN(ahora.getTime())) throw new Error('diaYHoraEnLaZona: el momento no es válido');
 
   // `formatToParts` con números sueltos: no depende de cómo escribe la fecha ningún idioma.
-  const partes = new Intl.DateTimeFormat('en-US', {
+  const partes = new Intl.DateTimeFormat(IDIOMA_DE_LAS_CUENTAS, {
     timeZone: zona,
     year: 'numeric',
     month: '2-digit',
@@ -57,7 +63,7 @@ export function diaYHoraEnLaZona(ahora, zona) {
 
 /** Lo que el reloj de esa zona marca en ese momento, en milisegundos como si fuera hora universal. */
 function relojComoUniversal(momento, zona) {
-  const partes = new Intl.DateTimeFormat('en-US', {
+  const partes = new Intl.DateTimeFormat(IDIOMA_DE_LAS_CUENTAS, {
     timeZone: zona,
     year: 'numeric',
     month: '2-digit',

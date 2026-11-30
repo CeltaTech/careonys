@@ -62,6 +62,7 @@ const { default: express } = await import('express');
 await import('express-async-errors');
 const { panelDerechosDeLaPersonaRouter } = await import('../panelDerechosDeLaPersona.js');
 const { appClientesDerechosRouter } = await import('../appClientesDerechos.js');
+const { sembrarMensajesDelSistema } = await import('../../i18n/mensajesDelSistema.js');
 
 const app = express();
 app.use(express.json());
@@ -127,6 +128,36 @@ describe('las solicitudes en el Panel', () => {
     });
     assert.equal(estado, 400);
     assert.equal(llamadasA('POST /rest/v1/solicitudes_de_derechos').length, 0);
+  });
+
+  it('los derechos que se pueden pedir salen del catálogo de la base, en su orden y en el idioma pedido', async () => {
+    sembrarMensajesDelSistema([
+      { clave: 'derechos_de_la_persona.derecho.acceso', i18n: { 'es-AR': 'acceso a los datos', en: 'access to data', 'pt-BR': 'acesso aos dados' } },
+      { clave: 'derechos_de_la_persona.derecho.rectificacion', i18n: { 'es-AR': 'rectificación de datos', en: 'rectification of data', 'pt-BR': 'retificação de dados' } },
+    ]);
+    respuestas.set('GET /rest/v1/catalogo_derechos_de_la_persona', () => [
+      { clave: 'acceso', orden: 1 }, { clave: 'rectificacion', orden: 3 }, { clave: 'desconocido', orden: 9 },
+    ]);
+    const { estado, cuerpo } = await pedir('/panel/derechos-de-la-persona/tipos?idioma=en');
+    assert.equal(estado, 200, JSON.stringify(cuerpo));
+    assert.deepEqual(cuerpo, [
+      { clave: 'acceso', nombre: 'access to data' },
+      { clave: 'rectificacion', nombre: 'rectification of data' },
+    ]);
+    const [lectura] = llamadasA('GET /rest/v1/catalogo_derechos_de_la_persona');
+    assert.match(lectura.url, /order=orden\.asc/);
+    assert.equal(lectura.credencial, sesionDePrueba(USUARIO));
+    sembrarMensajesDelSistema([]);
+  });
+
+  it('la lista trae el nombre visible de la persona y los días de aviso del plazo', async () => {
+    respuestas.set('GET /rest/v1/solicitudes_de_derechos', () => []);
+    const { estado } = await pedir('/panel/derechos-de-la-persona');
+    assert.equal(estado, 200);
+    const [lectura] = llamadasA('GET /rest/v1/solicitudes_de_derechos');
+    assert.match(lectura.url, /nombre_visible/);
+    assert.match(lectura.url, /plazos_de_respuesta_de_derechos\(dias_de_aviso\)/);
+    assert.match(lectura.url, /prestadora_id=eq\.11111111/);
   });
 
   it('quien coordina no entra', async () => {

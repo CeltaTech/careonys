@@ -125,6 +125,7 @@ test('una fila apagada no sale', () => {
 
 // Lo mínimo para poder llamar a cada mensaje. No comprueba qué dice: sólo que ninguna pieza falte.
 const DATOS_MINIMOS = {
+  historias_clinicas_vencidas: { cantidad: '3' },
   alarma_de_cuenta_automatica: { cuenta: 'trabajo-ejemplo', entradas: 11, minutos: 60 },
   consulta_de_relevo: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00', zona: 'Zona Norte' },
   titular_no_vaya: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },

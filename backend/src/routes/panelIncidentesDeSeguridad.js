@@ -95,15 +95,25 @@ async function incidenteVisible(db, id) {
   return data ?? null;
 }
 
-// La lista: todos los incidentes de la Prestadora, se haya avisado o no.
+// La lista: todos los incidentes de la Prestadora, se haya avisado o no, cada uno con la cuenta
+// regresiva de los plazos de su país. Un país sin plazo cargado deja la lista de plazos vacía.
 panelIncidentesDeSeguridadRouter.get('/', async (req, res) => {
-  const db = clienteDelPedido(req);
-  const { data, error } = await db
-    .from('incidentes_de_seguridad')
-    .select(COLUMNAS)
-    .order('conocido_at', { ascending: false });
-  if (error) return responderError(res, error);
-  res.json({ incidentes: data ?? [] });
+  try {
+    const db = clienteDelPedido(req);
+    const { data, error } = await db
+      .from('incidentes_de_seguridad')
+      .select(COLUMNAS)
+      .order('conocido_at', { ascending: false });
+    if (error) throw error;
+    const incidentes = await Promise.all((data ?? []).map(async (incidente) => {
+      const cuenta = await db.rpc('cuenta_regresiva_del_incidente', { p_incidente: incidente.id });
+      if (cuenta.error) throw cuenta.error;
+      return { ...incidente, plazos: cuenta.data ?? [] };
+    }));
+    res.json({ incidentes });
+  } catch (error) {
+    responderError(res, error);
+  }
 });
 
 // Cargar un incidente. Cuándo ocurrió y cuándo se supo son obligatorios: cada ley cuenta su
@@ -116,7 +126,7 @@ panelIncidentesDeSeguridadRouter.post('/', async (req, res) => {
     return responderError(res, new ErrorConMotivo('faltan_datos', 'incidente sin fechas o sin descripción'));
   }
   if (conocido < ocurrido) {
-    return responderError(res, new ErrorConMotivo('fecha_anterior', 'se supo antes de que ocurriera'));
+    return responderError(res, new ErrorConMotivo('conocido_antes_de_ocurrir', 'se supo antes de que ocurriera'), 400);
   }
 
   try {
@@ -309,7 +319,7 @@ panelIncidentesDeSeguridadRouter.post('/:id/notificado', async (req, res) => {
       return res.status(409).json({ error: 'aviso_ya_dado', motivo: 'aviso_ya_dado' });
     }
     if (cuando < new Date(incidente.ocurrido_at).toISOString()) {
-      throw new ErrorConMotivo('fecha_anterior', 'aviso anterior al incidente');
+      return responderError(res, new ErrorConMotivo('aviso_antes_de_ocurrir', 'aviso anterior al incidente'), 400);
     }
 
     const { data, error } = await db

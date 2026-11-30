@@ -90,17 +90,16 @@ responsabilidad por ejercicio ilegal de la profesión.
 
 | Función | Texto de advertencia mostrado al activar |
 |---|---|
-| Aceptar una indicación de medicación cuya vía de administración requiere una habilitación (según `configuracion_habilitacion_via_medicacion` de la Prestadora) sin que ningún Asistente asignado al Paciente la tenga vigente | Ningún Asistente actualmente asignado a este Paciente cuenta con la habilitación profesional requerida para esta vía de administración (ej. aplicación de inyectables exige enfermero/a matriculado/a). Aceptar esta indicación sin asignar un Asistente habilitado puede generar responsabilidad por mala praxis ante un incidente. |
+| Aceptar una indicación de medicación sin ningún Asistente asignado al Paciente, cuando la vía de administración pide una habilitación: algún tipo de Asistente activo la tiene prohibida (clave `aceptar_medicacion_sin_asistente_habilitado`) | Ningún Asistente asignado a este Paciente tiene la habilitación profesional que pide esta vía de administración (por ejemplo, la aplicación de inyectables exige enfermero o enfermera con matrícula). Si la medicación la administra un Asistente sin esa habilitación, puede haber responsabilidad por mala praxis ante un incidente. |
 
 Notas de aplicación (mismo principio que el resto del documento, `celtatech/CLAUDE.md`, sección «El riesgo legal»):
 
-- La función nunca se bloquea: el Panel puede aceptar la indicación igual, la advertencia
-  solo informa el riesgo y queda auditada (`auditoria_advertencias_legales`).
-- El mapeo vía→habilitación requerida es configuración libre de cada Prestadora
-  (`configuracion_habilitacion_via_medicacion`, tab "Habilitación de medicación" en
-  Configuración del Panel) — este documento no fija qué vías requieren qué habilitación,
-  solo documenta el riesgo detrás de la advertencia que el sistema ya trae seedeada
-  (`inyectable → enfermero_matriculado`) como punto de partida, editable sin límite.
+- Sin nadie asignado, la indicación se acepta igual: la advertencia solo informa el riesgo y
+  queda auditada (`auditoria_advertencias_legales`).
+- Con Asistentes asignados y ninguno que pueda dar esa vía, la indicación solo se rechaza: es
+  la tarea que la ley le prohíbe a ese tipo de trabajador, y esa no se asigna.
+- Qué vías pide cada habilitación sale de las prohibiciones de cada tipo de Asistente, de
+  fábrica para el país o propias de la Prestadora. La oral no lleva advertencia.
 - Si en el futuro se agrega una vía de administración nueva con riesgo legal propio no
   cubierto por esta única advertencia, corresponde evaluarlo y, de aplicar, documentarlo acá
   antes de activarlo para una Prestadora real de Argentina.
@@ -250,8 +249,13 @@ Lo demás de Argentina:
   cada corrección guarda su versión con su autor. **En obra** los tres niveles — paso 125. ⚠️ Sin verificar si fue reglamentada.
 - **Registro de bases del art. 21.** Lo inscribe la Prestadora, es gratuito, y el producto le avisa.
   **En obra** — paso 127.
-- **Sin plazo legal de notificación de brechas.** Se aplica igual el de 24 horas del paso 124, porque
-  el sistema se construye contra el reloj más corto y no por país.
+- **Sin plazo legal de notificación de brechas.** La Resolución AAIP 47/2018 sólo recomienda, y el
+  plazo de 72 horas existe únicamente en un proyecto de ley. Argentina no tiene plazo cargado, y el
+  incidente de una Prestadora argentina no muestra cuenta regresiva.
+- **Feriados de 2027.** Están cargados sólo los de fecha fija de la Ley 27.399. Faltan Carnaval
+  (8 y 9 de febrero), Jueves y Viernes Santo, los trasladables, el 20 de noviembre y los días no
+  laborables con fines turísticos. Se cargan con una migración cuando el gobierno los publique. Los
+  feriados que valen sólo en algunas provincias no se cargan, porque la tabla guarda país y fecha.
 - **Los proyectos de nueva ley de protección de datos no están sancionados.** No se construye contra
   ellos.
 

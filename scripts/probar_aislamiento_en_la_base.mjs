@@ -14,6 +14,8 @@
 //
 // Después pide la copia de respaldo entera de cada Prestadora con el pase de `copia_de_respaldo`:
 // tiene que traer todas las tablas, las cuentas de entrada de su gente y ninguna fila de la otra.
+// Lo común a todas —los catálogos sin columna de Prestadora y las filas sin Prestadora de una tabla
+// de las Prestadoras— no es ajeno; una fila sin Prestadora que apunta a una cuenta, sí.
 // Con el filtro de la copia quitado a propósito, la prueba tiene que encontrar la filtración; y con
 // cualquier otro pase, la copia tiene que negarse.
 //
@@ -138,7 +140,7 @@ const identidades = [
   ...cuentas.map((c) => ({
     etiqueta: `${nombreDe.get(c.prestadora)} · ${c.rol} ${c.id}`,
     rol: 'authenticated',
-    sesion: { sub: c.id, role: 'authenticated' },
+    sesion: { sub: c.id, role: 'authenticated', aal: 'aal2' },
     prestadora: c.prestadora,
     esAdministracion: c.rol === 'admin_prestadora',
   })),
@@ -241,10 +243,12 @@ DECLARE
   v_desde integer;
   v_propias bigint;
   v_ajenas bigint;
+  v_comunes bigint;
   v_cuentas text;
+  v_personas text[];
 BEGIN
   FOR v_tabla IN SELECT public.tablas_del_respaldo() LOOP
-    v_desde := 0; v_propias := 0; v_ajenas := 0; v_cuentas := '';
+    v_desde := 0; v_propias := 0; v_ajenas := 0; v_comunes := 0; v_cuentas := '';
     LOOP
       v_tramo := public.filas_del_respaldo(v_tabla, v_desde, ${RESPALDO_TRAMO});
       EXIT WHEN jsonb_array_length(v_tramo) = 0;
@@ -253,14 +257,33 @@ BEGIN
         SELECT v_cuentas || coalesce(string_agg(coalesce(f->>'user_id', f->>'id'), ','), '') || ','
           INTO v_cuentas FROM jsonb_array_elements(v_tramo) f;
         v_propias := v_propias + jsonb_array_length(v_tramo);
-      ELSE
-        SELECT v_propias + count(*) FILTER (WHERE coalesce(f->>'prestadora_id', f->>'id') = ${literal(prestadora)}),
-               v_ajenas  + count(*) FILTER (WHERE coalesce(f->>'prestadora_id', f->>'id') IS DISTINCT FROM ${literal(prestadora)})
+      ELSIF v_tabla = 'public.prestadoras' THEN
+        SELECT v_propias + count(*) FILTER (WHERE f->>'id' = ${literal(prestadora)}),
+               v_ajenas  + count(*) FILTER (WHERE f->>'id' IS DISTINCT FROM ${literal(prestadora)})
           INTO v_propias, v_ajenas FROM jsonb_array_elements(v_tramo) f;
+      ELSIF EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = v_tabla::regclass
+                       AND a.attname = 'prestadora_id' AND NOT a.attisdropped) THEN
+        -- Una tabla de las Prestadoras. Lo común, sin Prestadora, no es ajeno: es lo que trae el
+        -- producto para todas. Pero una fila sin Prestadora que apunta a una cuenta es de alguien.
+        SELECT coalesce(array_agg(a.attname::text), '{}') INTO v_personas
+          FROM pg_constraint k JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = ANY (k.conkey)
+          JOIN pg_class r ON r.oid = k.confrelid JOIN pg_namespace n ON n.oid = r.relnamespace
+         WHERE k.conrelid = v_tabla::regclass AND k.contype = 'f'
+           AND (n.nspname, r.relname) IN (('public', 'usuarios'), ('auth', 'users'));
+        SELECT v_propias + count(*) FILTER (WHERE f->>'prestadora_id' = ${literal(prestadora)}),
+               v_comunes + count(*) FILTER (WHERE f->>'prestadora_id' IS NULL
+                                              AND NOT EXISTS (SELECT 1 FROM unnest(v_personas) c WHERE f->>c IS NOT NULL)),
+               v_ajenas  + count(*) FILTER (WHERE f->>'prestadora_id' IS DISTINCT FROM ${literal(prestadora)}
+                                              AND (f->>'prestadora_id' IS NOT NULL
+                                                   OR EXISTS (SELECT 1 FROM unnest(v_personas) c WHERE f->>c IS NOT NULL)))
+          INTO v_propias, v_comunes, v_ajenas FROM jsonb_array_elements(v_tramo) f;
+      ELSE
+        -- Un catálogo general: la tabla no tiene columna de Prestadora, así que no hay nada ajeno.
+        v_comunes := v_comunes + jsonb_array_length(v_tramo);
       END IF;
       v_desde := v_desde + ${RESPALDO_TRAMO};
     END LOOP;
-    RAISE NOTICE '%|%|%|%', v_tabla, v_propias, v_ajenas, v_cuentas;
+    RAISE NOTICE '%|%|%|%|%', v_tabla, v_propias, v_ajenas, v_cuentas, v_comunes;
   END LOOP;
 END
 $respaldo$;
@@ -296,8 +319,10 @@ for (const p of ids) {
 {
   const definicion = correr(`SELECT pg_get_functiondef('public.filas_del_respaldo(text, integer, integer)'::regprocedure);`)
     .filas.map((f) => f.join('|')).join('\n');
-  const sinFiltro = definicion.replace(`ELSE 't.prestadora_id = $1'`, `ELSE 'true'`);
-  if (sinFiltro === definicion) {
+  // Se quita el filtro de las tablas de las Prestadoras, con filas comunes o sin ellas.
+  const filtros = [`THEN '(t.prestadora_id = $1 OR (t.prestadora_id IS NULL' || v_sin_persona || '))'`, `THEN 't.prestadora_id = $1'`];
+  const sinFiltro = filtros.reduce((texto, filtro) => texto.replace(filtro, `THEN 'true'`), definicion);
+  if (filtros.some((filtro) => !definicion.includes(filtro))) {
     fallas.push('No encontré el filtro de public.filas_del_respaldo para probar que la prueba detecta una copia sin él.');
   } else {
     const { avisos: sinElFiltro } = correr(`BEGIN;\n${sinFiltro};\n${bloqueDeRespaldo(ids[0])}\nROLLBACK;`);
@@ -311,7 +336,7 @@ for (const p of ids) {
 
 // Con cualquier otro pase, las funciones de la copia no contestan.
 const otrosPases = [
-  { rol: 'authenticated', sesion: { sub: cuentas[0]?.id, role: 'authenticated' } },
+  { rol: 'authenticated', sesion: { sub: cuentas[0]?.id, role: 'authenticated', aal: 'aal2' } },
   { rol: 'trabajo_sin_persona', sesion: { role: 'trabajo_sin_persona', prestadora_id: ids[0] } },
   { rol: 'anon', sesion: { role: 'anon' } },
   { rol: 'copia_de_respaldo', sesion: { role: 'copia_de_respaldo' } },

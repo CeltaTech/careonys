@@ -32,6 +32,7 @@ import { LIMITES_ALERTAS_IA, VALORES_POR_DEFECTO_ALERTAS_IA } from '../utils/rev
 import { validarUmbralesPremura, validarMinutosEmergencia } from '../utils/umbralesPremura.js';
 import { MINUTOS_QUE_SE_PUEDEN_TOCAR } from '../utils/ordenDeLaEscalada.js';
 import { MINUTOS_DE_INACTIVIDAD, minutosValidos } from '../utils/cierrePorInactividad.js';
+import { MINUTOS_DE_ACCESO_DE_EMERGENCIA, minutosDeAccesoDeEmergenciaValidos } from '../utils/duracionDelAccesoDeEmergencia.js';
 import {
   PERFIL_POR_DEFECTO,
   pesosYTopesDe,
@@ -2998,6 +2999,59 @@ panelConfiguracionRouter.patch('/restriccion-de-hce', async (req, res) => {
     .from('configuracion_de_hce')
     .upsert({ prestadora_id: prestadoraId, restriccion_de_hce: rige }, { onConflict: 'prestadora_id' });
   if (error) return responderError(res, error);
+  res.json({ ok: true });
+});
+
+// --- Cuántos minutos vale un acceso de emergencia a la información de salud ---
+//
+// Lo usa la base al abrir el acceso (`abrir_acceso_de_emergencia`). Se lee y se cambia con la
+// sesión de quien pide, y quién puede cambiarlo lo decide la RLS de `configuracion_de_hce`. Lo de
+// fábrica es el `DEFAULT` de la columna y no se escribe acá: si la Prestadora todavía no tiene su
+// fila, se le pide a la base que la cree con sus valores y se vuelve a leer. Los bordes salen de
+// `utils/duracionDelAccesoDeEmergencia.js`, copia del original del Panel.
+
+async function minutosDeAccesoDeEmergenciaDe(db) {
+  return db.from('configuracion_de_hce').select('minutos_de_acceso_de_emergencia').maybeSingle();
+}
+
+panelConfiguracionRouter.get('/duracion-del-acceso-de-emergencia', async (req, res) => {
+  const db = clienteDelPedido(req);
+  const prestadoraId = await prestadoraVisibleOContestar(db, res);
+  if (!prestadoraId) return;
+  let { data, error } = await minutosDeAccesoDeEmergenciaDe(db);
+  if (error) return responderError(res, error);
+  if (!data) {
+    const { error: errorAlCrear } = await db
+      .from('configuracion_de_hce')
+      .upsert({ prestadora_id: prestadoraId }, { onConflict: 'prestadora_id', ignoreDuplicates: true });
+    if (errorAlCrear) return responderError(res, errorAlCrear);
+    ({ data, error } = await minutosDeAccesoDeEmergenciaDe(db));
+    if (error) return responderError(res, error);
+    if (!data) return responderError(res, new Error('Sin configuración de HCE tras crearla'));
+  }
+  res.json({ minutos: data.minutos_de_acceso_de_emergencia, bordes: MINUTOS_DE_ACCESO_DE_EMERGENCIA });
+});
+
+panelConfiguracionRouter.patch('/duracion-del-acceso-de-emergencia', async (req, res) => {
+  const { minutos } = req.body ?? {};
+  if (!minutosDeAccesoDeEmergenciaValidos(minutos)) {
+    return res.status(400).json({ error: 'Duración del acceso de emergencia inválida' });
+  }
+  const db = clienteDelPedido(req);
+  const prestadoraId = await prestadoraVisibleOContestar(db, res);
+  if (!prestadoraId) return;
+  const { error } = await db
+    .from('configuracion_de_hce')
+    .upsert({ prestadora_id: prestadoraId, minutos_de_acceso_de_emergencia: minutos }, { onConflict: 'prestadora_id' });
+  if (error) return responderError(res, error);
+  // Cambia cuánto tiempo queda abierta la información de salud de un Paciente a quien no lo
+  // atiende: es una modificación crítica.
+  await registrarActividad(req.usuarioPanel, ACCION_MODIFICACION_CRITICA, {
+    tablaAfectada: 'configuracion_de_hce',
+    registroId: prestadoraId,
+    camposCambiados: ['minutos_de_acceso_de_emergencia'],
+    detalle: { minutos_de_acceso_de_emergencia: minutos },
+  });
   res.json({ ok: true });
 });
 

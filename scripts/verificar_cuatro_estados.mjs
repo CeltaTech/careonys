@@ -35,8 +35,8 @@
 //
 // CÓMO SE EXCEPTÚA UN CASO LEGÍTIMO — acá, a la vista:
 //   En `EXCEPTUADAS`, unos renglones más abajo, con el motivo escrito al lado.
-//   Se pone la ruta del archivo y qué estado se le perdona. Hoy está vacía, y
-//   ojalá siga así: si empieza a llenarse, lo que hay que revisar es por qué
+//   Se pone la ruta del archivo y qué estados se le perdonan. Es corta, y
+//   tiene que seguir así: si empieza a llenarse, lo que hay que revisar es por qué
 //   tantas pantallas cargan datos por su cuenta en vez de colgarse del punto
 //   único.
 //
@@ -89,10 +89,16 @@ const NO_SE_ABREN = new Set([
 ]);
 const esCajaFuerte = (nombre) => /^Exclusivo /i.test(nombre) || NO_SE_ABREN.has(nombre);
 
-// Pantallas perdonadas, con el motivo al lado: 'ruta' => 'estado: por qué'.
+// Pantallas perdonadas, con el motivo al lado: 'ruta' => 'estado, estado: por qué'.
 const EXCEPTUADAS = new Map([
-  // (vacía a propósito — ver el encabezado)
+  ['panel/src/components/layout/SonidoDeAlarmas.jsx',
+   'cargando, error: no dibuja nada, sólo hace sonar la alarma; si una consulta falla queda lo último que se supo, porque callar el Panel sería peor que un sonido de más.'],
+  ['panel/src/pages/servicios/NuevoServicioModal.jsx',
+   'vacio: la lista de Clientes es un desplegable que siempre ofrece crear el Cliente junto con el Servicio, así que nunca queda sin opciones.'],
 ]);
+
+// Los estados que se le perdonan a una pantalla: lo que va antes de los dos puntos.
+const perdonados = (ruta) => new Set((EXCEPTUADAS.get(ruta) || '').split(':')[0].split(',').map((e) => e.trim()).filter(Boolean));
 
 // ── Los detectores ─────────────────────────────────────────────────────────
 
@@ -193,11 +199,11 @@ for (const app of APLICACIONES) {
       if (new RegExp(`\\{\\s*${nombre}\\s*\\.map\\s*\\(`).test(texto)) dibujaLoQueTrajo = true;
     }
 
-    const perdon = EXCEPTUADAS.get(corta) || '';
+    const perdon = perdonados(corta);
     const falta = [];
-    if (!AVISA_QUE_ESPERA.test(texto) && !perdon.startsWith('cargando')) falta.push('cargando');
-    if (!DICE_EL_FALLO.test(texto) && !perdon.startsWith('error')) falta.push('error');
-    if (dibujaLoQueTrajo && !DICE_EL_VACIO.test(texto) && !perdon.startsWith('vacio')) falta.push('vacío');
+    if (!AVISA_QUE_ESPERA.test(texto) && !perdon.has('cargando')) falta.push('cargando');
+    if (!DICE_EL_FALLO.test(texto) && !perdon.has('error')) falta.push('error');
+    if (dibujaLoQueTrajo && !DICE_EL_VACIO.test(texto) && !perdon.has('vacio')) falta.push('vacío');
     if (falta.length) sinLosCuatro.push(`${corta} carga datos y no tiene: ${falta.join(', ')}.`);
   }
 }

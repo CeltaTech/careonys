@@ -678,3 +678,9 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 - **Qué decía antes:** la tabla de turnos de guardia se llamaba «guardias», y quedaba en duda si se renombraba.
 - **Qué dice ahora:** todo nombre guardado que es un turno de guardia pasa a llamarse turno de guardia, nunca «turno» a secas; lo que es la guardia como Prestación queda.
 - **Motivo:** el Desarrollador lo decidió para que el nombre guardado no mezcle la guardia con el turno de guardia, ni el turno de guardia con un turno de otra cosa.
+
+## Una cuenta de horas que no se muestra puede usar un idioma fijo
+
+- **Qué decía antes:** el idioma fijo en el formato de fechas y números sólo se admitía en un documento de idioma fijo, declarado arriba con su motivo.
+- **Qué dice ahora:** también se admite en una cuenta que lee qué día y qué hora marca el reloj de una zona y cuyo resultado nadie ve, declarada arriba con su motivo.
+- **Motivo:** esa cuenta necesita números con cifras comunes, sea cual sea el idioma del aparato, y no es texto visible.

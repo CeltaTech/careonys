@@ -30,8 +30,8 @@ export const T = {
       // Los motivos: cuando el backend sabe exactamente qué pasó, lo dice con un código y la
       // frase se busca acá. Ganan siempre por sobre las ocho de arriba, que son lo genérico.
       motivos: {
-        relevo_sin_configurar: 'No se puede asignar el turno de guardia porque falta confirmar la configuración del relevo. Confírmela en Configuración › Mensajes.',
-        alerta_apagada: 'No se puede registrar esta alerta porque está apagada en la configuración. Enciéndala en Configuración › Mensajes.',
+        relevo_sin_configurar: 'La administración todavía no confirmó la configuración del relevo, y hasta entonces no se pueden asignar turnos de guardia. Avísele a la administración.',
+        alerta_apagada: 'No se puede registrar esta alerta porque está apagada en la configuración. Avísele a la administración.',
         tipo_de_importacion_invalido: 'El sistema no reconoce esa clase de importación. Elija una clase de la lista e intente nuevamente.',
         falta_el_archivo: 'No llegó ningún archivo ni texto. Elija un archivo o pegue el texto e intente nuevamente.',
         archivo_demasiado_grande: 'El archivo supera el tamaño permitido. Divídalo en partes más chicas e impórtelas por separado.',
@@ -2314,7 +2314,7 @@ export const T = {
       enviar_whatsapp: 'Enviar por WhatsApp',
       descartar_borrador: 'No responder',
       error_envio_whatsapp: 'No se pudo enviar el mensaje por WhatsApp. Intente nuevamente en unos minutos.',
-      whatsapp_no_configurado: 'Esta Prestadora todavía no tiene WhatsApp configurado. Se configura en Configuración › Mensajes › Conexión de WhatsApp.',
+      whatsapp_no_configurado: 'Esta Prestadora todavía no tiene WhatsApp configurado. Avísele a la administración.',
     },
     respuestas_preparadas: {
       titulo: 'Respuestas preparadas',
@@ -3714,8 +3714,8 @@ export const T = {
       dato_invalido: 'Data not valid.',
       falla_del_sistema: 'A server error occurred. Try again in a few minutes.',
       motivos: {
-        relevo_sin_configurar: 'The guard shift cannot be assigned because the replacement settings are not confirmed. Confirm them in Settings › Messages.',
-        alerta_apagada: 'This alert cannot be recorded because it is turned off in the settings. Turn it on in Settings › Messages.',
+        relevo_sin_configurar: 'The administration has not confirmed the replacement settings yet, and until then guard shifts cannot be assigned. Let the administration know.',
+        alerta_apagada: 'This alert cannot be recorded because it is turned off in the settings. Let the administration know.',
         tipo_de_importacion_invalido: 'The system does not recognize that import class. Select a class from the list and try again.',
         falta_el_archivo: 'No file or text was received. Select a file or paste the text and try again.',
         archivo_demasiado_grande: 'The file exceeds the allowed size. Split it into smaller parts and import them separately.',
@@ -5960,7 +5960,7 @@ export const T = {
       enviar_whatsapp: 'Send via WhatsApp',
       descartar_borrador: 'Do not reply',
       error_envio_whatsapp: 'Could not send the WhatsApp message. Try again in a few minutes.',
-      whatsapp_no_configurado: 'This Provider has no WhatsApp set up yet. Configure it in Settings › Messages › WhatsApp connection.',
+      whatsapp_no_configurado: 'This Provider has no WhatsApp set up yet. Let the administration know.',
     },
     respuestas_preparadas: {
       titulo: 'Prepared replies',
@@ -7346,8 +7346,8 @@ export const T = {
       dato_invalido: 'Dados não válidos.',
       falla_del_sistema: 'Ocorreu um erro no servidor. Tente novamente em alguns minutos.',
       motivos: {
-        relevo_sin_configurar: 'Não é possível atribuir o turno de plantão porque a configuração da substituição não foi confirmada. Confirme-a em Configurações › Mensagens.',
-        alerta_apagada: 'Não é possível registrar este alerta porque ele está desativado na configuração. Ative-o em Configurações › Mensagens.',
+        relevo_sin_configurar: 'A administração ainda não confirmou a configuração da substituição e, até lá, não é possível atribuir turnos de plantão. Avise a administração.',
+        alerta_apagada: 'Não é possível registrar este alerta porque ele está desativado na configuração. Avise a administração.',
         tipo_de_importacion_invalido: 'O sistema não reconhece essa classe de importação. Selecione uma classe da lista e tente novamente.',
         falta_el_archivo: 'Nenhum arquivo ou texto foi recebido. Selecione um arquivo ou cole o texto e tente novamente.',
         archivo_demasiado_grande: 'O arquivo excede o tamanho permitido. Divida-o em partes menores e importe-as separadamente.',
@@ -9592,7 +9592,7 @@ export const T = {
       enviar_whatsapp: 'Enviar por WhatsApp',
       descartar_borrador: 'Não responder',
       error_envio_whatsapp: 'Não foi possível enviar a mensagem pelo WhatsApp. Tente novamente em alguns minutos.',
-      whatsapp_no_configurado: 'Esta Prestadora ainda não tem WhatsApp configurado. Configura-se em Configuração › Mensagens › Conexão do WhatsApp.',
+      whatsapp_no_configurado: 'Esta Prestadora ainda não tem WhatsApp configurado. Avise a administração.',
     },
     respuestas_preparadas: {
       titulo: 'Respostas preparadas',

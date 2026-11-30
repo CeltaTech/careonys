@@ -109,27 +109,14 @@ de una Prestadora no lee nada de otra.
 
 ### El Paciente nunca queda solo
 
-**32.** **Las alarmas y la configuración obligatoria.** El aviso al teléfono del Coordinador, el
-sonido persistente del Panel con su insistencia, y la configuración sin valores de fábrica que
-traba las guardias hasta que esté confirmada, con su paso pendiente en la guía de puesta en
-marcha. La búsqueda en todo el Padrón al abrirse la alarma, la convocatoria que dispara el
-Coordinador desde Continuidad, la pantalla donde el Asistente contesta con el aviso al teléfono
-que lleva a ella, la comparación de respuestas, y el aviso de cierre a todos los consultados. La
-convocatoria automática con sus dos arranques y sus dos formas. El titular que se demora y el que
-no avisa, las cuatro alertas tempranas que cada Prestadora enciende o apaga, la guardia cubierta
-que deja de figurar ausente —espera la palabra con que se muestra, que aprueba el Desarrollador—,
-y las dos opciones de penalizar al titular y compensar al relevo.
+**32.** **Lo que queda del relevo.** Dos cosas esperan una decisión del Desarrollador, y se
+construyen en cuanto la tome. La palabra con que el Panel muestra el turno que se cubrió con un
+relevo, que hoy vuelve a figurar como programado. Y las dos opciones de penalizar al titular y
+compensar al relevo, que todavía no tienen definición: qué se le descuenta a uno y qué se le paga
+al otro.
 
-**Lo que ya está:** el backend de la pantalla donde el Asistente contesta, sin pantalla que lo
-llame (`backend/src/routes/appAsistentes.js:1439-1573`), y la convocatoria automática con una sola
-forma —todos juntos— y un solo arranque —al vencer los plazos del Coordinador y de su respaldo—,
-apagada de fábrica (`backend/src/utils/faseAutomaticaRelevo.js:12-28`). Faltan de a uno y el
-arranque siempre.
-
-**Comprobación:** una Prestadora sin esa configuración confirmada no puede asignar un turno; con
-ella, un relevo que no llega hace sonar el Panel y llega al teléfono del Coordinador. De a uno, el
-segundo consultado recibe el pedido sólo después de que el primero dijo que no o se le venció el
-plazo, y nadie a quien ya le preguntó el Coordinador recibe un segundo pedido.
+**Comprobación:** el turno cubierto se ve con su palabra en el Panel, y cada opción hace lo que
+dice su definición.
 
 **33.** **El aviso al Cliente, el botón y el Egreso sin relevo.** Los dos plazos por Prestadora,
 el aviso que sale siempre al vencer, el botón «Paciente sin Asistente» en la aplicación del

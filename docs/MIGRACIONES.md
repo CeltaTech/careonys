@@ -189,16 +189,17 @@ ver qué tiene apartado:
 netsh interface ipv4 show excludedportrange protocol=tcp
 ```
 
-**Con la base levantada, la base local necesita las cuentas automáticas.** Sin ellas el backend
-no puede entrar a ninguna Prestadora sin una persona, y no corre ninguna tarea. Las crea:
+**Con la base levantada, la base local necesita la cuenta automática de la lista.** Las cuentas
+de cada Prestadora las crea la propia base al darla de alta, con su contraseña guardada en la caja
+de secretos. La de la lista no, porque su contraseña vive en el servidor, y sin ella el backend no
+puede pedir las demás ni correr ninguna tarea. La crea:
 
 ```bash
 node scripts/cuentas_automaticas_local.mjs
 ```
 
-Deja las contraseñas en `backend/.env`, que el repositorio ignora, y no las muestra. Se vuelve a
-correr después de cada `supabase db reset` o de sembrar una Prestadora nueva: sólo crea las que
-faltan.
+Deja su contraseña en `backend/.env`, que el repositorio ignora, y no la muestra. Se vuelve a
+correr después de cada `supabase db reset`.
 
 **Contra producción.** Desde la misma carpeta:
 

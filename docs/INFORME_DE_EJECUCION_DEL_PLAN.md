@@ -10,6 +10,15 @@ administración, del paso 27.
 
 ## Lo que se hizo
 
+**Paso 13, las contraseñas de las cuentas automáticas.** La base de datos crea sola las tres
+cuentas automáticas de cada Prestadora en el momento del alta. Cada una tiene una contraseña al
+azar, que la base guarda en su caja de secretos y que nadie ve. El servidor la pide cuando la
+necesita, y con la cuenta de una Prestadora no se puede pedir la de otra. Si una cuenta entra
+demasiadas veces, la base le cambia la contraseña, cierra sus sesiones y manda la alarma, y el
+servidor sigue trabajando con la nueva. Ningún servicio de afuera ni de CeltaTech guarda estas
+contraseñas. El paso sigue en el plan por dos claves que todavía no tienen dónde guardarse: la de
+los respaldos y la de las contraseñas de otros servicios.
+
 **Paso 29, la importación de una Prestadora que ya trabajaba.** La importación acepta planillas,
 libros de varias hojas, documentos y texto pegado, en cualquier formato. Nada se descarta: lo que
 no se vuelve dato del sistema queda guardado junto al Cliente o al Asistente que corresponde, o en
@@ -217,8 +226,7 @@ Careonys y pasó a la lista de CeltaTech: generar la clave compartida de la firm
 dos lados, firmar y mandar el alta, y entregarle al Administrador su primera contraseña. El código
 de la Prestadora quedó escrito en el modelo comercial de CeltaTech, entre los datos que Careonys
 pide para el alta. En Careonys quedó que el alta genera y guarda sola las cuentas automáticas y las
-claves de cada Prestadora, sin pedirle nada a nadie. Dónde se guardan lo administra CeltaTech para
-todos sus productos, y también pasó a su lista.
+claves de cada Prestadora, sin pedirle nada a nadie.
 
 **Paso 26, la firma del Responsable de pagos.** Cada Prestadora decide si un Servicio puede
 programar guardias sin la firma del Responsable de pagos. En Configuración, en la parte del

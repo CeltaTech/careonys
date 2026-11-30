@@ -25,8 +25,15 @@ import { origenDelPedido } from '../utils/registroDeConsultas.js';
    cuenta. Así no existe en el backend nada con lo que fabricar un pase que abra otra Prestadora:
    cada contraseña abre una sola. Cada Prestadora tiene tres —la del trabajo, la de la copia de
    respaldo y la de la importación de planillas, que es la única que ve lo importado sin confirmar—
-   y hay una más, sin Prestadora, que sólo pide la lista. Las contraseñas llegan en
-   `CONTRASENAS_DE_LAS_CUENTAS_AUTOMATICAS`: un objeto de correo a contraseña.
+   y hay una más, sin Prestadora, que sólo pide la lista.
+
+   DE DÓNDE SALEN LAS CONTRASEÑAS. Las cuentas de cada Prestadora las crea la base al darla de
+   alta, con una contraseña al azar que guarda cifrada en su caja de secretos (Supabase Vault). El
+   servidor la pide en el momento de entrar, con `contrasena_de_la_cuenta_automatica`, y no la
+   guarda. La única que pregunta es la cuenta de la lista, y su contraseña es la única que vive en
+   el servidor, en `CONTRASENAS_DE_LAS_CUENTAS_AUTOMATICAS`. Si una cuenta de una Prestadora entra
+   demasiadas veces, la base le cambia la contraseña y cierra sus sesiones; el servidor pide la
+   nueva y sigue.
 
    QUIÉN ELIGE LA DEL TRABAJO. Nadie, adentro del código que consulta. Lo que corre adentro de
    `enLaPrestadora` recibe, sin enterarse, la conexión con la credencial de esa Prestadora a través
@@ -62,16 +69,35 @@ export function cuentaDelTrabajo({ prestadoraId = null, trabajo, rol = 'trabajo_
   return `trabajo-${prestadoraId}@${DOMINIO_DE_LAS_CUENTAS}`;
 }
 
-let contrasenas = null;
-function contrasenaDe(correo) {
-  if (!contrasenas) {
+const CUENTA_DE_LA_LISTA = `lista@${DOMINIO_DE_LAS_CUENTAS}`;
+
+/**
+ * La contraseña de una cuenta. La de la lista es la única que guarda el servidor; las de cada
+ * Prestadora las pide a la base en el momento, con la cuenta de la lista, y no las guarda.
+ */
+async function contrasenaDe(region, correo) {
+  if (correo === CUENTA_DE_LA_LISTA) {
     const texto = process.env.CONTRASENAS_DE_LAS_CUENTAS_AUTOMATICAS;
     if (!texto) throw new Error('Falta CONTRASENAS_DE_LAS_CUENTAS_AUTOMATICAS: el trabajo sin persona no puede entrar a la base');
-    contrasenas = JSON.parse(texto);
+    const contrasena = JSON.parse(texto)[correo];
+    if (!contrasena) throw new Error('No hay contraseña para la cuenta automática lista');
+    return contrasena;
   }
-  const contrasena = contrasenas[correo];
-  if (!contrasena) throw new Error(`No hay contraseña para la cuenta automática ${correo.split('@')[0]}`);
-  return contrasena;
+  const { data, error } = await conexionDelTrabajo({ region })
+    .rpc('contrasena_de_la_cuenta_automatica', { p_correo: correo });
+  if (error || !data) {
+    throw new Error(`La base no dio la contraseña de la cuenta automática ${correo.split('@')[0]}: ${error?.message ?? 'no la tiene'}`);
+  }
+  return data;
+}
+
+/** El rol que dice un pase. */
+function rolDelPase(pase) {
+  try {
+    return JSON.parse(Buffer.from(pase.split('.')[1], 'base64url').toString('utf8')).role;
+  } catch {
+    return null;
+  }
 }
 
 /** Quien entra con las cuentas, uno por región. No guarda nada: los pases los guarda `pases`. */
@@ -94,11 +120,16 @@ async function entrar(region, correo, anterior) {
     const { data, error } = await auth.refreshSession({ refresh_token: anterior.renovacion });
     if (!error && data?.session) return data.session;
   }
-  const { data, error } = await auth.signInWithPassword({ email: correo, password: contrasenaDe(correo) });
-  if (error || !data?.session) {
-    throw new Error(`La cuenta automática ${correo.split('@')[0]} no pudo entrar: ${error?.message ?? 'sin pase'}`);
+  // Si la cuenta entró demasiadas veces, la base le cambia la contraseña en esa misma entrada y
+  // devuelve un pase que no abre nada. Se vuelve a entrar una vez, con la contraseña nueva.
+  for (let intento = 1; intento <= 2; intento++) {
+    const { data, error } = await auth.signInWithPassword({ email: correo, password: await contrasenaDe(region, correo) });
+    if (error || !data?.session) {
+      throw new Error(`La cuenta automática ${correo.split('@')[0]} no pudo entrar: ${error?.message ?? 'sin pase'}`);
+    }
+    if (rolDelPase(data.session.access_token) !== 'anon') return data.session;
   }
-  return data.session;
+  throw new Error(`La cuenta automática ${correo.split('@')[0]} no pudo entrar: la base le negó el pase`);
 }
 
 async function paseDe(region, correo) {

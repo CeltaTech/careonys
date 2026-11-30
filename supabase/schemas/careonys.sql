@@ -887,12 +887,21 @@ BEGIN
     SELECT count(*) INTO v_entradas FROM interno.entradas_de_cuentas_automaticas
      WHERE cuenta_id = v_cuenta.id;
 
-    IF v_entradas > v_alarma.entradas_maximas THEN
-      -- Desactivada: Supabase no la deja entrar ni renovar. Se reactiva al cambiarle la contraseña.
-      UPDATE auth.users SET banned_until = now() + interval '100 years' WHERE id = v_cuenta.id;
+    -- La cuenta que pide la lista: se anota la alarma una vez por ventana, y sigue entrando.
+    IF v_cuenta.prestadora_id IS NULL AND v_entradas = v_alarma.entradas_maximas + 1 THEN
+      INSERT INTO interno.alarmas_de_cuentas_automaticas (cuenta_id, prestadora_id, cuenta, entradas, ventana)
+        SELECT v_cuenta.id, NULL, split_part(u.email, '@', 1), v_entradas, v_alarma.ventana
+          FROM auth.users u WHERE u.id = v_cuenta.id;
+    END IF;
+
+    IF v_cuenta.prestadora_id IS NOT NULL AND v_entradas > v_alarma.entradas_maximas THEN
       INSERT INTO interno.alarmas_de_cuentas_automaticas (cuenta_id, prestadora_id, cuenta, entradas, ventana)
         SELECT v_cuenta.id, v_cuenta.prestadora_id, split_part(u.email, '@', 1), v_entradas, v_alarma.ventana
           FROM auth.users u WHERE u.id = v_cuenta.id;
+      -- Contraseña nueva y todas las sesiones cerradas, también la de esta entrada. El servidor
+      -- pide la nueva en su próxima entrada; quien tenía la vieja queda afuera.
+      PERFORM interno.poner_contrasena_nueva(v_cuenta.id);
+      DELETE FROM interno.entradas_de_cuentas_automaticas WHERE cuenta_id = v_cuenta.id;
       -- El pase de esta entrada sale igual, porque si no Supabase deshace todo lo anterior. Pero
       -- sale sin rol de trabajo y sin Prestadora: no abre nada.
       RETURN jsonb_build_object('claims',
@@ -1320,12 +1329,123 @@ CREATE OR REPLACE FUNCTION "interno"."borrar_la_cuenta_automatica"() RETURNS "tr
     AS $$
 BEGIN
   DELETE FROM auth.users WHERE id = OLD.id;
+  DELETE FROM vault.secrets WHERE name = 'cuenta_automatica_' || OLD.id;
   RETURN NULL;
 END;
 $$;
 
 
 ALTER FUNCTION "interno"."borrar_la_cuenta_automatica"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "interno"."poner_contrasena_nueva"("p_cuenta" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_contrasena text := encode(extensions.gen_random_bytes(32), 'base64');
+  v_nombre     text := 'cuenta_automatica_' || p_cuenta;
+  v_secreto    uuid;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM interno.cuentas_automaticas
+                  WHERE id = p_cuenta AND prestadora_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'Sólo una cuenta automática de una Prestadora recibe su contraseña de la base';
+  END IF;
+
+  UPDATE auth.users
+     SET encrypted_password = extensions.crypt(v_contrasena, extensions.gen_salt('bf', 10)),
+         banned_until = NULL,
+         updated_at = now()
+   WHERE id = p_cuenta;
+  DELETE FROM auth.sessions WHERE user_id = p_cuenta;
+
+  SELECT id INTO v_secreto FROM vault.secrets WHERE name = v_nombre;
+  IF v_secreto IS NULL THEN
+    PERFORM vault.create_secret(v_contrasena, v_nombre);
+  ELSE
+    PERFORM vault.update_secret(v_secreto, v_contrasena);
+  END IF;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."poner_contrasena_nueva"("p_cuenta" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "interno"."crear_las_cuentas_automaticas"("p_prestadora" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  c        record;
+  v_id     uuid;
+  v_correo text;
+BEGIN
+  FOR c IN SELECT * FROM (VALUES
+      ('trabajo',     'trabajo_sin_persona', NULL::text),
+      ('copia',       'copia_de_respaldo',   NULL::text),
+      ('importacion', 'trabajo_sin_persona', 'importación de planillas')
+    ) AS t (prefijo, rol, trabajo)
+  LOOP
+    v_correo := c.prefijo || '-' || p_prestadora || '@cuentas-automaticas.invalid';
+    CONTINUE WHEN EXISTS (SELECT 1 FROM auth.users WHERE email = v_correo);
+
+    v_id := gen_random_uuid();
+    INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                            created_at, updated_at, raw_app_meta_data, raw_user_meta_data,
+                            confirmation_token, recovery_token, email_change_token_new, email_change,
+                            email_change_token_current, phone_change, phone_change_token,
+                            reauthentication_token)
+    VALUES ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated', v_correo, '',
+            now(), now(), now(), '{"provider":"email","providers":["email"]}', '{}',
+            '', '', '', '', '', '', '', '');
+    INSERT INTO auth.identities (id, user_id, provider_id, identity_data, provider, created_at, updated_at, last_sign_in_at)
+    VALUES (gen_random_uuid(), v_id, v_id::text,
+            jsonb_build_object('sub', v_id::text, 'email', v_correo, 'email_verified', true),
+            'email', now(), now(), now());
+    INSERT INTO interno.cuentas_automaticas (id, prestadora_id, rol, trabajo)
+    VALUES (v_id, p_prestadora, c.rol, c.trabajo);
+
+    PERFORM interno.poner_contrasena_nueva(v_id);
+  END LOOP;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."crear_las_cuentas_automaticas"("p_prestadora" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "interno"."crear_las_cuentas_de_la_prestadora_nueva"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+BEGIN
+  PERFORM interno.crear_las_cuentas_automaticas(NEW.id);
+  RETURN NULL;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."crear_las_cuentas_de_la_prestadora_nueva"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."contrasena_de_la_cuenta_automatica"("p_correo" "text") RETURNS "text"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  SELECT s.decrypted_secret
+    FROM interno.cuentas_automaticas c
+    JOIN auth.users u ON u.id = c.id
+    JOIN vault.decrypted_secrets s ON s.name = 'cuenta_automatica_' || c.id
+   WHERE u.email = p_correo
+     AND c.prestadora_id IS NOT NULL
+     AND auth.jwt() ->> 'role' = 'trabajo_sin_persona'
+     AND COALESCE(auth.jwt() ->> 'prestadora_id', '') = ''
+     AND auth.jwt() ->> 'trabajo' IS NULL
+$$;
+
+
+ALTER FUNCTION "public"."contrasena_de_la_cuenta_automatica"("p_correo" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "interno"."calcular_prorroga_de_gracia"() RETURNS "trigger"
@@ -9926,6 +10046,80 @@ $$;
 ALTER FUNCTION "public"."anotar_egreso_sin_relevo"("p_turno_guardia_id" "uuid", "p_origen" "text", "p_detectado_at" timestamp with time zone) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."anotar_feriados_del_anio"("p_pais" "text", "p_anio" integer, "p_fechas" "date"[], "p_origen" "text") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $_$
+DECLARE
+  v_desde    date;
+  v_hasta    date;
+  v_anotados integer := 0;
+  v_marcados integer := 0;
+  v_borrados integer := 0;
+BEGIN
+  -- La guarda mira el pase de quien llama, no un dato del pedido.
+  IF auth.jwt() ->> 'role' IS DISTINCT FROM 'trabajo_sin_persona'
+     OR auth.jwt() ->> 'prestadora_id' IS NOT NULL THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_pais IS NULL OR p_pais !~ '^[A-Z]{2}$'
+     OR p_anio IS NULL OR p_anio NOT BETWEEN 2000 AND 2200
+     OR p_origen IS NULL OR p_origen NOT IN ('oficial', 'calculado')
+     OR p_fechas IS NULL OR cardinality(p_fechas) = 0 OR cardinality(p_fechas) > 100
+     OR array_position(p_fechas, NULL) IS NOT NULL THEN
+    RAISE EXCEPTION 'dato_invalido' USING ERRCODE = 'P0001';
+  END IF;
+
+  v_desde := make_date(p_anio, 1, 1);
+  v_hasta := make_date(p_anio, 12, 31);
+
+  -- Cada fecha es del año que se carga. Se admite también una del año siguiente, porque el
+  -- calendario oficial de un año trae el 1 de enero del que viene. Y al menos una tiene que ser
+  -- del año que se carga: un calendario oficial sin fechas de su año borraría todo lo calculado.
+  IF EXISTS (SELECT 1 FROM unnest(p_fechas) f WHERE f < v_desde OR f > make_date(p_anio + 1, 12, 31))
+     OR NOT EXISTS (SELECT 1 FROM unnest(p_fechas) f WHERE f BETWEEN v_desde AND v_hasta) THEN
+    RAISE EXCEPTION 'dato_invalido' USING ERRCODE = 'P0001';
+  END IF;
+
+  IF p_origen = 'calculado' THEN
+    INSERT INTO public.feriados_por_pais (pais, fecha, origen)
+    SELECT DISTINCT p_pais, f, 'calculado' FROM unnest(p_fechas) f
+    ON CONFLICT (pais, fecha) DO NOTHING;
+    GET DIAGNOSTICS v_anotados = ROW_COUNT;
+  ELSE
+    -- Las que faltan se agregan como oficiales.
+    INSERT INTO public.feriados_por_pais (pais, fecha, origen)
+    SELECT DISTINCT p_pais, f, 'oficial' FROM unnest(p_fechas) f
+    ON CONFLICT (pais, fecha) DO NOTHING;
+    GET DIAGNOSTICS v_anotados = ROW_COUNT;
+
+    -- Las que ya estaban calculadas y el calendario oficial confirma pasan a oficiales.
+    UPDATE public.feriados_por_pais
+       SET origen = 'oficial'
+     WHERE pais = p_pais
+       AND origen = 'calculado'
+       AND fecha = ANY (p_fechas);
+    GET DIAGNOSTICS v_marcados = ROW_COUNT;
+
+    -- Las calculadas de ese año que el calendario oficial no trae se borran.
+    DELETE FROM public.feriados_por_pais
+     WHERE pais = p_pais
+       AND origen = 'calculado'
+       AND fecha BETWEEN v_desde AND v_hasta
+       AND fecha <> ALL (p_fechas);
+    GET DIAGNOSTICS v_borrados = ROW_COUNT;
+  END IF;
+
+  RETURN jsonb_build_object('anotados', v_anotados, 'confirmados', v_marcados, 'borrados', v_borrados);
+END;
+$_$;
+
+
+ALTER FUNCTION "public"."anotar_feriados_del_anio"("p_pais" "text", "p_anio" integer, "p_fechas" "date"[], "p_origen" "text") OWNER TO "postgres";
+
+
+
 CREATE OR REPLACE FUNCTION "public"."anotar_turnos_sin_cubrir_de_la_prestadora"() RETURNS integer
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'interno'
@@ -14053,6 +14247,64 @@ $$;
 ALTER FUNCTION "public"."prestadoras_a_recorrer"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."provincias_de_los_lugares"("p_lugares" "uuid"[]) RETURNS TABLE("lugar_id" "uuid", "provincia" "text")
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO ''
+    AS $$
+  WITH RECURSIVE cadena AS (
+    SELECT l.id AS lugar_id, l.id AS actual, l.parte_de, 0 AS nivel,
+           upper(btrim(l.pais)) AS pais, l.provincia, l.fuente, l.id_oficial, l.localidad_censal
+      FROM public.lugares l
+     WHERE l.id = ANY (p_lugares)
+       AND l.prestadora_id = interno.prestadora_actual()
+    UNION ALL
+    SELECT c.lugar_id, p.id, p.parte_de, c.nivel + 1,
+           upper(btrim(p.pais)), p.provincia, p.fuente, p.id_oficial, p.localidad_censal
+      FROM cadena c
+      JOIN public.lugares p
+        ON p.id = c.parte_de
+       AND p.prestadora_id = interno.prestadora_actual()
+     WHERE c.nivel < 10
+  ),
+  -- El texto en condiciones de compararse: sin acentos, en minúsculas y sin espacios de más.
+  comparable AS (
+    SELECT c.*,
+           substring(COALESCE(CASE WHEN c.fuente = 'oficial' THEN c.id_oficial END, c.localidad_censal)
+                     FROM '^[0-9]{2}') AS cifras,
+           regexp_replace(lower(translate(btrim(COALESCE(c.provincia, '')),
+                                          'ÁÉÍÓÚÜÑáéíóúüñ', 'AEIOUUNaeiouun')), '\s+', ' ', 'g') AS nombre
+      FROM cadena c
+  ),
+  candidatas AS (
+    SELECT c.lugar_id, pr.codigo, c.nivel,
+           CASE WHEN pr.id_oficial = c.cifras THEN 0 ELSE 1 END AS por_nombre
+      FROM comparable c
+      JOIN public.provincias pr
+        ON pr.activo
+       AND pr.pais = c.pais
+       AND (pr.id_oficial = c.cifras
+            OR (c.nombre <> '' AND c.nombre IN (
+                  SELECT regexp_replace(lower(translate(btrim(n), 'ÁÉÍÓÚÜÑáéíóúüñ', 'AEIOUUNaeiouun')), '\s+', ' ', 'g')
+                    FROM unnest(pr.nombre || pr.otros_nombres) AS n)))
+  )
+  SELECT pedido.id AS lugar_id,
+         (SELECT ca.codigo
+            FROM candidatas ca
+           WHERE ca.lugar_id = pedido.id
+           ORDER BY ca.nivel, ca.por_nombre
+           LIMIT 1) AS provincia
+    FROM (SELECT DISTINCT c.lugar_id AS id FROM cadena c WHERE c.nivel = 0) AS pedido;
+$$;
+
+
+ALTER FUNCTION "public"."provincias_de_los_lugares"("p_lugares" "uuid"[]) OWNER TO "postgres";
+
+
+
+COMMENT ON FUNCTION "public"."provincias_de_los_lugares"("p_lugares" "uuid"[]) IS 'El código internacional de la provincia de cada lugar de la Prestadora con la que se trabaja, o vacío si no se pudo saber. Es el único lugar donde se decide la provincia de un lugar.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."puede_aclarar_el_reporte"("p_reporte" "uuid") RETURNS boolean
     LANGUAGE "sql" STABLE
     SET "search_path" TO 'public', 'interno'
@@ -17276,6 +17528,32 @@ CREATE TABLE IF NOT EXISTS "public"."bajas_de_servicio" (
 ALTER TABLE "public"."bajas_de_servicio" OWNER TO "postgres";
 
 
+CREATE TABLE IF NOT EXISTS "public"."bases_de_datos_inscriptas" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "nombre" "text" NOT NULL,
+    "numero_de_inscripcion" "text",
+    "inscripta_el" "date" NOT NULL,
+    "ultima_modificacion_el" "date",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "actualizado_por" "uuid",
+    CONSTRAINT "bases_de_datos_inscriptas_check" CHECK ((("ultima_modificacion_el" IS NULL) OR ("ultima_modificacion_el" >= "inscripta_el"))),
+    CONSTRAINT "bases_de_datos_inscriptas_nombre_check" CHECK (("length"("btrim"("nombre")) > 0)),
+    CONSTRAINT "bases_de_datos_inscriptas_numero_de_inscripcion_check" CHECK ((("numero_de_inscripcion" IS NULL) OR ("length"("btrim"("numero_de_inscripcion")) > 0)))
+);
+
+ALTER TABLE ONLY "public"."bases_de_datos_inscriptas" FORCE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."bases_de_datos_inscriptas" OWNER TO "postgres";
+
+
+
+COMMENT ON TABLE "public"."bases_de_datos_inscriptas" IS 'Cada base de datos personales que la Prestadora inscribió ante el organismo de control, con la fecha de inscripción y la de la última modificación. No vence.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."calificaciones_asistente" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "asistente_id" "uuid" NOT NULL,
@@ -19717,6 +19995,8 @@ CREATE TABLE IF NOT EXISTS "public"."feriados_por_pais" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "pais" "text" NOT NULL,
     "fecha" "date" NOT NULL,
+    "origen" "text" DEFAULT 'oficial'::"text" NOT NULL,
+    CONSTRAINT "feriados_por_pais_origen_conocido" CHECK (("origen" = ANY (ARRAY['oficial'::"text", 'calculado'::"text"]))),
     CONSTRAINT "feriados_por_pais_pais_escrito" CHECK (("pais" ~ '^[A-Z]{2}$'::"text"))
 );
 
@@ -19724,7 +20004,11 @@ CREATE TABLE IF NOT EXISTS "public"."feriados_por_pais" (
 ALTER TABLE "public"."feriados_por_pais" OWNER TO "postgres";
 
 
-COMMENT ON TABLE "public"."feriados_por_pais" IS 'Los feriados de cada país. Es catálogo del producto: lo carga una migración, y lo leen todos.';
+COMMENT ON TABLE "public"."feriados_por_pais" IS 'Los feriados de cada país. Es catálogo del producto: lo carga la tarea automática diaria de los feriados, y lo leen todos.';
+
+
+
+COMMENT ON COLUMN "public"."feriados_por_pais"."origen" IS 'oficial: la fecha la publicó el gobierno. calculado: la calculó el sistema con la ley mientras el calendario oficial de ese año no estaba publicado.';
 
 
 
@@ -20167,6 +20451,47 @@ CREATE TABLE IF NOT EXISTS "public"."informes_obra_social" (
 
 
 ALTER TABLE "public"."informes_obra_social" OWNER TO "postgres";
+
+
+CREATE TABLE IF NOT EXISTS "public"."inscripcion_de_bases_de_datos_por_pais" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "pais" "text" NOT NULL,
+    "enlace_del_tramite" "text" NOT NULL,
+    "fuente" "text" NOT NULL,
+    CONSTRAINT "inscripcion_de_bases_de_datos_por_pais_enlace_del_tramite_check" CHECK (("enlace_del_tramite" ~ '^https://'::"text")),
+    CONSTRAINT "inscripcion_de_bases_de_datos_por_pais_fuente_check" CHECK (("length"("btrim"("fuente")) > 0)),
+    CONSTRAINT "inscripcion_de_bases_de_datos_por_pais_pais_check" CHECK (("pais" ~ '^[A-Z]{2}$'::"text"))
+);
+
+
+ALTER TABLE "public"."inscripcion_de_bases_de_datos_por_pais" OWNER TO "postgres";
+
+
+
+COMMENT ON TABLE "public"."inscripcion_de_bases_de_datos_por_pais" IS 'Países donde la ley pide inscribir las bases de datos personales, con el enlace oficial del trámite y la norma de la que sale.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."inscripcion_del_responsable_de_las_bases" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "codigo_de_responsable" "text" NOT NULL,
+    "inscripto_el" "date" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "actualizado_por" "uuid",
+    CONSTRAINT "inscripcion_del_responsable_de_las__codigo_de_responsable_check" CHECK (("length"("btrim"("codigo_de_responsable")) > 0))
+);
+
+ALTER TABLE ONLY "public"."inscripcion_del_responsable_de_las_bases" FORCE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."inscripcion_del_responsable_de_las_bases" OWNER TO "postgres";
+
+
+
+COMMENT ON TABLE "public"."inscripcion_del_responsable_de_las_bases" IS 'El código de responsable que entregó el organismo de control y la fecha de inscripción. Una fila por Prestadora.';
+
 
 
 CREATE TABLE IF NOT EXISTS "public"."instrucciones_acceso_personas_autorizadas" (
@@ -21760,6 +22085,31 @@ COMMENT ON TABLE "public"."prorrogas_de_gracia_documento" IS 'Cada vez que la Pr
 
 
 COMMENT ON COLUMN "public"."prorrogas_de_gracia_documento"."hasta" IS 'Hasta qué día dura la gracia con esta prórroga. La calcula la base.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."provincias" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "pais" "text" NOT NULL,
+    "codigo" "text" NOT NULL,
+    "nombre" "text" NOT NULL,
+    "id_oficial" "text",
+    "otros_nombres" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
+    "activo" boolean DEFAULT true NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "provincias_codigo_del_pais" CHECK ((("codigo" ~~ ("pais" || '-%'::"text")) AND ("length"("codigo") > ("length"("pais") + 1)))),
+    CONSTRAINT "provincias_id_oficial_de_dos_cifras" CHECK ((("id_oficial" IS NULL) OR ("id_oficial" ~ '^[0-9]{2}$'::"text"))),
+    CONSTRAINT "provincias_nombre_no_vacio" CHECK (("btrim"("nombre") <> ''::"text")),
+    CONSTRAINT "provincias_pais_no_vacio" CHECK (("btrim"("pais") <> ''::"text"))
+);
+
+
+ALTER TABLE "public"."provincias" OWNER TO "postgres";
+
+
+
+COMMENT ON TABLE "public"."provincias" IS 'Las provincias de cada país, con su código internacional, su nombre oficial y el número que les da el servicio oficial de nombres geográficos. Es un catálogo general: no pertenece a ninguna Prestadora.';
 
 
 
@@ -23483,6 +23833,11 @@ ALTER TABLE ONLY "public"."bajas_de_servicio"
 
 
 
+ALTER TABLE ONLY "public"."bases_de_datos_inscriptas"
+    ADD CONSTRAINT "bases_de_datos_inscriptas_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."calificaciones_asistente"
     ADD CONSTRAINT "calificaciones_asistente_pkey" PRIMARY KEY ("id");
 
@@ -24312,6 +24667,26 @@ ALTER TABLE ONLY "public"."informes_obra_social"
 
 
 
+ALTER TABLE ONLY "public"."inscripcion_de_bases_de_datos_por_pais"
+    ADD CONSTRAINT "inscripcion_de_bases_de_datos_por_pais_pais_key" UNIQUE ("pais");
+
+
+
+ALTER TABLE ONLY "public"."inscripcion_de_bases_de_datos_por_pais"
+    ADD CONSTRAINT "inscripcion_de_bases_de_datos_por_pais_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."inscripcion_del_responsable_de_las_bases"
+    ADD CONSTRAINT "inscripcion_del_responsable_de_las_bases_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."inscripcion_del_responsable_de_las_bases"
+    ADD CONSTRAINT "inscripcion_del_responsable_de_las_bases_prestadora_id_key" UNIQUE ("prestadora_id");
+
+
+
 ALTER TABLE ONLY "public"."instrucciones_acceso_personas_autorizadas"
     ADD CONSTRAINT "instrucciones_acceso_personas_autorizadas_pkey" PRIMARY KEY ("id");
 
@@ -24674,6 +25049,11 @@ ALTER TABLE ONLY "public"."propuestas_de_ajuste_por_indice"
 
 ALTER TABLE ONLY "public"."prorrogas_de_gracia_documento"
     ADD CONSTRAINT "prorrogas_de_gracia_documento_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."provincias"
+    ADD CONSTRAINT "provincias_pkey" PRIMARY KEY ("id");
 
 
 
@@ -25254,6 +25634,10 @@ CREATE INDEX "avisos_baja_servicio_con_deuda_pendientes" ON "public"."avisos_baj
 
 
 CREATE INDEX "bajas_de_servicio_servicio" ON "public"."bajas_de_servicio" USING "btree" ("servicio_id");
+
+
+
+CREATE INDEX "bases_de_datos_inscriptas_por_prestadora" ON "public"."bases_de_datos_inscriptas" USING "btree" ("prestadora_id");
 
 
 
@@ -26685,6 +27069,14 @@ CREATE UNIQUE INDEX "una_opcion_propia_por_clave_en_su_lista" ON "public"."opcio
 
 
 
+CREATE UNIQUE INDEX "una_provincia_por_codigo" ON "public"."provincias" USING "btree" ("codigo");
+
+
+
+CREATE UNIQUE INDEX "una_provincia_por_id_oficial" ON "public"."provincias" USING "btree" ("pais", "id_oficial") WHERE ("id_oficial" IS NOT NULL);
+
+
+
 CREATE UNIQUE INDEX "una_respuesta_preparada_por_nombre_y_prestadora" ON "public"."respuestas_preparadas_whatsapp" USING "btree" ("prestadora_id", "nombre_interno");
 
 
@@ -27333,6 +27725,10 @@ CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDAT
 
 
 
+CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."bases_de_datos_inscriptas" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."calificaciones_asistente" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
 
 
@@ -27462,6 +27858,10 @@ CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDAT
 
 
 CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."incidentes_relevo" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."inscripcion_del_responsable_de_las_bases" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
 
 
 
@@ -27834,6 +28234,10 @@ CREATE OR REPLACE TRIGGER "trg_se_habilita_hacia_abajo" BEFORE INSERT ON "public
 
 
 CREATE OR REPLACE TRIGGER "trg_sembrar_configuracion_prestadora" AFTER INSERT ON "public"."prestadoras" FOR EACH ROW EXECUTE FUNCTION "public"."fn_sembrar_configuracion_prestadora"();
+
+
+
+CREATE OR REPLACE TRIGGER "crear_las_cuentas_automaticas" AFTER INSERT ON "public"."prestadoras" FOR EACH ROW EXECUTE FUNCTION "interno"."crear_las_cuentas_de_la_prestadora_nueva"();
 
 
 
@@ -28396,6 +28800,16 @@ ALTER TABLE ONLY "public"."bajas_de_servicio"
 
 ALTER TABLE ONLY "public"."bajas_de_servicio"
     ADD CONSTRAINT "bajas_de_servicio_servicio_id_fkey" FOREIGN KEY ("servicio_id") REFERENCES "public"."servicios"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."bases_de_datos_inscriptas"
+    ADD CONSTRAINT "bases_de_datos_inscriptas_actualizado_por_fkey" FOREIGN KEY ("actualizado_por") REFERENCES "public"."usuarios"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."bases_de_datos_inscriptas"
+    ADD CONSTRAINT "bases_de_datos_inscriptas_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
 
 
 
@@ -29739,6 +30153,16 @@ ALTER TABLE ONLY "public"."informes_obra_social"
 
 ALTER TABLE ONLY "public"."informes_obra_social"
     ADD CONSTRAINT "informes_obra_social_validado_por_fkey" FOREIGN KEY ("validado_por") REFERENCES "public"."usuarios"("id");
+
+
+
+ALTER TABLE ONLY "public"."inscripcion_del_responsable_de_las_bases"
+    ADD CONSTRAINT "inscripcion_del_responsable_de_las_bases_actualizado_por_fkey" FOREIGN KEY ("actualizado_por") REFERENCES "public"."usuarios"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."inscripcion_del_responsable_de_las_bases"
+    ADD CONSTRAINT "inscripcion_del_responsable_de_las_bases_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
 
 
 
@@ -31455,6 +31879,14 @@ CREATE POLICY "administracion_gestiona_tipos_por_tipo_asistente" ON "public"."ti
 
 
 
+CREATE POLICY "administracion_inscribe_al_responsable" ON "public"."inscripcion_del_responsable_de_las_bases" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
+
+
+
+CREATE POLICY "administracion_inscribe_las_bases" ON "public"."bases_de_datos_inscriptas" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
+
+
+
 CREATE POLICY "administracion_lee_alarmas_de_presencia" ON "public"."alarmas_de_presencia" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_la_administracion_de_la_prestadora"("prestadora_id")));
 
 
@@ -31853,6 +32285,10 @@ ALTER TABLE "public"."avisos_de_email_cambiado" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."bajas_de_servicio" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."bases_de_datos_inscriptas" ENABLE ROW LEVEL SECURITY;
+
 
 
 CREATE POLICY "borra_datos_reservados_solo_la_administracion" ON "public"."datos_reservados_asistente" FOR DELETE USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
@@ -33096,6 +33532,18 @@ ALTER TABLE "public"."informacion_de_salud_del_paciente" ENABLE ROW LEVEL SECURI
 ALTER TABLE "public"."informes_obra_social" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."inscripcion_de_bases_de_datos_por_pais" ENABLE ROW LEVEL SECURITY;
+
+
+
+ALTER TABLE "public"."inscripcion_del_responsable_de_las_bases" ENABLE ROW LEVEL SECURITY;
+
+
+
+CREATE POLICY "inscripcion_por_pais_la_lee_quien_tiene_sesion" ON "public"."inscripcion_de_bases_de_datos_por_pais" FOR SELECT TO "authenticated", "trabajo_sin_persona" USING (true);
+
+
+
 ALTER TABLE "public"."instrucciones_acceso_personas_autorizadas" ENABLE ROW LEVEL SECURITY;
 
 
@@ -33509,6 +33957,10 @@ CREATE POLICY "lo_comercial_lo_lee_quien_puede" ON "public"."condiciones_comerci
 
 
 CREATE POLICY "lo_lee_la_administracion_de_la_prestadora" ON "public"."consultas_a_hce" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
+
+
+
+CREATE POLICY "lo_lee_quien_trabaja_en_una_prestadora" ON "public"."provincias" FOR SELECT TO "authenticated", "trabajo_sin_persona" USING (("interno"."prestadora_actual"() IS NOT NULL));
 
 
 
@@ -34161,6 +34613,10 @@ ALTER TABLE "public"."propuestas_de_ajuste_por_indice" ENABLE ROW LEVEL SECURITY
 ALTER TABLE "public"."prorrogas_de_gracia_documento" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."provincias" ENABLE ROW LEVEL SECURITY;
+
+
+
 ALTER TABLE "public"."push_subscriptions" ENABLE ROW LEVEL SECURITY;
 
 
@@ -34718,6 +35174,10 @@ CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."bajas_de_ser
 
 
 
+CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."bases_de_datos_inscriptas" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
+
 CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."calificaciones_asistente" TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"())) WITH CHECK (("prestadora_id" = "interno"."prestadora_actual"()));
 
 
@@ -34947,6 +35407,10 @@ CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."indicaciones
 
 
 CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."informacion_de_salud_del_paciente" TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"())) WITH CHECK (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
+
+CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."inscripcion_del_responsable_de_las_bases" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
 
 
 
@@ -36348,6 +36812,28 @@ GRANT ALL ON FUNCTION "interno"."borrar_el_punto_del_viaje"() TO "authenticated"
 
 REVOKE ALL ON FUNCTION "interno"."borrar_la_cuenta_automatica"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."borrar_la_cuenta_automatica"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "interno"."poner_contrasena_nueva"("p_cuenta" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."poner_contrasena_nueva"("p_cuenta" "uuid") TO "service_role";
+GRANT ALL ON FUNCTION "interno"."poner_contrasena_nueva"("p_cuenta" "uuid") TO "supabase_auth_admin";
+
+
+
+REVOKE ALL ON FUNCTION "interno"."crear_las_cuentas_automaticas"("p_prestadora" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."crear_las_cuentas_automaticas"("p_prestadora" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "interno"."crear_las_cuentas_de_la_prestadora_nueva"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."crear_las_cuentas_de_la_prestadora_nueva"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."contrasena_de_la_cuenta_automatica"("p_correo" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."contrasena_de_la_cuenta_automatica"("p_correo" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."contrasena_de_la_cuenta_automatica"("p_correo" "text") TO "trabajo_sin_persona";
 
 
 
@@ -38169,6 +38655,12 @@ GRANT ALL ON FUNCTION "public"."anotar_egreso_sin_relevo"("p_turno_guardia_id" "
 
 
 
+REVOKE ALL ON FUNCTION "public"."anotar_feriados_del_anio"("p_pais" "text", "p_anio" integer, "p_fechas" "date"[], "p_origen" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."anotar_feriados_del_anio"("p_pais" "text", "p_anio" integer, "p_fechas" "date"[], "p_origen" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."anotar_feriados_del_anio"("p_pais" "text", "p_anio" integer, "p_fechas" "date"[], "p_origen" "text") TO "trabajo_sin_persona";
+
+
+
 REVOKE ALL ON FUNCTION "public"."anotar_turnos_sin_cubrir_de_la_prestadora"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."anotar_turnos_sin_cubrir_de_la_prestadora"() TO "service_role";
 GRANT ALL ON FUNCTION "public"."anotar_turnos_sin_cubrir_de_la_prestadora"() TO "trabajo_sin_persona";
@@ -38829,6 +39321,13 @@ GRANT ALL ON FUNCTION "public"."prestadora_tiene_modalidad_activa"("p_prestadora
 REVOKE ALL ON FUNCTION "public"."prestadoras_a_recorrer"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."prestadoras_a_recorrer"() TO "service_role";
 GRANT ALL ON FUNCTION "public"."prestadoras_a_recorrer"() TO "trabajo_sin_persona";
+
+
+
+REVOKE ALL ON FUNCTION "public"."provincias_de_los_lugares"("p_lugares" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."provincias_de_los_lugares"("p_lugares" "uuid"[]) TO "service_role";
+GRANT ALL ON FUNCTION "public"."provincias_de_los_lugares"("p_lugares" "uuid"[]) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."provincias_de_los_lugares"("p_lugares" "uuid"[]) TO "trabajo_sin_persona";
 
 
 
@@ -39606,6 +40105,12 @@ GRANT SELECT,DELETE ON TABLE "public"."avisos_de_email_cambiado" TO "trabajo_sin
 GRANT ALL ON TABLE "public"."bajas_de_servicio" TO "service_role";
 GRANT SELECT,INSERT ON TABLE "public"."bajas_de_servicio" TO "authenticated";
 GRANT SELECT ON TABLE "public"."bajas_de_servicio" TO "trabajo_sin_persona";
+
+
+
+GRANT ALL ON TABLE "public"."bases_de_datos_inscriptas" TO "service_role";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."bases_de_datos_inscriptas" TO "authenticated";
+GRANT SELECT ON TABLE "public"."bases_de_datos_inscriptas" TO "trabajo_sin_persona";
 
 
 
@@ -41218,6 +41723,18 @@ GRANT ALL ON TABLE "public"."informes_obra_social" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."inscripcion_de_bases_de_datos_por_pais" TO "service_role";
+GRANT SELECT ON TABLE "public"."inscripcion_de_bases_de_datos_por_pais" TO "authenticated";
+GRANT SELECT ON TABLE "public"."inscripcion_de_bases_de_datos_por_pais" TO "trabajo_sin_persona";
+
+
+
+GRANT ALL ON TABLE "public"."inscripcion_del_responsable_de_las_bases" TO "service_role";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."inscripcion_del_responsable_de_las_bases" TO "authenticated";
+GRANT SELECT ON TABLE "public"."inscripcion_del_responsable_de_las_bases" TO "trabajo_sin_persona";
+
+
+
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."instrucciones_acceso_personas_autorizadas" TO "authenticated";
 GRANT ALL ON TABLE "public"."instrucciones_acceso_personas_autorizadas" TO "service_role";
 
@@ -42095,6 +42612,12 @@ GRANT SELECT ON TABLE "public"."propuestas_de_ajuste_por_indice" TO "authenticat
 GRANT ALL ON TABLE "public"."prorrogas_de_gracia_documento" TO "service_role";
 GRANT SELECT,INSERT ON TABLE "public"."prorrogas_de_gracia_documento" TO "authenticated";
 GRANT SELECT ON TABLE "public"."prorrogas_de_gracia_documento" TO "trabajo_sin_persona";
+
+
+
+GRANT ALL ON TABLE "public"."provincias" TO "service_role";
+GRANT SELECT ON TABLE "public"."provincias" TO "authenticated";
+GRANT SELECT ON TABLE "public"."provincias" TO "trabajo_sin_persona";
 
 
 

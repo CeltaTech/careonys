@@ -833,8 +833,8 @@ const ARMADORES = {
     };
   },
 
-  // Le llega a CeltaTech cuando la base desactivó una cuenta automática por entrar demasiadas
-  // veces. Ninguna Prestadora lo recibe ni lo reescribe.
+  // Le llega a CeltaTech cuando una cuenta automática entró demasiadas veces. Si es de una
+  // Prestadora, la base ya le cambió la contraseña. Ninguna Prestadora lo recibe ni lo reescribe.
   alarma_de_cuenta_automatica: (t, d) => ({
     asunto: t('alarma_de_cuenta_automatica.asunto'),
     texto: t('alarma_de_cuenta_automatica.cuerpo', {

@@ -74,10 +74,12 @@ Por eso no reemplaza a ninguno de los pasos anteriores.
 
 **Lo que falta:**
 
-1. **Una Prestadora nueva necesita sus tres cuentas automáticas y su clave de respaldo al darse de alta** —la del
-   trabajo, la de la copia y la de la importación—. Hoy las tienen las 2 Prestadoras de la base
-   real, con sus contraseñas en `CONTRASENAS_DE_LAS_CUENTAS_AUTOMATICAS` de Railway, y en la base
-   local las crea `scripts/cuentas_automaticas_local.mjs`. La clave de respaldo es un par: la
+1. **Una Prestadora nueva necesita su clave de respaldo al darse de alta.** Sus tres cuentas
+   automáticas —la del trabajo, la de la copia y la de la importación— ya las crea la base en el
+   alta, con una contraseña al azar que guarda en su caja de secretos de Supabase (Vault)
+   (`interno.crear_las_cuentas_automaticas`). El backend la pide con la cuenta de la lista
+   (`public.contrasena_de_la_cuenta_automatica`), que es la única cuya contraseña vive en
+   Railway; con el pase de una Prestadora no se puede pedir ninguna. La clave de respaldo es un par: la
    pública la lee el backend de `CLAVES_PUBLICAS_DE_LOS_RESPALDOS` de Railway, y la privada no la
    tiene el sistema. Sin la pública, el respaldo de esa Prestadora falla esa noche y lo dice en el
    registro. El backend ya no firma pases: entra con esas cuentas y
@@ -85,12 +87,12 @@ Por eso no reemplaza a ninguno de los pasos anteriores.
    Supabase la que firmaba el backend, `8257f604-…`, desde el 11 de diciembre de 2026. Ya está
    revocada, y Supabase rechaza el borrado antes de esa fecha.
 2. **Las contraseñas equivocadas de las cuentas automáticas no se vigilan.** La alarma de las
-   entradas ya funciona (`interno.armar_el_pase`): más de 10 entradas con contraseña en una hora
-   desactivan la cuenta y le mandan un correo a `CORREO_DE_LAS_ALARMAS` del backend. Las
-   equivocadas, Supabase sólo las informa en el plan Team. Espera ese cambio de plan, que es de
-   CeltaTech y está en su lista, `panel/docs/PENDIENTES.md`, `X-13`. Para
-   reactivar una cuenta cortada: contraseña nueva, `banned_until` vacío y la contraseña nueva en
-   Railway y en la caja fuerte. Si la cortada es `lista@`, el correo no sale hasta reactivarla.
+   entradas ya funciona (`interno.armar_el_pase`): con más de 10 entradas en una hora, la base le
+   pone a esa cuenta una contraseña nueva, cierra sus sesiones y le manda un correo a
+   `CORREO_DE_LAS_ALARMAS` del backend; el backend toma la nueva solo y sigue trabajando. La de la
+   lista no cambia: sólo da la alarma. Las equivocadas, Supabase sólo las informa en el plan Team.
+   Espera ese cambio de plan, que es de CeltaTech y está en su lista, `panel/docs/PENDIENTES.md`,
+   `X-13`.
 3. **La clave de los secretos de terceros de cada Prestadora.** Hoy no la tiene ninguna:
    `CLAVES_DE_LOS_SECRETOS_DE_TERCEROS` no existe en Railway. Mientras falte la clave de una
    Prestadora, esa Prestadora no manda mensajes de WhatsApp, rechaza los avisos firmados y
@@ -100,8 +102,9 @@ Por eso no reemplaza a ninguno de los pasos anteriores.
 **Todo esto lo genera y lo guarda el sistema solo, sin pedirle nada a nadie**: las tres cuentas
 automáticas, sus contraseñas, la clave de respaldo y la clave de los secretos de terceros nacen en
 el alta de cada Prestadora. Es un manejo interno: ni el Desarrollador ni la Prestadora generan ni
-cargan claves. Dónde se guardan no es de Careonys: la custodia de las claves la administra CeltaTech para todos sus
-productos, y está en su lista, `panel/docs/PENDIENTES.md`, `X-25`. Esto espera esa custodia.
+cargan claves. Las contraseñas de las cuentas las guarda la caja de secretos de la propia base.
+La clave de respaldo y la de los secretos de terceros esperan la custodia de CeltaTech, que está en
+su lista, `panel/docs/PENDIENTES.md`, `X-25`.
 
 **Comprobación:** las claves de una Prestadora no descifran nada de otra; ningún secreto del
 repositorio, de GitHub ni del backend alcanza a más de una Prestadora —el backend las guarda todas,

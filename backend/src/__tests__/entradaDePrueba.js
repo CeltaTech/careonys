@@ -82,6 +82,20 @@ async function contestarLaEntrada(url, opciones) {
   });
 }
 
+/**
+ * La pregunta del servidor por la contraseña de una cuenta de una Prestadora. Se contesta como lo
+ * haría la caja de secretos de la base: con la contraseña de esa cuenta, y nunca con la de la lista.
+ */
+function esLaPreguntaPorLaContrasena(url) {
+  return url.includes('/rest/v1/rpc/contrasena_de_la_cuenta_automatica');
+}
+
+function contestarLaContrasena(opciones) {
+  const { p_correo: correo } = JSON.parse(typeof opciones?.body === 'string' ? opciones.body : '{}');
+  const contrasenas = JSON.parse(process.env.CONTRASENAS_DE_LAS_CUENTAS_AUTOMATICAS);
+  return respuesta(200, correo?.startsWith('lista@') ? null : contrasenas[correo] ?? null);
+}
+
 /** Si el pedido es la entrada de una cuenta automática. La de una persona sigue de largo. */
 function esDeUnaCuentaAutomatica(url, opciones) {
   if (!url.includes('/auth/v1/token')) return false;
@@ -98,6 +112,7 @@ function envolver(original) {
   return async (recurso, opciones) => {
     const url = typeof recurso === 'string' ? recurso : recurso?.url ?? String(recurso);
     if (esDeUnaCuentaAutomatica(url, opciones)) return contestarLaEntrada(url, opciones);
+    if (esLaPreguntaPorLaContrasena(url)) return contestarLaContrasena(opciones);
     return original(recurso, opciones);
   };
 }

@@ -684,3 +684,9 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 - **Qué decía antes:** el idioma fijo en el formato de fechas y números sólo se admitía en un documento de idioma fijo, declarado arriba con su motivo.
 - **Qué dice ahora:** también se admite en una cuenta que lee qué día y qué hora marca el reloj de una zona y cuyo resultado nadie ve, declarada arriba con su motivo.
 - **Motivo:** esa cuenta necesita números con cifras comunes, sea cual sea el idioma del aparato, y no es texto visible.
+
+## Las reglas de Careonys se reordenaron sin cambiar su contenido
+
+- **Qué decía antes:** las reglas estaban escritas como texto corrido, en un orden difícil de leer.
+- **Qué dice ahora:** las mismas reglas, agrupadas en seis secciones, con un documento aparte que explica el porqué de cada una.
+- **Motivo:** que se lean mejor. Al reordenar se habían caído algunas reglas y dos datos quedaron equivocados; se devolvieron y se corrigieron contra el código.

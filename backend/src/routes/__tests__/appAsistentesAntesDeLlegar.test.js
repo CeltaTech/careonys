@@ -213,6 +213,14 @@ beforeEach(() => {
   // considera encendido, y el correo no sale porque en las pruebas no hay servidor de correo.
   respuestas.set('GET /rest/v1/configuracion_notificaciones', () => []);
   respuestas.set('GET /rest/v1/configuracion_prestadora', () => []);
+  // Con el aviso de demora fuera del margen de espera se abre el pedido de relevo: el turno de
+  // prueba empezó hace rato, así que todos los avisos de estas pruebas caen fuera.
+  respuestas.set('GET /rest/v1/prestadoras', () => [{ id: PRESTADORA, zona_horaria: 'America/Argentina/Buenos_Aires' }]);
+  respuestas.set('GET /rest/v1/configuracion_escalada_relevo', () => []);
+  respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', () => []);
+  respuestas.set('GET /rest/v1/turno_guardia_pacientes', () => []);
+  respuestas.set('GET /rest/v1/incidentes_relevo', () => []);
+  respuestas.set('POST /rest/v1/incidentes_relevo', () => [{ id: 'pedido-de-la-demora' }]);
 });
 
 // ============================================================================
@@ -418,6 +426,20 @@ describe('aviso de demora — el acto de la persona, anotado como suyo', () => {
     assert.equal(estado, 200);
     assert.equal(cuerpo.motivo, 'otro');
     assert.equal(alertasAnotadas().length, 1);
+  });
+
+  // El turno de prueba empezó hace rato y el titular sigue sin llegar: ya está fuera del margen de
+  // espera, así que el aviso pone en marcha el reemplazo sobre el turno todavía programado.
+  it('fuera del margen de espera, el aviso abre el pedido de relevo sin marcar ausente al titular', async () => {
+    const { estado } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/aviso-demora`, { motivo: 'transito' });
+    assert.equal(estado, 200);
+
+    const pedidos = llamadas.filter((l) => l.clave === 'POST /rest/v1/incidentes_relevo');
+    assert.equal(pedidos.length, 1, 'el aviso fuera del margen tenía que abrir el pedido de relevo');
+    const pedido = Array.isArray(pedidos[0].cuerpo) ? pedidos[0].cuerpo[0] : pedidos[0].cuerpo;
+    assert.equal(pedido.turno_guardia_entrante_id, TURNO_GUARDIA);
+    assert.equal(pedido.prestadora_id, PRESTADORA);
+    assert.equal(turnosGuardiaActualizados().length, 0, 'el aviso no marca ausente al titular');
   });
 
   it('se puede avisar la demora sin haber marcado la salida', async () => {

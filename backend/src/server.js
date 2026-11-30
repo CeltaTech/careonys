@@ -90,6 +90,9 @@ import { panelWhatsappRouter } from './routes/panelWhatsapp.js';
 import { panelRespuestasPreparadasRouter } from './routes/panelRespuestasPreparadas.js';
 import { panelTurnosGuardiaRouter } from './routes/panelTurnosGuardia.js';
 import { panelDecisionesRouter } from './routes/panelDecisiones.js';
+import { panelRelevoRouter } from './routes/panelRelevo.js';
+import { panelAvisosAlTelefonoRouter } from './routes/panelAvisosAlTelefono.js';
+import { revisarConvocatoriasDeRelevo } from './utils/convocatoriaDeRelevo.js';
 import { panelComprobacionesRouter } from './routes/panelComprobaciones.js';
 import { panelAvisosEnVivoRouter } from './routes/panelAvisosEnVivo.js';
 import { cobranzaExternaRouter } from './routes/avisoDeCobranzaExterna.js';
@@ -224,6 +227,8 @@ app.use('/api/panel/whatsapp', panelWhatsappRouter);
 app.use('/api/panel/respuestas-preparadas', panelRespuestasPreparadasRouter);
 app.use('/api/panel/turnos-guardia', panelTurnosGuardiaRouter);
 app.use('/api/panel/decisiones', panelDecisionesRouter);
+app.use('/api/panel/relevo', panelRelevoRouter);
+app.use('/api/panel/avisos-al-telefono', panelAvisosAlTelefonoRouter);
 app.use('/api/panel/comprobaciones', panelComprobacionesRouter);
 app.use('/api/panel/avisos-en-vivo', panelAvisosEnVivoRouter);
 app.use('/api/panel/derechos-de-la-persona', panelDerechosDeLaPersonaRouter);
@@ -282,6 +287,8 @@ programar(revisarNotificacionesCoordinador, CINCO_MINUTOS_MS);
 // una emergencia avisada tarde puede costar una vida.
 const UN_MINUTO_MS = 60 * 1000;
 programar(revisarEmergenciasSinTomar, UN_MINUTO_MS);
+// La convocatoria automática de relevos: pregunta al próximo de la lista cuando vence el plazo.
+programar(revisarConvocatoriasDeRelevo, UN_MINUTO_MS, { conLaPrestadora: true });
 
 // El pasaje diario de los turnos de guardia: genera los turnos de guardia de los recurrentes hasta
 // el horizonte y después rehace la cuenta de turnos sin cubrir y avisa, en ese orden. Recibe la

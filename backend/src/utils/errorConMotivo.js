@@ -308,12 +308,17 @@ const ESTADO_POR_MOTIVO = {
   signo_no_reconocido: 400,
   numero_invalido: 400,
   rango_invertido: 400,
+  // La base rechaza asignar un turno de guardia sin la configuración del relevo confirmada, y
+  // anotar una alerta temprana que la Prestadora apagó. El pedido está bien armado y choca con la
+  // configuración: 409.
+  relevo_sin_configurar: 409,
+  alerta_apagada: 409,
 };
 
 // Los motivos que la base levanta en cualquier tabla, sin importar qué ruta escribió. Llegan como el
 // mensaje del error de la base, y se responden con su motivo aunque la ruta no los haya traducido.
 // La lista es cerrada: cualquier otro mensaje de la base sigue siendo una falla del sistema.
-const MOTIVOS_DE_LA_BASE_EN_TODA_RUTA = new Set(['la_persona_no_tiene_documento']);
+const MOTIVOS_DE_LA_BASE_EN_TODA_RUTA = new Set(['la_persona_no_tiene_documento', 'relevo_sin_configurar', 'alerta_apagada']);
 
 function motivoDelError(error) {
   if (error?.motivo) return error.motivo;

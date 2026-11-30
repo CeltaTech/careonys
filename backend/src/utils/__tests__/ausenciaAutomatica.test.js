@@ -107,6 +107,8 @@ beforeEach(() => {
   llamadas = [];
   anotados = [];
   respuestas.set(PRESTADORAS, [{ zona_horaria: ZONA }]);
+  // El turno no tenía ningún pedido de relevo previo: el que se abre es el primero.
+  respuestas.set('GET /rest/v1/incidentes_relevo', []);
 });
 
 // Las 09:00 de Argentina: una hora después de que el turno de las 08:00 tenía que empezar. En
@@ -139,7 +141,7 @@ describe('la detección automática de ausencia', () => {
 
     assert.deepEqual(
       [...new Set(llamadas.map((l) => l.clave))].sort(),
-      [CONFIGURACION, INCIDENTE, LISTA, MARCAR, PRESTADORAS, TURNOS_GUARDIA].sort(),
+      [CONFIGURACION, 'GET /rest/v1/incidentes_relevo', INCIDENTE, LISTA, MARCAR, PRESTADORAS, TURNOS_GUARDIA].sort(),
     );
     for (const llamada of llamadas) {
       assert.equal(llamada.credencial?.role, 'trabajo_sin_persona', `${llamada.clave} fue con otra credencial`);
@@ -163,6 +165,26 @@ describe('la detección automática de ausencia', () => {
     assert.ok(!llamadas.some((l) => l.clave === FICHAS), 'leyó los datos del Paciente');
     const saliente = llamadas.find((l) => l.clave === LISTA && l.filtros.get('select').includes('turnos_guardia!inner'));
     assert.equal(saliente.filtros.get('paciente_id'), 'in.(paciente-1,paciente-2)');
+  });
+
+  // El titular había avisado que se demoraba, o el sistema no lo vio en camino, y la búsqueda del
+  // relevo ya estaba abierta sobre el turno programado. Cuando además se lo marca ausente, la
+  // búsqueda sigue con ese mismo pedido: abrir otro dejaba dos filas en Continuidad y volvía a
+  // consultar desde cero a quienes ya habían contestado.
+  it('si el turno ya tenía abierto el pedido de relevo por la demora, lo sigue y no abre otro', async () => {
+    respuestas.set(CONFIGURACION, [{ minutos_tolerancia_checkin: 15 }]);
+    respuestas.set(TURNOS_GUARDIA, [turnoGuardiaSinLlegada]);
+    respuestas.set(MARCAR, []);
+    respuestas.set(LISTA, lista({ pacientes: ['paciente-1'] }));
+    respuestas.set(INCIDENTE, []);
+    respuestas.set('GET /rest/v1/incidentes_relevo', [{ id: 'pedido-de-la-demora', resuelto_at: null }]);
+
+    await revisarLasAusenciasDeUnaPrestadora(PRESTADORA, AHORA);
+
+    const marcado = llamadas.find((l) => l.clave === MARCAR);
+    assert.deepEqual(marcado.cuerpo, { estado: 'ausente' });
+    assert.equal(llamadas.filter((l) => l.clave === INCIDENTE).length, 0, 'abrió un segundo pedido de relevo');
+    assert.equal(anotados.length, 0, anotados.join('\n'));
   });
 
   it('dentro de la tolerancia no marca a nadie, contada en la hora de la Prestadora', async () => {

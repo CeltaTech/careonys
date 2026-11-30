@@ -65,3 +65,16 @@
     justify-content: flex-start;
   }
 }
+
+/* Los candidatos y las respuestas del relevo, debajo de cada incidente. */
+.seguimiento-relevo {
+  padding: 0 0 12px 12px;
+  border-left: 2px solid var(--borde-card);
+  margin-bottom: 12px;
+}
+
+.seguimiento-subtitulo {
+  font-size: 12px;
+  font-weight: 700;
+  margin: 8px 0;
+}

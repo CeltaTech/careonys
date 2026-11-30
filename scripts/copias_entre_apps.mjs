@@ -487,6 +487,11 @@ export const GRUPOS = [
     original: 'pwa-clientes/src/pages/Conversacion.jsx',
     copias: ['pwa-asistentes/src/pages/Conversacion.jsx'],
   },
+  {
+    que: 'quién puede resolver un pedido de relevo',
+    original: 'panel/src/lib/quienResuelveElRelevo.js',
+    copias: ['backend/src/utils/quienResuelveElRelevo.js'],
+  },
 ];
 
 // OJO CON ESTO, para no volver a averiguarlo:

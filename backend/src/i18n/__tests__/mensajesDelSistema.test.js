@@ -126,6 +126,11 @@ test('una fila apagada no sale', () => {
 // Lo mínimo para poder llamar a cada mensaje. No comprueba qué dice: sólo que ninguna pieza falte.
 const DATOS_MINIMOS = {
   alarma_de_cuenta_automatica: { cuenta: 'trabajo-ejemplo', entradas: 11, minutos: 60 },
+  consulta_de_relevo: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00', zona: 'Zona Norte' },
+  titular_no_vaya: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
+  relevo_elegido: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
+  relevo_disponible: { nombre: 'Marta', fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00', minutos: 25 },
+  relevo_sin_nadie: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
   email_cambiado: { empresa: 'Cuidados del Sur' },
   borrado_del_registro_de_accesos_preaviso: { anio: '2023', fecha: '1/1/2027' },
   borrado_del_registro_de_accesos_notificacion: { anio: '2023', fecha: '1/1/2027', dias: '30' },

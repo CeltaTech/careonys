@@ -1,10 +1,10 @@
 import { supabase } from '../db/connection.js';
 import { notificarCoordinador, avisarPorWhatsapp } from './whatsapp.js';
-import { enviarPushCliente } from './push.js';
+import { enviarPushCliente, enviarPushUsuarioPanel } from './push.js';
 import { configuracionEvento, enviarEmail } from './email.js';
 import { correoDe } from './correoDeUnaPersona.js';
 import { cuentasDeLasFilas } from './cuentaDeLaFila.js';
-import { escalonesYaAvisados, escalarSiCorresponde } from './avisosDeEscalon.js';
+import { escalonesYaAvisados, escalarSiCorresponde, URL_DE_CONTINUIDAD } from './avisosDeEscalon.js';
 import { necesitaNotificar } from './insistencia.js';
 import { correrFaseAutomatica } from './faseAutomaticaRelevo.js';
 import { pacientesDeTurnoGuardia, pacientesDeTurnosGuardia } from './pacientesDeTurnoGuardia.js';
@@ -292,6 +292,12 @@ export async function anotarElAviso({ tabla, prestadoraId, id, columna, anterior
   return (data?.length ?? 0) > 0;
 }
 
+// Si la alarma del relevo que no llega la lleva la convocatoria de relevos: encendida y con la
+// configuración del relevo confirmada. Es la misma condición con la que esa convocatoria arranca.
+export function laConvocatoriaLlevaLaAlarma(config) {
+  return Boolean(config?.fase_automatica_activa && config?.relevo_confirmado_at);
+}
+
 // De a una alarma por vez, y la que falla no frena a las que siguen. Un aviso que no sale —el
 // despachante de correo rechazando el envío, por ejemplo— lanza adentro de la alarma, que ya quedó
 // anotada (`anotarElAviso`) y vuelve a salir cuando le toque; sin esto cortaba la vuelta entera de la
@@ -363,13 +369,18 @@ async function datosDeLosTurnosGuardia(prestadoraId, turnoGuardiaIds, zona) {
 
   const { data: turnos_guardia, error } = await supabase
     .from('turnos_guardia')
-    .select('id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, paciente_id')
+    .select('id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, paciente_id, servicio_id')
     .eq('prestadora_id', prestadoraId)
     .in('id', ids);
   if (error) {
     console.error('Error leyendo las guardias de los avisos:', error.message);
     return mapa;
   }
+
+  const coordinadorDeCadaServicio = await quienCoordinaCadaServicio(
+    prestadoraId,
+    (turnos_guardia ?? []).map((t) => t.servicio_id),
+  );
 
   let pacientesPorTurnoGuardia = new Map();
   try {
@@ -385,9 +396,40 @@ async function datosDeLosTurnosGuardia(prestadoraId, turnoGuardiaIds, zona) {
       horaFin: turno_guardia.hora_fin,
       pacientes: (pacientesPorTurnoGuardia.get(turno_guardia.id) ?? []).map((p) => p.nombre),
       fin: finDelTurnoGuardia(turno_guardia, zona),
+      coordinadorId: coordinadorDeCadaServicio.get(turno_guardia.servicio_id) ?? null,
     });
   }
   return mapa;
+}
+
+// Quién coordina cada Servicio, leído de una sola vez para toda la vuelta: a esa persona le llega el
+// aviso al teléfono. Si no se puede leer, la alarma sale igual por WhatsApp y por correo.
+async function quienCoordinaCadaServicio(prestadoraId, servicioIds) {
+  const ids = [...new Set((servicioIds ?? []).filter(Boolean))];
+  const mapa = new Map();
+  if (ids.length === 0) return mapa;
+  const { data, error } = await supabase
+    .from('servicios')
+    .select('id, coordinador_id')
+    .eq('prestadora_id', prestadoraId)
+    .in('id', ids);
+  if (error) {
+    console.error('Error leyendo quién coordina los Servicios de los avisos:', error.message);
+    return mapa;
+  }
+  for (const servicio of data ?? []) mapa.set(servicio.id, servicio.coordinador_id ?? null);
+  return mapa;
+}
+
+// El aviso al teléfono de una persona del Panel: el mismo asunto y texto que le llega por los otros
+// medios, y al tocarlo se abre Continuidad. Un aparato que no contesta no frena el resto de la vuelta.
+export async function avisarAlTelefono({ prestadoraId, usuarioId, asunto, texto }) {
+  if (!usuarioId) return;
+  try {
+    await enviarPushUsuarioPanel(prestadoraId, usuarioId, { titulo: asunto, cuerpo: texto, url: URL_DE_CONTINUIDAD });
+  } catch (e) {
+    console.error(`Error mandando el aviso al teléfono (usuario ${usuarioId}):`, e.message);
+  }
 }
 
 async function revisarAlertas(config, ahora, idioma, reglaDeLasTomas) {
@@ -436,16 +478,14 @@ async function revisarAlertas(config, ahora, idioma, reglaDeLasTomas) {
         cambios: { ultima_notificacion_at: ahora.toISOString(), veces_notificado: (alerta.veces_notificado ?? 0) + 1 },
       })
     ) {
-      await notificarCoordinador({
-        evento: 'alerta_temprana_turno_guardia',
-        prestadoraId,
-        ...mensajeDelSistema('alerta_temprana_sin_resolver', idioma, {
-          ...turno_guardia,
-          origen: mensajeDelSistema('origen_de_alerta', idioma, { fuente: alerta.fuente }).texto,
-          motivo: alerta.motivo,
-          minutos: minutosPremura,
-        }),
+      const mensaje = mensajeDelSistema('alerta_temprana_sin_resolver', idioma, {
+        ...turno_guardia,
+        origen: mensajeDelSistema('origen_de_alerta', idioma, { fuente: alerta.fuente }).texto,
+        motivo: alerta.motivo,
+        minutos: minutosPremura,
       });
+      await notificarCoordinador({ evento: 'alerta_temprana_turno_guardia', prestadoraId, ...mensaje });
+      await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
 
       // La salida sin entrada entra por acá: es una alerta temprana de guardia, y al Cliente
       // le llega diciendo que hay algo pendiente, sin el motivo interno ni el origen.
@@ -641,11 +681,9 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
         cambios: { ultima_notificacion_at: ahora.toISOString(), veces_notificado: (incidente.veces_notificado ?? 0) + 1 },
       })
     ) {
-      await notificarCoordinador({
-        evento: 'incidente_relevo_sin_resolver',
-        prestadoraId,
-        ...mensajeDelSistema('incidente_relevo_sin_resolver', idioma, { ...turno_guardia, minutos: minutosPremura }),
-      });
+      const mensaje = mensajeDelSistema('incidente_relevo_sin_resolver', idioma, { ...turno_guardia, minutos: minutosPremura });
+      await notificarCoordinador({ evento: 'incidente_relevo_sin_resolver', prestadoraId, ...mensaje });
+      await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
 
       // Al Cliente le llega su propio mensaje, no el de quien coordina: son dos personas
       // distintas mirando el mismo hecho, y al Cliente no le corresponde nada de adentro.
@@ -693,8 +731,13 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
       }).texto,
     });
 
+    // Con la convocatoria de relevos confirmada, la alarma la lleva esa convocatoria
+    // (`utils/convocatoriaDeRelevo.js`), y es ella la que le avisa a quien coordina: cuando alguien
+    // dice que sí y cuando la lista se termina sin nadie. Esta fase vieja no corre ni avisa, para que
+    // por cada hecho le llegue un solo aviso.
     if (
       faseAutomaticaActiva
+      && !laConvocatoriaLlevaLaAlarma(config)
       && !incidente.fase_automatica_notificada_at
       && minutosPremura >= minutosAntesFaseAutomatica
       && await anotarElAviso({
@@ -718,6 +761,9 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
       } catch (err) {
         console.error(`Error corriendo la fase automática del incidente ${incidente.id}:`, err.message);
       }
+      // La Prestadora confirmó la convocatoria entre la lectura de la configuración y esta corrida:
+      // el aviso es de la convocatoria.
+      if (loQueSeHizo.gobiernaLaConvocatoria) return;
 
       await notificarCoordinador({
         evento: 'incidente_relevo_sin_resolver',
@@ -809,6 +855,9 @@ async function notificarCoordinadorBackup({ backupId, prestadoraId, texto, idiom
   if (!usuario) return;
 
   const textos = mensajeDelSistema('escalada_a_respaldo', idioma);
+
+  // Al teléfono del respaldo, además de los otros medios: es la persona que tiene que reaccionar.
+  await avisarAlTelefono({ prestadoraId, usuarioId: backupId, asunto: textos.asunto, texto });
 
   await notificarCoordinador({
     evento: 'incidente_relevo_sin_resolver',

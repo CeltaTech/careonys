@@ -48,14 +48,11 @@ export function pasosDeLaConfiguracionInicial({ empresa, hayZonas }) {
 }
 
 /**
- * Lee de la base lo que hace falta y contesta `{ pasos, completa }`. Si la base falla, tira el
- * error: no contesta «incompleta», que sería decirle a la Prestadora que le falta algo que tal
- * vez ya cargó.
+ * Lee de la base los dos pasos y contesta `{ pasos, completa }`. Si la base falla, tira el error:
+ * no contesta «incompleta», que sería decirle a la Prestadora que le falta algo que tal vez ya
+ * cargó.
  */
-export async function configuracionInicialDe(req) {
-  const prestadoraId = req.usuarioPanel?.prestadoraId;
-  if (!prestadoraId) throw new Error('configuracionInicialDe: sin Organización activa');
-
+async function pasosLeidos(prestadoraId) {
   const { empresa, hayZonas } = await enLaPrestadora(prestadoraId, 'configuración inicial', async (db) => {
     const [empresaLeida, zonas] = await Promise.all([
       db.from('configuracion_prestadora').select('telefono, email').eq('prestadora_id', prestadoraId).maybeSingle(),
@@ -70,6 +67,35 @@ export async function configuracionInicialDe(req) {
   return { pasos, completa: pasos.every((p) => p.hecho) };
 }
 
+/** ¿La Prestadora ya confirmó la configuración del relevo? Si la base falla, tira el error. */
+async function relevoConfirmado(prestadoraId) {
+  return enLaPrestadora(prestadoraId, 'configuración del relevo', async (db) => {
+    const { data, error } = await db
+      .from('configuracion_escalada_coordinador')
+      .select('relevo_confirmado_at')
+      .eq('prestadora_id', prestadoraId)
+      .maybeSingle();
+    if (error) throw error;
+    return Boolean(data?.relevo_confirmado_at);
+  });
+}
+
+/**
+ * Lo que el Panel muestra en la guía de puesta en marcha: los dos pasos, y además si falta
+ * confirmar la configuración del relevo. El relevo no entra en `completa`: sin él no se asignan
+ * turnos de guardia, pero sí se puede cargar gente.
+ */
+export async function configuracionInicialDe(req) {
+  const prestadoraId = req.usuarioPanel?.prestadoraId;
+  if (!prestadoraId) throw new Error('configuracionInicialDe: sin Organización activa');
+
+  const [{ pasos, completa }, confirmado] = await Promise.all([
+    pasosLeidos(prestadoraId),
+    relevoConfirmado(prestadoraId),
+  ]);
+  return { pasos, completa, relevo: { confirmado } };
+}
+
 /**
  * El candado de las rutas que crean Asistentes o Clientes. Va después de `requiereRolPanel`, que
  * deja puesta la Prestadora de la sesión.
@@ -82,7 +108,7 @@ export async function exigirConfiguracionInicial(req, res, next) {
   }
   let resultado;
   try {
-    resultado = await configuracionInicialDe(req);
+    resultado = await pasosLeidos(req.usuarioPanel.prestadoraId);
   } catch (e) {
     return responderError(res, e);
   }

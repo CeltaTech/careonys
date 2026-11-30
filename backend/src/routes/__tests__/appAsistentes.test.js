@@ -383,14 +383,27 @@ describe('check-in — la llegada tarde cierra el pedido de relevo', () => {
     assert.equal(filtros.get('resuelto_at'), 'is.null');
   });
 
-  it('sobre una guardia programada no se toca ningún pedido', async () => {
+  // El titular que avisó que se demoraba llega con su turno todavía programado y la búsqueda del
+  // relevo ya abierta: llegó antes que cualquier relevo, así que la búsqueda se cancela igual que
+  // con el ausente. Con la regla vieja, que sólo miraba el turno ausente, los consultados seguían
+  // esperando una respuesta que ya no hacía falta.
+  it('sobre una guardia programada, el pedido abierto por la demora también se cierra a nombre del titular', async () => {
+    respuestas.set('PATCH /rest/v1/incidentes_relevo', () => []);
+
     const { estado } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, {
       lat: LAT,
       lng: LNG,
       comprobacion: { motivoSinComprobar: 'nadie_para_mostrar' },
     });
     assert.equal(estado, 200);
-    assert.equal(cierresDelPedido().length, 0);
+
+    const [cierre] = cierresDelPedido();
+    assert.ok(cierre, 'el pedido de relevo de la demora tiene que cerrarse');
+    assert.equal(cierre.cuerpo.resuelto_por_tipo, 'titular');
+    assert.equal(cierre.cuerpo.resuelto_por_id, LEGAJO);
+    const filtros = new URL(cierre.url, 'http://interno').searchParams;
+    assert.equal(filtros.get('turno_guardia_entrante_id'), `eq.${TURNO_GUARDIA}`);
+    assert.equal(filtros.get('resuelto_at'), 'is.null');
   });
 
   it('si el cierre falla, la llegada queda marcada igual', async () => {

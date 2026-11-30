@@ -13,7 +13,8 @@ import { informacionDeSalud } from '../lib/informacionDeSalud';
    que muestran un renglón por cada una con quién la está atendiendo. Tomada o no, una emergencia
    sigue acá hasta que alguien la marca atendida.
 
-   SIN EL TEXTO DEL ASISTENTE. Se piden sólo el identificador y la hora. Lo que escribió quien
+   SIN EL TEXTO DEL ASISTENTE. Se piden sólo el identificador, la hora y si es un relevo de
+   emergencia, que es lo que hace sonar el Panel. Lo que escribió quien
    apretó el botón es dato de salud, y leerlo deja constancia; eso pasa en la sección Emergencias y
    en ningún otro lado. Pedirlo acá lo dejaría anotado cada vez que alguien abre cualquier pantalla.
 
@@ -48,7 +49,7 @@ export function EmergenciasSinAtenderProvider({ children }) {
     try {
       const { data, error: errorConsulta } = await informacionDeSalud
         .from('emergencias_turno_guardia')
-        .select('id, reportado_at')
+        .select('id, reportado_at, relevo_de_emergencia')
         .eq('prestadora_id', prestadoraId)
         .is('atendida_at', null)
         .order('reportado_at', { ascending: false });

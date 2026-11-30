@@ -8,11 +8,12 @@ import { hoyISO } from '../lib/horarios';
 import { turnoGuardiaQueSigue, estaEnCurso } from '../lib/proximaTurnoGuardia';
 import { nombresDeLaTarjeta, cuandoEsElTurnoGuardia } from '../lib/nombresDelTurnoGuardia';
 import { con } from '../lib/textos';
+import { fraseDeLaConsulta } from '../lib/consultaDeRelevo';
 
 // La primera pantalla: el saludo y el turno de guardia que sigue. Las dos tarjetas piden sus datos por
 // separado, cada una con sus cuatro estados, para que una que falla no se lleve a la otra.
 export default function Inicio() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { sinResponder = 0 } = useOutletContext() ?? {};
 
   const [perfil, setPerfil] = useState(null);
@@ -43,20 +44,37 @@ export default function Inicio() {
       .finally(() => setPidiendoTurnosGuardia(false));
   }, [t]);
 
+  // Las consultas de relevo sin responder. Es un aviso: aparece sólo si hay alguna, y si la lista
+  // no se pudo leer no ocupa lugar, porque el aviso al teléfono ya la lleva a cada consulta.
+  const [consultas, setConsultas] = useState([]);
+  const pedirConsultas = useCallback(() => {
+    return api
+      .consultasDeRelevo()
+      .then(({ consultas: data }) => setConsultas(data ?? []))
+      .catch((e) => {
+        mensajeDeError(e, t, 'cargar consultas de relevo');
+        setConsultas([]);
+      });
+  }, [t]);
+
   useEffect(() => {
     pedirPerfil();
     pedirTurnosGuardia();
-  }, [pedirPerfil, pedirTurnosGuardia]);
+    pedirConsultas();
+  }, [pedirPerfil, pedirTurnosGuardia, pedirConsultas]);
 
   // La lista cambia sin que el Asistente toque nada —una licencia esconde turnos de guardia, una vuelta
   // anotada las devuelve—, así que se vuelve a pedir cada vez que vuelve a mirar el teléfono.
   useEffect(() => {
     const alVolverAMirar = () => {
-      if (document.visibilityState === 'visible') pedirTurnosGuardia();
+      if (document.visibilityState === 'visible') {
+        pedirTurnosGuardia();
+        pedirConsultas();
+      }
     };
     document.addEventListener('visibilitychange', alVolverAMirar);
     return () => document.removeEventListener('visibilitychange', alVolverAMirar);
-  }, [pedirTurnosGuardia]);
+  }, [pedirTurnosGuardia, pedirConsultas]);
 
   const siguiente = turnos_guardia ? turnoGuardiaQueSigue(turnos_guardia) : null;
   const enCurso = estaEnCurso(siguiente);
@@ -113,6 +131,25 @@ export default function Inicio() {
           </>
         )}
       </section>
+
+      {consultas.length > 0 && (
+        <section className="pwa-card">
+          <h2>{t.consulta_relevo.inicio_titulo}</h2>
+          <div className="mini">
+            {consultas.length === 1
+              ? t.consulta_relevo.inicio_una
+              : con(t.consulta_relevo.inicio_varias, { cantidad: consultas.length })}
+          </div>
+          {consultas.map((consulta) => (
+            <div key={consulta.id} className="pwa-card-pie">
+              <div className="tarjeta-detalle">{fraseDeLaConsulta(consulta, t, locale)}</div>
+              <Link to={`/relevo/${consulta.id}`} className="btn btn-primary btn-full">
+                {t.consulta_relevo.ver_consulta}
+              </Link>
+            </div>
+          ))}
+        </section>
+      )}
 
       {sinResponder > 0 && (
         <section className="pwa-card">

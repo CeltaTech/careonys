@@ -91,6 +91,7 @@ process.env.SUPABASE_URL = `http://127.0.0.1:${baseFalsa.address().port}`;
 
 const { adentro } = await import('../../__tests__/adentroDeUnaPrestadora.js');
 const revisarLlegadasDemoradas = adentro((await import('../revisarLlegadasDemoradas.js')).revisarLlegadasDemoradas);
+const { abrirRelevoPorAvisoDeDemora } = await import('../revisarLlegadasDemoradas.js');
 const { llegadaEstimadaDeTurnoGuardia } = await import('../estimarLlegadaDeTurnoGuardia.js');
 const { conexionDe } = await import('../../__tests__/adentroDeUnaPrestadora.js');
 const supabase = conexionDe();
@@ -146,6 +147,10 @@ function inicioDe(turno_guardia) {
 
 let turnosGuardiaEnLaBase;
 let alertasEnLaBase;
+/** Los pedidos de relevo que ya tuvo el turno, abiertos o resueltos. */
+let pedidosEnLaBase;
+/** Los interruptores de las alertas tempranas de la Prestadora. Vacío: sin fila de configuración. */
+let interruptores;
 let nivelesDeEscalada;
 /** Dónde se atiende al Paciente el día del turno de guardia, que puede no ser el del Legajo del Paciente. */
 let domicilioDelDia;
@@ -190,6 +195,7 @@ beforeEach(() => {
   llamadas = [];
   respuestas.clear();
   alertasEnLaBase = [];
+  pedidosEnLaBase = [];
   nivelesDeEscalada = [];
   turnosGuardiaEnLaBase = [];
   domicilioDelDia = { ...DOMICILIO, es_temporal: false, motivo: null };
@@ -201,6 +207,11 @@ beforeEach(() => {
     filaQuePasaLosFiltros(url, alertasEnLaBase)
   );
   respuestas.set('POST /rest/v1/alertas_tempranas_turno_guardia', () => []);
+  respuestas.set('GET /rest/v1/incidentes_relevo', ({ url }) => filaQuePasaLosFiltros(url, pedidosEnLaBase));
+  respuestas.set('POST /rest/v1/incidentes_relevo', () => [{ id: 'pedido-nuevo' }]);
+  interruptores = {};
+  respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', () =>
+    (Object.keys(interruptores).length ? [{ prestadora_id: PRESTADORA, ...interruptores }] : []));
   // Contesta por los turnos de guardia que le preguntaron, y no por las que estén cargadas en la base
   // falsa. La diferencia importa: las pruebas que llaman a la estimación con un turno de guardia en la
   // mano no cargan nada en `turnosGuardiaEnLaBase`, y una respuesta vacía las mandaba a la red de
@@ -329,6 +340,50 @@ describe('el margen lo decide la Prestadora, no el código', () => {
 // ============================================================================
 // La ausencia de todo también es un registro
 // ============================================================================
+
+describe('una alerta temprana apagada no se anota', () => {
+  const LEJOS = () =>
+    turnoGuardiaQueEmpiezaEn(20, { salida_checkin_at: haceUnRato(0), salida_lat: SALIDA_LEJOS.lat, salida_lng: SALIDA_LEJOS.lng });
+  const SIN_NADA = () => turnoGuardiaQueEmpiezaEn(-(MINUTOS_DEMORA_POR_OMISION + 5));
+
+  it('con la llegada tardía apagada, el viaje largo no se anota', async () => {
+    interruptores = { alerta_llegada_tardia_activa: false, alerta_sin_aviso_ni_salida_activa: true };
+    turnosGuardiaEnLaBase = [LEJOS()];
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas().length, 0);
+  });
+
+  it('con «ni aviso ni salida» apagada, la ausencia de todo no se anota', async () => {
+    interruptores = { alerta_llegada_tardia_activa: true, alerta_sin_aviso_ni_salida_activa: false };
+    turnosGuardiaEnLaBase = [SIN_NADA()];
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas().length, 0);
+  });
+
+  it('apagar una no apaga la otra', async () => {
+    interruptores = { alerta_llegada_tardia_activa: false, alerta_sin_aviso_ni_salida_activa: true };
+    turnosGuardiaEnLaBase = [SIN_NADA()];
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas()[0]?.fuente, FUENTE_SIN_AVISO_NI_SALIDA);
+  });
+
+  it('con las dos apagadas ni siquiera se buscan los turnos de guardia', async () => {
+    interruptores = { alerta_llegada_tardia_activa: false, alerta_sin_aviso_ni_salida_activa: false };
+    turnosGuardiaEnLaBase = [SIN_NADA()];
+    await revisarLlegadasDemoradas();
+    assert.equal(consultaDeTurnosGuardia(), undefined);
+    assert.equal(alertasAnotadas().length, 0);
+  });
+
+  it('el interruptor se lee de la Prestadora que se revisa', async () => {
+    interruptores = { alerta_llegada_tardia_activa: true, alerta_sin_aviso_ni_salida_activa: true };
+    turnosGuardiaEnLaBase = [SIN_NADA()];
+    await revisarLlegadasDemoradas();
+    const lectura = llamadas.find((l) => l.clave === 'GET /rest/v1/configuracion_escalada_coordinador');
+    assert.ok(lectura.url.includes(`prestadora_id=eq.${PRESTADORA}`));
+    assert.equal(alertasAnotadas()[0]?.fuente, FUENTE_SIN_AVISO_NI_SALIDA);
+  });
+});
 
 describe('ni aviso ni salida — la ausencia de todo, anotada como hecho', () => {
   it('pasada la hora con su margen y sin nada, queda el registro', async () => {
@@ -544,5 +599,224 @@ describe('estimarLlegadaDeTurnoGuardia — qué devuelve y qué no', () => {
     const consulta = llamadas.find((l) => l.clave === 'GET /rest/v1/turno_guardia_pacientes');
     assert.ok(consulta, 'tiene que preguntar por los Pacientes de la guardia');
     assert.ok(consulta.url.includes(`prestadora_id=eq.${PRESTADORA}`), consulta.url);
+  });
+});
+
+// ============================================================================
+// El preaviso pone en marcha el reemplazo
+// ============================================================================
+
+/** Los pedidos de relevo que el proceso abrió. */
+function pedidosAbiertos() {
+  return llamadas
+    .filter((l) => l.clave === 'POST /rest/v1/incidentes_relevo')
+    .map((l) => (Array.isArray(l.cuerpo) ? l.cuerpo[0] : l.cuerpo));
+}
+
+/** Lo que el proceso le escribió al turno de guardia. Abrir el pedido no lo marca ausente. */
+function turnosGuardiaTocados() {
+  return llamadas.filter((l) => l.clave === 'PATCH /rest/v1/turnos_guardia');
+}
+
+describe('la revisión programada abre el pedido de relevo fuera del margen de espera', () => {
+  it('pasó la hora más el margen sin que llegara: abre el pedido sobre el turno todavía programado', async () => {
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(-(MINUTOS_DEMORA_POR_OMISION + 5))];
+
+    await revisarLlegadasDemoradas();
+
+    const [pedido] = pedidosAbiertos();
+    assert.ok(pedido, 'tenía que abrirse el pedido de relevo');
+    assert.equal(pedido.turno_guardia_entrante_id, TURNO_GUARDIA);
+    assert.equal(pedido.prestadora_id, PRESTADORA);
+    assert.equal(turnosGuardiaTocados().length, 0, 'abrir el pedido no marca ausente al titular');
+  });
+
+  it('dentro del margen no abre nada', async () => {
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(-(MINUTOS_DEMORA_POR_OMISION - 5))];
+
+    await revisarLlegadasDemoradas();
+
+    assert.equal(pedidosAbiertos().length, 0);
+  });
+
+  it('con la salida marcada lejos, lo abre antes de la hora de inicio', async () => {
+    turnosGuardiaEnLaBase = [
+      turnoGuardiaQueEmpiezaEn(20, { salida_checkin_at: haceUnRato(0), salida_lat: SALIDA_LEJOS.lat, salida_lng: SALIDA_LEJOS.lng }),
+    ];
+
+    await revisarLlegadasDemoradas();
+
+    assert.equal(pedidosAbiertos().length, 1);
+  });
+
+  it('con la salida marcada lejos y la Prestadora tolerando tres horas, no lo abre', async () => {
+    nivelesDeEscalada = [{ minutos_demora: 180 }];
+    turnosGuardiaEnLaBase = [
+      turnoGuardiaQueEmpiezaEn(20, { salida_checkin_at: haceUnRato(0), salida_lat: SALIDA_LEJOS.lat, salida_lng: SALIDA_LEJOS.lng }),
+    ];
+
+    await revisarLlegadasDemoradas();
+
+    assert.equal(pedidosAbiertos().length, 0);
+  });
+
+  // Salió de cerca, pero la posición en vivo —que sólo existe con su consentimiento— lo muestra
+  // lejos. La cuenta se hace desde el último punto conocido: con el punto de salida no se abría.
+  it('la cuenta se hace desde la posición en vivo, no desde el punto de salida', async () => {
+    turnosGuardiaEnLaBase = [
+      turnoGuardiaQueEmpiezaEn(20, {
+        salida_checkin_at: haceUnRato(30),
+        salida_lat: SALIDA_CERCA.lat,
+        salida_lng: SALIDA_CERCA.lng,
+        ubicacion_actual_lat: SALIDA_LEJOS.lat,
+        ubicacion_actual_lng: SALIDA_LEJOS.lng,
+        ubicacion_actual_at: haceUnRato(0),
+      }),
+    ];
+
+    await revisarLlegadasDemoradas();
+
+    assert.equal(pedidosAbiertos().length, 1);
+  });
+
+  it('sin posición en vivo y con la salida cerca, no lo abre antes de la hora', async () => {
+    turnosGuardiaEnLaBase = [
+      turnoGuardiaQueEmpiezaEn(20, { salida_checkin_at: haceUnRato(0), salida_lat: SALIDA_CERCA.lat, salida_lng: SALIDA_CERCA.lng }),
+    ];
+
+    await revisarLlegadasDemoradas();
+
+    assert.equal(pedidosAbiertos().length, 0);
+  });
+
+  // El titular avisó cuando todavía estaba dentro del margen, y el margen se pasó después.
+  it('aunque el titular ya haya avisado la demora, lo abre cuando el margen se pasa', async () => {
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(-(MINUTOS_DEMORA_POR_OMISION + 5))];
+    alertasEnLaBase = [
+      { id: 'aviso', prestadora_id: PRESTADORA, turno_guardia_id: TURNO_GUARDIA, fuente: FUENTE_AVISO_DEMORA_ASISTENTE, resuelto_at: null },
+    ];
+
+    await revisarLlegadasDemoradas();
+
+    assert.equal(pedidosAbiertos().length, 1);
+    assert.equal(alertasAnotadas().length, 0, 'con el aviso abierto no se anota otra alerta');
+  });
+
+  it('si el turno ya tuvo un pedido y el Coordinador lo resolvió, no lo vuelve a abrir', async () => {
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(-(MINUTOS_DEMORA_POR_OMISION + 5))];
+    pedidosEnLaBase = [
+      { id: 'pedido-resuelto', prestadora_id: PRESTADORA, turno_guardia_entrante_id: TURNO_GUARDIA, resuelto_at: haceUnRato(3) },
+    ];
+
+    await revisarLlegadasDemoradas();
+
+    assert.equal(pedidosAbiertos().length, 0);
+  });
+
+  it('si ya hay un pedido abierto para el turno, no abre otro', async () => {
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(-(MINUTOS_DEMORA_POR_OMISION + 5))];
+    pedidosEnLaBase = [
+      { id: 'pedido-abierto', prestadora_id: PRESTADORA, turno_guardia_entrante_id: TURNO_GUARDIA, resuelto_at: null },
+    ];
+
+    await revisarLlegadasDemoradas();
+
+    assert.equal(pedidosAbiertos().length, 0);
+  });
+
+  it('el pedido de otro turno no cuenta como pedido de éste', async () => {
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(-(MINUTOS_DEMORA_POR_OMISION + 5))];
+    pedidosEnLaBase = [
+      { id: 'pedido-ajeno', prestadora_id: PRESTADORA, turno_guardia_entrante_id: TURNO_GUARDIA_AJENA, resuelto_at: null },
+    ];
+
+    await revisarLlegadasDemoradas();
+
+    assert.equal(pedidosAbiertos().length, 1);
+  });
+
+  it('con las dos alertas apagadas no abre nada', async () => {
+    interruptores = { alerta_llegada_tardia_activa: false, alerta_sin_aviso_ni_salida_activa: false };
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(-(MINUTOS_DEMORA_POR_OMISION + 5))];
+
+    await revisarLlegadasDemoradas();
+
+    assert.equal(pedidosAbiertos().length, 0);
+  });
+});
+
+describe('el aviso de demora del titular abre el pedido de relevo fuera del margen', () => {
+  /** El turno tal como lo lee el aviso: con su estado y sin la llegada marcada. */
+  function turnoQueAvisa(minutos, extra = {}) {
+    return turnoGuardiaQueEmpiezaEn(minutos, { estado: 'programada', checkin_at: null, ...extra });
+  }
+
+  it('fuera del margen abre el pedido y arranca la convocatoria', async () => {
+    interruptores = { fase_automatica_activa: true, relevo_confirmado_at: haceUnRato(60 * 24) };
+    turnosGuardiaEnLaBase = [turnoQueAvisa(-(MINUTOS_DEMORA_POR_OMISION + 5))];
+
+    const resultado = await abrirRelevoPorAvisoDeDemora({ prestadoraId: PRESTADORA, turnoGuardiaId: TURNO_GUARDIA });
+
+    assert.deepEqual(resultado, { abierto: true, incidenteId: 'pedido-nuevo' });
+    assert.equal(pedidosAbiertos().length, 1);
+    assert.equal(pedidosAbiertos()[0].turno_guardia_entrante_id, TURNO_GUARDIA);
+    const convocatoria = llamadas.find(
+      (l) => l.clave === 'GET /rest/v1/incidentes_relevo' && new URL(l.url, 'http://interno').searchParams.get('id') === 'eq.pedido-nuevo'
+    );
+    assert.ok(convocatoria, 'la convocatoria tenía que ir a buscar el pedido recién abierto');
+    assert.equal(turnosGuardiaTocados().length, 0, 'el aviso no marca ausente al titular');
+  });
+
+  it('dentro del margen no abre nada', async () => {
+    turnosGuardiaEnLaBase = [turnoQueAvisa(-(MINUTOS_DEMORA_POR_OMISION - 5))];
+
+    const resultado = await abrirRelevoPorAvisoDeDemora({ prestadoraId: PRESTADORA, turnoGuardiaId: TURNO_GUARDIA });
+
+    assert.equal(resultado.abierto, false);
+    assert.equal(pedidosAbiertos().length, 0);
+  });
+
+  it('antes de la hora, con la posición en vivo lejos, lo abre', async () => {
+    turnosGuardiaEnLaBase = [
+      turnoQueAvisa(20, {
+        ubicacion_actual_lat: SALIDA_LEJOS.lat,
+        ubicacion_actual_lng: SALIDA_LEJOS.lng,
+        ubicacion_actual_at: haceUnRato(0),
+      }),
+    ];
+
+    const resultado = await abrirRelevoPorAvisoDeDemora({ prestadoraId: PRESTADORA, turnoGuardiaId: TURNO_GUARDIA });
+
+    assert.equal(resultado.abierto, true);
+  });
+
+  it('antes de la hora y sin ningún punto conocido, decide la hora: no lo abre', async () => {
+    turnosGuardiaEnLaBase = [turnoQueAvisa(20)];
+
+    const resultado = await abrirRelevoPorAvisoDeDemora({ prestadoraId: PRESTADORA, turnoGuardiaId: TURNO_GUARDIA });
+
+    assert.equal(resultado.abierto, false);
+    assert.equal(pedidosAbiertos().length, 0);
+  });
+
+  it('con la llegada ya marcada no abre nada', async () => {
+    turnosGuardiaEnLaBase = [turnoQueAvisa(-(MINUTOS_DEMORA_POR_OMISION + 5), { checkin_at: haceUnRato(1) })];
+
+    const resultado = await abrirRelevoPorAvisoDeDemora({ prestadoraId: PRESTADORA, turnoGuardiaId: TURNO_GUARDIA });
+
+    assert.equal(resultado.abierto, false);
+    assert.equal(pedidosAbiertos().length, 0);
+  });
+
+  it('si la base falla, contesta sin pedido y no levanta ninguna excepción', async () => {
+    respuestas.delete('GET /rest/v1/turnos_guardia');
+    const avisarDeVerdad = console.error;
+    console.error = () => {};
+    try {
+      const resultado = await abrirRelevoPorAvisoDeDemora({ prestadoraId: PRESTADORA, turnoGuardiaId: TURNO_GUARDIA });
+      assert.deepEqual(resultado, { abierto: false, incidenteId: null });
+    } finally {
+      console.error = avisarDeVerdad;
+    }
   });
 });

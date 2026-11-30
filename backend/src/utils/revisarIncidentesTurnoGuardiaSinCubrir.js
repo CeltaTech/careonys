@@ -15,7 +15,8 @@ import {
 import { diaEnLaZona } from './relojDeLaPrestadora.js';
 import { reglaDeLaToma, tomadasAhora } from './tomasDeAlarma.js';
 import { TIPOS_DE_ALARMA } from './alarmasTomadas.js';
-import { escalonesYaAvisados, escalarSiCorresponde, minutosDesde } from './avisosDeEscalon.js';
+import { escalonesYaAvisados, escalarSiCorresponde, minutosDesde, URL_DE_CONTINUIDAD } from './avisosDeEscalon.js';
+import { enviarPushUsuarioPanel } from './push.js';
 import { FICHA_NOMBRE } from './fichaDelPaciente.js';
 
 // El turno que llega sin nadie abre un incidente, y el incidente no se va solo.
@@ -340,7 +341,7 @@ async function armarElRecordatorio({ turno_guardia, prestadoraId, idioma, horas,
     console.error(`Error leyendo los Pacientes del turno ${turno_guardia.id}:`, e.message);
   }
 
-  const { destinatarios, candidatos, cubrenFrancos } = await aQuienSeLeAvisa({
+  const { destinatarios, coordinadorIds, candidatos, cubrenFrancos } = await aQuienSeLeAvisa({
     servicioId: turno_guardia.servicio_id,
     prestadoraId,
     ahora,
@@ -349,6 +350,7 @@ async function armarElRecordatorio({ turno_guardia, prestadoraId, idioma, horas,
 
   return {
     destinatarios,
+    coordinadorIds,
     mensaje: mensajeDelSistema(EVENTO, idioma, {
       fecha: turno_guardia.fecha,
       horaInicio: turno_guardia.hora_inicio,
@@ -365,7 +367,7 @@ async function armarElRecordatorio({ turno_guardia, prestadoraId, idioma, horas,
 
 async function recordar({ incidente, turno_guardia, prestadoraId, idioma, horas, ahora, zona }) {
   const veces = (incidente.veces_recordado ?? 0) + 1;
-  const { destinatarios, mensaje: texto } = await armarElRecordatorio({
+  const { destinatarios, coordinadorIds, mensaje: texto } = await armarElRecordatorio({
     turno_guardia,
     prestadoraId,
     idioma,
@@ -375,10 +377,10 @@ async function recordar({ incidente, turno_guardia, prestadoraId, idioma, horas,
     zona,
   });
 
-  if (!destinatarios.length) {
-    // Sin nadie a quien escribirle no se marca el recordatorio: el incidente sigue abierto y la
+  if (!destinatarios.length && !coordinadorIds.length) {
+    // Sin nadie a quien avisarle no se marca el recordatorio: el incidente sigue abierto y la
     // vuelta siguiente lo intenta de nuevo. Marcarlo sería dar por avisado a nadie.
-    console.error(`El turno ${turno_guardia.id} no tiene a quien coordine con correo cargado.`);
+    console.error(`El turno ${turno_guardia.id} no tiene quien lo coordine.`);
     return;
   }
 
@@ -387,6 +389,14 @@ async function recordar({ incidente, turno_guardia, prestadoraId, idioma, horas,
       await enviarEmail({ to, ...texto, prestadoraId });
     } catch (e) {
       console.error(`Error mandando el recordatorio del turno ${turno_guardia.id}:`, e.message);
+    }
+  }
+  // Y al teléfono de cada persona que lo coordina: al tocarlo se abre Continuidad.
+  for (const usuarioId of coordinadorIds) {
+    try {
+      await enviarPushUsuarioPanel(prestadoraId, usuarioId, { titulo: texto.asunto, cuerpo: texto.texto, url: URL_DE_CONTINUIDAD });
+    } catch (e) {
+      console.error(`Error avisando al teléfono el turno ${turno_guardia.id}:`, e.message);
     }
   }
 
@@ -413,6 +423,7 @@ async function aQuienSeLeAvisa({ servicioId, prestadoraId, ahora, zona }) {
   const nombres = (lista) => [...new Set(lista.map((a) => a.nombre).filter(Boolean))];
   return {
     destinatarios: [...new Set(equipo.coordinadores.map((c) => c.email).filter(Boolean))],
+    coordinadorIds: [...new Set(equipo.coordinadores.map((c) => c.usuario_id).filter(Boolean))],
     candidatos: nombres(equipo.asistentes),
     cubrenFrancos: nombres(equipo.cubrenFrancos),
   };

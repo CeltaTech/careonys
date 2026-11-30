@@ -53,6 +53,8 @@ let padronActivo = [];
 let noDisponibles = new Set();
 /** Quiénes tienen la cuenta desactivada desde su Legajo. */
 let desactivados = new Set();
+/** A quiénes ya se les preguntó por este pedido, el Coordinador o una vuelta anterior. */
+let yaConsultados = [];
 
 const baseFalsa = createServer((req, res) => {
   let cuerpo = '';
@@ -66,7 +68,7 @@ const baseFalsa = createServer((req, res) => {
     }
 
     const preparada = respuestas.get(clave);
-    const valor = typeof preparada === 'function' ? preparada(direccion.searchParams) : preparada;
+    const valor = typeof preparada === 'function' ? preparada(direccion.searchParams, cuerpo ? JSON.parse(cuerpo) : null) : preparada;
     if (valor === undefined) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ message: `la prueba no preparó respuesta para ${clave}` }));
@@ -119,7 +121,15 @@ beforeEach(() => {
   consultas = [];
   anotadas = [];
   respuestas.clear();
-  respuestas.set('POST /rest/v1/consultas_de_relevo', () => []);
+  // Como la base: la fila se anota y vuelve con su identificador, salvo que esa persona ya tuviera
+  // una consulta por este pedido.
+  respuestas.set('POST /rest/v1/consultas_de_relevo', (_busqueda, fila) =>
+    yaConsultados.includes(fila.asistente_id) ? [] : [{ id: fila.id }],
+  );
+  respuestas.set('GET /rest/v1/consultas_de_relevo', () => yaConsultados.map((asistente_id) => ({ asistente_id })));
+  respuestas.set('PATCH /rest/v1/consultas_de_relevo', () => []);
+  yaConsultados = [];
+  respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', () => [{ relevo_confirmado_at: null }]);
 
   respuestas.set('GET /rest/v1/configuracion_escalada_relevo', () => [
     { orden_prioridad: ['suplente', 'franquero'], plantilla_mensaje: 'Necesitamos quien cubra esta noche.' },
@@ -329,12 +339,14 @@ describe('a quién se le preguntó queda anotado', () => {
     await correr();
 
     assert.deepEqual(
-      anotadas.map((a) => a.fila),
+      anotadas.map(({ fila: { id, ...resto } }) => resto),
       [
-        { prestadora_id: PRESTADORA, incidente_id: INCIDENTE.id, asistente_id: FRANQUERO, rol: 'franquero' },
-        { prestadora_id: PRESTADORA, incidente_id: INCIDENTE.id, asistente_id: SUPLENTE_LIBRE, rol: 'suplente' },
+        { prestadora_id: PRESTADORA, incidente_id: INCIDENTE.id, asistente_id: FRANQUERO, rol: 'franquero', origen: 'automatica' },
+        { prestadora_id: PRESTADORA, incidente_id: INCIDENTE.id, asistente_id: SUPLENTE_LIBRE, rol: 'suplente', origen: 'automatica' },
       ],
     );
+    // Cada consulta lleva su identificador desde antes de escribirle, para que el aviso la abra.
+    for (const { fila } of anotadas) assert.match(fila.id, /^[0-9a-f-]{36}$/);
   });
 
   it('si se le vuelve a escribir en otro nivel, no se duplica', async () => {
@@ -346,24 +358,63 @@ describe('a quién se le preguntó queda anotado', () => {
     }
   });
 
-  it('a quien no se pudo contactar no se lo anota como consultado', async () => {
+  it('a quien no se pudo contactar le queda la consulta con el plazo vencido, y no cuenta como contactado', async () => {
     delete TELEFONOS[FRANQUERO];
+    let hecho;
     try {
-      await correr();
+      hecho = await correr();
     } finally {
       TELEFONOS[FRANQUERO] = '+5491100000004';
     }
 
-    assert.deepEqual(anotadas.map((a) => a.fila.asistente_id), [SUPLENTE_LIBRE]);
+    assert.deepEqual(anotadas.map((a) => a.fila.asistente_id), [SUPLENTE_LIBRE, FRANQUERO]);
+    assert.equal(consultas.filter((c) => c === 'PATCH /rest/v1/consultas_de_relevo').length, 1);
+    assert.equal(hecho.contactados, 1);
   });
 
-  it('si no se puede anotar, el mensaje al siguiente sale igual', async () => {
-    respuestas.delete('POST /rest/v1/consultas_de_relevo');
+  it('si no se puede anotar a uno, no se le escribe, y el mensaje al siguiente sale igual', async () => {
+    respuestas.set('POST /rest/v1/consultas_de_relevo', (_busqueda, fila) =>
+      fila.asistente_id === SUPLENTE_LIBRE ? undefined : [{ id: fila.id }],
+    );
 
     const hecho = await correr();
 
-    assert.deepEqual(pedidosAMeta.map((p) => p.to), [TELEFONOS[SUPLENTE_LIBRE], TELEFONOS[FRANQUERO]]);
-    assert.equal(hecho.contactados, 2);
+    assert.deepEqual(pedidosAMeta.map((p) => p.to), [TELEFONOS[FRANQUERO]]);
+    assert.equal(hecho.contactados, 1);
+  });
+
+  it('a quien ya fue consultado por este pedido no se le vuelve a preguntar', async () => {
+    yaConsultados = [SUPLENTE_LIBRE];
+
+    const hecho = await correr();
+
+    assert.deepEqual(pedidosAMeta.map((p) => p.to), [TELEFONOS[FRANQUERO]]);
+    assert.deepEqual(anotadas.map((a) => a.fila.asistente_id), [FRANQUERO]);
+    assert.equal(hecho.contactados, 1);
+  });
+
+  it('si otra revisión lo anotó antes, tampoco se le escribe dos veces', async () => {
+    // La lectura no lo ve, pero al anotarlo la base contesta que ya estaba.
+    respuestas.set('POST /rest/v1/consultas_de_relevo', (_busqueda, fila) =>
+      fila.asistente_id === SUPLENTE_LIBRE ? [] : [{ id: fila.id }],
+    );
+
+    await correr();
+
+    assert.deepEqual(pedidosAMeta.map((p) => p.to), [TELEFONOS[FRANQUERO]]);
+  });
+});
+
+describe('con la convocatoria de relevos confirmada', () => {
+  it('la fase automática no le escribe a nadie: pregunta la convocatoria', async () => {
+    respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', () => [{ relevo_confirmado_at: '2026-09-01T00:00:00Z' }]);
+
+    const hecho = await correr();
+
+    assert.equal(pedidosAMeta.length, 0);
+    assert.equal(anotadas.length, 0);
+    assert.equal(hecho.gobiernaLaConvocatoria, true);
+    assert.equal(hecho.contactados, 0);
   });
 });
 

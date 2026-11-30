@@ -79,3 +79,57 @@ describe('laQueTerminoJustoAntes', () => {
     assert.equal(laQueTerminoJustoAntes(ENTRANTE, [enCurso]), null);
   });
 });
+
+// Dos caminos pueden abrir el pedido de relevo del mismo turno en el mismo instante. La base deja
+// uno solo abierto y rechaza el segundo como duplicado; el que pierde tiene que seguir con el pedido
+// que abrió el otro, no fallar ni abrir uno nuevo.
+describe('abrirPedidoDeRelevo cuando otro lo abrió en el mismo instante', () => {
+  /** Base de mentira: cada consulta se resuelve con lo que diga `responder`. */
+  function baseDeMentira(responder) {
+    return {
+      from(tabla) {
+        const pedido = { tabla, operacion: 'select', filtros: [] };
+        const cadena = {
+          select() { return cadena; },
+          insert() { pedido.operacion = 'insert'; return cadena; },
+          eq(c, v) { pedido.filtros.push(['eq', c, v]); return cadena; },
+          is(c, v) { pedido.filtros.push(['is', c, v]); return cadena; },
+          in() { return cadena; },
+          gte() { return cadena; },
+          lte() { return cadena; },
+          order() { return cadena; },
+          limit() { return cadena; },
+          single() { pedido.unico = true; return cadena; },
+          maybeSingle() { pedido.unico = true; return cadena; },
+          then(ok, mal) { return Promise.resolve(responder(pedido)).then(ok, mal); },
+        };
+        return cadena;
+      },
+    };
+  }
+
+  it('sigue con el pedido que abrió el otro', async () => {
+    const { abrirPedidoDeRelevo } = await import('../marcarAusente.js');
+    let lecturas = 0;
+    const db = baseDeMentira((p) => {
+      if (p.tabla !== 'incidentes_relevo') return { data: [], error: null };
+      if (p.operacion === 'insert') return { data: null, error: { code: '23505', message: 'duplicado' } };
+      lecturas += 1;
+      // La primera lectura no ve nada todavía; la segunda ve el pedido que abrió el otro camino.
+      return lecturas === 1 ? { data: [], error: null } : { data: { id: 'el-otro' }, error: null };
+    });
+    const r = await abrirPedidoDeRelevo({ db, turno_guardia: { id: 'tg', fecha: '2026-09-05' }, prestadoraId: 'p' });
+    assert.deepEqual(r, { ok: true, incidenteId: 'el-otro', abierto: false });
+  });
+
+  it('otro error al abrir se informa como falla', async () => {
+    const { abrirPedidoDeRelevo } = await import('../marcarAusente.js');
+    const db = baseDeMentira((p) => {
+      if (p.tabla !== 'incidentes_relevo') return { data: [], error: null };
+      if (p.operacion === 'insert') return { data: null, error: { code: '42501', message: 'sin permiso' } };
+      return { data: [], error: null };
+    });
+    const r = await abrirPedidoDeRelevo({ db, turno_guardia: { id: 'tg', fecha: '2026-09-05' }, prestadoraId: 'p' });
+    assert.equal(r.ok, false);
+  });
+});

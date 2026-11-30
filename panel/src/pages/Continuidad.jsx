@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale } from '../i18n/LocaleContext';
 import { Cabecera } from '../components/ui/Cabecera';
 import { useAuth } from '../context/AuthContext';
@@ -23,8 +23,10 @@ import { useModalAccesible } from '../hooks/useModalAccesible';
 import { TurnosGuardiaSinCubrirAbiertos } from '../components/continuidad/TurnosGuardiaSinCubrirAbiertos';
 import { ConsentimientosVigentes } from '../components/continuidad/ConsentimientosVigentes';
 import { LaTomoYo } from '../components/continuidad/LaTomoYo';
+import { RelevoDelIncidente } from '../components/continuidad/RelevoDelIncidente';
 import { useAlarmasTomadas } from '../hooks/useAlarmasTomadas';
 import { TIPOS_DE_ALARMA } from '../lib/alarmasTomadas';
+import { quienPuedeResolverElRelevo, RESOLVER_EL_RELEVO } from '../lib/quienResuelveElRelevo';
 import { ORIGENES } from '../lib/pacienteSolo';
 import { RegistrarConsentimiento, RegistrarFamiliarQueSeQuedo } from '../components/continuidad/LoQuePasoEnLaCasa';
 import '../styles/molde-paginas.css';
@@ -38,11 +40,13 @@ import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
    tomó la alarma y la está atendiendo. Los demás Coordinadores ven el incidente y pueden tomarlo,
    pero no resolverlo por encima de quien corresponde. */
 function puedeResolver(incidente, usuario, serviciosQueCoordino, tomas) {
-  if (!usuario?.id) return false;
-  if (tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, incidente.id)) return false;
-  if (esAdminOSuperior(usuario.rol)) return true;
-  if (incidente.servicio_id && serviciosQueCoordino.includes(incidente.servicio_id)) return true;
-  return tomas.tomaDe(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, incidente.id)?.tomada_por === usuario.id;
+  return quienPuedeResolverElRelevo({
+    usuarioId: usuario?.id,
+    rol: usuario?.rol,
+    servicioId: incidente.servicio_id,
+    serviciosQueCoordino,
+    toma: tomas.tomaDe(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, incidente.id),
+  }) === RESOLVER_EL_RELEVO.PUEDE;
 }
 
 const hhmm = (hora) => String(hora ?? '').slice(0, 5);
@@ -90,6 +94,12 @@ const VISTA_MENSAJES_DE_CIERRE = 'notificaciones_cierre_servicio_quien_cerro';
    El mismo motivo por el que los avisos de cierre se leen de una vista. */
 const TABLA_EXCEPCIONES = 'excepciones_familiar_relevo';
 
+/* LA PANTALLA SE ACTUALIZA SOLA. Mientras hay un relevo que no llega, las respuestas de los
+   convocados entran solas, y quien coordina no tiene que apretar nada para verlas. Cada vuelta
+   pide todo de nuevo sin mostrar «cargando», y también al volver a mirar la pestaña. Si una vuelta
+   falla, queda lo que ya se veía. */
+const CADA_CUANTO_SE_ACTUALIZA_MS = 30 * 1000;
+
 export function Continuidad() {
   const { t, locale } = useLocale();
   const prestadoraId = usePrestadoraActual();
@@ -106,11 +116,17 @@ export function Continuidad() {
   const [asistentesDisponibles, setAsistentesDisponibles] = useState([]);
   const [serviciosQueCoordino, setServiciosQueCoordino] = useState([]);
   const tomas = useAlarmasTomadas();
+  const [latido, setLatido] = useState(0);
+  const enVueloRef = useRef(false);
 
-  const recargar = useCallback(async () => {
+  const cargar = useCallback(async (silencioso) => {
     if (!prestadoraId) return;
-    setEstado('cargando');
-    setError(null);
+    if (enVueloRef.current) return;
+    enVueloRef.current = true;
+    if (!silencioso) {
+      setEstado('cargando');
+      setError(null);
+    }
     try {
       const [
         { data: incidentesData, error: errorIncidentes },
@@ -237,10 +253,36 @@ export function Continuidad() {
       setServiciosQueCoordino(coordinados ?? []);
       setEstado('listo');
     } catch (err) {
-      setError(mensajeDeError(err, t));
-      setEstado('error');
+      if (!silencioso) {
+        setError(mensajeDeError(err, t));
+        setEstado('error');
+      }
+    } finally {
+      enVueloRef.current = false;
     }
   }, [prestadoraId, t]);
+
+  // Lo llama también el botón de «Reintentar», que pasa el evento: cualquier cosa que no sea
+  // `true` es una carga a la vista.
+  const recargar = useCallback(() => cargar(false), [cargar]);
+  const recargarTomas = tomas.recargar;
+
+  useEffect(() => {
+    const actualizar = () => {
+      cargar(true);
+      recargarTomas();
+      setLatido((n) => n + 1);
+    };
+    const reloj = setInterval(actualizar, CADA_CUANTO_SE_ACTUALIZA_MS);
+    const alVolverAMirar = () => {
+      if (document.visibilityState === 'visible') actualizar();
+    };
+    document.addEventListener('visibilitychange', alVolverAMirar);
+    return () => {
+      clearInterval(reloj);
+      document.removeEventListener('visibilitychange', alVolverAMirar);
+    };
+  }, [cargar, recargarTomas]);
 
   async function resolverAlerta(alerta) {
     if (!(await confirmarDestructivo(t.continuidad.confirmar_resolver_alerta))) return;
@@ -317,11 +359,14 @@ export function Continuidad() {
         mensajeVacio={t.continuidad.vacio}
       >
         {incidentes.map((i) => (
-          <div key={i.id} className="panel-fila-alerta seguimiento-fila">
+          <Fragment key={i.id}>
+          <div className="panel-fila-alerta seguimiento-fila">
             <div>
               <b>{i.paciente_nombre}</b>
               <span className="panel-mini">
-                {con(t.continuidad.no_llego, {
+                {/* El pedido se abre también antes de marcar ausente al titular: cuando avisó que
+                    se demora más del margen, o cuando no se lo ve en camino a tiempo. */}
+                {con(i.turno_guardia?.estado === 'ausente' ? t.continuidad.no_llego : t.continuidad.se_demora, {
                   asistente: i.asistente_ausente_nombre,
                   dia: diaCorto(i.turno_guardia?.fecha, locale),
                   desde: hhmm(i.turno_guardia?.hora_inicio),
@@ -341,6 +386,13 @@ export function Continuidad() {
               <LaTomoYo tipo={TIPOS_DE_ALARMA.INCIDENTE_RELEVO} referenciaId={i.id} {...tomas} />
             </div>
           </div>
+          <RelevoDelIncidente
+            incidenteId={i.id}
+            puedeActuar={Boolean(i.turno_guardia) && puedeResolver(i, usuario, serviciosQueCoordino, tomas)}
+            latido={latido}
+            onResuelto={recargar}
+          />
+          </Fragment>
         ))}
       </EstadoLista>
       </section>
@@ -535,12 +587,26 @@ function ResolverIncidente({ incidente, asistentes, onClose, onResuelto }) {
     setError(null);
     setDocumentosPendientes(null);
     const resultado = await reasignar();
-    setGuardando(false);
     if (resultado.error) {
+      setGuardando(false);
       setError(resultado.error);
       setDocumentosPendientes(resultado.documentosPendientes);
       return;
     }
+    // Con el turno todavía programado, la reasignación no cierra el pedido: sólo lo cierra la de
+    // emergencia, sobre el ausente. El Coordinador ya eligió a quién mandar, así que se cierra acá.
+    if (turno_guardia.estado !== 'ausente') {
+      const { error: errorIncidente } = await supabase
+        .from('incidentes_relevo')
+        .update({ resuelto_at: new Date().toISOString(), resuelto_por_tipo: 'suplente', resuelto_por_id: asistenteId })
+        .eq('id', incidente.id);
+      if (errorIncidente) {
+        setGuardando(false);
+        setError(mensajeDeError(errorIncidente, t));
+        return;
+      }
+    }
+    setGuardando(false);
     onResuelto();
   }
 

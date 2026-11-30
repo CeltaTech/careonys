@@ -140,6 +140,7 @@ beforeEach(() => {
   respuestas.set('GET /rest/v1/turnos_guardia', () => [TURNO_GUARDIA_VACIA]);
   respuestas.set('PATCH /rest/v1/turnos_guardia', () => []);
   respuestas.set('POST /rest/v1/incidentes_relevo', () => []);
+  respuestas.set('GET /rest/v1/incidentes_relevo', () => []);
   respuestas.set('GET /rest/v1/turno_guardia_pacientes', turnoGuardiaPacientes({}));
 });
 

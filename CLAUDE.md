@@ -357,8 +357,8 @@ encontrando porque guardan el identificador interno de la función, no su nombre
 queda en `public` solamente si el navegador la llama a propósito, y entonces no puede recibir un
 identificador que la apunte a otra Prestadora** — hoy el Panel llama doce: `resolver`, que
 resuelve la Prestadora adentro con `prestadora_actual()`; `reasignar_turno_guardia_por_emergencia`, que
-también la resuelve adentro, corre con los permisos de quien llama y es el único camino por el que
-una guardia empezada —la ausente— cambia de Asistente, con motivo y registro, con un
+también la resuelve adentro, corre con los permisos de quien llama y, junto con `elegir_el_relevo`,
+es el único camino por el que una guardia empezada —la ausente— cambia de Asistente, con motivo y registro, con un
 segundo motivo cuando se la asigna igual a quien tiene documentos pendientes, y rechazando a quien
 ya tiene otro turno a esa hora; `servicios_que_coordino`, que no recibe a nadie y contesta los
 Servicios que coordina quien inició sesión; y
@@ -479,6 +479,12 @@ marca si quien pide es el Coordinador que la tomó; y `cubrir_turno_guardia_con_
 recibe un turno de guardia y el sustituto, sólo deja a quien puede gestionar la cobertura de ese
 Servicio o al trabajo sin persona, y guarda en una sola operación la constancia de la cobertura
 y el cambio de Asistente.
+Del mismo modo llama `elegir_el_relevo`, que recibe un pedido de relevo y el relevo elegido o la
+indicación de mantener al titular, resuelve la Prestadora adentro con `prestadora_actual()` y guarda
+en una sola operación el cambio de Asistente del turno de guardia —ausente, o todavía sin la
+llegada marcada—, con su motivo y registro, y el cierre del pedido. Sólo acepta a un relevo que
+dijo que sí en ese pedido sin que su respuesta se descartara. El trabajo de reasignar lo hace
+`interno.reasignar_turno_guardia_sin_llegada`, que comparte con la reasignación por emergencia.
 **Un Servicio puede tener varios Responsables de pagos a la vez.** Cada uno es una fila con el día
 desde el que rige y, cuando deja de serlo, el día hasta el que rigió; la misma persona no está dos
 veces en días que se superponen, y una fila cargada no cambia de persona, de tipo ni de día desde:

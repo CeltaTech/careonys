@@ -26,11 +26,12 @@ const { GuiaPrimerosPasos } = await import('../GuiaPrimerosPasos.jsx');
 
 const textos = T['es-AR'].guia_primeros_pasos;
 
-function armar({ informativo = false } = {}) {
+function armar({ informativo = false, relevoConfirmado = true } = {}) {
   // Primera etapa completa; en la segunda, hay Asistentes clasificados pero ningún Cliente ni
   // Coordinador: dos pasos hechos de la segunda etapa y dos pendientes.
   const configuracion = {
     completa: true,
+    relevo: { confirmado: relevoConfirmado },
     pasos: [
       { clave: 'datos', hecho: true },
       { clave: 'zonas', hecho: true },
@@ -104,10 +105,26 @@ describe('Guía de primeros pasos', () => {
 
   it('un paso completado no es enlace, no lleva flecha y dice Completado', () => {
     const html = dibujar();
-    for (const clave of ['datos', 'zonas', 'gente', 'tipos']) {
+    for (const clave of ['datos', 'zonas', 'gente', 'tipos', 'relevo']) {
       expect(enlaces(html).some((a) => a.includes(`guia-paso-${clave}-titulo`)), clave).toBe(false);
     }
-    expect(html.match(new RegExp(`>${textos.paso_completado}<`, 'g'))).toHaveLength(4);
+    expect(html.match(new RegExp(`>${textos.paso_completado}<`, 'g'))).toHaveLength(5);
+  });
+
+  it('el relevo sin confirmar es una fila que lleva a la configuración de los mensajes', () => {
+    armar({ relevoConfirmado: false });
+    const html = dibujar();
+    const enlace = enlaces(html).find((a) => a.includes('aria-labelledby="guia-paso-relevo-titulo"'));
+    expect(enlace).toBeTruthy();
+    expect(enlace).toContain('href="/configuracion/avisos"');
+    expect(html).toContain(textos.paso_relevo_titulo);
+    expect(html).toContain(textos.paso_relevo_consecuencia);
+  });
+
+  it('el relevo confirmado dice Completado y no lleva a ningún lado', () => {
+    const html = dibujar();
+    expect(enlaces(html).some((a) => a.includes('guia-paso-relevo-titulo'))).toBe(false);
+    expect(html).toContain('id="guia-paso-relevo-titulo"');
   });
 
   it('en la primera etapa, lo pendiente también es fila tocable', () => {

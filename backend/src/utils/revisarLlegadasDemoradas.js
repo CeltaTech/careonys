@@ -1,11 +1,13 @@
-import { supabase } from '../db/connection.js';
+import { enLaPrestadora, supabase } from '../db/connection.js';
 import { minutosDeDemoraTolerados, llegaTarde } from './llegadaEstimada.js';
 import { llegadaEstimadaDeTurnosGuardia } from './estimarLlegadaDeTurnoGuardia.js';
 import {
   FUENTE_CALCULO_LLEGADA_TARDIA,
   FUENTE_SIN_AVISO_NI_SALIDA,
 } from './fuentesAlertaTemprana.js';
-import { diaEnLaZona, inicioDeTurnoGuardiaEnLaZona } from './relojDeLaPrestadora.js';
+import { diaEnLaZona, inicioDeTurnoGuardiaEnLaZona, zonaDeLaPrestadora } from './relojDeLaPrestadora.js';
+import { abrirPedidoDeRelevo } from './marcarAusente.js';
+import { avanzarConvocatoria } from './convocatoriaDeRelevo.js';
 
 // Lo que el sistema anota solo cuando nadie apretó nada (pendiente #101).
 //
@@ -34,6 +36,17 @@ import { diaEnLaZona, inicioDeTurnoGuardiaEnLaZona } from './relojDeLaPrestadora
 //
 // Corre como tarea programada, adentro del trabajo de una sola Prestadora por vez
 // (`paraCadaPrestadora`, en `server.js`): la base no le deja ver ninguna otra.
+//
+// EL PREAVISO PONE EN MARCHA EL REEMPLAZO. Cuando el titular queda fuera del margen de espera
+// —por la cuenta de su viaje o porque pasó la hora sin que llegara—, además de la alerta se abre
+// el pedido de relevo sobre el turno todavía programado. Acá no se convoca a nadie: el pedido
+// aparece en Continuidad con su lista de candidatos, y la convocatoria automática sigue lo que
+// configuró la Prestadora. Si el titular llega antes, el pedido se cierra solo y se les avisa a
+// los consultados. El pedido se abre una sola vez por turno: si el Coordinador ya resolvió uno,
+// no se vuelve a abrir aunque el titular siga demorado.
+//
+// LA CUENTA DEL VIAJE. Se hace desde el último punto conocido: la posición en vivo, que sólo se
+// guarda si el Asistente dio su consentimiento, y si no hay, el punto donde marcó la salida.
 
 const MS_POR_MINUTO = 60 * 1000;
 const MS_POR_HORA = 60 * MS_POR_MINUTO;
@@ -80,6 +93,13 @@ async function revisarPrestadora(prestadoraId, ahora, zona) {
   }
   const minutosTolerados = minutosDeDemoraTolerados(niveles);
 
+  // Cada una de las dos alertas se enciende o se apaga en la configuración de la Prestadora. Una
+  // apagada no se anota y por lo tanto no le avisa a nadie. Si no se pudo leer, se sigue como
+  // encendida: la base vuelve a mirar el interruptor al anotar y rechaza la apagada, así que el
+  // error no puede hacer que se anote una que la Prestadora apagó.
+  const encendidas = await alertasEncendidas(prestadoraId);
+  if (!encendidas.has(FUENTE_CALCULO_LLEGADA_TARDIA) && !encendidas.has(FUENTE_SIN_AVISO_NI_SALIDA)) return;
+
   // El filtro por `fecha` es sólo para no traerse la agenda entera; la cuenta fina se hace
   // después contra la hora de inicio, que la base guarda en otra columna.
   //
@@ -88,7 +108,7 @@ async function revisarPrestadora(prestadoraId, ahora, zona) {
   // ocupa `revisarTurnosGuardiaSinCubrir.js`, que es el que sabe en qué punto está la búsqueda.
   const { data: turnos_guardia, error: errorTurnosGuardia } = await supabase
     .from('turnos_guardia')
-    .select('id, paciente_id, fecha, hora_inicio, salida_checkin_at, salida_lat, salida_lng')
+    .select(COLUMNAS_DEL_VIAJE)
     .eq('prestadora_id', prestadoraId)
     .eq('estado', 'programada')
     .not('asistente_id', 'is', null)
@@ -106,17 +126,13 @@ async function revisarPrestadora(prestadoraId, ahora, zona) {
   let estimadas;
   try {
     yaAnotadas = await alertasYaAnotadas(prestadoraId, turnos_guardia.map((g) => g.id));
-    estimadas = await llegadaEstimadaDeTurnosGuardia(supabase, prestadoraId, turnos_guardia);
+    estimadas = await llegadaEstimadaDeTurnosGuardia(supabase, prestadoraId, turnos_guardia.map(desdeElUltimoPunto));
   } catch (e) {
     console.error(`Error preparando la revisión de llegadas demoradas (prestadora ${prestadoraId}):`, e.message);
     return;
   }
 
   for (const turno_guardia of turnos_guardia) {
-    const anotadas = yaAnotadas.get(turno_guardia.id) ?? { abiertas: 0, fuentes: new Set() };
-    // Alguien ya avisó, o el sistema ya anotó algo que sigue sin resolverse: no se agrega nada.
-    if (anotadas.abiertas > 0) continue;
-
     let inicio;
     try {
       inicio = inicioDeTurnoGuardiaEnLaZona(turno_guardia, zona);
@@ -126,14 +142,29 @@ async function revisarPrestadora(prestadoraId, ahora, zona) {
     // Ya pasó el plazo en que cubrirla servía de algo.
     if (inicio.getTime() < ahora.getTime() - DIAS_HACIA_ATRAS * 24 * MS_POR_HORA) continue;
 
+    const llegadaEstimada = estimadas.get(turno_guardia.id) ?? null;
+
+    // El reemplazo se pone en marcha aunque el titular ya haya avisado: su aviso pudo llegar
+    // cuando todavía estaba dentro del margen, y el margen se pasó después.
+    if (fueraDelMargen({ inicio, ahora, minutosTolerados, llegadaEstimada })) {
+      const pedido = await abrirPedidoDeRelevo({ db: supabase, turno_guardia, prestadoraId, unaSolaVez: true });
+      if (!pedido.ok) {
+        console.error(`Error abriendo el pedido de relevo de la guardia demorada ${turno_guardia.id}:`, pedido.motivo);
+      }
+    }
+
+    const anotadas = yaAnotadas.get(turno_guardia.id) ?? { abiertas: 0, fuentes: new Set() };
+    // Alguien ya avisó, o el sistema ya anotó algo que sigue sin resolverse: no se agrega nada.
+    if (anotadas.abiertas > 0) continue;
+
     const fuente = queHayQueAnotar({
       turno_guardia,
       inicio,
       ahora,
       minutosTolerados,
-      llegadaEstimada: estimadas.get(turno_guardia.id) ?? null,
+      llegadaEstimada,
     });
-    if (!fuente || anotadas.fuentes.has(fuente)) continue;
+    if (!fuente || anotadas.fuentes.has(fuente) || !encendidas.has(fuente)) continue;
 
     const { error: errorInsert } = await supabase.from('alertas_tempranas_turno_guardia').insert({
       prestadora_id: prestadoraId,
@@ -148,6 +179,111 @@ async function revisarPrestadora(prestadoraId, ahora, zona) {
       console.error(`Error anotando la alerta temprana de la guardia ${turno_guardia.id}:`, errorInsert.message);
     }
   }
+}
+
+/** Lo que hace falta del turno para estimar el viaje desde el último punto conocido. */
+const COLUMNAS_DEL_VIAJE =
+  'id, paciente_id, fecha, hora_inicio, salida_checkin_at, salida_lat, salida_lng, ubicacion_actual_lat, ubicacion_actual_lng, ubicacion_actual_at';
+
+/**
+ * El turno tal como lo necesita la cuenta del viaje, desde el último punto conocido.
+ *
+ * La posición en vivo sólo existe si el Asistente dio su consentimiento y va en viaje. Si está,
+ * la cuenta arranca de ahí y a la hora en que se tomó. Si no, arranca del punto de salida, que es
+ * lo que el sistema hace siempre. Devuelve una copia: el turno original no cambia.
+ */
+export function desdeElUltimoPunto(turno_guardia) {
+  const { ubicacion_actual_lat: lat, ubicacion_actual_lng: lng, ubicacion_actual_at: at } = turno_guardia;
+  if (!at || typeof lat !== 'number' || typeof lng !== 'number') return turno_guardia;
+  return { ...turno_guardia, salida_checkin_at: at, salida_lat: lat, salida_lng: lng };
+}
+
+/**
+ * Si el titular ya quedó fuera del margen de espera que configuró la Prestadora.
+ *
+ * Queda fuera cuando la cuenta de su viaje dice que llega después de la hora de inicio más el
+ * margen, o cuando esa hora ya pasó y no llegó. Sin datos para estimar el viaje decide sólo la
+ * hora, que es la misma regla de la alerta «sin aviso ni salida».
+ */
+export function fueraDelMargen({ inicio, ahora, minutosTolerados, llegadaEstimada }) {
+  if (llegaTarde({ llegadaEstimada, inicio, minutosTolerados }) === true) return true;
+  return ahora.getTime() >= inicio.getTime() + minutosTolerados * MS_POR_MINUTO;
+}
+
+/**
+ * El titular avisó desde el teléfono que se demora: si ya está fuera del margen de espera, se
+ * abre el pedido de relevo sobre su turno, que sigue programado, y arranca la misma convocatoria
+ * que con un ausente. Dentro del margen no se abre nada: el titular toma el turno con la llegada
+ * tarde registrada.
+ *
+ * El aviso no trae minutos. Se decide con la cuenta del viaje desde el último punto conocido y,
+ * sin ningún punto, con la hora, igual que la revisión programada. Si todavía está dentro del
+ * margen, la revisión programada vuelve a mirar el turno y abre el pedido cuando el margen se pase.
+ *
+ * Devuelve `{ abierto, incidenteId }`. No levanta excepciones: al Asistente que avisó nunca se le
+ * contesta con un error por esto.
+ */
+export async function abrirRelevoPorAvisoDeDemora({ prestadoraId, turnoGuardiaId, ahora = new Date() }) {
+  try {
+    const pedido = await enLaPrestadora(prestadoraId, 'abrir el relevo por un aviso de demora', async (db) => {
+      const { data: turno_guardia, error } = await db
+        .from('turnos_guardia')
+        .select(`${COLUMNAS_DEL_VIAJE}, estado, checkin_at`)
+        .eq('prestadora_id', prestadoraId)
+        .eq('id', turnoGuardiaId)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!turno_guardia || turno_guardia.estado !== 'programada' || turno_guardia.checkin_at) return null;
+
+      const { data: niveles, error: errorNiveles } = await db
+        .from('configuracion_escalada_relevo')
+        .select('minutos_demora')
+        .eq('prestadora_id', prestadoraId);
+      if (errorNiveles) throw new Error(errorNiveles.message);
+
+      const zona = await zonaDeLaPrestadora(db, prestadoraId);
+      const estimadas = await llegadaEstimadaDeTurnosGuardia(db, prestadoraId, [desdeElUltimoPunto(turno_guardia)]);
+      const fuera = fueraDelMargen({
+        inicio: inicioDeTurnoGuardiaEnLaZona(turno_guardia, zona),
+        ahora,
+        minutosTolerados: minutosDeDemoraTolerados(niveles),
+        llegadaEstimada: estimadas.get(turno_guardia.id) ?? null,
+      });
+      if (!fuera) return null;
+
+      const abierto = await abrirPedidoDeRelevo({ db, turno_guardia, prestadoraId, unaSolaVez: true });
+      if (!abierto.ok) throw new Error(abierto.motivo);
+      return abierto;
+    });
+
+    if (!pedido?.abierto) return { abierto: false, incidenteId: pedido?.incidenteId ?? null };
+    try {
+      await avanzarConvocatoria(prestadoraId, pedido.incidenteId);
+    } catch (err) {
+      // El pedido ya quedó abierto: la revisión programada de la convocatoria lo retoma.
+      console.error(`Error convocando el relevo del pedido ${pedido.incidenteId}:`, err?.message);
+    }
+    return { abierto: true, incidenteId: pedido.incidenteId };
+  } catch (err) {
+    console.error(`Error abriendo el relevo por el aviso de demora de la guardia ${turnoGuardiaId}:`, err?.message);
+    return { abierto: false, incidenteId: null };
+  }
+}
+
+/** Cuáles de las dos alertas de este proceso tiene encendidas la Prestadora. Sin fila, las dos. */
+async function alertasEncendidas(prestadoraId) {
+  const { data, error } = await supabase
+    .from('configuracion_escalada_coordinador')
+    .select('alerta_llegada_tardia_activa, alerta_sin_aviso_ni_salida_activa')
+    .eq('prestadora_id', prestadoraId)
+    .maybeSingle();
+  if (error) {
+    console.error(`Error consultando qué alertas tempranas están encendidas (prestadora ${prestadoraId}):`, error.message);
+  }
+  const encendidas = new Set();
+  if (error || data?.alerta_llegada_tardia_activa !== false) encendidas.add(FUENTE_CALCULO_LLEGADA_TARDIA);
+  if (error || data?.alerta_sin_aviso_ni_salida_activa !== false) encendidas.add(FUENTE_SIN_AVISO_NI_SALIDA);
+  return encendidas;
 }
 
 /**

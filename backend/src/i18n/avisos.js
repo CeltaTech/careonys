@@ -842,6 +842,49 @@ const ARMADORES = {
       minutos: d.minutos,
     }),
   }),
+
+  // La convocatoria de relevos. Al Asistente le llega sólo la fecha, el horario y la zona del turno
+  // de guardia: nunca nada del Paciente.
+  consulta_de_relevo: (t, d) => {
+    const turno = { fecha: d.fecha, horaInicio: d.horaInicio, horaFin: d.horaFin };
+    return {
+      titulo: t('consulta_de_relevo.titulo'),
+      cuerpo: t('consulta_de_relevo.cuerpo', { ...turno, zona: d.zona }),
+      cuerpoSinZona: t('consulta_de_relevo.cuerpo_sin_zona', turno),
+    };
+  },
+
+  relevo_cerrado: (t) => ({
+    titulo: t('relevo_cerrado.titulo'),
+    cuerpo: t('relevo_cerrado.cuerpo'),
+  }),
+
+  titular_no_vaya: (t, d) => ({
+    titulo: t('titular_no_vaya.titulo'),
+    cuerpo: t('titular_no_vaya.cuerpo', { fecha: d.fecha, horaInicio: d.horaInicio, horaFin: d.horaFin }),
+  }),
+
+  relevo_elegido: (t, d) => ({
+    titulo: t('relevo_elegido.titulo'),
+    cuerpo: t('relevo_elegido.cuerpo', { fecha: d.fecha, horaInicio: d.horaInicio, horaFin: d.horaFin }),
+    motivo: t('relevo_elegido.motivo'),
+  }),
+
+  relevo_disponible: (t, d) => {
+    const datos = { nombre: d.nombre, fecha: d.fecha, horaInicio: d.horaInicio, horaFin: d.horaFin };
+    const conMinutos = d.minutos !== undefined && d.minutos !== null && d.minutos !== '';
+    return {
+      asunto: t('relevo_disponible.asunto'),
+      texto: conMinutos
+        ? t('relevo_disponible.texto', { ...datos, minutos: d.minutos })
+        : t('relevo_disponible.texto_sin_minutos', datos),
+    };
+  },
+
+  relevo_sin_nadie: (t, d) => ({
+    asunto: t('relevo_sin_nadie.asunto'),
+    texto: t('relevo_sin_nadie.texto', { fecha: d.fecha, horaInicio: d.horaInicio, horaFin: d.horaFin }),
+  }),
 };
 
 /** Las claves del catálogo, para que una prueba pueda recorrerlas sin que nadie las escriba dos veces. */

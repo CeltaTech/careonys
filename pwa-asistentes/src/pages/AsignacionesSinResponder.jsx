@@ -5,6 +5,7 @@ import { useLocale } from '../i18n/LocaleContext';
 import { mensajeDeError } from '../lib/errores';
 import { nombreDelMotivo } from '../lib/nombreDelMotivo';
 import { con } from '../lib/textos';
+import { horaCorta } from '../lib/horaCorta';
 import { nombreTarea } from '../lib/tipoDeAsistente';
 
 // Los turnos de guardia que se le asignaron y todavía no respondió.
@@ -14,13 +15,6 @@ import { nombreTarea } from '../lib/tipoDeAsistente';
 //
 // Para decir que no hay que elegir un motivo de la lista de la Prestadora, y cuando el motivo lo
 // pide, escribirlo. Es lo que el Coordinador necesita para saber a quién asignarlo después.
-
-// La hora sin los ceros que no dicen nada: 08:00 es «8» y 08:30 es «8:30».
-function horaCorta(hora) {
-  if (!hora) return '';
-  const [h, m] = hora.slice(0, 5).split(':');
-  return m === '00' ? String(Number(h)) : `${Number(h)}:${m}`;
-}
 
 // Lo que se le asignó, en una línea. Un turno de guardia de un día dice el día y el horario; un turno de guardia fijo,
 // los días de la semana y el horario; un reemplazo, desde cuándo, hasta cuándo y cuántos turnos de guardia.

@@ -71,6 +71,8 @@ import {
 } from '../utils/registroDeActividad.js';
 import { cerrarLaSalidaDelSaliente, completarSiLlegoElReporte, ESTADO_SALIDA_SIN_REPORTE } from '../utils/salidaSinReporte.js';
 import { cerrarElTurnoGuardia } from '../utils/cierreDelTurnoGuardia.js';
+import { alContestar, cerrarPorLlegadaDelTitular, zonaDelTurnoGuardia } from '../utils/convocatoriaDeRelevo.js';
+import { abrirRelevoPorAvisoDeDemora } from '../utils/revisarLlegadasDemoradas.js';
 
 export const appAsistentesRouter = Router();
 
@@ -1048,25 +1050,17 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkin', requiereRolAsistente, to
   // El relevo leyó el código del que sale: esa lectura es la salida del que sale.
   await salidaDelSaliente(turno_guardia, lat, lng);
 
-  // El titular llegó sobre un turno de guardia ya marcado ausente: la base la anota como llegada tarde, y el
-  // pedido de relevo de ese turno de guardia se cierra como resuelto por él, para que deje de insistirse.
-  // El Asistente no puede tocar el incidente, así que va con el trabajo de la Prestadora. Si falla,
-  // la llegada ya quedó marcada y el cierre del turno lo cierra igual.
-  if (turno_guardia.estado === 'ausente') {
-    await enLaPrestadora(turno_guardia.prestadora_id, 'cierre del pedido de relevo por llegada tarde', (dbPrestadora) => dbPrestadora
-      .from('incidentes_relevo')
-      .update({
-        resuelto_at: new Date().toISOString(),
-        resuelto_por_tipo: 'titular',
-        resuelto_por_id: turno_guardia.asistente_id,
-      })
-      .eq('prestadora_id', turno_guardia.prestadora_id)
-      .eq('turno_guardia_entrante_id', turno_guardia.id)
-      .is('resuelto_at', null))
-      .then(({ error: errorCierre }) => {
-        if (errorCierre) console.error('Error cerrando el pedido de relevo por llegada tarde:', errorCierre.message);
-      })
-      .catch((err) => console.error('Error cerrando el pedido de relevo por llegada tarde:', err.message));
+  // El titular llegó con un pedido de relevo abierto sobre su turno: el turno ya estaba marcado
+  // ausente —la base la anota como llegada tarde— o seguía programado porque se demoraba. En los
+  // dos casos el pedido se cierra como resuelto por él, para que deje de insistirse, y a todos los
+  // consultados se les avisa que ya no hace falta. Si falla, la llegada ya quedó marcada y el
+  // cierre del turno lo cierra igual.
+  if (turno_guardia.estado === 'ausente' || turno_guardia.estado === 'programada') {
+    try {
+      await cerrarPorLlegadaDelTitular({ prestadoraId: turno_guardia.prestadora_id, turnoGuardia: turno_guardia });
+    } catch (err) {
+      console.error('Error cerrando el pedido de relevo por llegada tarde:', err?.message);
+    }
   }
 
   // UN SOLO MENSAJE, Y LO DISPARA FICHAR LA ENTRADA. Antes salían dos que decían casi lo mismo: éste
@@ -1208,6 +1202,26 @@ appAsistentesRouter.post('/turnos-guardia/:id/salida', requiereRolAsistente, asy
   res.json({ ok: true, salidaAt });
 });
 
+// ¿La Prestadora tiene encendida la alerta del aviso de demora? La lee el trabajo de la Prestadora,
+// porque la configuración no la ve el Asistente.
+async function avisoDeDemoraEncendido(prestadoraId) {
+  try {
+    const { data, error } = await enLaPrestadora(prestadoraId, 'aviso de demora del asistente', (db) => db
+      .from('configuracion_escalada_coordinador')
+      .select('alerta_aviso_demora_activa')
+      .eq('prestadora_id', prestadoraId)
+      .maybeSingle());
+    if (error) {
+      console.error('Error leyendo si el aviso de demora está encendido:', error.message);
+      return true;
+    }
+    return data?.alerta_aviso_demora_activa !== false;
+  } catch (e) {
+    console.error('Error leyendo si el aviso de demora está encendido:', e.message);
+    return true;
+  }
+}
+
 appAsistentesRouter.post('/turnos-guardia/:id/aviso-demora', requiereRolAsistente, async (req, res) => {
   // Un motivo que no está en la lista se guarda como `otro` en vez de rechazar el aviso, por lo
   // mismo que ya hace `datosDeComprobacion` unos renglones más arriba: la lista puede haber
@@ -1224,6 +1238,13 @@ appAsistentesRouter.post('/turnos-guardia/:id/aviso-demora', requiereRolAsistent
   // conexión y ya no describe nada. Contestar con error trabaría el resto de la cola.
   if (turno_guardia.checkin_at) {
     return res.json({ ok: true, yaLlego: true });
+  }
+
+  // La Prestadora puede apagar esta alerta temprana. Apagada, no se anota ni se avisa a nadie, y al
+  // Asistente se le contesta bien: su aviso no falló. Sin fila de configuración, o si no se pudo
+  // leer, la alerta sigue encendida, que es como nace.
+  if (!(await avisoDeDemoraEncendido(turno_guardia.prestadora_id))) {
+    return res.json({ ok: true, apagada: true });
   }
 
   // Un aviso por turno de guardia mientras el anterior siga abierto. Sin esto, la cola sin conexión
@@ -1260,6 +1281,10 @@ appAsistentesRouter.post('/turnos-guardia/:id/aviso-demora', requiereRolAsistent
     .select('id')
     .maybeSingle();
 
+  // La base también la rechaza si la Prestadora la apagó entre la lectura de arriba y esta.
+  if (error?.message?.includes('alerta_apagada')) {
+    return res.json({ ok: true, apagada: true });
+  }
   if (error) {
     return responderError(res, error);
   }
@@ -1296,6 +1321,11 @@ appAsistentesRouter.post('/turnos-guardia/:id/aviso-demora', requiereRolAsistent
   } catch (e) {
     console.error('Error avisando al Coordinador del aviso de demora:', e.message);
   }
+
+  // Si con el aviso el titular ya queda fuera del margen de espera, la búsqueda del relevo
+  // arranca ahora sobre su turno, que sigue programado. Dentro del margen no se abre nada, y la
+  // revisión programada lo vuelve a mirar. No le devuelve nunca un error a quien avisó.
+  await abrirRelevoPorAvisoDeDemora({ prestadoraId: turno_guardia.prestadora_id, turnoGuardiaId: turno_guardia.id });
 
   res.json({ ok: true, avisoAt: detectadoAt, motivo });
 });
@@ -1548,13 +1578,18 @@ appAsistentesRouter.get('/consultas-de-relevo', requiereRolAsistente, async (req
 
       const { data: turnos_guardia, error: errorTurnosGuardia } = await db
         .from('turnos_guardia')
-        .select('id, fecha, hora_inicio, hora_fin')
+        .select('id, fecha, hora_inicio, hora_fin, paciente_id')
         .eq('prestadora_id', prestadoraId)
         .in('id', abiertos.map((i) => i.turno_guardia_entrante_id));
       if (errorTurnosGuardia) throw errorTurnosGuardia;
 
       const turnoGuardiaDelIncidente = new Map(abiertos.map((i) => [i.id, i.turno_guardia_entrante_id]));
       const turnoGuardiaPorId = new Map((turnos_guardia ?? []).map((g) => [g.id, g]));
+      // De la zona sale sólo su nombre: nada del Paciente ni de su domicilio.
+      const zonaPorTurnoGuardia = new Map();
+      for (const turno_guardia of turnos_guardia ?? []) {
+        zonaPorTurnoGuardia.set(turno_guardia.id, await zonaDelTurnoGuardia(db, prestadoraId, turno_guardia));
+      }
       return filas
         .map((f) => ({ fila: f, turno_guardia: turnoGuardiaPorId.get(turnoGuardiaDelIncidente.get(f.incidente_id)) }))
         .filter(({ turno_guardia }) => turno_guardia)
@@ -1564,12 +1599,77 @@ appAsistentesRouter.get('/consultas-de-relevo', requiereRolAsistente, async (req
           fecha: turno_guardia.fecha,
           hora_inicio: turno_guardia.hora_inicio,
           hora_fin: turno_guardia.hora_fin,
+          zona: zonaPorTurnoGuardia.get(turno_guardia.id) ?? null,
         }));
     });
   } catch (e) {
     return responderError(res, e);
   }
   res.json({ consultas });
+});
+
+/* Una consulta de relevo del Asistente de la sesión, la abra cuando la abra.
+   --------------------------------------------------------------------------
+   Es la que abre el aviso al teléfono. Se le muestra también si ya contestó, si el pedido se cerró
+   o si su respuesta se descartó, para que vea en qué quedó. Lleva la fecha, el horario y la zona
+   del turno de guardia, y nada del Paciente.
+
+   Con el trabajo de la Prestadora, por lo mismo que la lista: el consultado no está en ese turno de
+   guardia. A su propia consulta la acota el filtro por el Asistente de la sesión ya verificada; la
+   de otro contesta igual que una que no existe. */
+appAsistentesRouter.get('/consultas-de-relevo/:id', requiereRolAsistente, async (req, res) => {
+  const { prestadoraId, asistenteId } = req.usuarioAsistente;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id)) {
+    return responderError(res, new ErrorConMotivo('no_encontrado', 'consulta de relevo con identificador mal formado'));
+  }
+  let consulta;
+  try {
+    consulta = await enLaPrestadora(prestadoraId, 'ver una consulta de relevo del Asistente', async (db) => {
+      const { data: fila, error } = await db
+        .from('consultas_de_relevo')
+        .select('id, incidente_id, respuesta, minutos_que_indica, descartada_at')
+        .eq('prestadora_id', prestadoraId)
+        .eq('asistente_id', asistenteId)
+        .eq('id', req.params.id)
+        .maybeSingle();
+      if (error) throw error;
+      if (!fila) return null;
+
+      const { data: incidente, error: errorIncidente } = await db
+        .from('incidentes_relevo')
+        .select('turno_guardia_entrante_id, resuelto_at')
+        .eq('prestadora_id', prestadoraId)
+        .eq('id', fila.incidente_id)
+        .maybeSingle();
+      if (errorIncidente) throw errorIncidente;
+      if (!incidente) return null;
+
+      const { data: turno_guardia, error: errorTurnoGuardia } = await db
+        .from('turnos_guardia')
+        .select('id, fecha, hora_inicio, hora_fin, paciente_id')
+        .eq('prestadora_id', prestadoraId)
+        .eq('id', incidente.turno_guardia_entrante_id)
+        .maybeSingle();
+      if (errorTurnoGuardia) throw errorTurnoGuardia;
+      if (!turno_guardia) return null;
+
+      return {
+        id: fila.id,
+        fecha: turno_guardia.fecha,
+        hora_inicio: turno_guardia.hora_inicio,
+        hora_fin: turno_guardia.hora_fin,
+        zona: await zonaDelTurnoGuardia(db, prestadoraId, turno_guardia),
+        respuesta: fila.respuesta ?? null,
+        minutos: fila.minutos_que_indica ?? null,
+        cerrada: Boolean(incidente.resuelto_at || fila.descartada_at),
+        descartada_at: fila.descartada_at ?? null,
+      };
+    });
+  } catch (e) {
+    return responderError(res, e);
+  }
+  if (!consulta) return responderError(res, new ErrorConMotivo('no_encontrado', 'consulta de relevo ajena o inexistente'));
+  res.json(consulta);
 });
 
 /* Contesta una consulta de relevo: si puede y, si puede, en cuántos minutos llega.
@@ -1643,6 +1743,14 @@ appAsistentesRouter.post('/consultas-de-relevo/:id/respuesta', requiereRolAsiste
     } catch (e) {
       console.error('Error calculando los minutos por GPS de una respuesta al relevo:', e.message);
     }
+  }
+
+  // La convocatoria sigue: con un «sí», se le avisa a quien coordina y se detiene; con un «no», pasa
+  // al próximo de la lista. Si falla, la respuesta ya quedó y la revisión programada la retoma.
+  try {
+    await alContestar({ prestadoraId, consultaId: consulta.id, incidenteId: consulta.incidente_id, respuesta });
+  } catch (e) {
+    console.error('Error siguiendo la convocatoria después de una respuesta al relevo:', e?.message);
   }
 
   res.json({ ok: true });

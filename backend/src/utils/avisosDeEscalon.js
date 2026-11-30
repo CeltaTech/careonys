@@ -1,6 +1,7 @@
 import { supabase } from '../db/connection.js';
 import { enviarEmail } from './email.js';
 import { correosDe } from './correoDeUnaPersona.js';
+import { enviarPushUsuarioPanel } from './push.js';
 import { mensajeDelSistema } from '../i18n/avisos.js';
 import { ESCALONES, escalonesQueCorresponden } from './ordenDeLaEscalada.js';
 
@@ -23,8 +24,16 @@ import { ESCALONES, escalonesQueCorresponden } from './ordenDeLaEscalada.js';
 // SALE POR CORREO Y NO POR WhatsApp. El WhatsApp de la Prestadora es un número solo, el mismo que
 // ya recibió la insistencia: repetirle el mensaje ahí no le llegaría a nadie nuevo, que es justamente
 // lo único que hace un escalón. Por correo cada persona lo recibe en el suyo.
+//
+// Y AL TELÉFONO DE CADA UNA. Además del correo, cada persona del escalón recibe el aviso en el
+// teléfono donde lo haya pedido, y al tocarlo se abre Continuidad. Quien no tiene correo cargado
+// igual se entera por el teléfono, así que el escalón sale si hay a quién avisarle por alguna de
+// las dos vías.
 
 const MS_POR_MINUTO = 60 * 1000;
+
+/** Dónde se abre el Panel al tocar el aviso al teléfono: Continuidad, donde se atiende la alarma. */
+export const URL_DE_CONTINUIDAD = '/continuidad';
 
 /**
  * Qué escalones ya salieron, para las alarmas de esta clase en esta Prestadora.
@@ -88,12 +97,12 @@ export async function escalarSiCorresponde({
   for (const escalon of escalonesQueCorresponden(config, minutosPremura)) {
     if (avisados.has(escalon)) continue;
 
-    const destinatarios = await aQuienLeToca({ prestadoraId, escalon });
+    const { usuarioIds, correos: destinatarios } = await aQuienLeToca({ prestadoraId, escalon });
 
-    // Sin nadie a quien escribirle no se deja constancia: un escalón marcado sin destinatarios
+    // Sin nadie a quien avisarle no se deja constancia: un escalón marcado sin destinatarios
     // sería un mensaje dado por salido que no salió, y la alarma no volvería a intentarlo nunca. El
     // renglón en el registro es para que se pueda entender después por qué no llegó.
-    if (!destinatarios.length) {
+    if (!usuarioIds.length) {
       console.error(
         `El escalón "${escalon}" de la alarma ${tipo}/${referenciaId} no tiene a quién avisarle en la prestadora ${prestadoraId}.`
       );
@@ -111,7 +120,7 @@ export async function escalarSiCorresponde({
     // LA CONSTANCIA SE DEJA ANTES DE ESCRIBIR. Si se dejara después, un correo rechazado —el cupo
     // diario agotado, por ejemplo— no dejaría constancia y el escalón saldría de nuevo en cada
     // vuelta, gastando más cupo. La tabla no deja dos constancias del mismo escalón para la misma
-    // alarma: si otra vuelta llegó primero, ésta no manda nada. `destinatarios` dice a cuántos se
+    // alarma: si otra vuelta llegó primero, ésta no manda nada. `destinatarios` dice a cuántas personas se
     // les escribió; los que no llegaron quedan en el registro del servidor.
     const { error } = await supabase.from('escalones_de_alarma_avisados').insert({
       prestadora_id: prestadoraId,
@@ -119,7 +128,7 @@ export async function escalarSiCorresponde({
       referencia_id: referenciaId,
       escalon,
       avisado_at: ahora.toISOString(),
-      destinatarios: destinatarios.length,
+      destinatarios: usuarioIds.length,
     });
     if (error) {
       avisados.add(escalon);
@@ -134,6 +143,13 @@ export async function escalarSiCorresponde({
         await enviarEmail({ to, asunto, texto: cuerpo, prestadoraId });
       } catch (e) {
         console.error(`Error escalando la alarma ${tipo}/${referenciaId} al escalón "${escalon}":`, e.message);
+      }
+    }
+    for (const usuarioId of usuarioIds) {
+      try {
+        await enviarPushUsuarioPanel(prestadoraId, usuarioId, { titulo: asunto, cuerpo, url: URL_DE_CONTINUIDAD });
+      } catch (e) {
+        console.error(`Error avisando al teléfono la alarma ${tipo}/${referenciaId} en el escalón "${escalon}":`, e.message);
       }
     }
 
@@ -169,11 +185,13 @@ async function aQuienLeToca({ prestadoraId, escalon }) {
 
   if (error) {
     console.error(`Error buscando a quién le toca el escalón "${escalon}" (prestadora ${prestadoraId}):`, error.message);
-    return [];
+    return { usuarioIds: [], correos: [] };
   }
 
   // El correo no está en `usuarios`: vive en la tabla de cuentas (`correoDeUnaPersona.js`).
-  return correosDe({ prestadoraId, usuarioIds: (data ?? []).map((u) => u.id) });
+  const usuarioIds = (data ?? []).map((u) => u.id);
+  const correos = usuarioIds.length ? await correosDe({ prestadoraId, usuarioIds }) : [];
+  return { usuarioIds, correos };
 }
 
 /** Minutos que lleva abierta una alarma que empezó en este momento. */

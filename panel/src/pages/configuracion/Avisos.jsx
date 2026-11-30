@@ -21,6 +21,7 @@ import { REGLA_QUE_SE_PUEDE_TOCAR } from '../../lib/alarmasTomadas';
 import '../../styles/molde-paginas.css';
 import './avisos.css';
 import { MINUTOS_REPETIR_EMERGENCIA, minutosRepetirEmergenciaAjustados } from '../../lib/minutosRepetirEmergencia';
+import { ConfiguracionDelRelevo } from './ConfiguracionDelRelevo';
 
 /* A quién se le avisa y por dónde: los correos de cada evento, la casilla desde la
    que salen, el aviso del cierre del servicio, la revisión con inteligencia artificial y todo lo de
@@ -1438,7 +1439,8 @@ function EscaladaEnOrden({ form }) {
     coordinadorBackupId: form.coordinador_backup_id,
     minutosAntesBackup: form.minutos_antes_backup,
     faseAutomaticaActiva: form.fase_automatica_activa,
-    minutosAntesFaseAutomatica: form.minutos_antes_fase_automatica,
+    // La convocatoria automática que arranca junto con la alarma va desde el inicio.
+    minutosAntesFaseAutomatica: form.convocatoria_arranque === 'siempre' ? 0 : form.minutos_antes_fase_automatica,
     minutosAntesTodosLosCoordinadores: form.minutos_antes_todos_los_coordinadores,
     minutosAntesAdministracion: form.minutos_antes_administracion,
   });
@@ -1467,7 +1469,6 @@ function EscaladaEnOrden({ form }) {
 function TabWhatsappEscaladaCoordinador() {
   const { t } = useLocale();
   const [form, setForm] = useState(null);
-  const [coordinadores, setCoordinadores] = useState([]);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
   const [guardando, setGuardando] = useState(false);
@@ -1478,14 +1479,8 @@ function TabWhatsappEscaladaCoordinador() {
     setEstado('cargando');
     setError(null);
     try {
-      /* La lista de Coordinadores llega con la configuración, del backend. Antes se pedía acá
-         mismo a la tabla `usuarios`, y esa tabla deja que cada persona lea su propia fila y
-         ninguna otra: la lista volvía vacía y el desplegable del Coordinador de respaldo
-         aparecía sin nadie adentro, así que no se podía elegir a nadie. Es el mismo reparto
-         que ya usaba Configuración › Permisos. */
-      const { escalada, coordinadores: coordinadoresData } = await llamarApi('/escalada-coordinador');
+      const { escalada } = await llamarApi('/escalada-coordinador');
       setForm(escalada);
-      setCoordinadores(coordinadoresData ?? []);
       setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
@@ -1542,11 +1537,8 @@ function TabWhatsappEscaladaCoordinador() {
       await llamarApi('/escalada-coordinador', {
         method: 'PATCH',
         body: JSON.stringify({
-          coordinador_backup_id: form.coordinador_backup_id || null,
           minutos_antes_backup: Number(form.minutos_antes_backup),
           umbrales_premura: ordenados,
-          fase_automatica_activa: form.fase_automatica_activa,
-          minutos_antes_fase_automatica: Number(form.minutos_antes_fase_automatica),
           minutos_gracia_cierre_turno_guardia: Number(form.minutos_gracia_cierre_turno_guardia),
           horas_antes_aviso_grave_sin_cerrar: Number(form.horas_antes_aviso_grave_sin_cerrar),
           minutos_antes_todos_los_coordinadores: enNumeroOApagado(form.minutos_antes_todos_los_coordinadores),
@@ -1567,6 +1559,9 @@ function TabWhatsappEscaladaCoordinador() {
 
   return (
     <>
+    {/* El Coordinador de respaldo y la convocatoria automática se configuran en el relevo. La
+        escalada los sigue mostrando en su resumen, así que se vuelve a leer al guardarlos. */}
+    <ConfiguracionDelRelevo onGuardado={recargar} />
     <section className="panel-tarjeta">
       <div className="panel-tarjeta-titulo">
         <h2>{t.configuracion.whatsapp_escalada_titulo}</h2>
@@ -1606,18 +1601,6 @@ function TabWhatsappEscaladaCoordinador() {
               />
             </div>
             <FormField
-              label={t.configuracion.whatsapp_escalada_backup}
-              name="coordinador_backup_id"
-              type="select"
-              value={form.coordinador_backup_id || ''}
-              onChange={(e) => set('coordinador_backup_id', e.target.value)}
-            >
-              <option value="">{t.configuracion.escalada_prioridad_vacio}</option>
-              {coordinadores.map((c) => (
-                <option key={c.id} value={c.id}>{c.nombre}</option>
-              ))}
-            </FormField>
-            <FormField
               label={t.configuracion.whatsapp_escalada_minutos_backup}
               name="minutos_antes_backup"
               type="number"
@@ -1627,22 +1610,6 @@ function TabWhatsappEscaladaCoordinador() {
             <div className="molde-ancho">
               <EditorTramosPremura tramos={form.umbrales_premura ?? []} onCambiar={(tramos) => set('umbrales_premura', tramos)} />
             </div>
-            <div className="molde-ancho">
-              <FormField
-                label={t.configuracion.whatsapp_escalada_fase_automatica}
-                name="fase_automatica_activa"
-                type="checkbox"
-                checked={form.fase_automatica_activa || false}
-                onChange={(e) => set('fase_automatica_activa', e.target.checked)}
-              />
-            </div>
-            <FormField
-              label={t.configuracion.whatsapp_escalada_minutos_fase_automatica}
-              name="minutos_antes_fase_automatica"
-              type="number"
-              value={form.minutos_antes_fase_automatica ?? ''}
-              onChange={(e) => set('minutos_antes_fase_automatica', e.target.value)}
-            />
             <FormField
               label={t.configuracion.whatsapp_escalada_minutos_todos_los_coordinadores}
               name="minutos_antes_todos_los_coordinadores"

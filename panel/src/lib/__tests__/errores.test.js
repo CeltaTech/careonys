@@ -183,3 +183,55 @@ describe('del backend a la pantalla', () => {
     expect(texto).toBe(t.errores.dato_invalido);
   });
 });
+
+describe('el relevo sin configurar', () => {
+  // La base rechaza asignar un turno de guardia mientras la Prestadora no haya confirmado
+  // la configuración del relevo. Llega por los dos caminos: directo de la base, con el motivo en
+  // el mensaje y el código de permiso, o por el backend, con el motivo aparte. En los dos se
+  // muestra la frase del catálogo, nunca la de «sin permiso» ni el código.
+  const directoDeLaBase = { code: '42501', message: 'relevo_sin_configurar' };
+  const respuestaConNumero = (status) => ({ ok: false, status });
+
+  it('directo de la base muestra la frase del motivo y no la de falta de permiso', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const texto = mensajeDeError(directoDeLaBase, t);
+    expect(texto).toBe(t.errores.motivos.relevo_sin_configurar);
+    expect(texto).not.toBe(t.errores.sin_permiso);
+    expect(texto).not.toMatch(/relevo_sin_configurar/);
+  });
+
+  it('por el backend también', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const texto = mensajeDeError(errorDeLaRespuesta(respuestaConNumero(403), { motivo: 'relevo_sin_configurar' }), t);
+    expect(texto).toBe(t.errores.motivos.relevo_sin_configurar);
+  });
+
+  it('la frase existe en los tres idiomas', () => {
+    for (const idioma of ['es-AR', 'en', 'pt-BR']) {
+      expect(T[idioma].errores.motivos.relevo_sin_configurar, idioma).toMatch(/\S/);
+    }
+  });
+});
+
+describe('la alerta temprana apagada', () => {
+  // La base rechaza anotar una alerta que la Prestadora apagó. La persona ve la frase del
+  // catálogo, que le dice dónde encenderla, y nunca el código.
+  it('directo de la base muestra la frase del motivo', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const texto = mensajeDeError({ code: 'P0001', message: 'alerta_apagada' }, t);
+    expect(texto).toBe(t.errores.motivos.alerta_apagada);
+    expect(texto).not.toMatch(/alerta_apagada/);
+  });
+
+  it('por el backend también', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const texto = mensajeDeError(errorDeLaRespuesta({ ok: false, status: 400 }, { motivo: 'alerta_apagada' }), t);
+    expect(texto).toBe(t.errores.motivos.alerta_apagada);
+  });
+
+  it('la frase existe en los tres idiomas', () => {
+    for (const idioma of ['es-AR', 'en', 'pt-BR']) {
+      expect(T[idioma].errores.motivos.alerta_apagada, idioma).toMatch(/\S/);
+    }
+  });
+});

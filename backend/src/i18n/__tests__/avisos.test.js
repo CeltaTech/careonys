@@ -178,6 +178,14 @@ const DATOS = {
   telefono_cambiado: { nombre: 'Marta Giménez', prestadora: 'Cuidados del Sur' },
   entrada_desde_equipo_nuevo: { nombre: 'Marta Giménez', prestadora: 'Cuidados del Sur' },
   cambio_de_clave_habilitado: { nombre: 'Marta Giménez', prestadora: 'Cuidados del Sur' },
+
+  // La convocatoria de relevos: la fecha, el horario y, al Asistente, la zona. Nada del Paciente.
+  consulta_de_relevo: { fecha: 'martes 15 de septiembre', horaInicio: '22:00', horaFin: '06:00', zona: 'Zona Norte' },
+  relevo_cerrado: {},
+  titular_no_vaya: { fecha: 'martes 15 de septiembre', horaInicio: '22:00', horaFin: '06:00' },
+  relevo_elegido: { fecha: 'martes 15 de septiembre', horaInicio: '22:00', horaFin: '06:00' },
+  relevo_disponible: { nombre: 'Marta Giménez', fecha: 'martes 15 de septiembre', horaInicio: '22:00', horaFin: '06:00', minutos: 25 },
+  relevo_sin_nadie: { fecha: 'martes 15 de septiembre', horaInicio: '22:00', horaFin: '06:00' },
 };
 
 // Sin esto, un mensaje que existe en castellano y no en portugués saldría en castellano sin que

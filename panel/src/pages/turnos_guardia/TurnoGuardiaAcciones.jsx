@@ -97,6 +97,26 @@ export function TurnoGuardiaAcciones({ turno_guardia, onReasignar, onClose, onAc
     };
   }, [esAdministracion, usuario?.rol, turno_guardia.servicio_id]);
   const gestionaCobertura = Boolean(turno_guardia.servicio_id) && (esAdministracion || coordinaElServicio);
+  // El aviso telefónico previo es una de las cuatro alertas que la Prestadora puede apagar en
+  // Configuración › Mensajes. Apagada, la base rechaza anotarla: el bloque no se muestra. Sin fila
+  // de configuración vale la de fábrica, encendida; si la lectura falla, el bloque se muestra y la
+  // base sigue decidiendo.
+  const [avisoTelefonicoActivo, setAvisoTelefonicoActivo] = useState(null);
+  useEffect(() => {
+    if (!prestadoraId) return undefined;
+    let vigente = true;
+    supabase
+      .from('configuracion_escalada_coordinador')
+      .select('alerta_aviso_telefonico_activa')
+      .eq('prestadora_id', prestadoraId)
+      .maybeSingle()
+      .then(({ data, error: errorConfiguracion }) => {
+        if (vigente) setAvisoTelefonicoActivo(errorConfiguracion ? true : data?.alerta_aviso_telefonico_activa !== false);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [prestadoraId]);
   // Un solo turno de guardia se pausa o se suspende mientras no empezó.
   const interrumpeEsteTurnoGuardia = gestionaCobertura && turno_guardia.estado === 'programada' && !yaEmpezo(turno_guardia);
   const gestionaElRecurrente = gestionaCobertura && Boolean(turno_guardia.serie_id);
@@ -547,7 +567,7 @@ export function TurnoGuardiaAcciones({ turno_guardia, onReasignar, onClose, onAc
           </div>
         )}
 
-        {puedeMarcarAusente && (
+        {puedeMarcarAusente && avisoTelefonicoActivo === true && (
           <div className="panel-resultado-calculo">
             <h3>{t.turnos_guardia.detalle.aviso_previo_titulo}</h3>
             <FormField

@@ -183,4 +183,8 @@ export const api = {
   guardarLlave: (respuesta) => pedido('/llaves', { method: 'POST', body: JSON.stringify({ respuesta }) }),
   sacarLlave: (id) => pedido(`/llaves/${id}`, { method: 'DELETE' }),
   llaveUsada: (id) => pedido(`/llaves/${id}/usada`, { method: 'POST' }),
+  // La consulta de relevo: las abiertas de esta persona, y su respuesta: si puede ir y en cuántos minutos llega.
+  consultasDeRelevo: () => pedido('/consultas-de-relevo'),
+  responderConsultaDeRelevo: (id, cuerpo) =>
+    pedido(`/consultas-de-relevo/${encodeURIComponent(id)}/respuesta`, { method: 'POST', body: JSON.stringify(cuerpo) }),
 };

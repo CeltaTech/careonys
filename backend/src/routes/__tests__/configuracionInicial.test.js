@@ -116,6 +116,7 @@ const TODO_CARGADO = {
   empresa: { telefono: '+54 11 5555-0000', email: 'contacto@prestadora-de-prueba.test' },
   zonas: [{ id: 'z1' }],
   precios: [{ id: 'p1' }],
+  relevo: { relevo_confirmado_at: '2026-11-01T12:00:00Z' },
 };
 
 beforeEach(() => {
@@ -130,6 +131,8 @@ beforeEach(() => {
     (esDelTrabajo(credencial) && cargado.empresa ? [cargado.empresa] : []));
   respuestas.set('GET /rest/v1/zonas_cobertura', (_url, credencial) => (esDelTrabajo(credencial) ? cargado.zonas : []));
   respuestas.set('GET /rest/v1/lista_precios', (_url, credencial) => (esDeLaPersona(credencial) ? cargado.precios : []));
+  respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', (_url, credencial) =>
+    (esDelTrabajo(credencial) && cargado.relevo ? [cargado.relevo] : []));
 });
 
 const escrituras = () => llamadas.filter((l) => l.clave.startsWith('POST /rest/v1/') && !l.clave.includes('/rpc/'));
@@ -194,6 +197,44 @@ describe('el Panel pregunta cuánto falta', () => {
     const { estado, cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
     assert.equal(estado, 200);
     assert.deepEqual(cuerpo.pasos.filter((p) => !p.hecho).map((p) => p.clave), ['zonas']);
+  });
+});
+
+describe('el Panel también sabe si falta confirmar el relevo', () => {
+  it('con el relevo confirmado lo dice, y lo lee con la credencial del trabajo', async () => {
+    const { estado, cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
+    assert.equal(estado, 200);
+    assert.deepEqual(cuerpo.relevo, { confirmado: true });
+    const lectura = llamadas.find((l) => l.clave === 'GET /rest/v1/configuracion_escalada_coordinador');
+    assert.ok(esDelTrabajo(lectura.credencial));
+    assert.ok(lectura.url.includes(`prestadora_id=eq.${PRESTADORA}`));
+  });
+
+  it('sin confirmar dice que falta, sin tocar los pasos ni la configuración completa', async () => {
+    cargado.relevo = { relevo_confirmado_at: null };
+    const { cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
+    assert.deepEqual(cuerpo.relevo, { confirmado: false });
+    assert.equal(cuerpo.completa, true);
+    assert.deepEqual(cuerpo.pasos.map((p) => p.clave), ['datos', 'zonas']);
+  });
+
+  it('sin fila de configuración tampoco está confirmado', async () => {
+    cargado.relevo = null;
+    const { cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
+    assert.deepEqual(cuerpo.relevo, { confirmado: false });
+  });
+
+  it('si la base no contesta por el relevo, no inventa que está confirmado', async () => {
+    respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', { __estado: 500 });
+    const { estado, cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
+    assert.notEqual(estado, 200);
+    assert.equal(cuerpo.relevo, undefined);
+  });
+
+  it('el candado de las altas no depende del relevo: sin confirmar, igual se carga gente', async () => {
+    cargado.relevo = { relevo_confirmado_at: null };
+    const { cuerpo } = await pedir('POST', '/cuentas/asistente-directo', {});
+    assert.notEqual(cuerpo.motivo, 'configuracion_inicial_incompleta');
   });
 });
 

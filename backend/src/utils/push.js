@@ -41,8 +41,8 @@ async function comoSeVeEnElCelular(prestadoraId, titulo, cuerpo) {
   return { titulo: encabezado, cuerpo: cuerpo ? `${titulo}${cierre} ${cuerpo}` : titulo };
 }
 
-// Envía un push a todas las suscripciones activas de una audiencia (Asistente o Cliente,
-// nunca ambas — lo exige la restricción push_subscriptions_una_audiencia de la base).
+// Envía un push a todas las suscripciones activas de una audiencia (Asistente, Cliente o persona
+// del Panel, una sola por fila — lo exige la restricción push_subscriptions_una_audiencia de la base).
 // Si una suscripción devuelve 404/410 (dispositivo desinstaló la app o revocó el permiso),
 // se borra en el momento — mismo criterio que el resto del proyecto de no dejar basura de
 // estado que ya no es válido.
@@ -116,4 +116,15 @@ export function enviarPushAsistente(prestadoraId, asistenteId, datos) {
 
 export function enviarPushCliente(prestadoraId, clienteId, datos) {
   return enviarPush(prestadoraId, 'cliente_id', clienteId, datos);
+}
+
+// La persona del Panel —quien coordina, su respaldo, la administración— recibe en su teléfono las
+// alarmas que hoy le llegan por WhatsApp y correo. La suscripción se guarda con su usuario.
+export function enviarPushUsuarioPanel(prestadoraId, usuarioId, datos) {
+  return enviarPush(prestadoraId, 'usuario_id', usuarioId, datos);
+}
+
+/** La clave pública con la que el navegador se suscribe. No es secreta: viaja a cada aparato. */
+export function clavePublicaDeAvisos() {
+  return process.env.VAPID_PUBLIC_KEY || null;
 }

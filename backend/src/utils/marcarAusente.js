@@ -49,17 +49,71 @@ export async function marcarAusenteYCrearIncidente({ db, turno_guardia, prestado
     .eq('id', turno_guardia.id);
   if (errorUpdate) return { ok: false, motivo: errorUpdate.message };
 
-  const saliente = await buscarTurnoGuardiaSaliente({ db, turno_guardia, prestadoraId });
-
-  const { error: errorIncidente } = await db.from('incidentes_relevo').insert({
-    prestadora_id: prestadoraId,
-    turno_guardia_saliente_id: saliente,
-    turno_guardia_entrante_id: turno_guardia.id,
-    nivel_actual: 1,
-  });
-  if (errorIncidente) return { ok: false, motivo: errorIncidente.message };
+  // Si el titular ya había avisado que se demoraba, o el sistema ya había abierto el pedido por
+  // no verlo en camino, la búsqueda de relevo ya está corriendo: se sigue con ese mismo pedido y
+  // con los candidatos que ya se consultaron, en vez de empezar otro de cero.
+  const pedido = await abrirPedidoDeRelevo({ db, turno_guardia, prestadoraId });
+  if (!pedido.ok) return pedido;
 
   return { ok: true };
+}
+
+/**
+ * Abre el pedido de relevo de un turno de guardia, o devuelve el que ya está abierto.
+ *
+ * La usan los tres caminos que buscan a alguien para cubrir un turno: el titular que no llegó
+ * (el turno ya está ausente), el titular que avisó que se demora más del margen de espera y el
+ * titular al que el sistema no ve en camino a tiempo (en los dos el turno sigue programado).
+ *
+ * Nunca hay dos pedidos abiertos para el mismo turno: si ya hay uno, se devuelve ése.
+ *
+ * Con `unaSolaVez`, tampoco se abre si el turno ya tuvo un pedido, aunque esté resuelto. Es el
+ * caso de la demora: si el Coordinador ya decidió quedarse con el titular, que el titular siga
+ * demorado no tiene que volver a abrir la búsqueda cada vez que el sistema revisa.
+ *
+ * Devuelve `{ ok: true, incidenteId, abierto }` —`abierto` dice si se abrió ahora—, `{ ok: true,
+ * incidenteId: null, abierto: false }` si no correspondía abrirlo, o `{ ok: false, motivo }`. No
+ * levanta excepciones.
+ */
+export async function abrirPedidoDeRelevo({ db, turno_guardia, prestadoraId, unaSolaVez = false }) {
+  const { data: previos, error: errorPrevios } = await db
+    .from('incidentes_relevo')
+    .select('id, resuelto_at')
+    .eq('prestadora_id', prestadoraId)
+    .eq('turno_guardia_entrante_id', turno_guardia.id);
+  if (errorPrevios) return { ok: false, motivo: errorPrevios.message };
+
+  const abiertoYa = (previos ?? []).find((p) => !p.resuelto_at);
+  if (abiertoYa) return { ok: true, incidenteId: abiertoYa.id, abierto: false };
+  if (unaSolaVez && (previos ?? []).length > 0) return { ok: true, incidenteId: null, abierto: false };
+
+  const saliente = await buscarTurnoGuardiaSaliente({ db, turno_guardia, prestadoraId });
+
+  const { data: creado, error: errorIncidente } = await db
+    .from('incidentes_relevo')
+    .insert({
+      prestadora_id: prestadoraId,
+      turno_guardia_saliente_id: saliente,
+      turno_guardia_entrante_id: turno_guardia.id,
+      nivel_actual: 1,
+    })
+    .select('id')
+    .single();
+  if (errorIncidente?.code === '23505') {
+    // Otro camino lo abrió en el mismo instante: la base deja uno solo abierto, y se sigue con ése.
+    const { data: elOtro, error: errorElOtro } = await db
+      .from('incidentes_relevo')
+      .select('id')
+      .eq('prestadora_id', prestadoraId)
+      .eq('turno_guardia_entrante_id', turno_guardia.id)
+      .is('resuelto_at', null)
+      .maybeSingle();
+    if (errorElOtro || !elOtro) return { ok: false, motivo: errorElOtro?.message ?? errorIncidente.message };
+    return { ok: true, incidenteId: elOtro.id, abierto: false };
+  }
+  if (errorIncidente) return { ok: false, motivo: errorIncidente.message };
+
+  return { ok: true, incidenteId: creado?.id ?? null, abierto: true };
 }
 
 /*

@@ -9,6 +9,7 @@ import { esAdminOSuperior } from '../lib/roles';
 import { MINIMO_DE_CARACTERES, claveAceptable } from '../lib/reglaDeClave';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { TelefonoDeLaCuenta } from '../components/cuenta/TelefonoDeLaCuenta';
+import { AvisosEnEsteAparato } from '../components/cuenta/AvisosEnEsteAparato';
 import { useCuentaSegura } from '../components/cuenta/useCuentaSegura';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
@@ -44,6 +45,7 @@ export function Seguridad() {
             {cuentaPropia && <Contrasena />}
             {cuentaPropia && <TelefonoDeLaCuenta datos={datos} recargar={recargar} />}
             <DispositivosYSesiones datos={datos} locale={locale} />
+            <AvisosEnEsteAparato />
           </div>
         )}
       </EstadoLista>

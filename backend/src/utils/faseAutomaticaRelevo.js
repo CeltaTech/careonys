@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { supabase } from '../db/connection.js';
 import { enviarPushAsistente } from './push.js';
 import { avisarPorWhatsapp } from './whatsapp.js';
@@ -34,6 +35,14 @@ import { mensajeDelSistema } from '../i18n/avisos.js';
  * (`excepciones_familiar_relevo`, con quién la autorizó y por qué motivo). El sistema no la puede
  * tomar por su cuenta. Si el orden de la Prestadora llega a ese rol, se le dice a quien coordina
  * que ese escalón le queda a él.
+ *
+ * CUANDO LA PRESTADORA YA CONFIRMÓ LA CONVOCATORIA DE RELEVOS, ESTE ARCHIVO NO HACE NADA. Esa
+ * convocatoria (`utils/convocatoriaDeRelevo.js`) pregunta con la lista de todo el Padrón, de a uno o
+ * a todos juntos, como la Prestadora la configuró. Dos procesos preguntando por el mismo pedido le
+ * escribirían dos veces a la misma gente.
+ *
+ * NUNCA SE LE VUELVE A PREGUNTAR A QUIEN YA FUE CONSULTADO por ese pedido, lo haya consultado el
+ * Coordinador o este proceso.
  */
 
 /** Los roles del orden de prioridad a los que este proceso sí les puede escribir. */
@@ -150,6 +159,14 @@ async function suplentesDisponibles(prestadoraId, turno_guardia) {
 export async function correrFaseAutomatica({ incidente, prestadoraId, idioma }) {
   const sinHacerNada = { contactados: 0, sinNivel: false, sinOrden: false, quedaElFamiliar: false };
 
+  const { data: convocatoria, error: errorConvocatoria } = await supabase
+    .from('configuracion_escalada_coordinador')
+    .select('relevo_confirmado_at')
+    .eq('prestadora_id', prestadoraId)
+    .maybeSingle();
+  if (errorConvocatoria) throw new Error(errorConvocatoria.message);
+  if (convocatoria?.relevo_confirmado_at) return { ...sinHacerNada, gobiernaLaConvocatoria: true };
+
   const { data: nivel } = await supabase
     .from('configuracion_escalada_relevo')
     .select('orden_prioridad, plantilla_mensaje')
@@ -176,10 +193,18 @@ export async function correrFaseAutomatica({ incidente, prestadoraId, idioma }) 
     porRol.set('suplente', await suplentesDisponibles(prestadoraId, turno_guardia));
   }
 
+  const { data: yaConsultadas, error: errorConsultadas } = await supabase
+    .from('consultas_de_relevo')
+    .select('asistente_id')
+    .eq('prestadora_id', prestadoraId)
+    .eq('incidente_id', incidente.id);
+  if (errorConsultadas) throw new Error(errorConsultadas.message);
+  const yaConsultados = new Set((yaConsultadas ?? []).map((c) => c.asistente_id));
+
   const destinatarios = aQuienesSeLesEscribe(
     rolesPedidos.filter((rol) => ROLES_DE_PERSONAL.includes(rol)),
     porRol,
-  );
+  ).filter(({ asistenteId }) => !yaConsultados.has(asistenteId));
 
   const { titulo } = mensajeDelSistema('convocatoria_de_relevo', idioma, {
     fecha: turno_guardia.fecha,
@@ -194,9 +219,13 @@ export async function correrFaseAutomatica({ incidente, prestadoraId, idioma }) 
   const config = await configuracionEvento(EVENTO_INCIDENTE, prestadoraId);
   let contactados = 0;
   for (const { asistenteId, rol } of destinatarios) {
-    if (!(await avisarAlAsistente({ prestadoraId, asistenteId, titulo, cuerpo, config }))) continue;
+    const consultaId = await anotarLaConsulta({ prestadoraId, incidenteId: incidente.id, asistenteId, rol });
+    if (!consultaId) continue;
+    if (!(await avisarAlAsistente({ prestadoraId, asistenteId, titulo, cuerpo, config, url: `/relevo/${consultaId}` }))) {
+      await marcarSinAviso({ prestadoraId, consultaId });
+      continue;
+    }
     contactados += 1;
-    await anotarLaConsulta({ prestadoraId, incidenteId: incidente.id, asistenteId, rol });
   }
 
   return {
@@ -208,20 +237,40 @@ export async function correrFaseAutomatica({ incidente, prestadoraId, idioma }) 
 }
 
 /**
- * Queda anotado a quién se le preguntó, para que conteste y para que quien coordina lo vea.
+ * Queda anotado a quién se le pregunta, antes de escribirle, para que el aviso lleve a esa consulta
+ * y para que dos revisiones a la vez no le pregunten dos veces lo mismo.
  *
- * Sólo a quien el mensaje le llegó: a quien no se pudo contactar no se le preguntó nada. Si en otro
- * nivel de la escalada se le vuelve a escribir, la consulta es la misma y no se duplica. Que no se
- * pueda anotar no frena a los que siguen: el mensaje ya salió, y el próximo también tiene que salir.
+ * Devuelve el identificador de la consulta, o nada si ya estaba anotada —se le preguntó antes— o si
+ * no se pudo anotar. Que no se pueda anotar no frena a los que siguen.
  */
 async function anotarLaConsulta({ prestadoraId, incidenteId, asistenteId, rol }) {
-  const { error } = await supabase
+  const id = randomUUID();
+  const { data, error } = await supabase
     .from('consultas_de_relevo')
     .upsert(
-      { prestadora_id: prestadoraId, incidente_id: incidenteId, asistente_id: asistenteId, rol },
+      { id, prestadora_id: prestadoraId, incidente_id: incidenteId, asistente_id: asistenteId, rol, origen: 'automatica' },
       { onConflict: 'incidente_id,asistente_id', ignoreDuplicates: true },
-    );
-  if (error) console.error(`Error anotando la consulta de relevo al asistente ${asistenteId}:`, error.message);
+    )
+    .select('id');
+  if (error) {
+    console.error(`Error anotando la consulta de relevo al asistente ${asistenteId}:`, error.message);
+    return null;
+  }
+  return data?.[0]?.id ?? null;
+}
+
+/**
+ * A quien no se le pudo escribir le queda la consulta con el plazo ya vencido: quien coordina ve que
+ * no se le llegó, y nadie le vuelve a preguntar por este pedido.
+ */
+async function marcarSinAviso({ prestadoraId, consultaId }) {
+  const { error } = await supabase
+    .from('consultas_de_relevo')
+    .update({ plazo_vence_at: new Date().toISOString() })
+    .eq('prestadora_id', prestadoraId)
+    .eq('id', consultaId)
+    .is('respuesta', null);
+  if (error) console.error(`Error marcando la consulta de relevo ${consultaId} sin aviso:`, error.message);
 }
 
 /**
@@ -233,8 +282,8 @@ async function anotarLaConsulta({ prestadoraId, incidenteId, asistenteId, rol })
  * acá no se calla un error: si no se pudo contactar a alguien, quien coordina tiene que saber a
  * cuántos se llegó de verdad.
  */
-async function avisarAlAsistente({ prestadoraId, asistenteId, titulo, cuerpo, config }) {
-  const porPush = await enviarPushAsistente(prestadoraId, asistenteId, { titulo, cuerpo, url: '/' });
+async function avisarAlAsistente({ prestadoraId, asistenteId, titulo, cuerpo, config, url }) {
+  const porPush = await enviarPushAsistente(prestadoraId, asistenteId, { titulo, cuerpo, url });
   if (porPush) return true;
 
   const { data: asistente } = await supabase

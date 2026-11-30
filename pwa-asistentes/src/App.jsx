@@ -11,6 +11,7 @@ import Inicio from './pages/Inicio';
 import MisTurnosGuardia from './pages/MisTurnosGuardia';
 import Servicio from './pages/Servicio';
 import AsignacionesSinResponder from './pages/AsignacionesSinResponder';
+import ConsultaDeRelevo from './pages/ConsultaDeRelevo';
 import TurnoGuardiaActivo from './pages/TurnoGuardiaActivo';
 import Reporte from './pages/Reporte';
 import MiPerfil from './pages/MiPerfil';
@@ -81,6 +82,9 @@ function Rutas() {
         {/* Los turnos de guardia que se le asignaron y todavía no respondió. Es una pantalla aparte de
             "Turnos de guardia" a propósito: un turno de guardia sin aceptar todavía no es un turno de guardia suyo. */}
         <Route path="asignaciones" element={<AsignacionesSinResponder />} />
+        {/* La consulta de relevo: si puede cubrir un turno de guardia que quedó sin nadie, y en
+            cuántos minutos llega. Adonde lleva el aviso al teléfono. */}
+        <Route path="relevo/:consultaId" element={<ConsultaDeRelevo />} />
         <Route path="turnos-guardia/:id" element={<TurnoGuardiaActivo />} />
         {/* El reporte lleva el Paciente en la dirección: un turno de guardia puede cubrir a varias
             personas y cada una tiene su propio reporte (tarea 93h). */}

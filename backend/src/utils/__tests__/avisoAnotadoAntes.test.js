@@ -69,6 +69,16 @@ globalThis.fetch = (url, opciones) => {
   return fetchDeVerdad(url, opciones);
 };
 
+// El servicio de avisos al teléfono, de mentira: anota lo que se le manda.
+const { default: webpush } = await import('web-push');
+const vapid = webpush.generateVAPIDKeys();
+process.env.VAPID_PUBLIC_KEY = vapid.publicKey;
+process.env.VAPID_PRIVATE_KEY = vapid.privateKey;
+let avisosAlTelefono = [];
+webpush.sendNotification = async (suscripcion, payload) => {
+  avisosAlTelefono.push({ endpoint: suscripcion.endpoint, datos: JSON.parse(payload) });
+};
+
 // Después de las variables de entorno: la conexión se arma al importar.
 const { adentro, PRESTADORA_DE_PRUEBA } = await import('../../__tests__/adentroDeUnaPrestadora.js');
 const anotarElAviso = adentro((await import('../revisarNotificacionesCoordinador.js')).anotarElAviso);
@@ -91,6 +101,7 @@ beforeEach(() => {
   respuestas.clear();
   llamadas = [];
   correosIntentados = 0;
+  avisosAlTelefono = [];
   avisosDelServidor.length = 0;
 });
 
@@ -173,6 +184,32 @@ describe('escalarSiCorresponde', () => {
     // La vuelta siguiente lee la constancia y no vuelve a escribir.
     assert.deepEqual(await unaVuelta(), []);
     assert.equal(correosIntentados, 1);
+  });
+
+  it('el escalón le llega también al teléfono de quien lo recibe, y abre Continuidad', async () => {
+    prepararDestinataria();
+    respuestas.set('GET /rest/v1/push_subscriptions', (filtros) =>
+      (filtros.get('usuario_id') === `eq.${COORDINADORA}` && filtros.get('prestadora_id') === `eq.${PRESTADORA_DE_PRUEBA}`
+        ? [{ id: 'sus-1', endpoint: 'https://avisos.ejemplo.test/aparato-1', p256dh: 'p', auth: 'a' }]
+        : []));
+
+    assert.deepEqual(await unaVuelta(), [ESCALONES.ADMINISTRACION]);
+
+    assert.equal(avisosAlTelefono.length, 1);
+    assert.equal(avisosAlTelefono[0].endpoint, 'https://avisos.ejemplo.test/aparato-1');
+    assert.equal(avisosAlTelefono[0].datos.url, '/continuidad');
+    assert.ok(JSON.stringify(avisosAlTelefono[0].datos).includes('Cuerpo de prueba'));
+  });
+
+  it('sin escalón que corresponda, tampoco sale aviso al teléfono', async () => {
+    prepararDestinataria();
+    respuestas.set('GET /rest/v1/push_subscriptions', [{ id: 'sus-1', endpoint: 'https://avisos.ejemplo.test/aparato-1', p256dh: 'p', auth: 'a' }]);
+    respuestas.set('POST /rest/v1/escalones_de_alarma_avisados', {
+      estado: 409,
+      cuerpo: { code: '23505', message: 'duplicate key value violates unique constraint' },
+    });
+    assert.deepEqual(await unaVuelta(), []);
+    assert.equal(avisosAlTelefono.length, 0);
   });
 
   it('si otra vuelta ya dejó la constancia, no sale ningún correo', async () => {

@@ -302,18 +302,6 @@ describe('a quiénes sale a buscar la fase automática', () => {
     assert.equal(hecho.sinOrden, true);
   });
 
-  it('al familiar no le escribe el sistema: ese escalón queda en manos de quien coordina', async () => {
-    respuestas.set('GET /rest/v1/configuracion_escalada_relevo', () => [
-      { orden_prioridad: ['familiar'], plantilla_mensaje: 'Necesitamos quien cubra esta noche.' },
-    ]);
-
-    const hecho = await correr();
-
-    assert.equal(pedidosAMeta.length, 0);
-    assert.equal(hecho.quedaElFamiliar, true);
-    assert.equal(hecho.sinOrden, false);
-  });
-
   it('quien se fue de la Prestadora no es un candidato, aunque siga anotado en el roster', async () => {
     // El roster de emergencia no se limpia cuando alguien se va: el renglón sigue ahí, con el
     // Asistente dado de baja. Ese no es un candidato peor puesto; no es un candidato.

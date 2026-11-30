@@ -77,7 +77,7 @@ function hora(valor) {
 /**
  * En qué grupo de la lista cae un Asistente: el primero del orden de la Prestadora que lo nombra.
  * El personal de emergencia y los franqueros salen de `personal_emergencia`; el Padrón alcanza a
- * todos. El familiar no es un Asistente y no arma grupo acá.
+ * todos.
  *
  * @param {Map<string, Set<string>>} tiposPorAsistente
  * @param {string[]} orden

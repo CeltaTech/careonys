@@ -40,6 +40,8 @@ export const api = {
   reporteDelPaciente: (id, reporteId) => pedido(`/pacientes/${id}/reportes/${reporteId}`),
   alertasDelPaciente: (id) => pedido(`/pacientes/${id}/alertas`),
   asistenteDelPaciente: (id) => pedido(`/pacientes/${id}/asistente`),
+  // El botón «Paciente sin Asistente»: le dispara la alarma al Coordinador.
+  pacienteSinAsistente: (id) => pedido(`/pacientes/${id}/sin-asistente`, { method: 'POST' }),
   calificar: (turnoGuardiaId, datos) => pedido(`/turnos-guardia/${turnoGuardiaId}/calificar`, { method: 'POST', body: JSON.stringify(datos) }),
   suscribirPush: (suscripcion) => pedido('/push/suscribir', { method: 'POST', body: JSON.stringify(suscripcion) }),
   desuscribirPush: (endpoint) => pedido('/push/suscribir', { method: 'DELETE', body: JSON.stringify({ endpoint }) }),

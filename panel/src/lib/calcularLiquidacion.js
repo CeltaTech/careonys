@@ -438,6 +438,8 @@ export const CONCEPTOS_DEL_COBRO = Object.freeze({
   ADICIONAL: 'adicional',
   NO_PRESTADO: 'no_prestado',
   CANCELADO_POR_EL_CLIENTE: 'cancelado_por_el_cliente',
+  // Las Horas no cubiertas del horario programado, cuando la Prestadora las cobra aparte.
+  NO_CUBIERTO: 'no_cubierto',
 });
 
 /* Qué condiciones de cobro usa la cuenta de cada medición. Las demás no cambian nada con esa
@@ -482,8 +484,10 @@ const porFecha = (a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
  *   vigente_desde, vigente_hasta, configuracion, prestacion_anterior_id,
  *   precio_turno_guardia_adicional, precio_hora_adicional }]. Los dos últimos son optativos: sin ellos,
  *   el turno de guardia y la hora adicionales valen la parte proporcional del precio pactado.
- * - guardias: [{ id, fecha, servicio_id, horas, horas_extra, pacientes: [paciente_id], estado,
- *   cancelacion_origen }]. Entran las completadas, las ausentes y las canceladas; una sin estado
+ * - guardias: [{ id, fecha, servicio_id, horas, horas_extra, horas_no_cubiertas, pacientes: [paciente_id],
+ *   estado, cancelacion_origen, horas_programadas }]. `horas_programadas` es optativo: sin él, el
+ *   horario programado es `horas`. `horas_no_cubiertas` es optativo: sólo lo trae la Prestadora que
+ *   cobra aparte las Horas no cubiertas, y se cobra en un renglón propio en la medición por hora. Entran las completadas, las ausentes y las canceladas; una sin estado
  *   cuenta como completada.
  * - nombresDePacientes: Map de paciente_id a nombre, para la descripción.
  * - parte: { desde, hasta } optativo, adentro del período. La cuenta se hace sobre el período
@@ -553,9 +557,13 @@ export function calcularLiquidacionDelCliente({
       if (cuentaAca) resultado.turnosGuardiaSinAsignar += 1;
       continue;
     }
-    const horasDelTurnoGuardia = Math.max(Number(g.horas) || 0, 0);
+    // El horario programado entero mide el turno de guardia; las horas que se cobran pueden ser menos,
+    // las cubiertas, según qué eligió la Prestadora.
+    const horasDelTurnoGuardia = Math.max(Number(g.horas_programadas ?? g.horas) || 0, 0);
+    const horasQueSeCobran = Math.max(Number(g.horas) || 0, 0);
     // Sólo el turno de guardia trabajado tiene horas extra: la que no se prestó no tuvo ninguna.
     const horasExtraDelTurnoGuardia = clase === 'trabajada' ? Math.max(Number(g.horas_extra) || 0, 0) : 0;
+    const horasNoCubiertasDelTurnoGuardia = clase === 'trabajada' ? Math.max(Number(g.horas_no_cubiertas) || 0, 0) : 0;
     for (const pacienteId of pacientes) {
       const candidatas = delTramo.filter(
         (p) => p.servicio_id === g.servicio_id && p.paciente_id === pacienteId && estaVigente(p, g.fecha)
@@ -571,8 +579,9 @@ export function calcularLiquidacionDelCliente({
       destino[clase].get(candidatas[0].id).push({
         fecha: g.fecha,
         horasDelTurnoGuardia,
-        horas: horasDelTurnoGuardia / pacientes.length,
+        horas: horasQueSeCobran / pacientes.length,
         horasExtra: horasExtraDelTurnoGuardia / pacientes.length,
+        horasNoCubiertas: horasNoCubiertasDelTurnoGuardia / pacientes.length,
       });
     }
   }
@@ -702,6 +711,7 @@ export function calcularLiquidacionDelCliente({
     } else if (medicion === MEDICIONES.HORA) {
       // Se cobra lo trabajado. Lo no prestado nunca se cobró, así que no hay nada que descontar.
       agregar(CONCEPTOS_DEL_COBRO.MEDIDO, UNIDADES_DEL_COBRO.HORA, suyas.reduce((suma, s) => suma + s.horas, 0), precio);
+      agregar(CONCEPTOS_DEL_COBRO.NO_CUBIERTO, UNIDADES_DEL_COBRO.HORA, suyas.reduce((suma, s) => suma + (s.horasNoCubiertas ?? 0), 0), precio);
       if (cobraHorasAdicionales) {
         adicional(UNIDADES_DEL_COBRO.HORA_EXTRA, suyas.reduce((suma, s) => suma + s.horasExtra, 0), horaAdicional ?? precio);
       }

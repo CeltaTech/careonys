@@ -57,6 +57,7 @@ const ESTADO_POR_MOTIVO = {
   ya_resuelta: 409,
   // Una emergencia que otra persona ya atendió.
   emergencia_ya_atendida: 409,
+  sin_turno_guardia_en_curso: 409,
   ya_cerrada: 409,
   codigo_incorrecto: 400,
   codigo_vencido: 400,
@@ -313,12 +314,14 @@ const ESTADO_POR_MOTIVO = {
   // configuración: 409.
   relevo_sin_configurar: 409,
   alerta_apagada: 409,
+  // Una elección de horas que ya empezó a regir no se cambia ni se borra.
+  eleccion_de_horas_ya_rige: 409,
 };
 
 // Los motivos que la base levanta en cualquier tabla, sin importar qué ruta escribió. Llegan como el
 // mensaje del error de la base, y se responden con su motivo aunque la ruta no los haya traducido.
 // La lista es cerrada: cualquier otro mensaje de la base sigue siendo una falla del sistema.
-const MOTIVOS_DE_LA_BASE_EN_TODA_RUTA = new Set(['la_persona_no_tiene_documento', 'relevo_sin_configurar', 'alerta_apagada']);
+const MOTIVOS_DE_LA_BASE_EN_TODA_RUTA = new Set(['la_persona_no_tiene_documento', 'relevo_sin_configurar', 'alerta_apagada', 'eleccion_de_horas_ya_rige']);
 
 function motivoDelError(error) {
   if (error?.motivo) return error.motivo;

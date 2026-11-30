@@ -46,7 +46,10 @@
 //   turno_guardia_sin_cerrar_grave       → utils/revisarNotificacionesCoordinador.js (notificarCoordinador)
 //   alerta_temprana_turno_guardia        → utils/revisarNotificacionesCoordinador.js:65 (notificarCoordinador)
 //   incidente_relevo_sin_resolver  → utils/revisarNotificacionesCoordinador.js:113, 143, 213
-//                                    (notificarCoordinador) + :160 mensaje al Cliente
+//                                    (notificarCoordinador) + aviso al Cliente vencido el plazo
+//   egreso_sin_relevo              → utils/egresoSinRelevo.js y utils/revisarNotificacionesCoordinador.js
+//                                    (notificarCoordinador) + aviso al Cliente vencido el plazo
+//   paciente_sin_asistente         → routes/appClientes.js (notificarCoordinador)
 //   alerta_ia_nivel2               → utils/revisarAlertasIA.js:114 (notificarCoordinador)
 //   vencimiento_documento_asistente→ utils/vencimientos.js (notificarCoordinador)
 //   aviso_rutina_asistente         → utils/revisarRecordatoriosPush.js:24 (push, con respaldo WhatsApp)
@@ -66,6 +69,9 @@
 //                                    (aviso en el Panel + WhatsApp y mensaje de texto, sin correo)
 //   veto_de_decision               → utils/avisoVetoDeDecision.js, pedido por routes/panelDecisiones.js
 //                                    (aviso en el Panel + correo y WhatsApp al Coordinador)
+//   presencia_en_el_turno_guardia  → utils/presenciaDelTurnoGuardia.js (notificarCoordinador + push al
+//                                    teléfono del Coordinador)
+//   salida_con_el_paciente         → routes/appAsistentes.js (push y WhatsApp al Cliente, al salir y al volver)
 // No hay ningún otro evento emitido. El vencimiento de documentos tiene un solo evento genérico,
 // `vencimiento_documento_asistente`, y no uno por tipo de documento, porque qué documentos se le
 // piden a un Asistente lo define el catálogo de cada Prestadora.
@@ -167,7 +173,26 @@ export const CATALOGO_MENSAJES = [
     evento: 'incidente_relevo_sin_resolver',
     descripcion: 'Incidente de continuidad de guardia todavía sin resolver (Ausente sin relevo previo)',
     admite_whatsapp: true,
-    admite_cliente: true,
+    // Al Cliente le llega siempre, vencido el plazo que la administración carga en la
+    // configuración del relevo. No es una opción de la Prestadora, y por eso no hay casilla: el
+    // Paciente no puede quedar solo sin que su Cliente se entere. La base rechaza encenderla.
+    admite_cliente: false,
+  },
+  {
+    evento: 'egreso_sin_relevo',
+    descripcion: 'Un Asistente se fue del domicilio sin que llegara el relevo',
+    admite_whatsapp: true,
+    // Al Cliente le llega siempre, vencido su plazo, igual que el de arriba.
+    admite_cliente: false,
+    se_puede_apagar: false,
+  },
+  {
+    evento: 'paciente_sin_asistente',
+    descripcion: 'El Cliente avisó desde la aplicación que el Paciente está sin Asistente',
+    admite_whatsapp: true,
+    admite_cliente: false,
+    // Hay un Paciente solo y un Cliente esperando respuesta. Nunca se apaga.
+    se_puede_apagar: false,
   },
   {
     evento: 'alerta_ia_nivel2',
@@ -257,6 +282,26 @@ export const CATALOGO_MENSAJES = [
     descripcion: 'La administración vetó una decisión del Coordinador',
     admite_whatsapp: true,
     admite_cliente: false,
+  },
+  {
+    // La aplicación del Asistente quedó cerrada más tiempo del que tolera la Prestadora, el teléfono
+    // está fuera del domicilio sin una Salida con el Paciente, o la salida pasó su tiempo máximo.
+    evento: 'presencia_en_el_turno_guardia',
+    descripcion: 'Alarma de presencia del Asistente durante el turno de guardia',
+    admite_whatsapp: true,
+    admite_cliente: false,
+    // Lo que la Prestadora apaga es el control de presencia, en la configuración de la ubicación.
+    // Con el control encendido, la alarma sale siempre: es un Paciente que puede estar solo.
+    se_puede_apagar: false,
+  },
+  {
+    // Va al Cliente y a nadie más: el Asistente salió con el Paciente, y después volvió. Le llega
+    // siempre, y por eso no hay casilla del Cliente. La fila sólo elige la plantilla de WhatsApp.
+    evento: 'salida_con_el_paciente',
+    descripcion: 'El Asistente salió del domicilio con el Paciente, o volvió',
+    admite_whatsapp: true,
+    admite_cliente: false,
+    se_puede_apagar: false,
   },
 ];
 

@@ -24,19 +24,21 @@ import { TurnosGuardiaSinCubrirAbiertos } from '../components/continuidad/Turnos
 import { ConsentimientosVigentes } from '../components/continuidad/ConsentimientosVigentes';
 import { LaTomoYo } from '../components/continuidad/LaTomoYo';
 import { RelevoDelIncidente } from '../components/continuidad/RelevoDelIncidente';
+import { EgresosSinRelevo } from '../components/continuidad/EgresosSinRelevo';
+import { AlarmasDePresencia } from '../components/continuidad/AlarmasDePresencia';
 import { useAlarmasTomadas } from '../hooks/useAlarmasTomadas';
 import { TIPOS_DE_ALARMA } from '../lib/alarmasTomadas';
 import { quienPuedeResolverElRelevo, RESOLVER_EL_RELEVO } from '../lib/quienResuelveElRelevo';
 import { ORIGENES } from '../lib/pacienteSolo';
-import { RegistrarConsentimiento, RegistrarFamiliarQueSeQuedo } from '../components/continuidad/LoQuePasoEnLaCasa';
+import { RegistrarConsentimiento, RegistrarQuienSeQuedo } from '../components/continuidad/LoQuePasoEnLaCasa';
 import '../styles/molde-paginas.css';
 import './seguimientoDeTurnosGuardia.css';
 import { FICHA_NOMBRE, conSusFichas } from '../lib/fichaDelPaciente';
 import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
 
 /* QUIÉN RESUELVE UN INCIDENTE DE RELEVO
-   Resolverlo es mandar a alguien a una casa, o dejar escrito que el Paciente quedó con un familiar
-   o solo. Lo decide quien responde por ese Servicio: su Coordinador, el Administrador, o quien
+   Resolverlo es mandar a alguien a una casa, o dejar escrito que el Paciente quedó con el Cliente
+   o con una persona autorizada, o solo. Lo decide quien responde por ese Servicio: su Coordinador, el Administrador, o quien
    tomó la alarma y la está atendiendo. Los demás Coordinadores ven el incidente y pueden tomarlo,
    pero no resolverlo por encima de quien corresponde. */
 function puedeResolver(incidente, usuario, serviciosQueCoordino, tomas) {
@@ -74,16 +76,16 @@ function haceCuanto(momento, t) {
    puede escribir. */
 const VISTA_MENSAJES_DE_CIERRE = 'notificaciones_cierre_servicio_quien_cerro';
 
-/* LOS FAMILIARES QUE SE QUEDARON CUIDANDO, Y POR QUÉ SE MIRAN ACÁ
+/* LAS CASAS DONDE SE QUEDÓ CUIDANDO EL CLIENTE O UNA PERSONA AUTORIZADA, Y POR QUÉ SE MIRAN ACÁ
 
-   Cuando no va nadie y termina quedándose alguien de la casa, eso se anota con la fecha desde la
+   Cuando no va nadie y termina quedándose el Cliente o una persona autorizada, eso se anota con la fecha desde la
    que rige y sin fecha de fin. Mientras siga sin fin, en esa casa hay alguien cuidando que no es
    personal de la Prestadora: no está cubierto lo que se contrató. Sin esta sección se anotaba y
    no lo leía nadie.
 
    NO ES UN TURNO CUBIERTO Y NO ES UNA EXCEPCIÓN AUTORIZADA. El Cliente contrató para no tener
    que quedarse; que se haya quedado igual es un defecto grave del servicio que no se pudo
-   solucionar, y puede costar el servicio. Nadie le pide a un familiar que se quede, así que acá
+   solucionar, y puede costar el servicio. Nadie le pide al Cliente que se quede, así que acá
    no hay nada que autorizar: quien firma la fila deja escrito el hecho.
 
    Se cierra escribiendo la fecha de fin. Cerrarla no deshace nada ni borra el hecho: dice que ya
@@ -92,7 +94,7 @@ const VISTA_MENSAJES_DE_CIERRE = 'notificaciones_cierre_servicio_quien_cerro';
    NO SE MUESTRA QUIÉN LO REGISTRÓ. El dato se guarda —la tabla tiene la columna— pero traerlo a
    la pantalla exigiría una vista aparte, porque `usuarios` deja leer únicamente la fila propia.
    El mismo motivo por el que los avisos de cierre se leen de una vista. */
-const TABLA_EXCEPCIONES = 'excepciones_familiar_relevo';
+const TABLA_EXCEPCIONES = 'excepciones_de_relevo';
 
 /* LA PANTALLA SE ACTUALIZA SOLA. Mientras hay un relevo que no llega, las respuestas de los
    convocados entran solas, y quien coordina no tiene que apretar nada para verlas. Cada vuelta
@@ -171,11 +173,11 @@ export function Continuidad() {
       const idsPacientesNotificaciones = (notificacionesData ?? []).map((n) => n.paciente_id);
       const idsPacientes = Array.from(new Set([...idsPacientesTurnosGuardia, ...idsPacientesNotificaciones]));
 
-      // El familiar que se quedó es una persona de Contactos, y el nombre no está
+      // Quien se quedó es una persona de Contactos, y el nombre no está
       // copiado en la fila: se lo busca cada vez, que es lo que permite que cambiarlo en
       // Contactos se vea en todos lados. `nombre_visible` lo arma la base.
-      const idsPersonasFamiliares = Array.from(
-        new Set((excepcionesData ?? []).map((e) => e.familiar_persona_id).filter(Boolean)),
+      const idsPersonasQueSeQuedaron = Array.from(
+        new Set((excepcionesData ?? []).map((e) => e.persona_id).filter(Boolean)),
       );
 
       const [{ data: pacientesData }, { data: asistentesData }, { data: personasData }] = await Promise.all([
@@ -185,8 +187,8 @@ export function Continuidad() {
         // fue de la Prestadora tiene que seguir teniendo nombre en un incidente de la semana
         // pasada. Quién puede tomar el reemplazo lo decide `ResolverIncidente`, más abajo.
         supabase.from('asistentes').select('id, nombre, estado, cuenta_desactivada').eq('prestadora_id', prestadoraId).order('nombre'),
-        idsPersonasFamiliares.length
-          ? supabase.from('personas').select('id, nombre_visible').in('id', idsPersonasFamiliares)
+        idsPersonasQueSeQuedaron.length
+          ? supabase.from('personas').select('id, nombre_visible').in('id', idsPersonasQueSeQuedaron)
           : Promise.resolve({ data: [] }),
       ]);
 
@@ -213,7 +215,7 @@ export function Continuidad() {
         return {
           ...e,
           paciente_nombre: nombresDelTurnoGuardia(g),
-          familiar_nombre_visible: nombresDePersonas[e.familiar_persona_id] ?? null,
+          quien_se_quedo_nombre: nombresDePersonas[e.persona_id] ?? null,
           dias_abierta: diasDeEspera(e.desde_at),
         };
       });
@@ -489,6 +491,14 @@ export function Continuidad() {
           recarga ataría dos listas que no se enteran una de la otra. */}
       <TurnosGuardiaSinCubrirAbiertos />
 
+      {/* El Asistente que se fue sin que llegara el relevo. Trae sus propios datos, igual que la
+          lista de arriba. */}
+      <EgresosSinRelevo />
+
+      {/* La aplicación cerrada, el Asistente fuera sin aviso o la Salida con el Paciente excedida.
+          Trae sus propios datos, igual que la lista de arriba. */}
+      <AlarmasDePresencia />
+
       <section className="panel-tarjeta">
         <div className="panel-tarjeta-titulo">
           <h2>{t.continuidad.excepciones_titulo}</h2>
@@ -504,7 +514,7 @@ export function Continuidad() {
           <div key={e.id} className="panel-fila-alerta seguimiento-fila">
             <div>
               <b>{t.continuidad.col_paciente}: {e.paciente_nombre}</b>
-              <span className="panel-mini">{t.continuidad.excepciones_col_familiar}: {e.familiar_nombre_visible || '—'}</span>
+              <span className="panel-mini">{t.continuidad.excepciones_col_quien_se_quedo}: {e.quien_se_quedo_nombre || '—'}</span>
               <span className="panel-mini">{t.continuidad.excepciones_col_desde}: {diaDelMomento(e.desde_at) || '—'}</span>
               {/* Por cuál de los tres caminos se llegó hasta acá. Un origen que esta versión no
                   conoce no se calla ni se inventa: se dice que no se sabe. */}
@@ -535,7 +545,7 @@ export function Continuidad() {
       </section>
 
       {/* Va debajo y aparte: son dos hechos distintos. Arriba, las casas donde quedó cuidando
-          un familiar; acá, aquellas en las que el Cliente aceptó que la persona
+          el Cliente o una persona autorizada; acá, aquellas en las que el Cliente aceptó que la persona
           atendida quedara sola. Un mismo turno puede tener los dos, y ninguno explica al otro. */}
       <ConsentimientosVigentes />
       </div>
@@ -553,8 +563,8 @@ export function Continuidad() {
 }
 
 /* RESOLVER UN INCIDENTE: CUATRO FORMAS DE TERMINAR, EN UNA SOLA VENTANA
-   Mandar a un Asistente, dejar escrito que fue en persona quien coordina, que se quedó cuidando un
-   familiar, o que el Cliente aceptó que el Paciente quede solo. El tipo de reemplazo no se elige: la base lo deduce de a quién se
+   Mandar a un Asistente, dejar escrito que fue en persona quien coordina, que se quedó cuidando el
+   Cliente o una persona autorizada, o que el Cliente aceptó que el Paciente quede solo. El tipo de reemplazo no se elige: la base lo deduce de a quién se
    mandó, y anota sola quién resolvió y cuándo.
    La lista es la misma del turno vacante en Guardias —el Padrón, sin quien ya se fue—, y la
    reasignación es la misma función: `lib/reasignarTurnoGuardia.js`. A quien ya está en otro turno a esa
@@ -636,15 +646,20 @@ function ResolverIncidente({ incidente, asistentes, onClose, onResuelto }) {
     onResuelto();
   }
 
-  if (forma === 'familiar') {
+  if (forma === 'quien_se_quedo') {
     return (
-      <RegistrarFamiliarQueSeQuedo
+      <RegistrarQuienSeQuedo
         turnoGuardiaId={turno_guardia.id}
         origen={ORIGENES.RELEVO}
         incidenteId={incidente.id}
         onClose={onClose}
         onGuardado={onResuelto}
-        alGuardar={cerrarComo('familiar')}
+        // Se cierra como lo que la base dedujo de la persona elegida: el Cliente o una persona
+        // autorizada. Sin ese dato no se cierra con ningún tipo supuesto.
+        alGuardar={(fila) => {
+          if (!fila?.quien_cubrio) throw new Error('falta_quien_se_quedo');
+          return cerrarComo(fila.quien_cubrio)();
+        }}
       />
     );
   }
@@ -726,8 +741,8 @@ function ResolverIncidente({ incidente, asistentes, onClose, onResuelto }) {
           <Button variant="secondary" onClick={loCubrioElCoordinador} disabled={guardando}>
             {t.continuidad.turnos_guardia_vacios_cierre_lo_cubrio_la_coordinadora}
           </Button>
-          <Button variant="secondary" onClick={() => setForma('familiar')} disabled={guardando}>
-            {t.continuidad.familiar_se_quedo_boton}
+          <Button variant="secondary" onClick={() => setForma('quien_se_quedo')} disabled={guardando}>
+            {t.continuidad.quien_se_quedo_boton}
           </Button>
           {incidente.pacientes.some((p) => p?.id) && (
             <Button variant="secondary" onClick={() => setForma('solo')} disabled={guardando}>

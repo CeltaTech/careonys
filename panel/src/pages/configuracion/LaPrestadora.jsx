@@ -12,6 +12,7 @@ import { mensajeDeError } from '../../lib/errores';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 import { FacturacionClientesTab } from './FacturacionClientesTab';
 import { FacturarSinReporte } from './FacturarSinReporte';
+import { EleccionesDeHoras } from './EleccionesDeHoras';
 import { IndicesDeActualizacion } from './IndicesDeActualizacion';
 import { ConsentimientoPagadorTab } from './ConsentimientoPagadorTab';
 import { ConsentimientoMedicacionTab } from './ConsentimientoMedicacionTab';
@@ -30,6 +31,7 @@ export function ConfiguracionPrestadora() {
       <TabLugares />
       <FacturacionClientesTab />
       <FacturarSinReporte />
+      <EleccionesDeHoras />
       <IndicesDeActualizacion />
       <ConsentimientoPagadorTab />
       <ConsentimientoMedicacionTab />

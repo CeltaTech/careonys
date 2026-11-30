@@ -61,6 +61,7 @@ import { direccionDeVideollamada } from '../utils/videollamada.js';
 import { abrirElContactoDeUnAsistente, comoEstaElContacto } from '../utils/contactoDelAsistente.js';
 import { MODALIDAD } from '../utils/modalidades.js';
 import { hoyEnLaPrestadora, zonaDeLaPrestadora } from '../utils/relojDeLaPrestadora.js';
+import { avisarPacienteSinAsistente } from '../utils/pacienteSinAsistente.js';
 
 export const appClientesRouter = Router();
 
@@ -1988,6 +1989,27 @@ appClientesRouter.get('/contenidos', requiereRolCliente, async (req, res) => {
 appClientesRouter.get('/contenidos/archivos/:id/enlace', requiereRolCliente, async (req, res) => {
   try {
     res.json({ url: await enlaceDelArchivo(clienteDelPedido(req), req.params.id, { destinatario: 'clientes' }) });
+  } catch (error) {
+    responderError(res, error);
+  }
+});
+
+// ============================================================================
+// Paciente sin Asistente
+// ============================================================================
+
+// El Cliente avisa que su Paciente está solo. Lo puede apretar cualquier persona del Cliente que
+// vea al Paciente: un Paciente solo no espera a que lo avise el titular. Qué se anota y a quién se
+// le avisa lo decide `utils/pacienteSinAsistente.js`.
+appClientesRouter.post('/pacientes/:id/sin-asistente', requiereRolCliente, async (req, res) => {
+  const db = clienteDelPedido(req);
+  try {
+    const paciente = await pacienteDelCliente(db, req.params.id, req);
+    if (!paciente) {
+      return res.status(404).json({ error: 'Paciente no encontrado' });
+    }
+    const resultado = await avisarPacienteSinAsistente({ prestadoraId: paciente.prestadora_id, pacienteId: paciente.id });
+    res.json(resultado);
   } catch (error) {
     responderError(res, error);
   }

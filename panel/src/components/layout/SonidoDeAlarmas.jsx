@@ -12,13 +12,15 @@ import {
   tiemposDelSonido,
 } from '../../lib/sonidoDeAlarma';
 
-/* EL SONIDO DEL PANEL mientras el relevo no llega, un turno de guardia queda sin cubrir o hay un
-   relevo de emergencia, y nadie tomó la alarma.
+/* EL SONIDO DEL PANEL mientras el relevo no llega, un turno de guardia queda sin cubrir, hay un
+   relevo de emergencia, un Egreso sin relevo o una alarma de presencia, y nadie tomó ni atendió la
+   alarma.
    ==========================================================================
 
    Vive en el marco del Panel, así que suena en cualquier pantalla. No dibuja nada.
 
-   QUÉ MIRA. Los incidentes de relevo y de turno de guardia sin cubrir abiertos, que pregunta cada
+   QUÉ MIRA. Los incidentes de relevo y de turno de guardia sin cubrir abiertos, los Egresos sin
+   relevo sin atender y las alarmas de presencia abiertas sin atender, que pregunta cada
    30 segundos y al volver a mirar la pestaña; las emergencias, que ya trae el contexto de
    emergencias sin atender; y las tomas, que pregunta en la misma vuelta. La protección por fila de
    la base decide qué ve cada persona: suena lo que esa persona puede atender.
@@ -37,14 +39,14 @@ export function SonidoDeAlarmas() {
   const prestadoraId = usePrestadoraActual();
   const { emergencias } = useEmergenciasSinAtender();
   const { tomaDe, recargar: recargarTomas } = useAlarmasTomadas();
-  const [abiertas, setAbiertas] = useState({ incidentesRelevo: [], sinCubrir: [] });
+  const [abiertas, setAbiertas] = useState({ incidentesRelevo: [], sinCubrir: [], egresosSinRelevo: [], presencia: [] });
   const [tiempos, setTiempos] = useState(null);
   const [ahora, setAhora] = useState(() => new Date());
   const reproductorRef = useRef(null);
 
   useEffect(() => {
     if (!prestadoraId) {
-      setAbiertas({ incidentesRelevo: [], sinCubrir: [] });
+      setAbiertas({ incidentesRelevo: [], sinCubrir: [], egresosSinRelevo: [], presencia: [] });
       setTiempos(null);
       return undefined;
     }
@@ -57,9 +59,11 @@ export function SonidoDeAlarmas() {
       if (enVuelo) return;
       enVuelo = true;
       try {
-        const [relevo, sinCubrir, configuracion] = await Promise.all([
+        const [relevo, sinCubrir, egresos, presencia, configuracion] = await Promise.all([
           supabase.from('incidentes_relevo').select('id, iniciado_at').eq('prestadora_id', prestadoraId).is('resuelto_at', null),
           supabase.from('incidentes_turno_guardia_sin_cubrir').select('id, abierto_at').eq('prestadora_id', prestadoraId).is('resuelto_at', null),
+          supabase.from('egresos_sin_relevo').select('id, detectado_at, origen').eq('prestadora_id', prestadoraId).is('atendido_at', null),
+          supabase.from('alarmas_de_presencia').select('id, abierta_at').eq('prestadora_id', prestadoraId).is('resuelta_at', null).is('atendida_at', null),
           supabase.from('configuracion_escalada_coordinador').select(COLUMNAS_DE_LOS_TIEMPOS.join(', ')).eq('prestadora_id', prestadoraId).maybeSingle(),
         ]);
         recargarTomas();
@@ -67,6 +71,8 @@ export function SonidoDeAlarmas() {
         setAbiertas((anterior) => ({
           incidentesRelevo: relevo.error ? anterior.incidentesRelevo : relevo.data ?? [],
           sinCubrir: sinCubrir.error ? anterior.sinCubrir : sinCubrir.data ?? [],
+          egresosSinRelevo: egresos.error ? anterior.egresosSinRelevo : egresos.data ?? [],
+          presencia: presencia.error ? anterior.presencia : presencia.data ?? [],
         }));
         const traidos = configuracion.error ? null : tiemposDelSonido(configuracion.data);
         if (traidos) setTiempos(traidos);

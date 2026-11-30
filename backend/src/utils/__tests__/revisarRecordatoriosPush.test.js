@@ -34,6 +34,9 @@ const MENSAJES = 'GET /rest/v1/mensajes_asistente';
 const PACIENTES_DEL_TURNO = 'GET /rest/v1/turno_guardia_pacientes';
 const REPORTES = 'GET /rest/v1/reportes';
 const MARCAR_TURNO = 'PATCH /rest/v1/turnos_guardia';
+const CONFIGURACION = 'GET /rest/v1/configuracion_escalada_coordinador';
+const AUSENCIAS = 'GET /rest/v1/ausencias';
+const SUSCRIPCIONES = 'GET /rest/v1/push_subscriptions';
 
 /**
  * Qué contesta la base a cada `MÉTODO /ruta`: un valor, o una función que recibe la llamada y
@@ -103,6 +106,8 @@ after(() => {
 
 beforeEach(() => {
   respuestas.clear();
+  // El plazo para confirmar que se va al turno de guardia: el de fábrica, salvo que la prueba lo pise.
+  respuestas.set(CONFIGURACION, [{ minutos_confirmacion_previa: 120 }]);
   llamadas = [];
   anotados = [];
 });
@@ -117,7 +122,7 @@ describe('los avisos de rutina a la Asistente', () => {
 
     assert.deepEqual(
       llamadas.map((l) => l.clave),
-      [PRESTADORAS, TURNOS_GUARDIA, MENSAJES, TURNOS_GUARDIA, TURNOS_GUARDIA, TURNOS_GUARDIA],
+      [PRESTADORAS, TURNOS_GUARDIA, MENSAJES, TURNOS_GUARDIA, TURNOS_GUARDIA, TURNOS_GUARDIA, CONFIGURACION, TURNOS_GUARDIA],
     );
     for (const llamada of llamadas) {
       assert.equal(llamada.credencial?.role, 'trabajo_sin_persona', `${llamada.clave} fue con otra credencial`);
@@ -161,7 +166,7 @@ describe('el recordatorio de turno próximo se mide en la hora de la Prestadora'
 
     await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T07:45:00Z'));
 
-    assert.deepEqual(llamadas.map((l) => l.clave), [PRESTADORAS, TURNOS_GUARDIA, MENSAJES, TURNOS_GUARDIA, TURNOS_GUARDIA, TURNOS_GUARDIA]);
+    assert.deepEqual(llamadas.map((l) => l.clave), [PRESTADORAS, TURNOS_GUARDIA, MENSAJES, TURNOS_GUARDIA, TURNOS_GUARDIA, TURNOS_GUARDIA, CONFIGURACION, TURNOS_GUARDIA]);
   });
 
   it('a las 07:45 de Argentina el turno de las 08:00 entra en la anticipación', async () => {
@@ -174,8 +179,8 @@ describe('el recordatorio de turno próximo se mide en la hora de la Prestadora'
     await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T10:45:00Z'));
 
     // Pasado el filtro, sigue a buscar las licencias y el idioma antes de mandar: alcanza con ver
-    // que siguió más allá de las seis lecturas de siempre.
-    assert.ok(llamadas.length > 6, `no siguió hacia el envío: ${llamadas.map((l) => l.clave).join(', ')}`);
+    // que siguió más allá de las ocho lecturas de siempre.
+    assert.ok(llamadas.length > 8, `no siguió hacia el envío: ${llamadas.map((l) => l.clave).join(', ')}`);
   });
 
   it('sin la zona horaria de la Prestadora no manda recordatorios de turno próximo', async () => {
@@ -359,5 +364,114 @@ describe('la insistencia mientras falta el Reporte Diario', () => {
     prepararBase({ horas: 2, conZona: false });
     await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, AHORA);
     assert.ok(lecturaDeLosQueEsperan(), 'no buscó los turnos que esperan el reporte');
+  });
+});
+
+describe('el aviso que le pide al Asistente confirmar que va al turno de guardia', () => {
+  /** Un turno de guardia de las 08:00 de Argentina, que en hora universal empieza a las 11:00. */
+  const porConfirmar = {
+    id: '99999999-9999-9999-9999-999999999999',
+    asistente_id: '55555555-5555-5555-5555-555555555555',
+    fecha: '2026-03-01',
+    hora_inicio: '08:00',
+    hora_fin: '16:00',
+    dias_hasta_el_fin: 0,
+    estado: 'programada',
+    checkin_at: null,
+    salida_checkin_at: null,
+    asistencia_confirmada_at: null,
+  };
+
+  /** Prepara la base: la Prestadora con zona y el turno de guardia que espera la confirmación. */
+  function prepararBase({ minutos = 120, turno_guardia = porConfirmar } = {}) {
+    respuestas.set(PRESTADORAS, [{ minutos_aviso_previo_turno_guardia: 30, zona_horaria: ZONA, pais: 'AR' }]);
+    respuestas.set(CONFIGURACION, [{ minutos_confirmacion_previa: minutos }]);
+    respuestas.set(TURNOS_GUARDIA, (llamada) =>
+      (llamada.filtros.has('push_confirmacion_enviado_at') ? [turno_guardia] : []));
+    respuestas.set(MENSAJES, []);
+    respuestas.set(AUSENCIAS, []);
+    respuestas.set(SUSCRIPCIONES, []);
+    respuestas.set(MARCAR_TURNO, []);
+  }
+
+  const lectura = () => llamadas.find((l) => l.clave === TURNOS_GUARDIA && l.filtros.has('push_confirmacion_enviado_at'));
+  const marcas = () => llamadas.filter((l) => l.clave === MARCAR_TURNO && 'push_confirmacion_enviado_at' in (l.cuerpo ?? {}));
+
+  it('busca sólo los turnos de guardia programados, con Asistente, sin aviso, sin confirmar y sin llegada', async () => {
+    prepararBase();
+    await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T08:00:00Z'));
+
+    const filtros = lectura().filtros;
+    assert.equal(filtros.get('push_confirmacion_enviado_at'), 'is.null');
+    assert.equal(filtros.get('asistencia_confirmada_at'), 'is.null');
+    assert.equal(filtros.get('checkin_at'), 'is.null');
+    assert.equal(filtros.get('estado'), 'eq.programada');
+    assert.equal(filtros.get('asistente_id'), 'not.is.null');
+    assert.equal(filtros.get('prestadora_id'), `eq.${PRESTADORA}`);
+  });
+
+  it('sale cuando falta el doble del plazo, y deja la marca para el mismo Asistente', async () => {
+    // A las 07:00 de Argentina faltan 60 minutos: con 120 de plazo, el doble (240) ya pasó.
+    prepararBase();
+    await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T10:00:00Z'));
+
+    assert.equal(marcas().length, 1);
+    const [marca] = marcas();
+    assert.equal(marca.filtros.get('id'), `eq.${porConfirmar.id}`);
+    assert.equal(marca.filtros.get('asistente_id'), `eq.${porConfirmar.asistente_id}`);
+    assert.equal(marca.filtros.get('prestadora_id'), `eq.${PRESTADORA}`);
+    for (const llamada of llamadas) {
+      assert.equal(llamada.credencial?.role, 'trabajo_sin_persona', `${llamada.clave} fue con otra credencial`);
+      assert.equal(llamada.credencial.prestadora_id, PRESTADORA, `${llamada.clave} fue fuera de la Prestadora`);
+    }
+  });
+
+  it('antes del doble del plazo no sale', async () => {
+    // A las 03:59 de Argentina faltan 241 minutos: con 120 de plazo, todavía no.
+    prepararBase();
+    await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T06:59:00Z'));
+    assert.ok(lectura(), 'no buscó los turnos de guardia por confirmar');
+    assert.equal(marcas().length, 0);
+  });
+
+  it('respeta el plazo de cada Prestadora', async () => {
+    // A las 03:00 de Argentina faltan 300 minutos: con 120 no sale; con 180 sí, porque el doble es 360.
+    prepararBase({ minutos: 120 });
+    await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T06:00:00Z'));
+    assert.equal(marcas().length, 0);
+
+    llamadas = [];
+    prepararBase({ minutos: 180 });
+    await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T06:00:00Z'));
+    assert.equal(marcas().length, 1);
+  });
+
+  it('pasada la hora de inicio no sale', async () => {
+    prepararBase();
+    await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T11:00:00Z'));
+    assert.equal(marcas().length, 0);
+  });
+
+  it('no sale a quien ya salió hacia la casa del Paciente', async () => {
+    prepararBase({ turno_guardia: { ...porConfirmar, salida_checkin_at: '2026-03-01T09:50:00Z' } });
+    await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T10:00:00Z'));
+    assert.equal(marcas().length, 0);
+  });
+
+  it('no sale al Asistente de licencia, y no deja la marca', async () => {
+    prepararBase();
+    respuestas.set(AUSENCIAS, [{ asistente_id: porConfirmar.asistente_id, fecha_inicio: '2026-02-20', fecha_fin: null }]);
+    await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T10:00:00Z'));
+    assert.ok(llamadas.some((l) => l.clave === AUSENCIAS), 'no miró las licencias');
+    assert.equal(marcas().length, 0);
+  });
+
+  it('si no puede leer el plazo, no manda nada y lo anota', async () => {
+    prepararBase();
+    respuestas.delete(CONFIGURACION);
+    await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T10:00:00Z'));
+    assert.equal(lectura(), undefined);
+    assert.equal(marcas().length, 0);
+    assert.equal(anotados.length, 1);
   });
 });

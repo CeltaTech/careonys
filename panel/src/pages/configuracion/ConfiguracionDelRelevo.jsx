@@ -7,13 +7,14 @@ import {
   agregarGrupo,
   ALERTAS_TEMPRANAS,
   CAMPOS_DEL_RELEVO,
+  confirmacionPreviaValida,
   cuerpoDelRelevo,
   esObligatorio,
   esVisible,
   ETIQUETA_DEL_GRUPO,
   formularioInicial,
   gruposQueFaltan,
-  MINUTOS_DEL_RELEVO,
+  bordesDeMinutos,
   moverEnLaLista,
   problemasDelRelevo,
   quitarGrupo,
@@ -34,7 +35,9 @@ import './avisos.css';
    Mientras no está confirmada, el formulario muestra la sugerencia del backend y una franja dice
    que no se pueden asignar turnos de guardia. El botón dice «Confirmar»; ya confirmada, «Guardar».
 
-   Las cuatro alertas tempranas van abajo, cada una con su interruptor, y se guardan al tocarlas.
+   Las cinco alertas tempranas van abajo, cada una con su interruptor, y se guardan al tocarlas.
+   Debajo, los minutos de anticipación con que el Asistente confirma que va al turno de guardia,
+   con su propio botón de guardar.
 
    `onGuardado` avisa a la tarjeta de la escalada, que muestra el Coordinador de respaldo y la
    convocatoria automática en su resumen y tiene que volver a leerlos. */
@@ -51,6 +54,10 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
   const [guardado, setGuardado] = useState(false);
   const [error, setError] = useState(null);
   const [alertaGuardando, setAlertaGuardando] = useState(null);
+  const [minutosConfirmacion, setMinutosConfirmacion] = useState('');
+  const [limitesConfirmacion, setLimitesConfirmacion] = useState(null);
+  const [intentoGuardarConfirmacion, setIntentoGuardarConfirmacion] = useState(false);
+  const [guardandoConfirmacion, setGuardandoConfirmacion] = useState(false);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -64,6 +71,8 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
       setConfirmado(respuestaRelevo.relevo?.confirmado === true);
       setCoordinadores(respuestaRelevo.coordinadores ?? []);
       setAlertas(respuestaAlertas.alertas ?? {});
+      setMinutosConfirmacion(respuestaAlertas.minutos_confirmacion_previa ?? '');
+      setLimitesConfirmacion(respuestaAlertas.limites_confirmacion_previa ?? null);
       setEstado('listo');
     } catch (err) {
       setErrorDeCarga(mensajeDeError(err, t));
@@ -77,8 +86,8 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
 
   // Los textos al pie del campo aparecen al apretar el botón y se van solos al completar el dato.
   const problemas = form && intentoGuardar ? problemasDelRelevo(form) : {};
-  const textoDelProblema = (problema) => {
-    if (problema === 'minutos') return con(t.configuracion.relevo_minutos_invalidos, MINUTOS_DEL_RELEVO);
+  const textoDelProblema = (problema, campo) => {
+    if (problema === 'minutos') return con(t.configuracion.relevo_minutos_invalidos, bordesDeMinutos(campo));
     if (problema === 'segundos') return t.configuracion.relevo_segundos_invalidos;
     if (problema === 'mas_lento') return t.configuracion.relevo_sonido_mas_lento;
     if (problema === 'orden_vacio') return t.configuracion.relevo_orden_vacio;
@@ -127,12 +136,38 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
     }
   }
 
+  const problemaConfirmacion = intentoGuardarConfirmacion && !confirmacionPreviaValida(minutosConfirmacion, limitesConfirmacion)
+    ? con(t.configuracion.relevo_minutos_invalidos, limitesConfirmacion ?? {})
+    : undefined;
+
+  async function guardarConfirmacion() {
+    setIntentoGuardarConfirmacion(true);
+    setGuardado(false);
+    if (!confirmacionPreviaValida(minutosConfirmacion, limitesConfirmacion)) {
+      document.getElementById('field-minutos_confirmacion_previa')?.focus();
+      return;
+    }
+    setGuardandoConfirmacion(true);
+    setError(null);
+    try {
+      const minutos = Number(minutosConfirmacion);
+      await llamarApi('/alertas-tempranas', { method: 'PATCH', body: JSON.stringify({ minutos_confirmacion_previa: minutos }) });
+      setMinutosConfirmacion(minutos);
+      setIntentoGuardarConfirmacion(false);
+      setGuardado(true);
+    } catch (err) {
+      setError(mensajeDeError(err, t));
+    } finally {
+      setGuardandoConfirmacion(false);
+    }
+  }
+
   // Se llama como función y no como componente: un componente definido acá adentro se volvería a
   // montar en cada tecla y el casillero perdería el foco.
   function campoDibujado(campo) {
     const etiqueta = campo.etiqueta(t);
     const obligatorio = esObligatorio(campo, form);
-    const problema = problemas[campo.clave] ? textoDelProblema(problemas[campo.clave]) : undefined;
+    const problema = problemas[campo.clave] ? textoDelProblema(problemas[campo.clave], campo) : undefined;
     const valor = form[campo.clave];
 
     if (campo.tipo === 'coordinador') {
@@ -160,8 +195,8 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
           label={etiqueta}
           name={campo.clave}
           type="number"
-          min={MINUTOS_DEL_RELEVO.minimo}
-          max={MINUTOS_DEL_RELEVO.maximo}
+          min={bordesDeMinutos(campo).minimo}
+          max={bordesDeMinutos(campo).maximo}
           required={obligatorio}
           error={problema}
           value={valor ?? ''}
@@ -302,6 +337,25 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
                   />
                 </div>
               ))}
+            </div>
+            <div className="molde-formgrid">
+              <FormField
+                label={t.configuracion.relevo_minutos_confirmacion_previa}
+                name="minutos_confirmacion_previa"
+                type="number"
+                min={limitesConfirmacion?.minimo}
+                max={limitesConfirmacion?.maximo}
+                step={1}
+                required
+                error={problemaConfirmacion}
+                value={minutosConfirmacion ?? ''}
+                onChange={(e) => { setMinutosConfirmacion(e.target.value); setGuardado(false); }}
+              />
+            </div>
+            <div className="molde-acciones">
+              <Button onClick={guardarConfirmacion} disabled={guardandoConfirmacion}>
+                {guardandoConfirmacion ? t.comun.guardando : t.comun.guardar}
+              </Button>
             </div>
           </>
         )}

@@ -135,3 +135,21 @@ describe('el aviso al Cliente sin nada guardado', () => {
     }
   });
 });
+
+describe('el Paciente nunca queda solo', () => {
+  it('el relevo sin resolver no ofrece la casilla del Cliente: el aviso sale siempre, por plazo', () => {
+    const relevo = mensajeDelCatalogo('incidente_relevo_sin_resolver');
+    assert.equal(relevo.admite_cliente, false);
+    assert.equal(notificaClientePorDefecto(relevo), false);
+  });
+
+  it('el Egreso sin relevo y el Paciente sin Asistente no se apagan', () => {
+    for (const evento of ['egreso_sin_relevo', 'paciente_sin_asistente']) {
+      const mensaje = mensajeDelCatalogo(evento);
+      assert.ok(mensaje, evento);
+      assert.equal(sePuedeApagar(mensaje), false, evento);
+      assert.equal(mensaje.admite_whatsapp, true, evento);
+      assert.equal(mensaje.admite_cliente, false, evento);
+    }
+  });
+});

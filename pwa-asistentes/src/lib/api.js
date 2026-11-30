@@ -97,6 +97,8 @@ export const api = {
   misCoberturas: () => pedido('/coberturas'),
   objetarCobertura: (id) => pedido(`/coberturas/${id}/objecion`, { method: 'POST' }),
   turno_guardia: (id) => pedido(`/turnos-guardia/${id}`),
+  // Confirma que va al turno de guardia. Lo que vuelve es la hora que guardó la base.
+  confirmarAsistencia: (id) => pedido(`/confirmacion/turnos-guardia/${id}`, { method: 'POST' }),
   checkin: (id, datos) => pedido(`/turnos-guardia/${id}/checkin`, { method: 'POST', body: JSON.stringify(conElActo(datos)) }),
   checkout: (id, datos) => pedido(`/turnos-guardia/${id}/checkout`, { method: 'POST', body: JSON.stringify(conElActo(datos)) }),
   // Los dos actos de antes de llegar (pendiente #101). Son deliberados: los aprieta la persona,
@@ -117,6 +119,12 @@ export const api = {
   // El descanso adentro de un turno de guardia largo. No cierra nada ni descuenta nada: deja constancia.
   empezarDescanso: (id, datos) => pedido(`/turnos-guardia/${id}/descanso/empezar`, { method: 'POST', body: JSON.stringify(conElActo(datos)) }),
   terminarDescanso: (id, datos) => pedido(`/turnos-guardia/${id}/descanso/terminar`, { method: 'POST', body: JSON.stringify(conElActo(datos)) }),
+  // La señal de la aplicación abierta durante el turno de guardia, con la ubicación cuando toca.
+  // No va a la cola: una señal vieja no dice que la aplicación esté abierta ahora.
+  senalDePresencia: (id, datos) => pedido(`/turnos-guardia/${id}/senal-de-presencia`, { method: 'POST', body: JSON.stringify(datos ?? {}) }),
+  // La Salida con el Paciente: el aviso de que sale del domicilio con él, con el motivo, y la vuelta.
+  empezarSalidaConElPaciente: (id, datos) => pedido(`/turnos-guardia/${id}/salida-con-el-paciente/empezar`, { method: 'POST', body: JSON.stringify(conElActo(datos)) }),
+  terminarSalidaConElPaciente: (id, datos) => pedido(`/turnos-guardia/${id}/salida-con-el-paciente/terminar`, { method: 'POST', body: JSON.stringify(conElActo(datos)) }),
   // El pase de guardia (pendiente #113). Tres pedidos y ninguno más:
   //   - el código que este Asistente muestra cuando es él el que se va y llega el relevo;
   //   - el pedido de autorización, que aparece en el Panel con desde dónde y cuándo se pidió;

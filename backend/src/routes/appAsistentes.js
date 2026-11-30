@@ -70,9 +70,18 @@ import {
   registrarActividad,
 } from '../utils/registroDeActividad.js';
 import { cerrarLaSalidaDelSaliente, completarSiLlegoElReporte, ESTADO_SALIDA_SIN_REPORTE } from '../utils/salidaSinReporte.js';
+import { egresosAlEntrarConElCodigoDelCliente } from '../utils/egresoSinRelevo.js';
 import { cerrarElTurnoGuardia } from '../utils/cierreDelTurnoGuardia.js';
 import { alContestar, cerrarPorLlegadaDelTitular, zonaDelTurnoGuardia } from '../utils/convocatoriaDeRelevo.js';
 import { abrirRelevoPorAvisoDeDemora } from '../utils/revisarLlegadasDemoradas.js';
+import { motivosDeSalida, avisarAlClienteDeLaSalida, opcionesDeLosMotivosDeSalida } from '../utils/salidaConElPaciente.js';
+import {
+  aceptaronLaUbicacionEnElTurno,
+  anotarLaSenal,
+  CLASES_DE_ALARMA,
+  configuracionDeLaPresencia,
+  resolverLaAlarmaDelTurno,
+} from '../utils/presenciaDelTurnoGuardia.js';
 
 export const appAsistentesRouter = Router();
 
@@ -716,7 +725,7 @@ appAsistentesRouter.get('/turnos-guardia/:id', requiereRolAsistente, async (req,
   const db = clienteDelPedido(req);
   const { data, error } = await db
     .from('turnos_guardia')
-    .select('id, paciente_id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, modalidad, estado, salida_checkin_at, medio_transporte, checkin_at, checkout_at, salio_sin_reporte, reporte_llego_at')
+    .select('id, paciente_id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, modalidad, estado, salida_checkin_at, medio_transporte, checkin_at, checkout_at, salio_sin_reporte, reporte_llego_at, asistencia_confirmada_at')
     .eq('id', req.params.id)
     .eq('asistente_id', req.usuarioAsistente.asistenteId)
     .maybeSingle();
@@ -862,12 +871,38 @@ appAsistentesRouter.get('/turnos-guardia/:id', requiereRolAsistente, async (req,
     }
   }
 
+  // Con el turno de guardia en curso, la aplicación tiene que saber si manda la ubicación y cada
+  // cuánto, si hay una Salida con el Paciente abierta y qué motivos ofrecer para avisar una.
+  let presenciaDelTurno = null;
+  if (estaEnCurso(data)) {
+    const config = await configuracionDeLaPresencia(req.usuarioAsistente.prestadoraId);
+    const { data: salidaAbierta } = await db
+      .from('salidas_con_el_paciente')
+      .select('id, empezada_at, motivo_clave')
+      .eq('turno_guardia_id', data.id)
+      .is('terminada_at', null)
+      .maybeSingle();
+    let motivos = [];
+    try {
+      motivos = await opcionesDeLosMotivosDeSalida(db, req.usuarioAsistente.prestadoraId);
+    } catch (e) {
+      return responderError(res, e);
+    }
+    presenciaDelTurno = {
+      controlDeUbicacion: config?.control_de_ubicacion_en_el_turno_guardia === true,
+      minutosEntreControles: config?.minutos_entre_controles_de_ubicacion ?? null,
+      salidaAbierta: salidaAbierta ?? null,
+      motivosDeSalida: motivos,
+    };
+  }
+
   res.json({
     turno_guardia,
     tipo,
     tareas,
     extension,
     descansoAbierto: descansoAbierto ?? null,
+    presencia: presenciaDelTurno,
     pacientesConReporte: conReporte,
     // Se sigue mandando para las versiones de la aplicación que todavía no saben de la lista:
     // significa "ya está todo el trabajo del turno", que es lo que preguntaban.
@@ -942,6 +977,13 @@ async function salidaDelSaliente(turno_guardia, lat, lng) {
     await cerrarLaSalidaDelSaliente({ relevo: turno_guardia, lat, lng });
   } catch (err) {
     console.error('Error cerrando la salida del Asistente que deja la guardia:', err.message);
+  }
+  // Si el relevo entró con el código del Cliente, no encontró a nadie: a quien sigue figurando
+  // adentro se le anota el Egreso sin relevo. Tampoco hace fallar la llegada.
+  try {
+    await egresosAlEntrarConElCodigoDelCliente(turno_guardia);
+  } catch (err) {
+    console.error('Error anotando el Egreso sin relevo al entrar con el código del Cliente:', err.message);
   }
 }
 
@@ -1971,6 +2013,184 @@ appAsistentesRouter.post('/turnos-guardia/:id/descanso/terminar', requiereRolAsi
   }
 
   res.json({ ok: true, finAt: fin });
+});
+
+// ============================================================================
+// La presencia durante el turno de guardia y la Salida con el Paciente
+// ============================================================================
+
+/* Un turno de guardia en curso: llegada marcada, salida no. Fuera de ahí no hay presencia que
+   controlar ni salida que avisar. */
+function estaEnCurso(turno_guardia) {
+  return turno_guardia?.estado === 'activa' && Boolean(turno_guardia.checkin_at) && !turno_guardia.checkout_at;
+}
+
+/* Dentro o fuera del domicilio, contra el más cercano de los Pacientes del turno de guardia y con
+   la tolerancia de la Prestadora. `null` cuando no hay con qué medir: eso no es estar fuera. */
+async function dentroDelDomicilio(db, turno_guardia, lat, lng) {
+  let pacientes = await pacientesDeTurnoGuardia(db, turno_guardia.prestadora_id, turno_guardia, `id, cliente_id, ${FICHA_UBICACION}`);
+  pacientes = await pacientesConDomicilioDelDia(db, turno_guardia, pacientes);
+  const metros = pacientes
+    .filter((p) => p.lat != null && p.lng != null)
+    .map((p) => Math.round(distanciaMetros(lat, lng, p.lat, p.lng)));
+  if (metros.length === 0) return null;
+  const { data: config } = await db
+    .from('configuracion_ausencia_automatica')
+    .select('metros_tolerancia_checkin')
+    .maybeSingle();
+  return llegoAlDomicilio(Math.min(...metros), config);
+}
+
+/* La señal de la aplicación abierta, cada minuto, y la ubicación, cada tantos minutos como diga la
+   Prestadora. De la ubicación queda dentro o fuera y la hora; las coordenadas se borran al cerrar
+   el turno de guardia. Sin coordenadas, la señal vale igual. */
+appAsistentesRouter.post('/turnos-guardia/:id/senal-de-presencia', requiereRolAsistente, async (req, res) => {
+  const db = clienteDelPedido(req);
+  const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
+  if (!estaEnCurso(turno_guardia)) {
+    return res.status(404).json({ error: 'Turno de guardia no encontrado' });
+  }
+
+  const lat = Number(req.body?.lat);
+  const lng = Number(req.body?.lng);
+  const conCoordenadas = req.body?.lat != null && req.body?.lng != null && Number.isFinite(lat) && Number.isFinite(lng);
+
+  try {
+    let dentro = null;
+    let conConsentimiento = false;
+    if (conCoordenadas) {
+      const aceptaron = await aceptaronLaUbicacionEnElTurno(db, turno_guardia.prestadora_id, [turno_guardia.asistente_id]);
+      conConsentimiento = aceptaron.has(turno_guardia.asistente_id);
+      if (conConsentimiento) dentro = await dentroDelDomicilio(db, turno_guardia, lat, lng);
+    }
+    const ubicacionRegistrada = await anotarLaSenal({
+      prestadoraId: turno_guardia.prestadora_id,
+      turnoGuardiaId: turno_guardia.id,
+      dentro,
+      lat: dentro === null ? null : lat,
+      lng: dentro === null ? null : lng,
+      conConsentimiento,
+    });
+    res.json({ ok: true, ubicacionRegistrada });
+  } catch (e) {
+    return responderError(res, e);
+  }
+});
+
+appAsistentesRouter.post('/turnos-guardia/:id/salida-con-el-paciente/empezar', requiereRolAsistente, async (req, res) => {
+  const db = clienteDelPedido(req);
+  const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
+  if (!estaEnCurso(turno_guardia)) {
+    return res.status(404).json({ error: 'Turno de guardia no encontrado' });
+  }
+
+  const clienteUuid = identificadorDelTelefono(req.body);
+  const yaEstaba = await filaDeEsteMensaje({
+    db,
+    tabla: 'salidas_con_el_paciente',
+    prestadoraId: turno_guardia.prestadora_id,
+    turnoGuardiaId: turno_guardia.id,
+    clienteUuid,
+    campos: 'id, empezada_at, motivo_clave',
+  });
+  if (yaEstaba) {
+    return res.json({ ok: true, yaRegistrado: true, salida: yaEstaba });
+  }
+
+  const motivoClave = typeof req.body?.motivo_clave === 'string' ? req.body.motivo_clave.trim() : '';
+  let motivos;
+  try {
+    motivos = await motivosDeSalida(db, turno_guardia.prestadora_id, 'es-AR');
+  } catch (e) {
+    return responderError(res, e);
+  }
+  if (!motivos.some((m) => m.clave === motivoClave)) {
+    return res.status(400).json({ error: 'Motivo de salida no válido' });
+  }
+
+  // Una salida abierta por otro camino no se duplica: el Asistente ya está afuera con el Paciente.
+  const { data: abierta } = await db
+    .from('salidas_con_el_paciente')
+    .select('id, empezada_at, motivo_clave')
+    .eq('prestadora_id', turno_guardia.prestadora_id)
+    .eq('turno_guardia_id', turno_guardia.id)
+    .is('terminada_at', null)
+    .maybeSingle();
+  if (abierta) {
+    return res.json({ ok: true, yaRegistrado: true, salida: abierta });
+  }
+
+  const { data: salida, error } = await db
+    .from('salidas_con_el_paciente')
+    .insert({
+      prestadora_id: turno_guardia.prestadora_id,
+      turno_guardia_id: turno_guardia.id,
+      registrado_por: req.usuarioAsistente.id,
+      motivo_clave: motivoClave,
+      empezada_at: horaDelHecho(req.body?.ocurrido_at),
+      cliente_uuid: clienteUuid,
+    })
+    .select('id, empezada_at, motivo_clave')
+    .maybeSingle();
+  if (error) {
+    return responderError(res, error);
+  }
+
+  await resolverLaAlarmaDelTurno(turno_guardia.prestadora_id, turno_guardia.id, CLASES_DE_ALARMA.FUERA_SIN_AVISO);
+  await avisarAlClienteDeLaSalida({ prestadoraId: turno_guardia.prestadora_id, turnoGuardia: turno_guardia, motivoClave });
+  res.json({ ok: true, salida });
+});
+
+appAsistentesRouter.post('/turnos-guardia/:id/salida-con-el-paciente/terminar', requiereRolAsistente, async (req, res) => {
+  const db = clienteDelPedido(req);
+  const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
+  if (!turno_guardia) {
+    return res.status(404).json({ error: 'Turno de guardia no encontrado' });
+  }
+
+  const finAt = horaDelHecho(req.body?.ocurrido_at);
+
+  // El reenvío de una vuelta que ya llegó encuentra la salida cerrada: se lo reconoce antes.
+  const clienteUuid = identificadorDelTelefono(req.body);
+  const yaCerrada = await filaDeEsteMensaje({
+    db,
+    tabla: 'salidas_con_el_paciente',
+    prestadoraId: turno_guardia.prestadora_id,
+    turnoGuardiaId: turno_guardia.id,
+    clienteUuid,
+    columna: 'cliente_uuid_fin',
+    campos: 'id, terminada_at',
+  });
+  if (yaCerrada) {
+    return res.json({ ok: true, yaRegistrado: true, terminadaAt: yaCerrada.terminada_at });
+  }
+
+  const { data: abierta } = await db
+    .from('salidas_con_el_paciente')
+    .select('id, empezada_at')
+    .eq('prestadora_id', turno_guardia.prestadora_id)
+    .eq('turno_guardia_id', turno_guardia.id)
+    .is('terminada_at', null)
+    .maybeSingle();
+  if (!abierta) {
+    return res.status(404).json({ error: 'No hay una salida abierta' });
+  }
+
+  // Un reloj del teléfono anterior a la salida rompería la restricción de la base: vale el de acá.
+  const fin = new Date(finAt) >= new Date(abierta.empezada_at) ? finAt : new Date().toISOString();
+
+  const { error } = await db
+    .from('salidas_con_el_paciente')
+    .update({ terminada_at: fin, cliente_uuid_fin: clienteUuid })
+    .eq('id', abierta.id)
+    .eq('prestadora_id', turno_guardia.prestadora_id);
+  if (error) {
+    return responderError(res, error);
+  }
+
+  await resolverLaAlarmaDelTurno(turno_guardia.prestadora_id, turno_guardia.id, CLASES_DE_ALARMA.SALIDA_EXCEDIDA);
+  await avisarAlClienteDeLaSalida({ prestadoraId: turno_guardia.prestadora_id, turnoGuardia: turno_guardia, vuelta: true });
+  res.json({ ok: true, terminadaAt: fin });
 });
 
 // ============================================================================

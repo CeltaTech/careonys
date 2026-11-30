@@ -435,7 +435,7 @@ Esa función está en las policies de las tablas de Asistentes —entre otras `a
 `verificaciones_asistente`, `ausencias`, `turnos_guardia_cobertura`, `certificados`, `incidentes_relevo`,
 `turnos_guardia_tracking_gps` y `reportes`—. Las tablas que cuelgan de una guardia —`turnos_guardia`,
 `series_turnos_guardia`, `extensiones_de_turno_guardia`, `turno_guardia_comprobaciones`,
-`incidentes_turno_guardia_sin_cubrir`, `excepciones_familiar_relevo` y `consentimientos_paciente_solo`—
+`incidentes_turno_guardia_sin_cubrir`, `excepciones_de_relevo` y `consentimientos_paciente_solo`—
 usan `interno.coordinador_alcanza_turno_guardia(asistente_id)`, que además alcanza la guardia que todavía
 no tiene Asistente. Van en policies separadas de las de administración, que Postgres combina con OR
 al ser ambas permisivas. Una alarma que llega a todos los Coordinadores abre una vía más, aparte de

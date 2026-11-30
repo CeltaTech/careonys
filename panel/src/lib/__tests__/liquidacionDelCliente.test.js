@@ -109,6 +109,34 @@ describe('por hora', () => {
     expect(r.renglones.map((x) => x.cantidad)).toEqual([4, 4]);
     expect(r.total).toBe(80);
   });
+
+
+  it('las Horas no cubiertas van en su propio renglón, al mismo precio, y se reparten entre los Pacientes', () => {
+    const r = calcularLiquidacionDelCliente({
+      periodo: PERIODO,
+      medicion: 'hora',
+      prestaciones: [prestacion({ precio_final: 10 }), prestacion({ id: 'pre-2', paciente_id: 'pac-2', precio_final: 10 })],
+      turnos_guardia: [turno_guardia('2026-11-02', { horas: 6, horas_no_cubiertas: 2, horas_programadas: 8, pacientes: ['pac-1', 'pac-2'] })],
+    });
+    expect(r.renglones.map((x) => [x.concepto, x.cantidad])).toEqual([
+      ['medido', 3],
+      ['no_cubierto', 1],
+      ['medido', 3],
+      ['no_cubierto', 1],
+    ]);
+    expect(r.total).toBe(80);
+  });
+
+  it('sin Horas no cubiertas no sale ningún renglón para ellas', () => {
+    const r = calcularLiquidacionDelCliente({
+      periodo: PERIODO,
+      medicion: 'hora',
+      prestaciones: [prestacion({ precio_final: 10 })],
+      turnos_guardia: [turno_guardia('2026-11-02', { horas: 6, horas_programadas: 8 })],
+    });
+    expect(r.renglones.map((x) => x.concepto)).toEqual(['medido']);
+    expect(r.total).toBe(60);
+  });
 });
 
 describe('por día de guardia', () => {
@@ -391,5 +419,23 @@ describe('qué condiciones se muestran con cada medición', () => {
 
   it('por día de guardia no hay adicional ni descuento: sólo lo cancelado por el Cliente', () => {
     expect(CONDICIONES_DE_CADA_MEDICION.dia_de_guardia).toEqual(['cobra_cancelada_por_el_cliente']);
+  });
+});
+
+describe('las horas cobradas y el horario programado', () => {
+  it('con las horas cubiertas, la hora extra se sigue valuando por el horario programado', () => {
+    const r = calcularLiquidacionDelCliente({
+      periodo: PERIODO,
+      medicion: 'pactado_mas_excedente',
+      prestaciones: [prestacion()],
+      turnos_guardia: [
+        turno_guardia('2026-11-02'),
+        turno_guardia('2026-11-09'),
+        turno_guardia('2026-11-16'),
+        turno_guardia('2026-11-23', { horas: 6, horas_programadas: 8, horas_extra: 2 }),
+      ],
+    });
+    const extra = r.renglones.find((x) => x.unidad === 'hora_extra');
+    expect(extra).toMatchObject({ cantidad: 2, precio_unitario: 31.25, monto: 62.5 });
   });
 });

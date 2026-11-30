@@ -29,6 +29,7 @@ import {
 } from './facturaDelPeriodo.js';
 import { condicionDe, condicionesDe } from './condicionesDelCliente.js';
 import { horasEntre } from './horasDeTurnoGuardia.js';
+import { horasAInformarOCobrar, QUE_SE_ELIGE } from './eleccionesDeHoras.js';
 import { hoyEnLaPrestadora, momentoEnLaZona, zonaDeLaPrestadora } from './relojDeLaPrestadora.js';
 import { sumarDias } from './fechas.js';
 import { comoSeFactura } from './reporteTardio.js';
@@ -186,7 +187,7 @@ export async function generarFacturasDelTramo({ req, prestadoraId, tramo, vencim
   if (serviciosConPeriodos.length > 0) {
     const columnas =
       'id, fecha, servicio_id, estado, cancelacion_origen, hora_inicio, hora_fin, dias_hasta_el_fin, horas_extra, '
-      + 'salio_sin_reporte, reporte_llego_at, factura_espera_el_reporte, turno_guardia_pacientes(paciente_id)';
+      + 'checkin_at, checkout_at, salio_sin_reporte, reporte_llego_at, factura_espera_el_reporte, turno_guardia_pacientes(paciente_id)';
     const [delTramo, tardios] = await Promise.all([
       db
         .from('turnos_guardia')
@@ -207,19 +208,40 @@ export async function generarFacturasDelTramo({ req, prestadoraId, tramo, vencim
     ]);
     if (delTramo.error) throw fallaDeLaBase(delTramo.error);
     if (tardios.error) throw fallaDeLaBase(tardios.error);
-    turnos_guardia = [...(delTramo.data || []), ...(tardios.data || [])].map((g) => ({
+
+    // Qué horas se le cobran al Cliente: cada turno de guardia usa la elección que regía su día, así
+    // una factura reemitida da el mismo número. Sin ninguna rige la de fábrica, las cubiertas. La
+    // elección mide sólo el turno de guardia que se prestó: el ausente y el cancelado se descuentan
+    // o se cobran por su horario programado, como siempre.
+    const { data: elecciones, error: errorElecciones } = await db
+      .from('elecciones_de_horas')
+      .select('que_se_elige, opcion, minutos_tolerancia, rige_desde')
+      .eq('que_se_elige', QUE_SE_ELIGE.COBRO_CLIENTE);
+    if (errorElecciones) throw fallaDeLaBase(errorElecciones);
+
+    turnos_guardia = [...(delTramo.data || []), ...(tardios.data || [])].map((g) => {
+      const fecha = String(g.fecha).slice(0, 10);
+      const programadas = horasEntre(g.hora_inicio, g.hora_fin, g.dias_hasta_el_fin);
+      const prestado = g.estado === 'completada' || g.estado === 'salida_sin_reporte';
+      const cobro = prestado
+        ? horasAInformarOCobrar({ ...g, fecha }, zona, elecciones || [], QUE_SE_ELIGE.COBRO_CLIENTE)
+        : { horas: programadas, horas_no_cubiertas: 0 };
+      return {
       id: g.id,
-      fecha: String(g.fecha).slice(0, 10),
+      fecha,
       servicio_id: g.servicio_id,
       estado: g.estado,
       cancelacion_origen: g.cancelacion_origen ?? null,
-      horas: horasEntre(g.hora_inicio, g.hora_fin, g.dias_hasta_el_fin),
+      horas: cobro.horas,
+      horas_programadas: programadas,
+      horas_no_cubiertas: cobro.horas_no_cubiertas,
       horas_extra: Number(g.horas_extra) || 0,
       pacientes: (g.turno_guardia_pacientes || []).map((gp) => gp.paciente_id),
       salio_sin_reporte: g.salio_sin_reporte === true,
       reporte_llego_at: g.reporte_llego_at ?? null,
       factura_espera_el_reporte: g.factura_espera_el_reporte === true,
-    }));
+      };
+    });
   }
 
   // Lo ya facturado que toca estas fechas: una parte que se superpone con una factura del mismo

@@ -7,6 +7,7 @@ import { fechaDelMomento, textoDelDia, textoDelHorario } from '../../lib/horario
 import { textoDePacientes } from '../../lib/pacientesDeTurnoGuardia';
 import { TRAMOS, cargarPaginaDeTurnosGuardia } from '../../lib/turnosGuardiaDelAsistente';
 import { cargarFaltasDelAsistente } from '../../lib/faltasDelAsistente';
+import { cargarEgresosDelAsistente } from '../../lib/egresosSinRelevo';
 import { fechaVisible } from '../../lib/fechaVisible';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { Alert } from '../../components/ui/Alert';
@@ -207,6 +208,77 @@ export function FaltasDelAsistente({ asistenteId }) {
   );
 }
 
+/* Los Egresos sin relevo del Asistente: las veces que se fue del domicilio sin que llegara quien
+   lo releva. Se llenan solos y no se borran. Cada renglón dice cómo se supo y si alguien del Panel
+   ya lo atendió. Sin ninguno, el bloque no se dibuja. No hay ninguna sanción: es para que la
+   Prestadora lo vea. */
+export function EgresosDelAsistente({ asistenteId }) {
+  const { t, locale } = useLocale();
+  const [filas, setFilas] = useState([]);
+  const [estado, setEstado] = useState('cargando');
+  const [error, setError] = useState(null);
+
+  const cargar = useCallback(async () => {
+    setEstado('cargando');
+    setError(null);
+    try {
+      setFilas(await cargarEgresosDelAsistente(asistenteId));
+      setEstado('listo');
+    } catch (err) {
+      setError(mensajeDeError(err, t));
+      setEstado('error');
+    }
+  }, [asistenteId, t]);
+
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
+  const te = t.asistentes.egresos;
+  if (estado === 'cargando' || (estado === 'listo' && filas.length === 0)) return null;
+
+  return (
+    <section className="panel-tarjeta tarjeta-desplazable">
+      <div className="panel-tarjeta-titulo">
+        <h2>{te.titulo}</h2>
+      </div>
+      <EstadoLista
+        estado={estado}
+        error={error}
+        recargar={cargar}
+      >
+        <table className="panel-tabla">
+          <thead>
+            <tr>
+              <th>{te.col_fecha}</th>
+              <th>{te.col_paciente}</th>
+              <th>{te.col_origen}</th>
+              <th>{te.col_atendido}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map((f) => (
+              <tr key={f.id}>
+                <td>
+                  <b>{fechaVisible(fechaDelMomento(f.detectado_at), locale)}</b>{' '}
+                  {horaDelMomento(f.detectado_at, locale)}
+                </td>
+                <td>{textoDePacientes(f.pacientes_nombres, t.turnos_guardia.pacientes_y_mas)}</td>
+                <td>{t.continuidad[`egresos_origen_${f.origen}`] ?? t.continuidad.egresos_origen_desconocido}</td>
+                <td>
+                  {f.atendido_at
+                    ? fechaVisible(fechaDelMomento(f.atendido_at), locale)
+                    : <span className={claseBadgeTono(TONO.ATENCION)}>{te.sin_atender}</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </EstadoLista>
+    </section>
+  );
+}
+
 export function TurnosGuardiaTab({ asistente }) {
   const { t } = useLocale();
   const th = t.asistentes.historial;
@@ -225,6 +297,7 @@ export function TurnosGuardiaTab({ asistente }) {
         mensajeVacio={th.sin_anteriores}
       />
       <FaltasDelAsistente asistenteId={asistente.id} />
+      <EgresosDelAsistente asistenteId={asistente.id} />
     </>
   );
 }

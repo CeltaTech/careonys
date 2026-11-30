@@ -37,9 +37,13 @@ export async function revisarNotificacionesCoordinador() {
 
 // Las emergencias no van en la vuelta de cinco minutos: tienen la suya, cada minuto
 // (`server.js`). Con la de cinco, una emergencia que la Prestadora pidió repetir cada minuto se
-// repetía igual cada cinco.
+// repetía igual cada cinco. El Egreso sin relevo va en esta misma vuelta: insiste al ritmo de las
+// emergencias, porque el Paciente puede estar solo.
 export async function revisarEmergenciasSinTomar() {
-  await recorrerLasConfiguraciones(revisarEmergencias);
+  await recorrerLasConfiguraciones(async (config, ahora, idioma, reglaDeLasTomas) => {
+    await revisarEmergencias(config, ahora, idioma, reglaDeLasTomas);
+    await revisarEgresos(config, ahora, idioma);
+  });
 }
 
 async function recorrerLasConfiguraciones(revisar) {
@@ -362,7 +366,7 @@ const TURNO_GUARDIA_QUE_NO_SE_PUDO_LEER = { fecha: '—', horaInicio: '—', hor
 // La Prestadora es obligatoria y va primero: una lista de identificadores no dice de quién es cada
 // uno, y preguntar por ellos sin nombrarla alcanzaría turnos de guardia de otra Organización
 // (`celtatech\CLAUDE.md` §5).
-async function datosDeLosTurnosGuardia(prestadoraId, turnoGuardiaIds, zona) {
+export async function datosDeLosTurnosGuardia(prestadoraId, turnoGuardiaIds, zona) {
   const ids = [...new Set((turnoGuardiaIds ?? []).filter(Boolean))];
   const mapa = new Map();
   if (ids.length === 0) return mapa;
@@ -390,11 +394,18 @@ async function datosDeLosTurnosGuardia(prestadoraId, turnoGuardiaIds, zona) {
   }
 
   for (const turno_guardia of turnos_guardia ?? []) {
+    let inicio = null;
+    try {
+      inicio = momentoEnLaZona(turno_guardia.fecha, turno_guardia.hora_inicio, zona);
+    } catch {
+      inicio = null;
+    }
     mapa.set(turno_guardia.id, {
       fecha: turno_guardia.fecha,
       horaInicio: turno_guardia.hora_inicio,
       horaFin: turno_guardia.hora_fin,
       pacientes: (pacientesPorTurnoGuardia.get(turno_guardia.id) ?? []).map((p) => p.nombre),
+      inicio,
       fin: finDelTurnoGuardia(turno_guardia, zona),
       coordinadorId: coordinadorDeCadaServicio.get(turno_guardia.servicio_id) ?? null,
     });
@@ -625,7 +636,7 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
 
   const { data: incidentes, error } = await supabase
     .from('incidentes_relevo')
-    .select('id, turno_guardia_entrante_id, nivel_actual, iniciado_at, ultima_notificacion_at, veces_notificado, backup_notificado_at, fase_automatica_notificada_at')
+    .select('id, turno_guardia_entrante_id, nivel_actual, iniciado_at, ultima_notificacion_at, veces_notificado, backup_notificado_at, fase_automatica_notificada_at, cliente_avisado_at')
     .eq('prestadora_id', prestadoraId)
     .is('resuelto_at', null);
 
@@ -666,6 +677,19 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
       return;
     }
 
+    // El aviso al Cliente sale aunque alguien haya tomado la alarma: tomarla no es resolverla.
+    await avisarAlClienteSiVencioElPlazo({
+      tabla: 'incidentes_relevo',
+      prestadoraId,
+      alarma: incidente,
+      turnoGuardiaId: incidente.turno_guardia_entrante_id,
+      desde: desdeCuandoNoVino(incidente, turno_guardia),
+      minutos: config.minutos_aviso_cliente_no_vino,
+      ahora,
+      evento: 'incidente_relevo_sin_resolver',
+      textos: mensajeDelSistema('incidente_relevo_cliente', idioma, turno_guardia),
+    });
+
     if (tomadas.has(incidente.id)) return;
     const minutosPremura = (ahora.getTime() - new Date(incidente.iniciado_at).getTime()) / 60_000;
     const intervalo = intervaloParaPremura(umbrales, minutosPremura);
@@ -684,16 +708,6 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
       const mensaje = mensajeDelSistema('incidente_relevo_sin_resolver', idioma, { ...turno_guardia, minutos: minutosPremura });
       await notificarCoordinador({ evento: 'incidente_relevo_sin_resolver', prestadoraId, ...mensaje });
       await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
-
-      // Al Cliente le llega su propio mensaje, no el de quien coordina: son dos personas
-      // distintas mirando el mismo hecho, y al Cliente no le corresponde nada de adentro.
-      await notificarClienteSiCorresponde({
-        evento: 'incidente_relevo_sin_resolver',
-        prestadoraId,
-        turnoGuardiaId: incidente.turno_guardia_entrante_id,
-        textos: mensajeDelSistema('incidente_relevo_cliente', idioma, turno_guardia ?? TURNO_GUARDIA_QUE_NO_SE_PUDO_LEER),
-        idioma,
-      });
     }
 
     if (
@@ -755,7 +769,7 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
       //
       // Si la búsqueda falla entera, el mensaje a quien coordina sale igual. Es lo único que impide
       // que un incidente se quede esperando en silencio a un proceso que no pudo hacer nada.
-      let loQueSeHizo = { contactados: 0, sinNivel: false, sinOrden: false, quedaElFamiliar: false };
+      let loQueSeHizo = { contactados: 0, sinNivel: false, sinOrden: false };
       try {
         loQueSeHizo = await correrFaseAutomatica({ incidente, prestadoraId, idioma });
       } catch (err) {
@@ -778,21 +792,124 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
   });
 }
 
+// Desde cuándo cuenta el plazo del Asistente que no vino: desde que se abrió el pedido de relevo,
+// pero nunca antes de la hora en que el turno de guardia empezaba. El pedido puede abrirse antes,
+// cuando el titular avisa que se demora, y hasta esa hora el Paciente no está solo.
+export function desdeCuandoNoVino(incidente, turno_guardia) {
+  const abierto = incidente?.iniciado_at ? new Date(incidente.iniciado_at) : null;
+  const inicio = turno_guardia?.inicio instanceof Date ? turno_guardia.inicio : null;
+  if (!abierto || Number.isNaN(abierto.getTime())) return inicio;
+  if (!inicio || Number.isNaN(inicio.getTime())) return abierto;
+  return abierto > inicio ? abierto : inicio;
+}
+
+// Si ya venció el plazo del aviso al Cliente. Sin plazo cargado no vence nunca: la configuración
+// del relevo está sin confirmar y la Prestadora no puede asignar turnos de guardia. El cero vale y
+// quiere decir «en el momento».
+export function vencioElPlazoDelCliente({ desde, minutos, ahora }) {
+  if (minutos === null || minutos === undefined || minutos === '') return false;
+  const plazo = Number(minutos);
+  if (!Number.isFinite(plazo) || plazo < 0) return false;
+  if (!(desde instanceof Date) || Number.isNaN(desde.getTime())) return false;
+  return ahora.getTime() >= desde.getTime() + plazo * MS_POR_MINUTO;
+}
+
+// El aviso al Cliente de una alarma que nadie resolvió a tiempo. Sale una sola vez por alarma, y
+// la Prestadora no lo apaga: vencido su plazo, el Cliente se entera. Se anota antes de mandarlo,
+// por la misma razón que los demás avisos (`anotarElAviso`).
+async function avisarAlClienteSiVencioElPlazo({ tabla, prestadoraId, alarma, turnoGuardiaId, desde, minutos, ahora, evento, textos }) {
+  if (alarma.cliente_avisado_at) return;
+  if (!vencioElPlazoDelCliente({ desde, minutos, ahora })) return;
+  const anotado = await anotarElAviso({
+    tabla,
+    prestadoraId,
+    id: alarma.id,
+    columna: 'cliente_avisado_at',
+    anterior: null,
+    cambios: { cliente_avisado_at: ahora.toISOString() },
+  });
+  if (!anotado) return;
+  await avisarAlCliente({ evento, prestadoraId, turnoGuardiaId, textos });
+}
+
+// El Asistente que se fue sin que llegara el relevo insiste al Coordinador al ritmo de las
+// emergencias, hasta que alguien lo atiende en el Panel, y al vencer su plazo le avisa al
+// Cliente. El que anotó el relevo al entrar con el código del Cliente no insiste ni avisa al
+// Cliente: el relevo ya está en el domicilio, y el Coordinador recibió su aviso al anotarse.
+async function revisarEgresos(config, ahora, idioma) {
+  const { prestadora_id: prestadoraId } = config;
+
+  const { data: egresos, error } = await supabase
+    .from('egresos_sin_relevo')
+    .select('id, turno_guardia_id, origen, detectado_at, cliente_avisado_at, ultima_notificacion_at, veces_notificado')
+    .eq('prestadora_id', prestadoraId)
+    .is('atendido_at', null)
+    .neq('origen', 'relevo_sin_nadie');
+
+  if (error) {
+    console.error(`Error consultando egresos_sin_relevo (prestadora ${prestadoraId}):`, error.message);
+    return;
+  }
+  if (!egresos?.length) return;
+
+  const turnos_guardia = await datosDeLosTurnosGuardia(prestadoraId, egresos.map((e) => e.turno_guardia_id), config.zona);
+
+  await unaPorUna(egresos, 'egreso sin relevo', async (egreso) => {
+    const turno_guardia = turnos_guardia.get(egreso.turno_guardia_id) ?? TURNO_GUARDIA_QUE_NO_SE_PUDO_LEER;
+
+    await avisarAlClienteSiVencioElPlazo({
+      tabla: 'egresos_sin_relevo',
+      prestadoraId,
+      alarma: egreso,
+      turnoGuardiaId: egreso.turno_guardia_id,
+      desde: new Date(egreso.detectado_at),
+      minutos: config.minutos_aviso_cliente_se_fue,
+      ahora,
+      evento: 'egreso_sin_relevo',
+      textos: mensajeDelSistema('egreso_sin_relevo_cliente', idioma, turno_guardia),
+    });
+
+    const minutosPremura = (ahora.getTime() - new Date(egreso.detectado_at).getTime()) / 60_000;
+    const intervalo = intervaloDeEmergencia(config, minutosPremura);
+    if (
+      necesitaNotificar({ ultimaNotificacionAt: egreso.ultima_notificacion_at, intervaloMinutos: intervalo, ahora })
+      && await anotarElAviso({
+        tabla: 'egresos_sin_relevo',
+        prestadoraId,
+        id: egreso.id,
+        columna: 'ultima_notificacion_at',
+        anterior: egreso.ultima_notificacion_at,
+        cambios: { ultima_notificacion_at: ahora.toISOString(), veces_notificado: (egreso.veces_notificado ?? 0) + 1 },
+      })
+    ) {
+      const mensaje = mensajeDelSistema('egreso_sin_relevo', idioma, { ...turno_guardia, origen: egreso.origen });
+      await notificarCoordinador({ evento: 'egreso_sin_relevo', prestadoraId, ...mensaje });
+      await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
+    }
+  });
+}
+
 // "Ausente sin relevo previo" es una alerta crítica: a diferencia del respaldo de mensajes de
 // rutina (revisarRecordatoriosPush.js), acá va push + WhatsApp a la vez, nunca uno de respaldo
-// del otro. Apagado por defecto: cada
-// Prestadora decide si su política es avisarle al Cliente o no (algunas prefieren no
-// alarmarla si el incidente se resuelve internamente sin que llegue a necesitar su
-// intervención) — CLAUDE.md §2, "configuración sobre programación".
+// del otro. Para los eventos que lo admiten, cada Prestadora decide si se le avisa al Cliente.
 //
 // SIRVE A MÁS DE UN EVENTO. La jornada que quedó abierta y la salida sin entrada le importan al
 // Cliente por el mismo motivo que el relevo que no llegó: es su Paciente el que quedó del otro
 // lado. Lo que cambia entre un evento y otro es el texto y qué turno de guardia se mira; a quién se le
 // avisa, por qué canales y con qué condición se decide una sola vez, acá.
-async function notificarClienteSiCorresponde({ evento, prestadoraId, turnoGuardiaId, textos, idioma }) {
+async function notificarClienteSiCorresponde({ evento, prestadoraId, turnoGuardiaId, textos }) {
   const config = await configuracionEvento(evento, prestadoraId);
   if (!(config?.notificar_cliente ?? notificaClientePorDefecto(evento))) return;
+  await avisarAlCliente({ evento, prestadoraId, turnoGuardiaId, textos, config });
+}
+
+// El aviso a los Clientes de los Pacientes de un turno de guardia, sin preguntar si la Prestadora
+// lo quiere: quien llama ya lo decidió. Llega siempre al teléfono; por WhatsApp, sólo si la
+// Prestadora tiene el canal y la plantilla aprobada del evento, porque sin plantilla no hay forma
+// de empezar una conversación.
+export async function avisarAlCliente({ evento, prestadoraId, turnoGuardiaId, textos, config: configDelEvento }) {
   if (!textos?.titulo || !textos?.cuerpo) return;
+  const config = configDelEvento ?? await configuracionEvento(evento, prestadoraId);
 
   const { data: turno_guardia } = await supabase
     .from('turnos_guardia')

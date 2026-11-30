@@ -4,22 +4,27 @@ import { llegadaEstimadaDeTurnosGuardia } from './estimarLlegadaDeTurnoGuardia.j
 import {
   FUENTE_CALCULO_LLEGADA_TARDIA,
   FUENTE_SIN_AVISO_NI_SALIDA,
+  FUENTE_SIN_CONFIRMACION_PREVIA,
 } from './fuentesAlertaTemprana.js';
+import { faltaLaConfirmacion, minutosDeConfirmacionPrevia } from './confirmacionPrevia.js';
 import { diaEnLaZona, inicioDeTurnoGuardiaEnLaZona, zonaDeLaPrestadora } from './relojDeLaPrestadora.js';
 import { abrirPedidoDeRelevo } from './marcarAusente.js';
 import { avanzarConvocatoria } from './convocatoriaDeRelevo.js';
 
 // Lo que el sistema anota solo cuando nadie apretó nada (pendiente #101).
 //
-// QUÉ HACE Y QUÉ NO. Anota dos situaciones distintas, cada una con su propio código de origen:
+// QUÉ HACE Y QUÉ NO. Anota tres situaciones distintas, cada una con su propio código de origen:
 //
 //   1. `calculo_llegada_tardia` — hay marca de salida, y la cuenta de la hora estimada de llegada
 //      pasa la hora de inicio más el margen que configuró la Prestadora. Es la que da minutos de
 //      anticipación de verdad: se detecta apenas la persona sale, mucho antes de la hora de inicio.
 //   2. `sin_aviso_ni_salida` — pasó la hora de inicio con su margen y no hay nada: ni llegada, ni
 //      marca de salida, ni aviso de demora de ninguna clase.
+//   3. `sin_confirmacion_previa` — llegó el plazo que fijó la Prestadora para confirmar y el
+//      Asistente no confirmó que va, ni marcó la salida. Se mira hasta la hora de inicio; las
+//      fechas salen de `confirmacionPrevia.js`.
 //
-// NINGUNA DE LAS DOS ES EL AVISO DE UNA PERSONA, y por eso no se guardan con el código de los
+// NINGUNA DE LAS TRES ES EL AVISO DE UNA PERSONA, y por eso no se guardan con el código de los
 // avisos. Quien apretó «voy demorado» hizo algo, y ese acto no se puede confundir después con una
 // cuenta que sacó una máquina. Son registros separados que no se mezclan nunca.
 //
@@ -93,12 +98,12 @@ async function revisarPrestadora(prestadoraId, ahora, zona) {
   }
   const minutosTolerados = minutosDeDemoraTolerados(niveles);
 
-  // Cada una de las dos alertas se enciende o se apaga en la configuración de la Prestadora. Una
+  // Cada una de las tres alertas se enciende o se apaga en la configuración de la Prestadora. Una
   // apagada no se anota y por lo tanto no le avisa a nadie. Si no se pudo leer, se sigue como
   // encendida: la base vuelve a mirar el interruptor al anotar y rechaza la apagada, así que el
   // error no puede hacer que se anote una que la Prestadora apagó.
-  const encendidas = await alertasEncendidas(prestadoraId);
-  if (!encendidas.has(FUENTE_CALCULO_LLEGADA_TARDIA) && !encendidas.has(FUENTE_SIN_AVISO_NI_SALIDA)) return;
+  const { encendidas, minutosConfirmacion } = await alertasEncendidas(prestadoraId);
+  if (encendidas.size === 0) return;
 
   // El filtro por `fecha` es sólo para no traerse la agenda entera; la cuenta fina se hace
   // después contra la hora de inicio, que la base guarda en otra columna.
@@ -163,6 +168,7 @@ async function revisarPrestadora(prestadoraId, ahora, zona) {
       ahora,
       minutosTolerados,
       llegadaEstimada,
+      minutosConfirmacion,
     });
     if (!fuente || anotadas.fuentes.has(fuente) || !encendidas.has(fuente)) continue;
 
@@ -183,7 +189,7 @@ async function revisarPrestadora(prestadoraId, ahora, zona) {
 
 /** Lo que hace falta del turno para estimar el viaje desde el último punto conocido. */
 const COLUMNAS_DEL_VIAJE =
-  'id, paciente_id, fecha, hora_inicio, salida_checkin_at, salida_lat, salida_lng, ubicacion_actual_lat, ubicacion_actual_lng, ubicacion_actual_at';
+  'id, paciente_id, fecha, hora_inicio, salida_checkin_at, salida_lat, salida_lng, ubicacion_actual_lat, ubicacion_actual_lng, ubicacion_actual_at, asistencia_confirmada_at';
 
 /**
  * El turno tal como lo necesita la cuenta del viaje, desde el último punto conocido.
@@ -270,11 +276,14 @@ export async function abrirRelevoPorAvisoDeDemora({ prestadoraId, turnoGuardiaId
   }
 }
 
-/** Cuáles de las dos alertas de este proceso tiene encendidas la Prestadora. Sin fila, las dos. */
+/**
+ * Cuáles de las tres alertas de este proceso tiene encendidas la Prestadora, y su plazo para
+ * confirmar. Sin fila, las tres encendidas y el plazo de fábrica.
+ */
 async function alertasEncendidas(prestadoraId) {
   const { data, error } = await supabase
     .from('configuracion_escalada_coordinador')
-    .select('alerta_llegada_tardia_activa, alerta_sin_aviso_ni_salida_activa')
+    .select('alerta_llegada_tardia_activa, alerta_sin_aviso_ni_salida_activa, alerta_sin_confirmacion_activa, minutos_confirmacion_previa')
     .eq('prestadora_id', prestadoraId)
     .maybeSingle();
   if (error) {
@@ -283,16 +292,17 @@ async function alertasEncendidas(prestadoraId) {
   const encendidas = new Set();
   if (error || data?.alerta_llegada_tardia_activa !== false) encendidas.add(FUENTE_CALCULO_LLEGADA_TARDIA);
   if (error || data?.alerta_sin_aviso_ni_salida_activa !== false) encendidas.add(FUENTE_SIN_AVISO_NI_SALIDA);
-  return encendidas;
+  if (error || data?.alerta_sin_confirmacion_activa !== false) encendidas.add(FUENTE_SIN_CONFIRMACION_PREVIA);
+  return { encendidas, minutosConfirmacion: minutosDeConfirmacionPrevia(data) };
 }
 
 /**
- * Cuál de los dos registros corresponde, o ninguno.
+ * Cuál de los tres registros corresponde, o ninguno.
  *
  * Los tres resultados son distintos y ninguno se puede leer como otro: un `null` acá es «no hay
  * nada que anotar todavía», nunca «llega bien».
  */
-function queHayQueAnotar({ turno_guardia, inicio, ahora, minutosTolerados, llegadaEstimada }) {
+function queHayQueAnotar({ turno_guardia, inicio, ahora, minutosTolerados, llegadaEstimada, minutosConfirmacion }) {
   if (turno_guardia.salida_checkin_at) {
     // Con salida marcada, lo que decide es la cuenta. `llegaTarde` contesta `null` cuando no se
     // sabe —sin punto de salida, o sin coordenadas del domicilio—, y no saber no es llegar tarde.
@@ -303,7 +313,12 @@ function queHayQueAnotar({ turno_guardia, inicio, ahora, minutosTolerados, llega
 
   // Sin salida marcada no hay nada que estimar. Lo único comprobable es que pasó la hora.
   const limite = inicio.getTime() + minutosTolerados * MS_POR_MINUTO;
-  return ahora.getTime() >= limite ? FUENTE_SIN_AVISO_NI_SALIDA : null;
+  if (ahora.getTime() >= limite) return FUENTE_SIN_AVISO_NI_SALIDA;
+
+  // Antes de la hora, lo comprobable es si confirmó que va dentro del plazo de la Prestadora.
+  return faltaLaConfirmacion({ turno_guardia, inicio, ahora, minutos: minutosConfirmacion })
+    ? FUENTE_SIN_CONFIRMACION_PREVIA
+    : null;
 }
 
 /**

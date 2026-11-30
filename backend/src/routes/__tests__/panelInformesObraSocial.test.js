@@ -91,7 +91,7 @@ function deSuPrestadora(filas, credencial) {
   return filas.filter((fila) => fila.prestadora_id === PRESTADORA);
 }
 
-function prepararLaBase({ paciente = {} } = {}) {
+function prepararLaBase({ paciente = {}, turnoGuardia = {}, elecciones = [] } = {}) {
   const pacientes = [{
     id: PACIENTE, prestadora_id: PRESTADORA, persona: { nombre_visible: 'Paciente de prueba' }, obra_social_persona_id: OBRA_SOCIAL,
     numero_afiliado: 'A-0001', cliente_id: null, pendiente_conformidad: false, ...paciente,
@@ -109,7 +109,11 @@ function prepararLaBase({ paciente = {} } = {}) {
   const turnos_guardia = [{
     id: TURNO_GUARDIA, prestadora_id: PRESTADORA, fecha: '2026-08-10', hora_inicio: '08:00', hora_fin: '16:00',
     dias_hasta_el_fin: 0, modalidad: 'diurna', estado: 'completada', asistente_id: null,
+    checkin_at: '2026-08-10T11:00:00Z', checkout_at: '2026-08-10T19:00:00Z', ...turnoGuardia,
   }];
+  respuestas.set('GET /rest/v1/elecciones_de_horas', (quien) =>
+    deSuPrestadora(elecciones.map((e) => ({ prestadora_id: PRESTADORA, minutos_tolerancia: null, ...e })), quien));
+  respuestas.set('GET /rest/v1/prestadoras', () => [{ zona_horaria: 'America/Argentina/Buenos_Aires' }]);
   // La política de zona: quien coordina en esta prueba no alcanza a ningún Asistente.
   respuestas.set('GET /rest/v1/turnos_guardia', (credencial) => (rolDelUsuario === 'coordinador'
     ? []
@@ -146,7 +150,7 @@ describe('la vista previa del informe para la obra social', () => {
 
     await pedirVistaPrevia();
 
-    const tablas = ['pacientes', 'personas', 'turno_guardia_pacientes', 'turnos_guardia'];
+    const tablas = ['pacientes', 'personas', 'turno_guardia_pacientes', 'turnos_guardia', 'elecciones_de_horas'];
     for (const tabla of tablas) {
       const lecturas = llamadas.filter((l) => l.clave === `GET /rest/v1/${tabla}`);
       assert.ok(lecturas.length > 0, `no se leyó ${tabla}`);
@@ -194,5 +198,39 @@ describe('la vista previa del informe para la obra social', () => {
     assert.equal(anotaciones.length, 1);
     assert.notEqual(anotaciones[0].credencial, LLAVE_MAESTRA);
     assert.ok(anotaciones[0].credencial, 'la anotación salió sin credencial');
+  });
+});
+
+describe('las horas que se le informan a la obra social', () => {
+  // Programado de 8 a 16 en Buenos Aires, de 11 a 19 en hora universal. El Asistente llegó a las 10.
+  const llegoTarde = { checkin_at: '2026-08-10T13:00:00Z', checkout_at: '2026-08-10T19:00:00Z' };
+  const conOpcion = (opcion, rige_desde = '2026-01-01') => [{ que_se_elige: 'informe_obra_social', opcion, rige_desde }];
+
+  it('sin ninguna elección se informan las horas cubiertas', async () => {
+    prepararLaBase({ turnoGuardia: llegoTarde });
+    const { estado, cuerpo } = await pedirVistaPrevia();
+    assert.equal(estado, 200, JSON.stringify(cuerpo));
+    assert.equal(cuerpo.contenido.turnos_guardia[0].horas_imputadas, 6);
+    assert.equal(cuerpo.contenido.turnos_guardia[0].horas_no_cubiertas, 0);
+  });
+
+  it('con las programadas se informa el horario entero', async () => {
+    prepararLaBase({ turnoGuardia: llegoTarde, elecciones: conOpcion('programadas') });
+    const { cuerpo } = await pedirVistaPrevia();
+    assert.equal(cuerpo.contenido.turnos_guardia[0].horas_imputadas, 8);
+  });
+
+  it('con las Horas no cubiertas aparte, van en su propio número y en el total', async () => {
+    prepararLaBase({ turnoGuardia: llegoTarde, elecciones: conOpcion('programadas_con_no_cubiertas_aparte') });
+    const { cuerpo } = await pedirVistaPrevia();
+    assert.equal(cuerpo.contenido.turnos_guardia[0].horas_imputadas, 6);
+    assert.equal(cuerpo.contenido.turnos_guardia[0].horas_no_cubiertas, 2);
+    assert.deepEqual(cuerpo.contenido.totales_por_modalidad.diurna, { cantidad_turnos_guardia: 1, horas_totales: 6, horas_no_cubiertas: 2 });
+  });
+
+  it('una elección que empieza a regir después del turno de guardia no cambia el informe', async () => {
+    prepararLaBase({ turnoGuardia: llegoTarde, elecciones: conOpcion('programadas', '2026-08-11') });
+    const { cuerpo } = await pedirVistaPrevia();
+    assert.equal(cuerpo.contenido.turnos_guardia[0].horas_imputadas, 6);
   });
 });

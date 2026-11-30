@@ -150,13 +150,13 @@ const IDIOMAS = ['es-AR', 'en', 'pt-BR'];
 // distintos, porque «Abierta hace 1 días» está mal escrito en los tres idiomas. Si falta alguno,
 // la tarjeta de la excepción muestra un renglón en blanco justo en el dato que dice cuál mirar
 // primero.
-describe('los textos de las excepciones de familiar', () => {
+describe('los textos de las casas donde se quedó el Cliente o una persona autorizada', () => {
   it.each(IDIOMAS)('%s nombra las tres formas de decir cuánto lleva abierta', (idioma) => {
     const textos = T[idioma].continuidad;
     for (const clave of [
       'excepciones_titulo',
       'excepciones_vacio',
-      'excepciones_col_familiar',
+      'excepciones_col_quien_se_quedo',
       'excepciones_col_desde',
       'excepciones_abierta_hoy',
       'excepciones_abierta_un_dia',

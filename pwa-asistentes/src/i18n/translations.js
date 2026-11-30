@@ -1,5 +1,20 @@
 export const T = {
   'es-AR': {
+    salida_con_el_paciente: {
+      boton_empezar: 'Salgo con el Paciente',
+      motivo: 'Motivo',
+      elegir_motivo: 'Elija el motivo',
+      falta_motivo: 'Elija el motivo de la salida.',
+      boton_confirmar: 'Avisar la salida',
+      boton_terminar: 'Volví con el Paciente',
+      en_curso: 'Salida con el Paciente desde las {hora}.',
+      terminada: 'Vuelta con el Paciente registrada a las {hora}.',
+    },
+    confirmar_asistencia: {
+      confirmar: 'Confirmar asistencia',
+      confirmando: 'Confirmando…',
+      confirmada: 'Asistencia confirmada a las {hora}',
+    },
     // Las ocho situaciones en las que algo puede salir mal, dichas de manera que se
     // entiendan. Ningún error técnico llega a la pantalla: lib/errores.js lo clasifica en
     // una de estas ocho y muestra la frase; el texto crudo queda en la consola.
@@ -17,6 +32,7 @@ export const T = {
       // Están solo los que puede recibir esta aplicación —los que manda el backend en las
       // direcciones de /app-asistentes y en la de activar la cuenta—, no los del Panel.
       motivos: {
+        turno_guardia_ya_empezado: 'El turno de guardia ya empezó. Registre la llegada.',
         // La videollamada pedida en una Prestadora que no configuró dónde se hacen las suyas. La
         // pantalla no ofrece el botón; esto se lee si se llegó por otro camino.
         videollamada_no_configurada: 'Esta Prestadora todavía no configuró las videollamadas, así que por ahora la conversación sigue por escrito.',
@@ -774,6 +790,21 @@ export const T = {
     },
   },
   en: {
+    salida_con_el_paciente: {
+      boton_empezar: 'I am going out with the Patient',
+      motivo: 'Reason',
+      elegir_motivo: 'Choose the reason',
+      falta_motivo: 'Choose the reason for the outing.',
+      boton_confirmar: 'Report the outing',
+      boton_terminar: 'I am back with the Patient',
+      en_curso: 'Outing with the Patient since {hora}.',
+      terminada: 'Return with the Patient recorded at {hora}.',
+    },
+    confirmar_asistencia: {
+      confirmar: 'Confirm attendance',
+      confirmando: 'Confirming…',
+      confirmada: 'Attendance confirmed at {hora}',
+    },
     // Las ocho situaciones en las que algo puede salir mal, dichas de manera que se
     // entiendan. Ningún error técnico llega a la pantalla: lib/errores.js lo clasifica en
     // una de estas ocho y muestra la frase; el texto crudo queda en la consola.
@@ -787,6 +818,7 @@ export const T = {
       dato_invalido: 'Data not valid.',
       falla_del_sistema: 'A server error occurred. Try again in a few minutes.',
       motivos: {
+        turno_guardia_ya_empezado: 'The guard shift has already started. Record your arrival.',
         videollamada_no_configurada: 'This provider has not set up video calls yet, so for now the conversation continues in writing.',
         falta_checkin: 'This guard shift has no check-in yet, so it cannot be closed.',
         no_disponible: 'This feature is not switched on at this Provider.',
@@ -1447,6 +1479,21 @@ export const T = {
     },
   },
   'pt-BR': {
+    salida_con_el_paciente: {
+      boton_empezar: 'Vou sair com o Paciente',
+      motivo: 'Motivo',
+      elegir_motivo: 'Escolha o motivo',
+      falta_motivo: 'Escolha o motivo da saída.',
+      boton_confirmar: 'Avisar a saída',
+      boton_terminar: 'Voltei com o Paciente',
+      en_curso: 'Saída com o Paciente desde as {hora}.',
+      terminada: 'Volta com o Paciente registrada às {hora}.',
+    },
+    confirmar_asistencia: {
+      confirmar: 'Confirmar presença',
+      confirmando: 'Confirmando…',
+      confirmada: 'Presença confirmada às {hora}',
+    },
     // Las ocho situaciones en las que algo puede salir mal, dichas de manera que se
     // entiendan. Ningún error técnico llega a la pantalla: lib/errores.js lo clasifica en
     // una de estas ocho y muestra la frase; el texto crudo queda en la consola.
@@ -1460,6 +1507,7 @@ export const T = {
       dato_invalido: 'Dados não válidos.',
       falla_del_sistema: 'Ocorreu um erro no servidor. Tente novamente em alguns minutos.',
       motivos: {
+        turno_guardia_ya_empezado: 'O turno de plantão já começou. Registre a chegada.',
         videollamada_no_configurada: 'Esta Prestadora ainda não configurou as videochamadas, então por enquanto a conversa segue por escrito.',
         falta_checkin: 'Este turno de plantão ainda não tem o check-in marcado, então não é possível encerrá-lo.',
         no_disponible: 'Esta função não está ativada nesta Prestadora.',

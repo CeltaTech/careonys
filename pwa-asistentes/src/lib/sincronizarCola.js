@@ -74,6 +74,8 @@ function mandar(item) {
   if (item.tipo === 'relevo_de_emergencia') return api.relevoDeEmergencia(item.turnoGuardiaId, datos);
   if (item.tipo === 'descanso_empezar') return api.empezarDescanso(item.turnoGuardiaId, datos);
   if (item.tipo === 'descanso_terminar') return api.terminarDescanso(item.turnoGuardiaId, datos);
+  if (item.tipo === 'salida_con_el_paciente_empezar') return api.empezarSalidaConElPaciente(item.turnoGuardiaId, datos);
+  if (item.tipo === 'salida_con_el_paciente_terminar') return api.terminarSalidaConElPaciente(item.turnoGuardiaId, datos);
   // Un tipo que esta versión no conoce no se manda a ningún lado: adivinar la dirección sería
   // registrar una cosa como otra.
   return Promise.reject(new Error('tipo_desconocido'));

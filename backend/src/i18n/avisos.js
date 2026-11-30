@@ -3,6 +3,7 @@ import {
   FUENTE_AVISO_DEMORA_ASISTENTE,
   FUENTE_CALCULO_LLEGADA_TARDIA,
   FUENTE_SIN_AVISO_NI_SALIDA,
+  FUENTE_SIN_CONFIRMACION_PREVIA,
 } from '../utils/fuentesAlertaTemprana.js';
 import { IDIOMA_POR_DEFECTO, IDIOMAS_SOPORTADOS, normalizarIdioma } from './idiomas.js';
 import { IDENTIDAD } from '../config/identidadProducto.js';
@@ -173,6 +174,7 @@ const CLAVE_POR_FUENTE = {
   [FUENTE_AVISO_DEMORA_ASISTENTE]: 'origen_de_alerta.aviso_demora_asistente',
   [FUENTE_CALCULO_LLEGADA_TARDIA]: 'origen_de_alerta.calculo_llegada_tardia',
   [FUENTE_SIN_AVISO_NI_SALIDA]: 'origen_de_alerta.sin_aviso_ni_salida',
+  [FUENTE_SIN_CONFIRMACION_PREVIA]: 'origen_de_alerta.sin_confirmacion_previa',
 };
 
 /** Los tres estados en que puede quedar una postulación. */
@@ -351,7 +353,6 @@ const ARMADORES = {
             ? 'incidente_relevo_fase_automatica.contactados_uno'
             : 'incidente_relevo_fase_automatica.contactados_varios', { contactados: d.contactados })
           : t('incidente_relevo_fase_automatica.nadie_disponible'),
-      d.quedaElFamiliar ? t('incidente_relevo_fase_automatica.queda_el_familiar') : null,
       t('incidente_relevo_fase_automatica.sigue_sin_nadie'),
     ].filter(Boolean).join('\n'),
   }),
@@ -884,6 +885,66 @@ const ARMADORES = {
   relevo_sin_nadie: (t, d) => ({
     asunto: t('relevo_sin_nadie.asunto'),
     texto: t('relevo_sin_nadie.texto', { fecha: d.fecha, horaInicio: d.horaInicio, horaFin: d.horaFin }),
+  }),
+
+  // Al Coordinador: cuál es el turno de guardia y de dónde salió el aviso. El origen es uno de
+  // `ORIGENES_DEL_EGRESO` de `utils/egresoSinRelevo.js`, y cada uno tiene su frase.
+  egreso_sin_relevo: (t, d) => ({
+    asunto: t('egreso_sin_relevo.asunto'),
+    texto: [lineaTurnoGuardia(t, d), t(`egreso_sin_relevo.${d.origen}`)].join('\n'),
+  }),
+
+  // Al Cliente, con el mismo criterio que `incidente_relevo_cliente`: cuál es el turno de guardia,
+  // qué pasó y con quién hablar.
+  egreso_sin_relevo_cliente: (t, d) => ({
+    titulo: t('egreso_sin_relevo_cliente.titulo'),
+    cuerpo: t('egreso_sin_relevo_cliente.cuerpo', {
+      fecha: d.fecha,
+      horaInicio: d.horaInicio,
+      horaFin: d.horaFin,
+    }),
+  }),
+
+  // Al Coordinador, desde la vuelta de la presencia de `utils/presenciaDelTurnoGuardia.js`: cuál es
+  // el turno de guardia y qué pasó.
+  presencia_aplicacion_cerrada: (t, d) => ({
+    asunto: t('presencia_aplicacion_cerrada.asunto'),
+    texto: [lineaTurnoGuardia(t, d), t('presencia_aplicacion_cerrada.texto', { minutos: d.minutos })].join('\n'),
+  }),
+
+  presencia_fuera_sin_aviso: (t, d) => ({
+    asunto: t('presencia_fuera_sin_aviso.asunto'),
+    texto: [lineaTurnoGuardia(t, d), t('presencia_fuera_sin_aviso.texto')].join('\n'),
+  }),
+
+  salida_con_el_paciente_excedida: (t, d) => ({
+    asunto: t('salida_con_el_paciente_excedida.asunto'),
+    texto: [lineaTurnoGuardia(t, d), t('salida_con_el_paciente_excedida.texto', { minutos: d.minutos })].join('\n'),
+  }),
+
+  // Al Cliente, cuando el Asistente sale con el Paciente y cuando vuelve.
+  salida_con_el_paciente_cliente: (t, d) => ({
+    titulo: t('salida_con_el_paciente_cliente.titulo'),
+    cuerpo: t('salida_con_el_paciente_cliente.cuerpo', {
+      fecha: d.fecha,
+      horaInicio: d.horaInicio,
+      horaFin: d.horaFin,
+      motivo: d.motivo,
+    }),
+  }),
+
+  vuelta_con_el_paciente_cliente: (t, d) => ({
+    titulo: t('vuelta_con_el_paciente_cliente.titulo'),
+    cuerpo: t('vuelta_con_el_paciente_cliente.cuerpo', {
+      fecha: d.fecha,
+      horaInicio: d.horaInicio,
+      horaFin: d.horaFin,
+    }),
+  }),
+
+  paciente_sin_asistente: (t, d) => ({
+    asunto: t('paciente_sin_asistente.asunto'),
+    texto: [lineaTurnoGuardia(t, d), t('paciente_sin_asistente.texto')].join('\n'),
   }),
 };
 

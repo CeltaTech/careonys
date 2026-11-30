@@ -14,7 +14,7 @@ import { momentoDelCampo, momentoParaElCampo } from '../../lib/horarios';
 import {
   MEDIOS_POSIBLES,
   revisarConsentimiento,
-  revisarFamiliarQueSeQuedo,
+  revisarQuienSeQuedo,
 } from '../../lib/pacienteSolo';
 
 /* LO QUE PASÓ EN LA CASA CUANDO NO FUE NADIE
@@ -37,7 +37,7 @@ import {
    persona atendida, el texto sale del documento legal de ese país y de ningún otro lado. Hoy
    ninguno lo dice, así que el producto registra el hecho y se calla. */
 
-const TABLA_FAMILIAR = 'excepciones_familiar_relevo';
+const TABLA_EXCEPCIONES = 'excepciones_de_relevo';
 
 /**
  * Los dos botones, para un turno.
@@ -68,8 +68,8 @@ export function LoQuePasoEnLaCasa({ turnoGuardiaId, pacientes = [], origen, inci
           {t.continuidad.paciente_solo_boton}
         </Button>
       )}
-      <Button variant="secondary" onClick={() => setAbriendo('familiar')}>
-        {t.continuidad.familiar_se_quedo_boton}
+      <Button variant="secondary" onClick={() => setAbriendo('quien_se_quedo')}>
+        {t.continuidad.quien_se_quedo_boton}
       </Button>
 
       {abriendo === 'consentimiento' && (
@@ -80,8 +80,8 @@ export function LoQuePasoEnLaCasa({ turnoGuardiaId, pacientes = [], origen, inci
           onGuardado={listo}
         />
       )}
-      {abriendo === 'familiar' && (
-        <RegistrarFamiliarQueSeQuedo
+      {abriendo === 'quien_se_quedo' && (
+        <RegistrarQuienSeQuedo
           turnoGuardiaId={turnoGuardiaId}
           origen={origen}
           incidenteId={incidenteId}
@@ -241,20 +241,22 @@ export function RegistrarConsentimiento({ turnoGuardiaId, pacientes, onClose, on
   );
 }
 
-export function RegistrarFamiliarQueSeQuedo({ turnoGuardiaId, origen, incidenteId, onClose, onGuardado, alGuardar }) {
+/* Quién se quedó es el Cliente o una persona autorizada de ese Cliente: la base lo deduce de la
+   persona elegida y lo devuelve, y `alGuardar` lo recibe para cerrar el incidente con eso mismo. */
+export function RegistrarQuienSeQuedo({ turnoGuardiaId, origen, incidenteId, onClose, onGuardado, alGuardar }) {
   const modal = useModalAccesible(onClose);
   const { t } = useLocale();
   const { usuario } = useAuth();
   const prestadoraId = usePrestadoraActual();
-  const [anotado, setAnotado] = useState(false);
-  const [familiarPersonaId, setFamiliarPersonaId] = useState(null);
+  const [anotado, setAnotado] = useState(null);
+  const [personaId, setPersonaId] = useState(null);
   const [desde, setDesde] = useState(() => ahoraParaElCampo());
   const [motivo, setMotivo] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
 
-  const revision = revisarFamiliarQueSeQuedo({
-    familiar_persona_id: familiarPersonaId,
+  const revision = revisarQuienSeQuedo({
+    persona_id: personaId,
     origen,
     desde_at: desde,
     motivo,
@@ -264,23 +266,25 @@ export function RegistrarFamiliarQueSeQuedo({ turnoGuardiaId, origen, incidenteI
     setGuardando(true);
     setError(null);
     try {
-      if (!anotado) {
-        const { error: errorInsert } = await supabase.from(TABLA_FAMILIAR).insert({
+      let fila = anotado;
+      if (!fila) {
+        const { data, error: errorInsert } = await supabase.from(TABLA_EXCEPCIONES).insert({
           prestadora_id: prestadoraId,
           turno_guardia_id: turnoGuardiaId,
           origen,
           incidente_id: incidenteId ?? null,
-          familiar_persona_id: familiarPersonaId,
-          // Quien firma deja escrito el hecho. No autorizó nada: a un familiar no se le pide que
-          // se quede, y una columna que dijera lo contrario mentiría sobre lo que pasó.
+          persona_id: personaId,
+          // Quien firma deja escrito el hecho. No autorizó nada: al Cliente no se le pide que se
+          // quede, y una columna que dijera lo contrario mentiría sobre lo que pasó.
           registrado_por: usuario?.id ?? null,
           motivo: motivo.trim() || null,
           desde_at: momentoDelCampo(desde).toISOString(),
-        });
+        }).select('quien_cubrio').single();
         if (errorInsert) throw errorInsert;
-        setAnotado(true);
+        fila = data;
+        setAnotado(data);
       }
-      if (alGuardar) await alGuardar();
+      if (alGuardar) await alGuardar(fila);
       onGuardado();
     } catch (e) {
       setError(mensajeDeError(e, t));
@@ -291,34 +295,34 @@ export function RegistrarFamiliarQueSeQuedo({ turnoGuardiaId, origen, incidenteI
   return (
     <div className="panel-modal-fondo" onClick={onClose}>
       <div className="panel-modal" onClick={(e) => e.stopPropagation()} {...modal.props}>
-        <h3 id={modal.idTitulo}>{t.continuidad.familiar_se_quedo_titulo}</h3>
+        <h3 id={modal.idTitulo}>{t.continuidad.quien_se_quedo_titulo}</h3>
 
         {/* Se dice antes de cargarlo, mientras todavía se puede elegir otra cosa. */}
-        <Alert variant="error">{t.continuidad.resolver_familiar_es_defecto_grave}</Alert>
+        <Alert variant="error">{t.continuidad.resolver_quien_se_quedo_es_defecto_grave}</Alert>
 
-        {/* Quién se quedó se elige de Contactos: es una Persona con la que la
-            Prestadora se vuelve a cruzar, y un nombre tecleado la convertiría cada vez en alguien
-            distinto. */}
+        {/* Quién se quedó se elige de Contactos: es el Cliente o una persona autorizada, con quien
+            la Prestadora se vuelve a cruzar, y un nombre tecleado la convertiría cada vez en
+            alguien distinto. */}
         <SelectorDePersona
-          name="familiar_persona_id"
-          label={t.continuidad.resolver_familiar_legajo}
-          valor={familiarPersonaId}
-          alElegir={setFamiliarPersonaId}
+          name="quien-se-quedo"
+          label={t.continuidad.resolver_quien_se_quedo_persona}
+          valor={personaId}
+          alElegir={setPersonaId}
           clase="fisica"
         />
         <FormField
-          label={t.continuidad.familiar_se_quedo_desde}
-          name="familiar-desde"
+          label={t.continuidad.quien_se_quedo_desde}
+          name="quien-se-quedo-desde"
           type="datetime-local"
           value={desde}
           onChange={(e) => setDesde(e.target.value)}
           required
         />
-        {/* Optativo, y a propósito: el familiar no tiene que justificar por qué se quedó en su
+        {/* Optativo, y a propósito: el Cliente no tiene que justificar por qué se quedó en su
             propia casa. */}
         <FormField
-          label={t.continuidad.resolver_familiar_motivo}
-          name="familiar-motivo"
+          label={t.continuidad.resolver_quien_se_quedo_motivo}
+          name="quien-se-quedo-motivo"
           type="textarea"
           value={motivo}
           onChange={(e) => setMotivo(e.target.value)}

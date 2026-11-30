@@ -97,6 +97,8 @@ const RELEVO_COMPLETO = {
   convocatoria_minutos_por_persona: 10,
   fase_automatica_activa: true,
   convocatoria_arranque: 'si_no_actua',
+  minutos_aviso_cliente_no_vino: 20,
+  minutos_aviso_cliente_se_fue: 0,
 };
 
 beforeEach(() => {
@@ -119,11 +121,14 @@ const unaFila = (llamada) => (Array.isArray(llamada.cuerpo) ? llamada.cuerpo[0] 
 
 describe('lo que le falta al relevo', () => {
   it('sin nada cargado falta todo lo obligatorio', () => {
-    assert.deepEqual(loQueFaltaDelRelevo({}), ['coordinador_backup_id', 'convocatoria_modo', 'orden_de_llamado']);
+    assert.deepEqual(loQueFaltaDelRelevo({}), [
+      'coordinador_backup_id', 'convocatoria_modo', 'orden_de_llamado',
+      'minutos_aviso_cliente_no_vino', 'minutos_aviso_cliente_se_fue',
+    ]);
   });
 
   it('de a uno pide los minutos por persona; todos juntos no', () => {
-    const base = { coordinador_backup_id: COORDINADOR, orden_de_llamado: ['padron'] };
+    const base = { coordinador_backup_id: COORDINADOR, orden_de_llamado: ['padron'], minutos_aviso_cliente_no_vino: 5, minutos_aviso_cliente_se_fue: 5 };
     assert.deepEqual(loQueFaltaDelRelevo({ ...base, convocatoria_modo: 'de_a_uno' }), ['convocatoria_minutos_por_persona']);
     assert.deepEqual(loQueFaltaDelRelevo({ ...base, convocatoria_modo: 'todos_juntos' }), []);
   });
@@ -140,6 +145,21 @@ describe('lo que le falta al relevo', () => {
     assert.equal(sugerencia.minutos_antes_backup, 15);
     assert.equal(sugerencia.minutos_antes_fase_automatica, 20);
     assert.equal(sugerencia.convocatoria_minutos_por_persona, null);
+  });
+
+  it('los dos plazos del aviso al Cliente son obligatorios y pueden ser cero', () => {
+    assert.deepEqual(loQueFaltaDelRelevo({ ...RELEVO_COMPLETO, minutos_aviso_cliente_no_vino: null }), ['minutos_aviso_cliente_no_vino']);
+    assert.deepEqual(loQueFaltaDelRelevo({ ...RELEVO_COMPLETO, minutos_aviso_cliente_se_fue: undefined }), ['minutos_aviso_cliente_se_fue']);
+    assert.deepEqual(loQueFaltaDelRelevo({ ...RELEVO_COMPLETO, minutos_aviso_cliente_no_vino: 0, minutos_aviso_cliente_se_fue: 0 }), []);
+  });
+
+  it('la sugerencia no inventa los plazos del aviso al Cliente', () => {
+    const sugerencia = sugerenciaDelRelevo(guardado);
+    assert.equal(sugerencia.minutos_aviso_cliente_no_vino, null);
+    assert.equal(sugerencia.minutos_aviso_cliente_se_fue, null);
+    const conPlazos = sugerenciaDelRelevo({ ...guardado, minutos_aviso_cliente_no_vino: 0, minutos_aviso_cliente_se_fue: 45 });
+    assert.equal(conPlazos.minutos_aviso_cliente_no_vino, 0);
+    assert.equal(conPlazos.minutos_aviso_cliente_se_fue, 45);
   });
 
   it('la sugerencia trae los tiempos del sonido de alarma que la Prestadora tiene guardados', () => {
@@ -180,6 +200,8 @@ describe('confirmar la configuración del relevo', () => {
     assert.ok(fila.relevo_confirmado_at);
     assert.deepEqual(fila.orden_de_llamado, RELEVO_COMPLETO.orden_de_llamado);
     assert.equal(fila.convocatoria_minutos_por_persona, 10);
+    assert.equal(fila.minutos_aviso_cliente_no_vino, 20);
+    assert.equal(fila.minutos_aviso_cliente_se_fue, 0);
 
     const [auditoria] = escrituras('registro_actividad');
     assert.ok(auditoria, 'el cambio tiene que quedar auditado');
@@ -213,6 +235,11 @@ describe('confirmar la configuración del relevo', () => {
     ['con los minutos hasta el sonido más rápido en negativo', { minutos_hasta_el_sonido_mas_rapido: -5 }],
     ['con el sonido más rápido más lento que el del principio', { segundos_entre_sonidos_al_principio: 10, segundos_entre_sonidos_mas_rapido: 20 }],
     ['con el sonido más rápido más lento que el del principio guardado', { segundos_entre_sonidos_mas_rapido: 40 }],
+    ['sin el plazo del aviso al Cliente por el Asistente que no vino', { minutos_aviso_cliente_no_vino: undefined }],
+    ['sin el plazo del aviso al Cliente por el Asistente que se fue', { minutos_aviso_cliente_se_fue: null }],
+    ['con un plazo del aviso al Cliente negativo', { minutos_aviso_cliente_no_vino: -1 }],
+    ['con un plazo del aviso al Cliente que no es entero', { minutos_aviso_cliente_se_fue: 2.5 }],
+    ['con un plazo del aviso al Cliente de más de un día', { minutos_aviso_cliente_no_vino: 24 * 60 + 1 }],
   ];
   for (const [que, cambio] of MAL) {
     it(`se rechaza ${que}, sin escribir ni auditar nada`, async () => {
@@ -283,8 +310,8 @@ describe('con el relevo confirmado, la escalada no lo deja incompleto', () => {
   });
 });
 
-describe('las cuatro alertas tempranas', () => {
-  it('sin fila, las cuatro están encendidas', async () => {
+describe('las cinco alertas tempranas', () => {
+  it('sin fila, las cinco están encendidas', async () => {
     guardado = null;
     const { estado, cuerpo } = await pedir('GET', '/alertas-tempranas');
     assert.equal(estado, 200);
@@ -293,6 +320,7 @@ describe('las cuatro alertas tempranas', () => {
       alerta_aviso_demora_activa: true,
       alerta_llegada_tardia_activa: true,
       alerta_sin_aviso_ni_salida_activa: true,
+      alerta_sin_confirmacion_activa: true,
     });
   });
 
@@ -323,5 +351,48 @@ describe('las cuatro alertas tempranas', () => {
   it('sin ninguna alerta en el pedido se rechaza', async () => {
     const { estado } = await pedir('PATCH', '/alertas-tempranas', { otra_cosa: true });
     assert.equal(estado, 400);
+  });
+});
+
+describe('los minutos de anticipación de la confirmación del Asistente', () => {
+  it('sin fila rige el plazo de fábrica, y la respuesta trae los límites', async () => {
+    guardado = null;
+    const { estado, cuerpo } = await pedir('GET', '/alertas-tempranas');
+    assert.equal(estado, 200);
+    assert.equal(cuerpo.minutos_confirmacion_previa, 120);
+    assert.deepEqual(cuerpo.limites_confirmacion_previa, { minimo: 15, maximo: 1440 });
+  });
+
+  it('se lee el plazo guardado', async () => {
+    guardado = { ...guardado, minutos_confirmacion_previa: 45 };
+    const { cuerpo } = await pedir('GET', '/alertas-tempranas');
+    assert.equal(cuerpo.minutos_confirmacion_previa, 45);
+  });
+
+  it('un plazo adentro de los límites se guarda solo, y queda auditado', async () => {
+    const { estado } = await pedir('PATCH', '/alertas-tempranas', { minutos_confirmacion_previa: 120 });
+    assert.equal(estado, 200);
+    const fila = unaFila(escrituras('configuracion_escalada_coordinador')[0]);
+    assert.equal(fila.minutos_confirmacion_previa, 120);
+    assert.equal(fila.prestadora_id, PRESTADORA);
+    assert.equal(Object.hasOwn(fila, 'alerta_aviso_telefonico_activa'), false);
+    const renglon = unaFila(escrituras('registro_actividad')[0]);
+    assert.deepEqual(renglon.campos_cambiados, ['minutos_confirmacion_previa']);
+  });
+
+  for (const valor of [14, 1441, 30.5, '120', null]) {
+    it(`${JSON.stringify(valor)} se rechaza sin escribir`, async () => {
+      const { estado, cuerpo } = await pedir('PATCH', '/alertas-tempranas', { minutos_confirmacion_previa: valor });
+      assert.equal(estado, 400);
+      assert.equal(cuerpo.motivo, 'dato_invalido');
+      assert.equal(escrituras('configuracion_escalada_coordinador').length, 0);
+    });
+  }
+
+  it('el Coordinador no lo cambia', async () => {
+    rolDeQuienLlama = 'coordinador';
+    const { estado } = await pedir('PATCH', '/alertas-tempranas', { minutos_confirmacion_previa: 60 });
+    assert.equal(estado, 403);
+    assert.equal(escrituras('configuracion_escalada_coordinador').length, 0);
   });
 });

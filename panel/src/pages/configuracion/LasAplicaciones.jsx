@@ -6,6 +6,7 @@ import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
+import { useConfirmacion } from '../../context/ConfirmacionContext';
 import '../../styles/molde-paginas.css';
 
 /* Qué muestran las dos aplicaciones del teléfono.
@@ -44,10 +45,20 @@ export function ConfiguracionAplicaciones() {
 /* Cómo se toma la ubicación del Asistente. Hay viaje en las dos formas: desde «Salgo ahora»
    hasta el check-in se sigue continuo. La diferencia es el turno de guardia: con «Viaje y turno» se hace
    un control cada tantos minutos, que anota sólo si estaba dentro o fuera del domicilio; con
-   «Sólo viaje» no hay control, y queda la ubicación del check-in y del check-out. */
+   «Sólo viaje» no hay control, y queda la ubicación del check-in y del check-out.
+
+   Con «Viaje y turno» corre además el control de presencia: cuántos minutos puede estar cerrada la
+   aplicación del Asistente y cuánto puede durar una Salida con el Paciente antes de que haya
+   alarma. Pasar a «Sólo viaje» apaga el control de presencia, y por eso se confirma antes. */
 function UbicacionDelAsistente() {
   const { t } = useLocale();
+  const { pedirConfirmacion } = useConfirmacion();
   const [enElTurnoGuardia, setEnElTurnoGuardia] = useState(true);
+  const [estabaEncendido, setEstabaEncendido] = useState(true);
+  const [minutosCerrada, setMinutosCerrada] = useState('');
+  const [errorMinutosCerrada, setErrorMinutosCerrada] = useState(null);
+  const [minutosSalida, setMinutosSalida] = useState('');
+  const [errorMinutosSalida, setErrorMinutosSalida] = useState(null);
   const [minutos, setMinutos] = useState('');
   const [errorMinutos, setErrorMinutos] = useState(null);
   const [dias, setDias] = useState('');
@@ -63,6 +74,9 @@ function UbicacionDelAsistente() {
     try {
       const datos = await llamarApi('/ubicacion-del-asistente');
       setEnElTurnoGuardia(datos.control_de_ubicacion_en_el_turno_guardia);
+      setEstabaEncendido(datos.control_de_ubicacion_en_el_turno_guardia);
+      setMinutosCerrada(datos.minutos_de_aplicacion_cerrada_tolerados);
+      setMinutosSalida(datos.minutos_maximos_de_salida_con_el_paciente);
       setMinutos(datos.minutos_entre_controles_de_ubicacion);
       setDias(datos.dias_para_aceptar_la_ubicacion);
       setEstado('listo');
@@ -86,16 +100,42 @@ function UbicacionDelAsistente() {
     return Number.isInteger(n) && n >= 1 && n <= 365;
   }
 
+  function minutosCerradaValidos(valor) {
+    const n = Number(valor);
+    return Number.isInteger(n) && n >= 1 && n <= 120;
+  }
+
+  function minutosSalidaValidos(valor) {
+    const n = Number(valor);
+    return Number.isInteger(n) && n >= 10 && n <= 720;
+  }
+
   async function guardar() {
-    // Con «Sólo viaje» los dos campos están escondidos y guardan lo que tenían.
+    // Con «Sólo viaje» los campos están escondidos y guardan lo que tenían.
     const faltaMinutos = enElTurnoGuardia && !minutosValidos(minutos);
     const faltaDias = enElTurnoGuardia && !diasValidos(dias);
+    const faltaCerrada = enElTurnoGuardia && !minutosCerradaValidos(minutosCerrada);
+    const faltaSalida = enElTurnoGuardia && !minutosSalidaValidos(minutosSalida);
     setErrorMinutos(faltaMinutos ? t.configuracion.ubicacion_minutos_fuera_de_rango : null);
     setErrorDias(faltaDias ? t.configuracion.ubicacion_dias_fuera_de_rango : null);
-    if (faltaMinutos || faltaDias) {
-      const primero = faltaMinutos ? 'minutos_entre_controles_de_ubicacion' : 'dias_para_aceptar_la_ubicacion';
-      document.getElementById(`field-${primero}`)?.focus();
+    setErrorMinutosCerrada(faltaCerrada ? t.configuracion.presencia_minutos_cerrada_fuera_de_rango : null);
+    setErrorMinutosSalida(faltaSalida ? t.configuracion.presencia_minutos_salida_fuera_de_rango : null);
+    const faltan = [
+      [faltaMinutos, 'minutos_entre_controles_de_ubicacion'],
+      [faltaDias, 'dias_para_aceptar_la_ubicacion'],
+      [faltaCerrada, 'minutos_de_aplicacion_cerrada_tolerados'],
+      [faltaSalida, 'minutos_maximos_de_salida_con_el_paciente'],
+    ].filter(([falta]) => falta);
+    if (faltan.length > 0) {
+      document.getElementById(`field-${faltan[0][1]}`)?.focus();
       return;
+    }
+    if (estabaEncendido && !enElTurnoGuardia) {
+      const sigue = await pedirConfirmacion({
+        texto: t.configuracion.ubicacion_apagar_advertencia,
+        confirmar: t.configuracion.ubicacion_apagar_confirmar,
+      });
+      if (!sigue) return;
     }
     setGuardando(true);
     setError(null);
@@ -106,8 +146,11 @@ function UbicacionDelAsistente() {
           control_de_ubicacion_en_el_turno_guardia: enElTurnoGuardia,
           minutos_entre_controles_de_ubicacion: Number(minutos),
           dias_para_aceptar_la_ubicacion: Number(dias),
+          minutos_de_aplicacion_cerrada_tolerados: Number(minutosCerrada),
+          minutos_maximos_de_salida_con_el_paciente: Number(minutosSalida),
         }),
       });
+      setEstabaEncendido(enElTurnoGuardia);
       setGuardado(true);
     } catch (err) {
       setError(mensajeDeError(err, t));
@@ -166,6 +209,36 @@ function UbicacionDelAsistente() {
                     setDias(e.target.value);
                     setGuardado(false);
                     if (diasValidos(e.target.value)) setErrorDias(null);
+                  }}
+                />
+                <FormField
+                  label={t.configuracion.presencia_minutos_cerrada}
+                  name="minutos_de_aplicacion_cerrada_tolerados"
+                  type="number"
+                  min="1"
+                  max="120"
+                  unidad={t.configuracion.escalada_repetir_emergencia_unidad}
+                  value={minutosCerrada}
+                  error={errorMinutosCerrada}
+                  onChange={(e) => {
+                    setMinutosCerrada(e.target.value);
+                    setGuardado(false);
+                    if (minutosCerradaValidos(e.target.value)) setErrorMinutosCerrada(null);
+                  }}
+                />
+                <FormField
+                  label={t.configuracion.presencia_minutos_salida}
+                  name="minutos_maximos_de_salida_con_el_paciente"
+                  type="number"
+                  min="10"
+                  max="720"
+                  unidad={t.configuracion.escalada_repetir_emergencia_unidad}
+                  value={minutosSalida}
+                  error={errorMinutosSalida}
+                  onChange={(e) => {
+                    setMinutosSalida(e.target.value);
+                    setGuardado(false);
+                    if (minutosSalidaValidos(e.target.value)) setErrorMinutosSalida(null);
                   }}
                 />
               </>

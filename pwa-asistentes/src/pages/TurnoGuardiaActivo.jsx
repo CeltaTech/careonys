@@ -10,11 +10,14 @@ import { mensajeDeError } from '../lib/errores';
 import { nombreTipo } from '../lib/tipoDeAsistente';
 import { finDeTurnoGuardia } from '../lib/horarios';
 import { obtenerUbicacion, esFalloDeUbicacion, seguirUbicacion } from '../lib/ubicacionDelTelefono';
+import { ESPACIO_ENTRE_SENALES_MS, tocaControlarLaUbicacion } from '../lib/presenciaEnElTurno';
 import { useSeVe } from '../context/PerfilContext';
 import AntesDeLlegar from '../components/AntesDeLlegar';
+import ConfirmarAsistencia from '../components/ConfirmarAsistencia';
 import DomicilioTemporal from '../components/DomicilioTemporal';
 import EmergenciaEnTurnoGuardia from '../components/EmergenciaEnTurnoGuardia';
 import DescansoEnTurnoGuardia from '../components/DescansoEnTurnoGuardia';
+import SalidaConElPaciente from '../components/SalidaConElPaciente';
 import ExtensionDeTurnoGuardia from '../components/ExtensionDeTurnoGuardia';
 import RelevoDeEmergencia from '../components/RelevoDeEmergencia';
 import EnlaceAlMapa from '../components/EnlaceAlMapa';
@@ -257,6 +260,9 @@ export default function TurnoGuardiaActivo() {
   // El descanso que quedó abierto, si hay uno. Es lo que hace que la pantalla ofrezca terminarlo
   // en vez de empezar otro cuando esta persona vuelve a abrir la aplicación al otro día.
   const [descansoAbierto, setDescansoAbierto] = useState(null);
+  // La presencia del turno de guardia en curso: si la Prestadora controla la ubicación y cada
+  // cuánto, la Salida con el Paciente abierta y los motivos para avisar una. `null` fuera del turno.
+  const [presencia, setPresencia] = useState(null);
   // El rato que esta persona quedó de más porque el relevo no llegó. Es `null` en la enorme
   // mayoría de los turnos de guardia, y cuando viene algo es lo único que le contesta la pregunta de en qué
   // anda la búsqueda de quien la reemplace.
@@ -271,11 +277,12 @@ export default function TurnoGuardiaActivo() {
   function cargar() {
     api
       .turno_guardia(id)
-      .then(({ turno_guardia: data, pacientesConReporte, tipo: elTipo, tareas: lasTareas, descansoAbierto: elDescanso, extension: laExtension, contactosDeEmergenciaPorPaciente, coberturaPorPaciente }) => {
+      .then(({ turno_guardia: data, pacientesConReporte, tipo: elTipo, tareas: lasTareas, descansoAbierto: elDescanso, extension: laExtension, contactosDeEmergenciaPorPaciente, coberturaPorPaciente, presencia: laPresencia }) => {
         setTurnoGuardia(data);
         setContactosDeEmergencia(contactosDeEmergenciaPorPaciente ?? {});
         setCoberturaDelPaciente(coberturaPorPaciente ?? {});
         setDescansoAbierto(elDescanso ?? null);
+        setPresencia(laPresencia ?? null);
         setExtension(laExtension ?? null);
         setConReporte(pacientesConReporte ?? []);
         setTipo(elTipo ?? null);
@@ -354,6 +361,47 @@ export default function TurnoGuardiaActivo() {
     });
     return () => cortar();
   }, [enViaje, id]);
+
+  // La presencia durante el turno de guardia en curso: cada minuto el teléfono avisa que la
+  // aplicación sigue abierta, y cada tantos minutos como diga la Prestadora el aviso lleva la
+  // ubicación. Una ubicación que el teléfono no da no traba nada: el aviso sale sin ella. Al volver
+  // a la pantalla avisa en el acto, sin esperar el minuto.
+  const enCursoConfirmado = Boolean(turno_guardia?.checkin_at && !turno_guardia?.checkout_at && !cerradoPendiente && presencia);
+  const controlDeUbicacion = presencia?.controlDeUbicacion === true;
+  const minutosEntreControles = presencia?.minutosEntreControles ?? null;
+  useEffect(() => {
+    if (!enCursoConfirmado) return;
+    let ultimoControlMs = null;
+    let enviando = false;
+    async function avisar() {
+      if (enviando || document.visibilityState === 'hidden') return;
+      enviando = true;
+      try {
+        let datos = {};
+        if (tocaControlarLaUbicacion({ controlDeUbicacion, minutosEntreControles, ultimoControlMs, ahoraMs: Date.now() })) {
+          try {
+            const { lat, lng } = await obtenerUbicacion();
+            datos = { lat, lng };
+            ultimoControlMs = Date.now();
+          } catch (e) {
+            if (!esFalloDeUbicacion(e)) throw e;
+          }
+        }
+        await api.senalDePresencia(id, datos);
+      } catch {
+        // Sin señal o con el backend caído no hay nada que hacer acá: el próximo aviso vuelve a probar.
+      } finally {
+        enviando = false;
+      }
+    }
+    avisar();
+    const intervalo = setInterval(avisar, ESPACIO_ENTRE_SENALES_MS);
+    document.addEventListener('visibilitychange', avisar);
+    return () => {
+      clearInterval(intervalo);
+      document.removeEventListener('visibilitychange', avisar);
+    };
+  }, [enCursoConfirmado, controlDeUbicacion, minutosEntreControles, id]);
 
   // Pasó la hora de fin y esta persona sigue adentro. Recién ahí la pantalla vuelve a preguntar,
   // porque es el único rato en que lo que muestra cambia sin que ella toque nada: primero para
@@ -545,6 +593,17 @@ export default function TurnoGuardiaActivo() {
       {/* Los dos actos de antes de llegar (pendiente #101). Se muestran mientras la llegada no
           esté marcada y no se esté haciendo el pase, que es exactamente el rato en que sirven:
           después de llegar, avisar que se sale no describe nada. */}
+      {/* La confirmación de que va: antes de llegar, igual que los dos actos de abajo. */}
+      {!turno_guardia.checkin_at && !checkinPendiente && !pasandoCheckin && (
+        <ConfirmarAsistencia
+          t={t}
+          locale={locale}
+          turnoGuardiaId={id}
+          turno_guardia={turno_guardia}
+          alConfirmar={cargar}
+        />
+      )}
+
       {!turno_guardia.checkin_at && !checkinPendiente && !pasandoCheckin && (
         <AntesDeLlegar
           t={t}
@@ -709,6 +768,20 @@ export default function TurnoGuardiaActivo() {
               locale={locale}
               turnoGuardiaId={id}
               descansoAbierto={descansoAbierto}
+              alCambiar={() => revisarPendientes()}
+            />
+          )}
+
+          {/* La Salida con el Paciente: el aviso de que sale del domicilio con él, con el motivo, y la
+              vuelta. Mientras está abierta, estar fuera del domicilio no es alarma. */}
+          {presencia && (
+            <SalidaConElPaciente
+              key={presencia.salidaAbierta?.id ?? 'sin-salida'}
+              t={t}
+              locale={locale}
+              turnoGuardiaId={id}
+              salidaAbierta={presencia.salidaAbierta}
+              motivos={presencia.motivosDeSalida}
               alCambiar={() => revisarPendientes()}
             />
           )}

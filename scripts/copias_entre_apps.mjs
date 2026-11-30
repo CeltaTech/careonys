@@ -241,7 +241,7 @@ export const GRUPOS = [
     copias: ['backend/src/utils/incidenteTurnoGuardiaSinCubrir.js'],
   },
   {
-    que: 'qué se registra cuando no va nadie: el consentimiento del Cliente y el familiar que se quedó',
+    que: 'qué se registra cuando no va nadie: el consentimiento del Cliente y quien se quedó cuidando',
     original: 'panel/src/lib/pacienteSolo.js',
     copias: ['backend/src/utils/pacienteSolo.js'],
   },

@@ -33,9 +33,11 @@ import {
   FUENTE_AVISO_TELEFONICO,
   FUENTE_CALCULO_LLEGADA_TARDIA,
   FUENTE_SIN_AVISO_NI_SALIDA,
+  FUENTE_SIN_CONFIRMACION_PREVIA,
   laDioUnaPersona,
 } from '../fuentesAlertaTemprana.js';
 import { MINUTOS_DEMORA_POR_OMISION } from '../llegadaEstimada.js';
+import { MINUTOS_CONFIRMACION_PREVIA } from '../confirmacionPrevia.js';
 
 // El servidor de verdad cuenta en hora universal y la Prestadora está en Argentina, tres horas
 // atrás. Los turnos de guardia se cargan en la hora de la Prestadora: si el proceso la leyera en
@@ -123,7 +125,11 @@ function haceUnRato(minutos) {
   return new Date(Date.now() - minutos * 60 * 1000).toISOString();
 }
 
-/** Un turno de guardia programado que empieza dentro de tantos minutos (negativo: ya empezó). */
+/**
+ * Un turno de guardia programado que empieza dentro de tantos minutos (negativo: ya empezó).
+ * El Asistente ya confirmó que va, salvo que la prueba diga otra cosa: así cada prueba mira sólo
+ * la alerta de la que habla.
+ */
 function turnoGuardiaQueEmpiezaEn(minutos, extra = {}) {
   const inicio = new Date(Date.now() + minutos * 60 * 1000);
   const { fecha, hora } = enDosPartes(inicio);
@@ -136,6 +142,7 @@ function turnoGuardiaQueEmpiezaEn(minutos, extra = {}) {
     salida_checkin_at: null,
     salida_lat: null,
     salida_lng: null,
+    asistencia_confirmada_at: haceUnRato(60 * 3),
     ...extra,
   };
 }
@@ -367,8 +374,12 @@ describe('una alerta temprana apagada no se anota', () => {
     assert.equal(alertasAnotadas()[0]?.fuente, FUENTE_SIN_AVISO_NI_SALIDA);
   });
 
-  it('con las dos apagadas ni siquiera se buscan los turnos de guardia', async () => {
-    interruptores = { alerta_llegada_tardia_activa: false, alerta_sin_aviso_ni_salida_activa: false };
+  it('con las tres apagadas ni siquiera se buscan los turnos de guardia', async () => {
+    interruptores = {
+      alerta_llegada_tardia_activa: false,
+      alerta_sin_aviso_ni_salida_activa: false,
+      alerta_sin_confirmacion_activa: false,
+    };
     turnosGuardiaEnLaBase = [SIN_NADA()];
     await revisarLlegadasDemoradas();
     assert.equal(consultaDeTurnosGuardia(), undefined);
@@ -735,8 +746,12 @@ describe('la revisión programada abre el pedido de relevo fuera del margen de e
     assert.equal(pedidosAbiertos().length, 1);
   });
 
-  it('con las dos alertas apagadas no abre nada', async () => {
-    interruptores = { alerta_llegada_tardia_activa: false, alerta_sin_aviso_ni_salida_activa: false };
+  it('con las tres alertas apagadas no abre nada', async () => {
+    interruptores = {
+      alerta_llegada_tardia_activa: false,
+      alerta_sin_aviso_ni_salida_activa: false,
+      alerta_sin_confirmacion_activa: false,
+    };
     turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(-(MINUTOS_DEMORA_POR_OMISION + 5))];
 
     await revisarLlegadasDemoradas();
@@ -818,5 +833,94 @@ describe('el aviso de demora del titular abre el pedido de relevo fuera del marg
     } finally {
       console.error = avisarDeVerdad;
     }
+  });
+});
+
+// ============================================================================
+// El Asistente no confirmó que va
+// ============================================================================
+
+describe('sin confirmación previa — llegó el plazo y el Asistente no confirmó', () => {
+  const SIN_CONFIRMAR = { asistencia_confirmada_at: null };
+
+  it('dentro del plazo y sin confirmar, queda la alerta, sin persona ni motivo', async () => {
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(MINUTOS_CONFIRMACION_PREVIA - 10, SIN_CONFIRMAR)];
+
+    await revisarLlegadasDemoradas();
+
+    const [alerta] = alertasAnotadas();
+    assert.ok(alerta, 'tiene que quedar anotada la falta de confirmación');
+    assert.equal(alerta.fuente, FUENTE_SIN_CONFIRMACION_PREVIA);
+    assert.equal(alerta.motivo, null);
+    assert.equal(alerta.reportado_por, undefined);
+    assert.equal(laDioUnaPersona(alerta.fuente), false);
+  });
+
+  it('antes del plazo no se anota nada', async () => {
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(MINUTOS_CONFIRMACION_PREVIA + 10, SIN_CONFIRMAR)];
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas().length, 0);
+  });
+
+  it('quien ya confirmó no queda anotado', async () => {
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(30)];
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas().length, 0);
+  });
+
+  it('quien ya marcó la salida no queda anotado por no confirmar', async () => {
+    turnosGuardiaEnLaBase = [
+      turnoGuardiaQueEmpiezaEn(30, { ...SIN_CONFIRMAR, salida_checkin_at: haceUnRato(0), salida_lat: SALIDA_CERCA.lat, salida_lng: SALIDA_CERCA.lng }),
+    ];
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas().length, 0);
+  });
+
+  it('pasada la hora de inicio deja de mirarse: lo que falta ya es la llegada', async () => {
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(-5, SIN_CONFIRMAR)];
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas().length, 0);
+  });
+
+  it('el plazo lo decide la Prestadora', async () => {
+    // Faltan tres horas: con el plazo de fábrica todavía no toca, con cuatro horas sí.
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(180, SIN_CONFIRMAR)];
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas().length, 0);
+
+    llamadas = [];
+    interruptores = { minutos_confirmacion_previa: 240 };
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas()[0]?.fuente, FUENTE_SIN_CONFIRMACION_PREVIA);
+  });
+
+  it('con la alerta apagada no se anota, y las otras siguen encendidas', async () => {
+    interruptores = { alerta_sin_confirmacion_activa: false };
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(30, SIN_CONFIRMAR)];
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas().length, 0);
+
+    llamadas = [];
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(-(MINUTOS_DEMORA_POR_OMISION + 5), SIN_CONFIRMAR)];
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas()[0]?.fuente, FUENTE_SIN_AVISO_NI_SALIDA);
+  });
+
+  it('se anota una sola vez por turno de guardia', async () => {
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(30, SIN_CONFIRMAR)];
+    alertasEnLaBase = [
+      { turno_guardia_id: TURNO_GUARDIA, prestadora_id: PRESTADORA, fuente: FUENTE_SIN_CONFIRMACION_PREVIA, resuelto_at: haceUnRato(5) },
+    ];
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas().length, 0);
+  });
+
+  it('con otra alerta abierta del mismo turno de guardia no se agrega nada', async () => {
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(30, SIN_CONFIRMAR)];
+    alertasEnLaBase = [
+      { turno_guardia_id: TURNO_GUARDIA, prestadora_id: PRESTADORA, fuente: FUENTE_AVISO_DEMORA_ASISTENTE, resuelto_at: null },
+    ];
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas().length, 0);
   });
 });

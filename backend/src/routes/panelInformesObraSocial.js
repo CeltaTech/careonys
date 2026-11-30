@@ -6,6 +6,8 @@ import { horasEntre, horasImputadasAlPaciente } from '../utils/horasDeTurnoGuard
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { anotarConsultaAHce, origenDelPedido } from '../utils/registroDeConsultas.js';
 import { FICHA_NOMBRE, conSuFicha } from '../utils/fichaDelPaciente.js';
+import { horasAInformarOCobrar, QUE_SE_ELIGE } from '../utils/eleccionesDeHoras.js';
+import { zonaDeLaPrestadora } from '../utils/relojDeLaPrestadora.js';
 
 export const panelInformesObraSocialRouter = Router();
 
@@ -88,7 +90,7 @@ async function construirContenido(db, { pacienteId, tipo, periodoDesde, periodoH
   if (idsDeSusTurnosGuardia.length > 0) {
     const { data, error: errorTurnosGuardia } = await db
       .from('turnos_guardia')
-      .select('id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, modalidad, estado, asistente_id')
+      .select('id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, modalidad, estado, asistente_id, checkin_at, checkout_at')
       .in('id', idsDeSusTurnosGuardia)
       .gte('fecha', periodoDesde)
       .lte('fecha', periodoHasta)
@@ -98,6 +100,21 @@ async function construirContenido(db, { pacienteId, tipo, periodoDesde, periodoH
   }
 
   const pacientesPorTurnoGuardia = await cuantosPacientesPorTurnoGuardia(db, turnos_guardia.map((g) => g.id));
+
+  // Qué horas se le informan a la obra social: cada turno de guardia usa la elección que regía su
+  // día, así un informe rehecho da el mismo número. Sin ninguna rige la de fábrica, las cubiertas.
+  // La elección mide sólo el turno de guardia que se prestó; el resto va por su horario programado.
+  let elecciones = [];
+  let zona = null;
+  if (turnos_guardia.length > 0) {
+    const { data, error: errorElecciones } = await db
+      .from('elecciones_de_horas')
+      .select('que_se_elige, opcion, minutos_tolerancia, rige_desde')
+      .eq('que_se_elige', QUE_SE_ELIGE.INFORME_OBRA_SOCIAL);
+    if (errorElecciones) throw new Error(errorElecciones.message);
+    elecciones = data || [];
+    zona = await zonaDeLaPrestadora(db, paciente.prestadora_id);
+  }
 
   // .filter(Boolean) porque un turno de guardia puede estar sin cubrir: sin este filtro el NULL
   // llega al .in('id', …) contra una columna uuid y la consulta revienta con un 500.
@@ -119,6 +136,10 @@ async function construirContenido(db, { pacienteId, tipo, periodoDesde, periodoH
   // "cuatro horas" en un turno de ocho sin explicar por qué, parecería un error de carga.
   const turnosGuardiaDetalle = turnos_guardia.map((g) => {
     const cuantos = pacientesPorTurnoGuardia[g.id] || 1;
+    const programadas = horasEntre(g.hora_inicio, g.hora_fin, g.dias_hasta_el_fin);
+    const informe = g.estado === 'completada'
+      ? horasAInformarOCobrar({ ...g, fecha: String(g.fecha).slice(0, 10) }, zona, elecciones, QUE_SE_ELIGE.INFORME_OBRA_SOCIAL)
+      : { horas: programadas, horas_no_cubiertas: 0 };
     return {
       fecha: g.fecha,
       hora_inicio: g.hora_inicio,
@@ -127,7 +148,8 @@ async function construirContenido(db, { pacienteId, tipo, periodoDesde, periodoH
       estado: g.estado,
       asistente_nombre: nombresAsistente[g.asistente_id] || null,
       pacientes_en_el_turno_guardia: cuantos,
-      horas_imputadas: horasImputadasAlPaciente(horasEntre(g.hora_inicio, g.hora_fin, g.dias_hasta_el_fin), cuantos),
+      horas_imputadas: horasImputadasAlPaciente(informe.horas, cuantos),
+      horas_no_cubiertas: horasImputadasAlPaciente(informe.horas_no_cubiertas, cuantos),
     };
   });
 
@@ -143,9 +165,10 @@ async function construirContenido(db, { pacienteId, tipo, periodoDesde, periodoH
   const totalesPorModalidad = {};
   for (const g of turnosGuardiaDetalle) {
     if (g.estado !== 'completada') continue;
-    if (!totalesPorModalidad[g.modalidad]) totalesPorModalidad[g.modalidad] = { cantidad_turnos_guardia: 0, horas_totales: 0 };
+    if (!totalesPorModalidad[g.modalidad]) totalesPorModalidad[g.modalidad] = { cantidad_turnos_guardia: 0, horas_totales: 0, horas_no_cubiertas: 0 };
     totalesPorModalidad[g.modalidad].cantidad_turnos_guardia += 1;
     totalesPorModalidad[g.modalidad].horas_totales += g.horas_imputadas;
+    totalesPorModalidad[g.modalidad].horas_no_cubiertas += g.horas_no_cubiertas;
   }
 
   return {

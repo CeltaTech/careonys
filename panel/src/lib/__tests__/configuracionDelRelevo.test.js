@@ -4,6 +4,7 @@ import {
   agregarGrupo,
   ALERTAS_TEMPRANAS,
   CAMPOS_DEL_RELEVO,
+  confirmacionPreviaValida,
   cuerpoDelRelevo,
   esVisible,
   ETIQUETA_DEL_GRUPO,
@@ -30,6 +31,8 @@ const completo = (cambios = {}) => ({
   segundos_entre_sonidos_al_principio: 40,
   minutos_hasta_el_sonido_mas_rapido: 20,
   segundos_entre_sonidos_mas_rapido: 10,
+  minutos_aviso_cliente_no_vino: 20,
+  minutos_aviso_cliente_se_fue: 0,
   ...cambios,
 });
 
@@ -48,17 +51,17 @@ const SUGERENCIA = {
 
 describe('el formulario con que arranca', () => {
   it('sin confirmar, arranca con la sugerencia y no con lo guardado', () => {
-    const guardado = { confirmado: false, convocatoria_modo: 'todos_juntos', orden_de_llamado: ['familiar'] };
+    const guardado = { confirmado: false, convocatoria_modo: 'todos_juntos', orden_de_llamado: ['padron'] };
     const form = formularioInicial(guardado, SUGERENCIA);
     expect(form.convocatoria_modo).toBe('de_a_uno');
     expect(form.orden_de_llamado).toEqual(['emergencia', 'franquero', 'padron']);
   });
 
   it('confirmada, arranca con lo guardado y no con la sugerencia', () => {
-    const guardado = { ...completo({ convocatoria_modo: 'todos_juntos', orden_de_llamado: ['familiar'] }), confirmado: true };
+    const guardado = { ...completo({ convocatoria_modo: 'todos_juntos', orden_de_llamado: ['padron'] }), confirmado: true };
     const form = formularioInicial(guardado, SUGERENCIA);
     expect(form.convocatoria_modo).toBe('todos_juntos');
-    expect(form.orden_de_llamado).toEqual(['familiar']);
+    expect(form.orden_de_llamado).toEqual(['padron']);
   });
 
   it('los tiempos del sonido de alarma arrancan con los que devuelve el backend', () => {
@@ -94,6 +97,19 @@ describe('qué falta para confirmar', () => {
       expect(problemasDelRelevo(completo({ convocatoria_minutos_por_persona: malo }))).toEqual({ convocatoria_minutos_por_persona: 'minutos' });
     }
     expect(problemasDelRelevo(completo({ convocatoria_minutos_por_persona: '1440' }))).toEqual({});
+  });
+
+  it('los dos plazos del aviso al Cliente son obligatorios, van de 0 a 1440 y no traen sugerencia', () => {
+    expect(problemasDelRelevo(completo({ minutos_aviso_cliente_no_vino: '' }))).toEqual({ minutos_aviso_cliente_no_vino: 'falta' });
+    expect(problemasDelRelevo(completo({ minutos_aviso_cliente_se_fue: null }))).toEqual({ minutos_aviso_cliente_se_fue: 'falta' });
+    expect(problemasDelRelevo(completo({ minutos_aviso_cliente_no_vino: 0, minutos_aviso_cliente_se_fue: '0' }))).toEqual({});
+    for (const malo of [-1, 1441, 2.5]) {
+      expect(problemasDelRelevo(completo({ minutos_aviso_cliente_se_fue: malo }))).toEqual({ minutos_aviso_cliente_se_fue: 'minutos' });
+    }
+    const form = formularioInicial({ confirmado: false }, SUGERENCIA);
+    expect(form.minutos_aviso_cliente_no_vino).toBeNull();
+    expect(form.minutos_aviso_cliente_se_fue).toBeNull();
+    expect(cuerpoDelRelevo(completo()).minutos_aviso_cliente_se_fue).toBe(0);
   });
 
   it('los tiempos del sonido de alarma son obligatorios y enteros mayores que cero', () => {
@@ -182,13 +198,36 @@ describe('el orden de llamado', () => {
   });
 
   it('agrega al final sólo un grupo válido que no estaba', () => {
-    expect(agregarGrupo(lista, 'familiar')).toEqual([...lista, 'familiar']);
+    expect(agregarGrupo(['emergencia', 'franquero'], 'padron')).toEqual(lista);
     expect(agregarGrupo(lista, 'padron')).toBe(lista);
     expect(agregarGrupo(lista, 'inventado')).toBe(lista);
   });
 
   it('quita y dice qué grupos faltan', () => {
     expect(quitarGrupo(lista, 'franquero')).toEqual(['emergencia', 'padron']);
-    expect(gruposQueFaltan(lista)).toEqual(['familiar']);
+    expect(gruposQueFaltan(lista)).toEqual([]);
+    expect(gruposQueFaltan(['emergencia'])).toEqual(['franquero', 'padron']);
+  });
+});
+
+describe('los minutos de anticipación de la confirmación', () => {
+  const limites = { minimo: 15, maximo: 1440 };
+
+  it('acepta un entero adentro de los límites, bordes incluidos', () => {
+    expect(confirmacionPreviaValida(15, limites)).toBe(true);
+    expect(confirmacionPreviaValida('120', limites)).toBe(true);
+    expect(confirmacionPreviaValida(1440, limites)).toBe(true);
+  });
+
+  it('rechaza lo que queda afuera, lo que no es entero y el casillero vacío', () => {
+    expect(confirmacionPreviaValida(14, limites)).toBe(false);
+    expect(confirmacionPreviaValida(1441, limites)).toBe(false);
+    expect(confirmacionPreviaValida(30.5, limites)).toBe(false);
+    expect(confirmacionPreviaValida('', limites)).toBe(false);
+    expect(confirmacionPreviaValida(null, limites)).toBe(false);
+  });
+
+  it('sin límites conocidos no deja guardar', () => {
+    expect(confirmacionPreviaValida(120, null)).toBe(false);
   });
 });

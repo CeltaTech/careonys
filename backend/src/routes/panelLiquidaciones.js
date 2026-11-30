@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { clienteDelPedido } from '../db/connection.js';
 import { requierePermiso } from '../utils/permisos.js';
-import { horasRealesDelTurnoGuardia } from '../utils/horasTrabajadas.js';
+import { horasAPagarDelTurnoGuardia, QUE_SE_ELIGE } from '../utils/eleccionesDeHoras.js';
 import { momentoEnLaZona, zonaDeLaPrestadora } from '../utils/relojDeLaPrestadora.js';
 import { sumarDias } from '../utils/fechas.js';
 import { fechaDeLiquidacion } from '../utils/reporteTardio.js';
@@ -157,13 +157,18 @@ export function vinculoVigenteEnElPeriodo(asistente, periodo) {
  * de hora, y si se paga el tiempo después del fin. Las horas extra van aparte porque se pagan a
  * otro valor. Cada turno de guardia deja además su renglón en `detalle`, que se guarda con la
  * liquidación para que se pueda ver de dónde salió cada hora.
+ *
+ * QUÉ HORAS SE PAGAN lo elige la Prestadora (`utils/eleccionesDeHoras.js`): las reales, que son las
+ * de fábrica, las programadas, o las programadas con una tolerancia. Cada turno de guardia se paga
+ * con la elección que regía el día del turno de guardia, y el renglón la deja anotada: rehacer un
+ * período viejo da el mismo número aunque la elección haya cambiado después.
  */
-export function acumularTurnosGuardia(turnos_guardia, zona, reglaDePago) {
+export function acumularTurnosGuardia(turnos_guardia, zona, reglaDePago, historialDeElecciones = []) {
   const porAsistente = new Map();
   for (const g of turnos_guardia) {
     if (g.estado !== ESTADO_HECHA) continue;
     const acumulado = porAsistente.get(g.asistente_id) || { turnos_guardia: 0, horas: 0, horasExtra: 0, minutos: 0, minutosExtra: 0, detalle: [], sinMarca: 0 };
-    const renglon = horasRealesDelTurnoGuardia(g, zona, reglaDePago);
+    const renglon = horasAPagarDelTurnoGuardia(g, zona, reglaDePago, historialDeElecciones);
     acumulado.turnos_guardia += 1;
     acumulado.minutos += renglon.minutos;
     acumulado.minutosExtra += renglon.minutos_extra;
@@ -409,6 +414,14 @@ panelLiquidacionesRouter.post('/generar', requiereRolPanel, requierePermiso(PERM
   const reglaDePago = filaPago?.regla ?? {};
   const frecuenciaDeLaPrestadora = filaPago?.frecuencia_pago ?? {};
 
+  // Qué horas se le pagan al Asistente, con todas las elecciones que la Prestadora hizo: cada turno
+  // de guardia usa la que regía su día. Sin ninguna rige la de fábrica.
+  const { data: eleccionesDeHoras, error: errorElecciones } = await db
+    .from('elecciones_de_horas')
+    .select('que_se_elige, opcion, minutos_tolerancia, rige_desde')
+    .eq('que_se_elige', QUE_SE_ELIGE.PAGO_ASISTENTE);
+  if (errorElecciones) return responderError(res, errorElecciones);
+
   // Se traen los turnos de guardia desde el primer día que puede tener un período que cierra en el
   // tramo. Cada período se queda después con los suyos. Sólo los de prestación directa: en la
   // intermediación al Asistente no le paga la Prestadora sino el Cliente, y ese turno de guardia
@@ -448,7 +461,7 @@ panelLiquidacionesRouter.post('/generar', requiereRolPanel, requierePermiso(PERM
   const turnos_guardia = [...porId.values()]
     .map((g) => ({ ...g, dia_de_pago: fechaDeLiquidacion(g, zona) }))
     .filter((g) => g.dia_de_pago && g.dia_de_pago >= lecturaDesde && g.dia_de_pago <= hasta);
-  const acumuladoDelTramo = acumularTurnosGuardia(turnos_guardia, zona, reglaDePago);
+  const acumuladoDelTramo = acumularTurnosGuardia(turnos_guardia, zona, reglaDePago, eleccionesDeHoras);
 
   // La relación laboral vive en su propia tabla, con permiso propio; la liquidación la recibe
   // como un dato más del Asistente.
@@ -574,7 +587,7 @@ panelLiquidacionesRouter.post('/generar', requiereRolPanel, requierePermiso(PERM
         (g) => g.asistente_id === asistente.id && g.dia_de_pago >= unPeriodo.desde && g.dia_de_pago <= unPeriodo.hasta
       );
       const SIN_TRABAJO = { turnos_guardia: 0, horas: 0, horasExtra: 0, detalle: [], sinMarca: 0 };
-      const delPeriodo = acumularTurnosGuardia(turnosDelPeriodo, zona, reglaDePago);
+      const delPeriodo = acumularTurnosGuardia(turnosDelPeriodo, zona, reglaDePago, eleccionesDeHoras);
       const acumuladoDelPeriodo = delPeriodo.get(asistente.id) || SIN_TRABAJO;
 
       // Cada día se paga con el valor del Legajo que regía ese día. El período se parte en los
@@ -585,7 +598,7 @@ panelLiquidacionesRouter.post('/generar', requiereRolPanel, requierePermiso(PERM
         hasta: tramo.hasta,
         valores: tramo.fila,
         acumulado:
-          acumularTurnosGuardia(turnosDelPeriodo.filter((g) => g.dia_de_pago >= tramo.desde && g.dia_de_pago <= tramo.hasta), zona, reglaDePago).get(asistente.id) ||
+          acumularTurnosGuardia(turnosDelPeriodo.filter((g) => g.dia_de_pago >= tramo.desde && g.dia_de_pago <= tramo.hasta), zona, reglaDePago, eleccionesDeHoras).get(asistente.id) ||
           SIN_TRABAJO,
       }));
 

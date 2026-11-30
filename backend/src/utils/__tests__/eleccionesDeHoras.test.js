@@ -1,0 +1,97 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ELECCION_DE_FABRICA,
+  QUE_SE_ELIGE,
+  eleccionVigente,
+  horasAInformarOCobrar,
+  horasAPagarDelTurnoGuardia,
+  minutosCubiertos,
+} from '../eleccionesDeHoras.js';
+
+const ZONA = 'America/Argentina/Buenos_Aires';
+
+// Programado de 8 a 16 en Buenos Aires: de 11 a 19 en hora universal.
+function turno(checkin_at, checkout_at, fecha = '2026-08-10') {
+  return { id: 'g-1', fecha, hora_inicio: '08:00:00', hora_fin: '16:00:00', dias_hasta_el_fin: 0, checkin_at, checkout_at };
+}
+
+describe('la elección que regía cada día', () => {
+  it('sin ninguna fila rige la de fábrica', () => {
+    assert.equal(eleccionVigente([], QUE_SE_ELIGE.PAGO_ASISTENTE, '2026-08-10').opcion, 'reales');
+    assert.equal(eleccionVigente([], QUE_SE_ELIGE.INFORME_OBRA_SOCIAL, '2026-08-10').opcion, 'cubiertas');
+    assert.equal(eleccionVigente([], QUE_SE_ELIGE.COBRO_CLIENTE, '2026-08-10').opcion, 'cubiertas');
+    assert.deepEqual(ELECCION_DE_FABRICA, { pago_asistente: 'reales', informe_obra_social: 'cubiertas', cobro_cliente: 'cubiertas' });
+  });
+
+  it('usa la más reciente que ya regía ese día, y no mezcla una elección con otra', () => {
+    const historial = [
+      { que_se_elige: 'pago_asistente', opcion: 'programadas', minutos_tolerancia: null, rige_desde: '2026-07-01' },
+      { que_se_elige: 'pago_asistente', opcion: 'programadas_con_tolerancia', minutos_tolerancia: 15, rige_desde: '2026-09-01' },
+      { que_se_elige: 'cobro_cliente', opcion: 'programadas', minutos_tolerancia: null, rige_desde: '2026-01-01' },
+    ];
+    assert.equal(eleccionVigente(historial, 'pago_asistente', '2026-06-30').opcion, 'reales');
+    assert.equal(eleccionVigente(historial, 'pago_asistente', '2026-08-31').opcion, 'programadas');
+    assert.deepEqual(eleccionVigente(historial, 'pago_asistente', '2026-09-01'), {
+      opcion: 'programadas_con_tolerancia',
+      minutos_tolerancia: 15,
+      rige_desde: '2026-09-01',
+    });
+    assert.equal(eleccionVigente(historial, 'informe_obra_social', '2026-08-10').opcion, 'cubiertas');
+  });
+
+  it('una elección desconocida no se adivina', () => {
+    assert.throws(() => eleccionVigente([], 'otra_cosa', '2026-08-10'));
+  });
+});
+
+describe('las horas que se pagan', () => {
+  it('una liquidación hecha con una elección vieja da el mismo número después del cambio', () => {
+    const tarde = turno('2026-08-10T12:00:00Z', '2026-08-10T19:00:00Z');
+    const antes = horasAPagarDelTurnoGuardia(tarde, ZONA, {}, []);
+    const conCambioPosterior = horasAPagarDelTurnoGuardia(tarde, ZONA, {}, [
+      { que_se_elige: 'pago_asistente', opcion: 'programadas', minutos_tolerancia: null, rige_desde: '2026-08-11' },
+    ]);
+    assert.equal(antes.minutos, 420);
+    assert.equal(conCambioPosterior.minutos, antes.minutos);
+    assert.deepEqual(conCambioPosterior.eleccion, antes.eleccion);
+  });
+
+  it('un turno de guardia sin cerrar no se paga con ninguna elección', () => {
+    for (const opcion of ['programadas', 'reales', 'programadas_con_tolerancia']) {
+      const historial = [{ que_se_elige: 'pago_asistente', opcion, minutos_tolerancia: opcion === 'programadas_con_tolerancia' ? 10 : null, rige_desde: '2026-01-01' }];
+      const renglon = horasAPagarDelTurnoGuardia(turno('2026-08-10T11:00:00Z', null), ZONA, {}, historial);
+      assert.equal(renglon.minutos, 0, opcion);
+      assert.equal(renglon.sin_marca, true, opcion);
+    }
+  });
+});
+
+describe('las horas que se informan y se cobran', () => {
+  const tarde = turno('2026-08-10T13:00:00Z', '2026-08-10T19:00:00Z');
+  const conOpcion = (que, opcion) => [{ que_se_elige: que, opcion, minutos_tolerancia: null, rige_desde: '2026-01-01' }];
+
+  it('las cubiertas son las del horario en que hubo un Asistente', () => {
+    assert.equal(minutosCubiertos(tarde, ZONA), 360);
+    assert.deepEqual(
+      { ...horasAInformarOCobrar(tarde, ZONA, [], 'cobro_cliente'), eleccion: undefined },
+      { horas: 6, horas_no_cubiertas: 0, eleccion: undefined }
+    );
+  });
+
+  it('las programadas son el horario entero', () => {
+    const r = horasAInformarOCobrar(tarde, ZONA, conOpcion('informe_obra_social', 'programadas'), 'informe_obra_social');
+    assert.equal(r.horas, 8);
+    assert.equal(r.horas_no_cubiertas, 0);
+  });
+
+  it('con las Horas no cubiertas aparte, las dos suman el horario entero', () => {
+    const r = horasAInformarOCobrar(tarde, ZONA, conOpcion('cobro_cliente', 'programadas_con_no_cubiertas_aparte'), 'cobro_cliente');
+    assert.equal(r.horas, 6);
+    assert.equal(r.horas_no_cubiertas, 2);
+  });
+
+  it('sin marcas no hay de dónde medir y se toma el horario programado', () => {
+    assert.equal(horasAInformarOCobrar(turno(null, null), ZONA, [], 'cobro_cliente').horas, 8);
+  });
+});

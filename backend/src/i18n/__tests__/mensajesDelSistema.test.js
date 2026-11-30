@@ -129,6 +129,11 @@ const DATOS_MINIMOS = {
   consulta_de_relevo: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00', zona: 'Zona Norte' },
   titular_no_vaya: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
   relevo_elegido: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
+  presencia_aplicacion_cerrada: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], minutos: 12 },
+  presencia_fuera_sin_aviso: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'] },
+  salida_con_el_paciente_excedida: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], minutos: 130 },
+  salida_con_el_paciente_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', motivo: 'Consulta médica' },
+  vuelta_con_el_paciente_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00' },
   relevo_disponible: { nombre: 'Marta', fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00', minutos: 25 },
   relevo_sin_nadie: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
   email_cambiado: { empresa: 'Cuidados del Sur' },
@@ -169,10 +174,15 @@ const DATOS_MINIMOS = {
   },
   incidente_relevo_fase_automatica: {
     fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'],
-    minutosUmbral: 60, contactados: 3, sinNivel: false, sinOrden: false, quedaElFamiliar: true,
+    minutosUmbral: 60, contactados: 3, sinNivel: false, sinOrden: false,
   },
   convocatoria_de_relevo: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
   incidente_relevo_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00' },
+  egreso_sin_relevo: {
+    fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], origen: 'boton_del_cliente',
+  },
+  egreso_sin_relevo_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00' },
+  paciente_sin_asistente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'] },
   cambio_de_asistente: {
     asistenteNuevo: 'Rita Solano', asistenteAnterior: 'Marcos Peña',
     turnos_guardia: [{ fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'] }],

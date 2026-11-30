@@ -4,9 +4,12 @@ import { enviarPushAsistente } from './push.js';
 import { avisarPorWhatsapp } from './whatsapp.js';
 import { configuracionEvento } from './email.js';
 import { mensajeDelSistema } from '../i18n/avisos.js';
+import { frase } from '../i18n/mensajesDelSistema.js';
+import { fechaParaLeer } from './fechas.js';
+import { minutosDeConfirmacionPrevia, tocaPedirLaConfirmacion } from './confirmacionPrevia.js';
 import { idiomaDeLaPrestadora } from '../i18n/idiomaDeLaPrestadora.js';
 import { turnosGuardiaEnLicenciaAdentro } from './turnoGuardiaDeLicencia.js';
-import { inicioDeTurnoGuardiaEnLaZona, finDeTurnoGuardiaEnLaZona } from './relojDeLaPrestadora.js';
+import { diaEnLaZona, inicioDeTurnoGuardiaEnLaZona, finDeTurnoGuardiaEnLaZona } from './relojDeLaPrestadora.js';
 import { pacientesDeTurnosGuardia } from './pacientesDeTurnoGuardia.js';
 
 // Recorre los 3 eventos de push a Asistentes listados en
@@ -117,7 +120,80 @@ export function revisarLosRecordatoriosDeUnaPrestadora(prestadoraId, ahora) {
     await revisarRecordatoriosTurnoGuardiaProximo(db, prestadoraId, minutosAntes, ahora, prestadora.zona_horaria);
     const minutosAntesDelFin = prestadora.minutos_recordatorio_reporte ?? MINUTOS_ANTES_RECORDATORIO_REPORTE;
     await revisarRecordatoriosReporte(db, prestadoraId, minutosAntesDelFin, ahora, prestadora.zona_horaria);
+    await revisarPedidosDeConfirmacion(db, prestadoraId, ahora, prestadora.zona_horaria);
   });
+}
+
+const MS_POR_MINUTO = 60_000;
+
+// Le pide al Asistente que confirme que va al turno de guardia. Sale una sola vez por turno de
+// guardia y por Asistente, cuando falta el doble del plazo que fijó la Prestadora para confirmar:
+// las fechas salen de `confirmacionPrevia.js`. Si el turno de guardia pasa a otro Asistente, la
+// base borra la marca y el nuevo recibe el suyo.
+async function revisarPedidosDeConfirmacion(db, prestadoraId, ahora, zona) {
+  const { data: configuracion, error: errorConfiguracion } = await db
+    .from('configuracion_escalada_coordinador')
+    .select('minutos_confirmacion_previa')
+    .eq('prestadora_id', prestadoraId)
+    .maybeSingle();
+  if (errorConfiguracion) {
+    console.error(`Error consultando el plazo para confirmar (prestadora ${prestadoraId}):`, errorConfiguracion.message);
+    return;
+  }
+  const minutos = minutosDeConfirmacionPrevia(configuracion);
+
+  // El filtro por `fecha` es sólo para no traerse la agenda entera; la cuenta fina se hace
+  // después contra la hora de inicio.
+  const { data: turnos_guardia, error } = await db
+    .from('turnos_guardia')
+    .select('id, asistente_id, estado, checkin_at, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, salida_checkin_at, asistencia_confirmada_at')
+    .eq('prestadora_id', prestadoraId)
+    .is('push_confirmacion_enviado_at', null)
+    .is('asistencia_confirmada_at', null)
+    .is('checkin_at', null)
+    .eq('estado', 'programada')
+    .not('asistente_id', 'is', null)
+    .gte('fecha', diaEnLaZona(new Date(ahora.getTime() - 24 * 60 * MS_POR_MINUTO), zona))
+    .lte('fecha', diaEnLaZona(new Date(ahora.getTime() + 2 * minutos * MS_POR_MINUTO), zona));
+
+  if (error) {
+    console.error(`Error consultando turnos de guardia para pedir la confirmación (prestadora ${prestadoraId}):`, error.message);
+    return;
+  }
+  const porConfirmar = (turnos_guardia ?? []).filter((turno_guardia) =>
+    tocaPedirLaConfirmacion({ turno_guardia, inicio: inicioDeTurnoGuardiaEnLaZona(turno_guardia, zona), ahora, minutos }));
+  if (!porConfirmar.length) return;
+
+  // Durante la licencia no tiene turnos de guardia, así que tampoco hay nada que confirmar. No se
+  // marca como enviado: si el Coordinador anota la vuelta a tiempo, el aviso sale en la próxima vuelta.
+  const deLicencia = await turnosGuardiaEnLicenciaAdentro(db, prestadoraId, porConfirmar);
+  const idioma = await idiomaDeLaPrestadora(db, prestadoraId);
+  const titulo = frase('confirmacion_previa.titulo', idioma, {}, prestadoraId);
+
+  for (const turno_guardia of porConfirmar) {
+    if (deLicencia.has(turno_guardia.id)) continue;
+
+    const cuerpo = frase('confirmacion_previa.cuerpo', idioma, {
+      fecha: fechaParaLeer(turno_guardia.fecha, idioma),
+      horaInicio: turno_guardia.hora_inicio,
+    }, prestadoraId);
+
+    const enviadoPorPush = await enviarPushAsistente(prestadoraId, turno_guardia.asistente_id, {
+      titulo,
+      cuerpo,
+      url: `/turnos-guardia/${turno_guardia.id}`,
+    });
+    await respaldoWhatsappSiFalla({ prestadoraId, asistenteId: turno_guardia.asistente_id, enviadoPorPush, titulo, cuerpo });
+
+    // Se marca sólo si el turno de guardia sigue en manos del mismo Asistente: si cambió mientras
+    // salía el aviso, el nuevo tiene que recibir el suyo.
+    await db
+      .from('turnos_guardia')
+      .update({ push_confirmacion_enviado_at: new Date().toISOString() })
+      .eq('prestadora_id', prestadoraId)
+      .eq('id', turno_guardia.id)
+      .eq('asistente_id', turno_guardia.asistente_id);
+  }
 }
 
 async function revisarTurnosGuardiaAsignados(db, prestadoraId) {

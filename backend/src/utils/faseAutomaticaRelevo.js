@@ -30,12 +30,6 @@ import { mensajeDelSistema } from '../i18n/avisos.js';
  * que la Prestadora quiere que aparezcan los candidatos, y quien queda nombrado por dos roles se
  * contacta una sola vez.
  *
- * EL FAMILIAR NO ENTRA ACÁ. Que un familiar cubra un turno de guardia no es asignarle trabajo a alguien
- * del Padrón: es una excepción que una persona de la Prestadora autoriza y firma
- * (`excepciones_familiar_relevo`, con quién la autorizó y por qué motivo). El sistema no la puede
- * tomar por su cuenta. Si el orden de la Prestadora llega a ese rol, se le dice a quien coordina
- * que ese escalón le queda a él.
- *
  * CUANDO LA PRESTADORA YA CONFIRMÓ LA CONVOCATORIA DE RELEVOS, ESTE ARCHIVO NO HACE NADA. Esa
  * convocatoria (`utils/convocatoriaDeRelevo.js`) pregunta con la lista de todo el Padrón, de a uno o
  * a todos juntos, como la Prestadora la configuró. Dos procesos preguntando por el mismo pedido le
@@ -47,9 +41,6 @@ import { mensajeDelSistema } from '../i18n/avisos.js';
 
 /** Los roles del orden de prioridad a los que este proceso sí les puede escribir. */
 export const ROLES_DE_PERSONAL = ['suplente', 'franquero', 'emergencia'];
-
-/** El rol que no se contacta solo, porque hace falta que alguien lo autorice. */
-export const ROL_FAMILIAR = 'familiar';
 
 const EVENTO_INCIDENTE = 'incidente_relevo_sin_resolver';
 
@@ -152,12 +143,12 @@ async function suplentesDisponibles(prestadoraId, turno_guardia) {
 /**
  * Sale a buscar quién cubre el turno de guardia del incidente.
  *
- * @returns {Promise<{contactados: number, sinNivel: boolean, sinOrden: boolean, quedaElFamiliar: boolean}>}
+ * @returns {Promise<{contactados: number, sinNivel: boolean, sinOrden: boolean}>}
  *   lo que hizo, para que quien llama se lo pueda contar a quien coordina. Este proceso no resuelve
  *   el incidente ni asigna a nadie: pregunta quién puede, y quien conteste lo toma una persona.
  */
 export async function correrFaseAutomatica({ incidente, prestadoraId, idioma }) {
-  const sinHacerNada = { contactados: 0, sinNivel: false, sinOrden: false, quedaElFamiliar: false };
+  const sinHacerNada = { contactados: 0, sinNivel: false, sinOrden: false };
 
   const { data: convocatoria, error: errorConvocatoria } = await supabase
     .from('configuracion_escalada_coordinador')
@@ -232,7 +223,6 @@ export async function correrFaseAutomatica({ incidente, prestadoraId, idioma }) 
     contactados,
     sinNivel: false,
     sinOrden: false,
-    quedaElFamiliar: rolesPedidos.includes(ROL_FAMILIAR),
   };
 }
 

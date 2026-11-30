@@ -18,8 +18,8 @@
 // Y TIENE FIN, SIEMPRE. Un consentimiento sin fecha de fin no es un consentimiento: es una
 // renuncia abierta, y el Cliente nunca aceptó eso. Se pide el fin igual que se pide el comienzo.
 //
-// AL FAMILIAR NO SE LE PIDE NADA, Y POR ESO NO HAY NADA QUE AUTORIZAR. Un familiar es el cliente:
-// no le debe un turno de guardia a nadie. Que igual se haya quedado se anota como lo que es —un defecto
+// A QUIEN SE QUEDÓ NO SE LE PIDE NADA, Y POR ESO NO HAY NADA QUE AUTORIZAR. Quien se queda es el
+// Cliente o una persona autorizada de ese Cliente: no le debe un turno de guardia a nadie. Que igual se haya quedado se anota como lo que es —un defecto
 // grave del servicio que no se pudo solucionar—, y quien figura en el registro es quien lo dejó
 // escrito, no quien lo permitió.
 //
@@ -48,7 +48,7 @@ export const MEDIOS_POSIBLES = Object.values(MEDIOS);
  * Son tres y no uno porque el hecho es el mismo y el camino cambia: el relevo que no llegó abre un
  * incidente de relevo, el turno que nunca tuvo a quién asignarle abre el suyo, y la que quedó de
  * más y no puede continuar no abre ninguno. Guardar el camino es lo que después permite contar
- * cuántas veces terminó cuidando un familiar por cada uno.
+ * cuántas veces terminó cuidando el Cliente o una persona autorizada por cada uno.
  */
 export const ORIGENES = {
   RELEVO: 'relevo',
@@ -109,24 +109,25 @@ export function revisarConsentimiento(datos) {
 }
 
 /**
- * Comprueba el registro de un familiar que se quedó, antes de guardarlo.
+ * Comprueba el registro de quien se quedó cuidando, antes de guardarlo.
  *
- * El motivo no se pide. El familiar no tiene que justificar por qué se quedó en su propia casa; si
+ * El motivo no se pide. El Cliente no tiene que justificar por qué se quedó en su propia casa; si
  * hay algo que dejar escrito, se escribe, y si no, no.
  *
  * Quién se quedó se elige de Contactos y se guarda cuál persona es, nunca su
- * nombre tecleado. Que sea una Persona física lo comprueba además la base, al dar de alta.
+ * nombre tecleado. Que sea una Persona física, y que sea el Cliente o una persona autorizada de ese
+ * Cliente, lo comprueba además la base, al guardar.
  */
-export function revisarFamiliarQueSeQuedo(datos) {
-  if (!identificadorUsable(datos?.familiar_persona_id)) {
-    return { ok: false, campo: 'familiar_persona_id' };
+export function revisarQuienSeQuedo(datos) {
+  if (!identificadorUsable(datos?.persona_id)) {
+    return { ok: false, campo: 'persona_id' };
   }
   if (!ORIGENES_POSIBLES.includes(datos?.origen)) return { ok: false, campo: 'origen' };
 
   const desde = momento(datos?.desde_at);
   if (!desde) return { ok: false, campo: 'desde_at' };
 
-  // Acá el fin sí puede faltar: mientras el familiar siga en la casa todavía no hay fin que poner.
+  // Acá el fin sí puede faltar: mientras quien se quedó siga en la casa todavía no hay fin que poner.
   if (datos?.hasta_at != null && datos.hasta_at !== '') {
     const hasta = momento(datos.hasta_at);
     if (!hasta || hasta.getTime() < desde.getTime()) return { ok: false, campo: 'hasta_at' };
@@ -158,20 +159,20 @@ export function consentimientoQueAlcanza(consentimientos, cuando = new Date()) {
   return (consentimientos ?? []).find((c) => elConsentimientoAlcanza(c, cuando)) ?? null;
 }
 
-/** Si ese familiar sigue en la casa: se quedó y todavía no volvió a haber personal. */
-export function elFamiliarSigueEnLaCasa(registro) {
+/** Si quien se quedó sigue en la casa: todavía no volvió a haber personal. */
+export function quienSeQuedoSigueEnLaCasa(registro) {
   if (!registro) return false;
   return registro.hasta_at == null;
 }
 
 /**
- * Que un familiar haya terminado cuidando es siempre un defecto grave del servicio que no se pudo
+ * Que el Cliente o una persona autorizada haya terminado cuidando es siempre un defecto grave del servicio que no se pudo
  * solucionar, venga por el camino que venga.
  *
  * Está escrito como función y no como una constante `true` porque es la pregunta que hacen las
  * pantallas, y el día que deje de ser siempre —si alguna vez lo deja de ser— cambia acá y en
  * ningún otro lado.
  */
-export function esDefectoGraveQueSeQuedaraUnFamiliar() {
+export function esDefectoGraveQueSeQuedaraElCliente() {
   return true;
 }

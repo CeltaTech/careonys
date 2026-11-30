@@ -948,7 +948,7 @@ contratantes. Qué se delega en la aplicación del Contratante se evalúa en la 
     y si él la descarta sigue. Si se termina la lista sin nadie, le avisa al Coordinador.
   - **Todos juntos:** las respuestas llegan juntas a Continuidad y el Coordinador elige.
 - **El orden de llamado** es una lista de grupos —personal de emergencia, franquero, los demás del
-  Padrón, familiar— que ordena la Prestadora. Adentro de cada grupo, el sistema ordena a las
+  Padrón— que ordena la Prestadora. Adentro de cada grupo, el sistema ordena a las
   personas por su Ponderación en el momento de la alarma.
 - **Las alarmas:** las de hoy por WhatsApp y correo —el mensaje de texto tiene el lugar hecho y
   no sale, porque no tiene proveedor—, más el aviso al teléfono del

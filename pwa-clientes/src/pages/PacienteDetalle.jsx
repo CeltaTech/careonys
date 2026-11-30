@@ -12,6 +12,7 @@ import EnlaceAlMapa from '../components/EnlaceAlMapa';
 import AvisoInstruccionPendiente from '../components/AvisoInstruccionPendiente';
 import TarjetaAcciones from '../components/TarjetaAcciones';
 import TarjetaSignosVitales from '../components/TarjetaSignosVitales';
+import PacienteSinAsistente from '../components/PacienteSinAsistente';
 
 // Lo mismo que espera la aplicación del Asistente entre un punto y el siguiente: pedir más
 // seguido no traería nada nuevo.
@@ -153,6 +154,10 @@ export default function PacienteDetalle() {
           </>
         )}
       </section>
+
+      {/* Va siempre, debajo del turno de guardia: quien ve que su Paciente quedó solo no tiene que
+          buscarlo. Si no hay ningún turno corriendo, el backend lo dice. */}
+      <PacienteSinAsistente pacienteId={id} />
 
       {/* El mapa es del viaje: aparece con «Salgo ahora» y se va al escanear la entrada. Apagado,
           el Cliente sigue viendo que el Asistente está en camino y la hora estimada: lo que

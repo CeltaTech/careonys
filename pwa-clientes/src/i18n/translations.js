@@ -1,5 +1,10 @@
 export const T = {
   'es-AR': {
+    paciente_sin_asistente: {
+      boton: 'Paciente sin Asistente',
+      confirmar: '¿Confirma que el Paciente está sin Asistente? El Coordinador recibe el aviso en este momento.',
+      enviado: 'Aviso enviado.',
+    },
     // Las ocho situaciones en las que algo puede salir mal, dichas de manera que se
     // entiendan. Ningún error técnico llega a la pantalla: lib/errores.js lo clasifica en
     // una de estas ocho y muestra la frase; el texto crudo queda en la consola.
@@ -17,6 +22,7 @@ export const T = {
       // Están solo los que puede recibir esta aplicación: cuando se pide una función que la
       // Prestadora tiene apagada, y los cinco de la activación de la cuenta.
       motivos: {
+        sin_turno_guardia_en_curso: 'El Paciente no tiene un turno de guardia en curso en este momento. Comuníquese con su Coordinador.',
         // La videollamada pedida en una Prestadora que no configuró dónde se hacen las suyas. La
         // pantalla no ofrece el botón; esto se lee si se llegó por otro camino.
         videollamada_no_configurada: 'Esta Prestadora todavía no configuró las videollamadas, así que por ahora la conversación sigue por escrito.',
@@ -749,6 +755,11 @@ export const T = {
     },
   },
   en: {
+    paciente_sin_asistente: {
+      boton: 'Patient without Assistant',
+      confirmar: 'Do you confirm that the Patient has no Assistant? The Coordinator receives the alert right away.',
+      enviado: 'Alert sent.',
+    },
     // Las ocho situaciones en las que algo puede salir mal, dichas de manera que se
     // entiendan. Ningún error técnico llega a la pantalla: lib/errores.js lo clasifica en
     // una de estas ocho y muestra la frase; el texto crudo queda en la consola.
@@ -762,6 +773,7 @@ export const T = {
       dato_invalido: 'Data not valid.',
       falla_del_sistema: 'A server error occurred. Try again in a few minutes.',
       motivos: {
+        sin_turno_guardia_en_curso: 'The Patient has no guard shift in progress right now. Contact your Coordinator.',
         videollamada_no_configurada: 'This provider has not set up video calls yet, so for now the conversation continues in writing.',
         no_disponible: 'This feature is not switched on at this Provider.',
         falta_la_firma: 'Signature pending.',
@@ -1396,6 +1408,11 @@ export const T = {
     },
   },
   'pt-BR': {
+    paciente_sin_asistente: {
+      boton: 'Paciente sem Assistente',
+      confirmar: 'Confirma que o Paciente está sem Assistente? O Coordenador recebe o aviso neste momento.',
+      enviado: 'Aviso enviado.',
+    },
     // Las ocho situaciones en las que algo puede salir mal, dichas de manera que se
     // entiendan. Ningún error técnico llega a la pantalla: lib/errores.js lo clasifica en
     // una de estas ocho y muestra la frase; el texto crudo queda en la consola.
@@ -1409,6 +1426,7 @@ export const T = {
       dato_invalido: 'Dados não válidos.',
       falla_del_sistema: 'Ocorreu um erro no servidor. Tente novamente em alguns minutos.',
       motivos: {
+        sin_turno_guardia_en_curso: 'O Paciente não tem um turno de plantão em andamento neste momento. Entre em contato com seu Coordenador.',
         videollamada_no_configurada: 'Esta Prestadora ainda não configurou as videochamadas, então por enquanto a conversa segue por escrito.',
         no_disponible: 'Esta função não está ativada nesta Prestadora.',
         falta_la_firma: 'Falta a assinatura.',

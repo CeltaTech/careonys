@@ -39,8 +39,8 @@ for (const idioma of Object.keys(T)) {
   });
 }
 
-test('es-AR: la vacía dice que ya fue resuelta', () => {
-  assert.equal(T['es-AR'].consulta_relevo.resuelta, 'Esta consulta ya fue resuelta.');
+test('es-AR: la vacía dice que ya está resuelta', () => {
+  assert.equal(T['es-AR'].consulta_relevo.resuelta, 'Esta consulta ya está resuelta.');
 });
 
 test('los minutos: vacío, letras, decimales, negativos y más de un día no pasan', () => {

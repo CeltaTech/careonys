@@ -62,6 +62,7 @@ import { revisarExtensionesDeTurnoGuardia } from './utils/revisarExtensionesDeTu
 import { recordarLosEnlacesDeActivacion } from './utils/activacionCuenta.js';
 import { avisarLosCambiosDeEmail } from './utils/avisosDeEmailCambiado.js';
 import { avisarLosPlazosDeUbicacionVencidos } from './utils/plazoDeLaUbicacion.js';
+import { revisarLaPresencia } from './utils/presenciaDelTurnoGuardia.js';
 import { copiarLosArchivosAlRespaldo } from './utils/copiaDeLosArchivos.js';
 import { respaldarLosDatos } from './utils/respaldoDeLosDatos.js';
 import { borrarLoVencidoDelRegistroDeAccesos } from './utils/borradoDelRegistroDeAccesos.js';
@@ -91,6 +92,8 @@ import { panelRespuestasPreparadasRouter } from './routes/panelRespuestasPrepara
 import { panelTurnosGuardiaRouter } from './routes/panelTurnosGuardia.js';
 import { panelDecisionesRouter } from './routes/panelDecisiones.js';
 import { panelRelevoRouter } from './routes/panelRelevo.js';
+import { panelEleccionesDeHorasRouter } from './routes/panelEleccionesDeHoras.js';
+import { appAsistentesConfirmacionRouter } from './routes/appAsistentesConfirmacion.js';
 import { panelAvisosAlTelefonoRouter } from './routes/panelAvisosAlTelefono.js';
 import { revisarConvocatoriasDeRelevo } from './utils/convocatoriaDeRelevo.js';
 import { panelComprobacionesRouter } from './routes/panelComprobaciones.js';
@@ -210,6 +213,7 @@ app.use('/api/app-asistentes/aclaraciones', appAsistentesAclaracionesRouter);
 app.use('/api/app-asistentes/consentimientos', appAsistentesConsentimientosRouter);
 app.use('/api/app-asistentes/documentos', appAsistentesDocumentosRouter);
 app.use('/api/app-asistentes/asignaciones', appAsistentesAsignacionesRouter);
+app.use('/api/app-asistentes/confirmacion', appAsistentesConfirmacionRouter);
 app.use('/api/app-asistentes/cuenta-segura', appAsistentesCuentaSeguraRouter);
 // Agregar, ver y sacar las llaves propias sí pide sesión: son cosas de alguien que ya entró. El
 // mismo juego de rutas se monta dos veces, una por aplicación, cada una detrás del rol que le toca.
@@ -228,6 +232,7 @@ app.use('/api/panel/respuestas-preparadas', panelRespuestasPreparadasRouter);
 app.use('/api/panel/turnos-guardia', panelTurnosGuardiaRouter);
 app.use('/api/panel/decisiones', panelDecisionesRouter);
 app.use('/api/panel/relevo', panelRelevoRouter);
+app.use('/api/panel/elecciones-de-horas', panelEleccionesDeHorasRouter);
 app.use('/api/panel/avisos-al-telefono', panelAvisosAlTelefonoRouter);
 app.use('/api/panel/comprobaciones', panelComprobacionesRouter);
 app.use('/api/panel/avisos-en-vivo', panelAvisosEnVivoRouter);
@@ -289,6 +294,9 @@ const UN_MINUTO_MS = 60 * 1000;
 programar(revisarEmergenciasSinTomar, UN_MINUTO_MS);
 // La convocatoria automática de relevos: pregunta al próximo de la lista cuando vence el plazo.
 programar(revisarConvocatoriasDeRelevo, UN_MINUTO_MS, { conLaPrestadora: true });
+// La presencia del Asistente durante el turno de guardia: la aplicación cerrada, el teléfono fuera
+// del domicilio sin aviso y la Salida con el Paciente excedida (`utils/presenciaDelTurnoGuardia.js`).
+programar(revisarLaPresencia, UN_MINUTO_MS, { conLaPrestadora: true });
 
 // El pasaje diario de los turnos de guardia: genera los turnos de guardia de los recurrentes hasta
 // el horizonte y después rehace la cuenta de turnos sin cubrir y avisa, en ese orden. Recibe la

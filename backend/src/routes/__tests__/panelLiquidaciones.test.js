@@ -236,7 +236,26 @@ describe('las horas del mes', () => {
       minutos: 475,
       minutos_extra: 60,
       sin_marca: false,
+      eleccion: { opcion: 'reales', minutos_tolerancia: null, rige_desde: null },
     });
+  });
+
+  it('las horas programadas se pagan enteras, y sin cierre no se paga nada', () => {
+    const elecciones = [{ que_se_elige: 'pago_asistente', opcion: 'programadas', minutos_tolerancia: null, rige_desde: '2026-08-01' }];
+    const tarde = cerrado('08:00', '16:00', '2026-08-10T12:00:00Z', '2026-08-10T18:00:00Z');
+    assert.equal(acumularTurnosGuardia([tarde], ZONA, {}, elecciones).get('a-1').horas, 8);
+    const sinCierre = cerrado('08:00', '16:00', '2026-08-10T11:00:00Z', null);
+    const acumulado = acumularTurnosGuardia([sinCierre], ZONA, {}, elecciones).get('a-1');
+    assert.equal(acumulado.horas, 0);
+    assert.equal(acumulado.sinMarca, 1);
+  });
+
+  it('con tolerancia: dentro de ella se pagan las programadas, fuera las reales', () => {
+    const elecciones = [{ que_se_elige: 'pago_asistente', opcion: 'programadas_con_tolerancia', minutos_tolerancia: 10, rige_desde: '2026-08-01' }];
+    const dentro = cerrado('08:00', '16:00', '2026-08-10T11:08:00Z', '2026-08-10T18:55:00Z');
+    assert.equal(acumularTurnosGuardia([dentro], ZONA, {}, elecciones).get('a-1').horas, 8);
+    const fuera = cerrado('08:00', '16:00', '2026-08-10T11:30:00Z', '2026-08-10T19:00:00Z');
+    assert.equal(acumularTurnosGuardia([fuera], ZONA, {}, elecciones).get('a-1').horas, 7.5);
   });
 
   it('llegada antes de hora: de fábrica no se paga, y encendida se paga como horas extra', () => {
@@ -620,7 +639,7 @@ describe('quién puede mirar y quién puede tocar', () => {
 });
 
 describe('generar el mes', () => {
-  function prepararLaBase({ liquidacionesExistentes = [], remuneracion, anteriores = [], configuracionPago = [], turnos_guardia } = {}) {
+  function prepararLaBase({ liquidacionesExistentes = [], remuneracion, anteriores = [], configuracionPago = [], turnos_guardia, elecciones = [] } = {}) {
     respuestas.set('GET /rest/v1/prestadoras', () => [{ id: PRESTADORA, pais: 'AR', moneda: 'ARS', zona_horaria: ZONA }]);
     // La fecha del turno de guardia importa: desde que el período puede ser una semana, cada uno se
     // queda con los turnos de guardia que caen adentro de sus bordes.
@@ -637,6 +656,8 @@ describe('generar el mes', () => {
     respuestas.set('GET /rest/v1/remuneraciones_asistente_anteriores', () => anteriores);
     // Sin fila: es la configuración de fábrica, que es el caso corriente.
     respuestas.set('GET /rest/v1/configuracion_pago_asistentes', () => configuracionPago);
+    // Qué horas se pagan: sin fila rige la de fábrica, las reales.
+    respuestas.set('GET /rest/v1/elecciones_de_horas', () => elecciones);
     respuestas.set('GET /rest/v1/conceptos_liquidacion', () => []);
     respuestas.set('GET /rest/v1/escalas_legales', () => []);
     respuestas.set('GET /rest/v1/liquidaciones_asistente', () => liquidacionesExistentes);
@@ -644,6 +665,32 @@ describe('generar el mes', () => {
     respuestas.set('POST /rest/v1/liquidaciones_asistente_items', () => null);
     respuestas.set('DELETE /rest/v1/liquidaciones_asistente', () => null);
   }
+
+  it('una liquidación vieja da el mismo número después de que cambió la elección de horas', async () => {
+    // Llegó una hora tarde y se fue a horario: siete horas reales de ocho programadas.
+    const turnos_guardia = [
+      { id: 'g-1', fecha: '2026-08-10', estado: 'completada', hora_inicio: '08:00:00', hora_fin: '16:00:00', checkin_at: '2026-08-10T12:00:00Z', checkout_at: '2026-08-10T19:00:00Z', asistente_id: 'a-1' },
+    ];
+    prepararLaBase({ turnos_guardia });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    const antes = llamadas.find((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente').cuerpo;
+    assert.equal(antes.horas, 7);
+
+    // La Prestadora elige pagar las programadas, desde septiembre. Agosto se rehace igual.
+    llamadas.length = 0;
+    const elecciones = [{ que_se_elige: 'pago_asistente', opcion: 'programadas', minutos_tolerancia: null, rige_desde: '2026-09-01' }];
+    prepararLaBase({ turnos_guardia, elecciones });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    const despues = llamadas.find((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente').cuerpo;
+    assert.equal(despues.horas, antes.horas);
+    assert.equal(despues.bruto, antes.bruto);
+
+    // Con la elección rigiendo desde antes del turno de guardia, se pagan las ocho programadas.
+    llamadas.length = 0;
+    prepararLaBase({ turnos_guardia, elecciones: [{ ...elecciones[0], rige_desde: '2026-08-01' }] });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(llamadas.find((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente').cuerpo.horas, 8);
+  });
 
   it('un mes sin liquidar se genera con los importes de la pantalla', async () => {
     prepararLaBase();
@@ -1259,6 +1306,7 @@ describe('con qué credencial entra cada ruta', () => {
     respuestas.set('GET /rest/v1/remuneraciones_asistente', () => [{ asistente_id: 'a-1', valor_hora: 1500 }]);
     respuestas.set('GET /rest/v1/remuneraciones_asistente_anteriores', () => []);
     respuestas.set('GET /rest/v1/configuracion_pago_asistentes', () => []);
+    respuestas.set('GET /rest/v1/elecciones_de_horas', () => []);
     respuestas.set('GET /rest/v1/conceptos_liquidacion', () => []);
     respuestas.set('GET /rest/v1/escalas_legales', () => []);
     respuestas.set('GET /rest/v1/liquidaciones_asistente', () => []);
@@ -1275,7 +1323,7 @@ describe('con qué credencial entra cada ruta', () => {
       assert.equal(llamada.credencial, credencialEnviada, `${llamada.clave} no fue con la credencial de quien pide`);
       assert.notEqual(llamada.credencial, LLAVE_MAESTRA);
     }
-    for (const tabla of ['turnos_guardia', 'asistentes', 'remuneraciones_asistente', 'remuneraciones_asistente_anteriores', 'configuracion_pago_asistentes', 'conceptos_liquidacion', 'liquidaciones_asistente']) {
+    for (const tabla of ['turnos_guardia', 'asistentes', 'remuneraciones_asistente', 'remuneraciones_asistente_anteriores', 'configuracion_pago_asistentes', 'elecciones_de_horas', 'conceptos_liquidacion', 'liquidaciones_asistente']) {
       const lectura = llamadas.find((l) => l.clave === `GET /rest/v1/${tabla}`);
       assert.ok(!lectura.url.includes('prestadora_id='), `${tabla}: el aislamiento lo hace la base, no un filtro`);
     }

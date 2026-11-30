@@ -128,7 +128,13 @@ describe('la configuración de la Prestadora', () => {
   });
 
   it('la ubicación del Asistente se guarda con los días del plazo, en su propia fila', async () => {
-    const datos = { control_de_ubicacion_en_el_turno_guardia: true, minutos_entre_controles_de_ubicacion: 5, dias_para_aceptar_la_ubicacion: 30 };
+    const datos = {
+      control_de_ubicacion_en_el_turno_guardia: true,
+      minutos_entre_controles_de_ubicacion: 5,
+      dias_para_aceptar_la_ubicacion: 30,
+      minutos_de_aplicacion_cerrada_tolerados: 10,
+      minutos_maximos_de_salida_con_el_paciente: 120,
+    };
     const { estado } = await pedir('PATCH', '/ubicacion-del-asistente', datos);
     assert.equal(estado, 200);
     const cambio = unaSola('PATCH /rest/v1/prestadoras');
@@ -142,8 +148,30 @@ describe('la configuración de la Prestadora', () => {
       llamadas = [];
       const { estado } = await pedir('PATCH', '/ubicacion-del-asistente', {
         control_de_ubicacion_en_el_turno_guardia: true, minutos_entre_controles_de_ubicacion: 5, dias_para_aceptar_la_ubicacion: dias,
+        minutos_de_aplicacion_cerrada_tolerados: 10, minutos_maximos_de_salida_con_el_paciente: 120,
       });
       assert.equal(estado, 400, `pasó con ${dias}`);
+      assert.equal(llamadas.filter((l) => l.clave === 'PATCH /rest/v1/prestadoras').length, 0);
+    }
+  });
+
+  it('la presencia no se guarda con minutos fuera de su rango', async () => {
+    const base = {
+      control_de_ubicacion_en_el_turno_guardia: true, minutos_entre_controles_de_ubicacion: 5, dias_para_aceptar_la_ubicacion: 30,
+      minutos_de_aplicacion_cerrada_tolerados: 10, minutos_maximos_de_salida_con_el_paciente: 120,
+    };
+    const casos = [
+      { minutos_de_aplicacion_cerrada_tolerados: 0 },
+      { minutos_de_aplicacion_cerrada_tolerados: 121 },
+      { minutos_de_aplicacion_cerrada_tolerados: undefined },
+      { minutos_maximos_de_salida_con_el_paciente: 9 },
+      { minutos_maximos_de_salida_con_el_paciente: 721 },
+      { minutos_maximos_de_salida_con_el_paciente: '120' },
+    ];
+    for (const caso of casos) {
+      llamadas = [];
+      const { estado } = await pedir('PATCH', '/ubicacion-del-asistente', { ...base, ...caso });
+      assert.equal(estado, 400, `pasó con ${JSON.stringify(caso)}`);
       assert.equal(llamadas.filter((l) => l.clave === 'PATCH /rest/v1/prestadoras').length, 0);
     }
   });

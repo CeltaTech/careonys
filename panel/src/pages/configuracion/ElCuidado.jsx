@@ -37,7 +37,7 @@ export function ConfiguracionCuidado() {
   );
 }
 
-const ROLES_RELEVO = ['suplente', 'franquero', 'emergencia', 'familiar'];
+const ROLES_RELEVO = ['suplente', 'franquero', 'emergencia'];
 
 const TIPOS_PERSONAL_EMERGENCIA = ['franquero', 'emergencia'];
 

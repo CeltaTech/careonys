@@ -33,12 +33,16 @@ export const FUENTE_CALCULO_LLEGADA_TARDIA = 'calculo_llegada_tardia';
 /** Llegó la hora de inicio sin marca de salida, sin aviso de demora y sin check-in. */
 export const FUENTE_SIN_AVISO_NI_SALIDA = 'sin_aviso_ni_salida';
 
+/** Llegó la anticipación que fijó la Prestadora y el Asistente no confirmó que va. */
+export const FUENTE_SIN_CONFIRMACION_PREVIA = 'sin_confirmacion_previa';
+
 /** Todas, en el orden en que se explican. La usan la pantalla y las pruebas. */
 export const FUENTES_ALERTA_TEMPRANA = [
   FUENTE_AVISO_TELEFONICO,
   FUENTE_AVISO_DEMORA_ASISTENTE,
   FUENTE_CALCULO_LLEGADA_TARDIA,
   FUENTE_SIN_AVISO_NI_SALIDA,
+  FUENTE_SIN_CONFIRMACION_PREVIA,
 ];
 
 /**

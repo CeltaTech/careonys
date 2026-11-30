@@ -18,10 +18,10 @@ import {
   ORIGENES_POSIBLES,
   consentimientoQueAlcanza,
   elConsentimientoAlcanza,
-  elFamiliarSigueEnLaCasa,
-  esDefectoGraveQueSeQuedaraUnFamiliar,
+  quienSeQuedoSigueEnLaCasa,
+  esDefectoGraveQueSeQuedaraElCliente,
   revisarConsentimiento,
-  revisarFamiliarQueSeQuedo,
+  revisarQuienSeQuedo,
 } from '../pacienteSolo';
 
 /** Un consentimiento completo y bien cargado, del que cada prueba corre una sola cosa. */
@@ -35,10 +35,10 @@ function consentimiento(resto = {}) {
   };
 }
 
-/** Un familiar que se quedó, bien cargado. */
-function familiar(resto = {}) {
+/** Quien se quedó cuidando, bien cargado. */
+function quienSeQuedo(resto = {}) {
   return {
-    familiar_persona_id: '11111111-2222-3333-4444-555555555555',
+    persona_id: '11111111-2222-3333-4444-555555555555',
     origen: ORIGENES.TURNO_GUARDIA_SIN_CUBRIR,
     desde_at: '2026-03-10T20:00:00',
     ...resto,
@@ -105,41 +105,41 @@ describe('revisarConsentimiento', () => {
   });
 });
 
-describe('revisarFamiliarQueSeQuedo', () => {
+describe('revisarQuienSeQuedo', () => {
   it('acepta uno completo', () => {
-    expect(revisarFamiliarQueSeQuedo(familiar())).toEqual({ ok: true });
+    expect(revisarQuienSeQuedo(quienSeQuedo())).toEqual({ ok: true });
   });
 
-  it('acepta que todavía no haya fin: el familiar sigue en la casa', () => {
-    expect(revisarFamiliarQueSeQuedo(familiar({ hasta_at: null }))).toEqual({ ok: true });
-    expect(revisarFamiliarQueSeQuedo(familiar({ hasta_at: '' }))).toEqual({ ok: true });
+  it('acepta que todavía no haya fin: quien se quedó sigue en la casa', () => {
+    expect(revisarQuienSeQuedo(quienSeQuedo({ hasta_at: null }))).toEqual({ ok: true });
+    expect(revisarQuienSeQuedo(quienSeQuedo({ hasta_at: '' }))).toEqual({ ok: true });
   });
 
   it('no acepta que haya terminado antes de empezar', () => {
-    expect(revisarFamiliarQueSeQuedo(familiar({ hasta_at: '2026-03-10T19:00:00' })))
+    expect(revisarQuienSeQuedo(quienSeQuedo({ hasta_at: '2026-03-10T19:00:00' })))
       .toEqual({ ok: false, campo: 'hasta_at' });
   });
 
   // No se le pide justificación a quien nos está contratando.
   it('no pide motivo', () => {
-    expect(revisarFamiliarQueSeQuedo(familiar({ motivo: undefined }))).toEqual({ ok: true });
-    expect(revisarFamiliarQueSeQuedo(familiar({ motivo: '' }))).toEqual({ ok: true });
+    expect(revisarQuienSeQuedo(quienSeQuedo({ motivo: undefined }))).toEqual({ ok: true });
+    expect(revisarQuienSeQuedo(quienSeQuedo({ motivo: '' }))).toEqual({ ok: true });
   });
 
   it('exige saber por cuál de los tres caminos pasó', () => {
-    expect(revisarFamiliarQueSeQuedo(familiar({ origen: 'porque sí' })))
+    expect(revisarQuienSeQuedo(quienSeQuedo({ origen: 'porque sí' })))
       .toEqual({ ok: false, campo: 'origen' });
   });
 
   it('exige cuál persona de Contactos se quedó', () => {
-    expect(revisarFamiliarQueSeQuedo(familiar({ familiar_persona_id: null })))
-      .toEqual({ ok: false, campo: 'familiar_persona_id' });
+    expect(revisarQuienSeQuedo(quienSeQuedo({ persona_id: null })))
+      .toEqual({ ok: false, campo: 'persona_id' });
   });
 
   // Un nombre tecleado ya no sirve: lo que se guarda es cuál persona, no cómo se llama.
   it('no acepta un nombre escrito en lugar de la persona', () => {
-    expect(revisarFamiliarQueSeQuedo(familiar({ familiar_persona_id: 'Sobrino del Paciente' })))
-      .toEqual({ ok: false, campo: 'familiar_persona_id' });
+    expect(revisarQuienSeQuedo(quienSeQuedo({ persona_id: 'Sobrino del Paciente' })))
+      .toEqual({ ok: false, campo: 'persona_id' });
   });
 });
 
@@ -182,14 +182,14 @@ describe('consentimientoQueAlcanza', () => {
   });
 });
 
-describe('el familiar que se quedó', () => {
+describe('quien se quedó cuidando', () => {
   it('sigue en la casa mientras no haya fin', () => {
-    expect(elFamiliarSigueEnLaCasa({ hasta_at: null })).toBe(true);
-    expect(elFamiliarSigueEnLaCasa({ hasta_at: '2026-03-11T08:00:00' })).toBe(false);
-    expect(elFamiliarSigueEnLaCasa(null)).toBe(false);
+    expect(quienSeQuedoSigueEnLaCasa({ hasta_at: null })).toBe(true);
+    expect(quienSeQuedoSigueEnLaCasa({ hasta_at: '2026-03-11T08:00:00' })).toBe(false);
+    expect(quienSeQuedoSigueEnLaCasa(null)).toBe(false);
   });
 
   it('es siempre un defecto grave, venga por donde venga', () => {
-    expect(esDefectoGraveQueSeQuedaraUnFamiliar()).toBe(true);
+    expect(esDefectoGraveQueSeQuedaraElCliente()).toBe(true);
   });
 });

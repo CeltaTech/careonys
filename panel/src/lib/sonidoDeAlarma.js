@@ -1,12 +1,14 @@
 /* El sonido del Panel mientras una alarma grave sigue abierta y nadie la tomó.
    ==========================================================================
 
-   QUÉ ALARMAS SUENAN. Tres, y ninguna otra: el relevo que no llega, el turno de guardia sin
-   cubrir y el relevo de emergencia. Son las tres en las que hay un Paciente que se puede quedar
-   solo ahora mismo.
+   QUÉ ALARMAS SUENAN. Cinco, y ninguna otra: el relevo que no llega, el turno de guardia sin
+   cubrir, el relevo de emergencia, el Egreso sin relevo y la alarma de presencia. Son las cinco
+   en las que hay un Paciente que se puede quedar solo ahora mismo. Del Egreso sin relevo no suena
+   el que anotó el relevo al entrar con el código del Cliente: ese relevo ya está en el domicilio.
 
    CUÁNDO CALLA. En cuanto alguien toma la alarma o la resuelve. Una toma vencida es una alarma
-   que volvió, y vuelve a sonar.
+   que volvió, y vuelve a sonar. El Egreso sin relevo y la alarma de presencia no se toman: callan
+   cuando alguien los atiende, y la alarma de presencia también cuando se resuelve sola.
 
    INSISTE CADA VEZ MÁS SEGUIDO. Cuanto más rato lleva abierta la alarma más vieja, menos espera
    entre un sonido y el siguiente. Los tres tiempos los decide cada Prestadora en la configuración
@@ -21,11 +23,22 @@
 
 import { TIPOS_DE_ALARMA } from './alarmasTomadas';
 
-/** Las tres clases de alarma que suenan. */
+/** El Egreso sin relevo suena, pero no se toma: no es una de las alarmas tomables. */
+export const EGRESO_SIN_RELEVO = 'egreso_sin_relevo';
+
+/** El origen del Egreso sin relevo que no suena: el relevo entró y ya hay alguien en el domicilio. */
+export const ORIGEN_QUE_NO_SUENA = 'relevo_sin_nadie';
+
+/** La alarma de presencia suena, pero no se toma: se atiende, o se resuelve sola. */
+export const ALARMA_DE_PRESENCIA = 'alarma_de_presencia';
+
+/** Las cinco clases de alarma que suenan. */
 export const ALARMAS_QUE_SUENAN = [
   TIPOS_DE_ALARMA.INCIDENTE_RELEVO,
   TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR,
   TIPOS_DE_ALARMA.EMERGENCIA,
+  EGRESO_SIN_RELEVO,
+  ALARMA_DE_PRESENCIA,
 ];
 
 /** Las columnas de la configuración de la Prestadora que guardan los tiempos del sonido. */
@@ -53,13 +66,15 @@ export function tiemposDelSonido(fila) {
 
 /**
  * Las alarmas abiertas que tienen que sonar.
- * @param {object} abiertas `{ incidentesRelevo, sinCubrir, emergencias }`, cada una una lista de
- *   filas con `id` y su momento de apertura (`iniciado_at`, `abierto_at` o `reportado_at`). De las
- *   emergencias suenan sólo las del relevo de emergencia.
+ * @param {object} abiertas `{ incidentesRelevo, sinCubrir, emergencias, egresosSinRelevo, presencia }`,
+ *   cada una una lista de filas con `id` y su momento de apertura (`iniciado_at`, `abierto_at`,
+ *   `reportado_at`, `detectado_at` o `abierta_at`). De las emergencias suenan sólo las del relevo
+ *   de emergencia; de los Egresos sin relevo, todos menos los que anotó el relevo al entrar; de las
+ *   alarmas de presencia, las que siguen abiertas y nadie atendió.
  * @param {(tipo: string, id: string) => object|null} tomaDe La toma en pie de una alarma, o `null`.
  * @returns {{ tipo: string, id: string, desde: string }[]}
  */
-export function alarmasQueSuenan({ incidentesRelevo = [], sinCubrir = [], emergencias = [] }, tomaDe) {
+export function alarmasQueSuenan({ incidentesRelevo = [], sinCubrir = [], emergencias = [], egresosSinRelevo = [], presencia = [] }, tomaDe) {
   const todas = [
     ...incidentesRelevo.map((f) => ({ tipo: TIPOS_DE_ALARMA.INCIDENTE_RELEVO, id: f.id, desde: f.iniciado_at })),
     ...sinCubrir.map((f) => ({ tipo: TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, id: f.id, desde: f.abierto_at })),
@@ -67,7 +82,13 @@ export function alarmasQueSuenan({ incidentesRelevo = [], sinCubrir = [], emerge
       .filter((f) => f.relevo_de_emergencia === true)
       .map((f) => ({ tipo: TIPOS_DE_ALARMA.EMERGENCIA, id: f.id, desde: f.reportado_at })),
   ];
-  return todas.filter((a) => a.id && !tomaDe(a.tipo, a.id));
+  const egresos = egresosSinRelevo
+    .filter((f) => f.id && !f.atendido_at && f.origen !== ORIGEN_QUE_NO_SUENA)
+    .map((f) => ({ tipo: EGRESO_SIN_RELEVO, id: f.id, desde: f.detectado_at }));
+  const deLaPresencia = presencia
+    .filter((f) => f.id && !f.resuelta_at && !f.atendida_at)
+    .map((f) => ({ tipo: ALARMA_DE_PRESENCIA, id: f.id, desde: f.abierta_at }));
+  return [...todas.filter((a) => a.id && !tomaDe(a.tipo, a.id)), ...egresos, ...deLaPresencia];
 }
 
 /** Cuántos minutos lleva abierta la alarma más vieja. Sin alarmas, `null`. */

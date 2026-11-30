@@ -174,6 +174,8 @@ beforeEach(() => {
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: rolDelUsuario, prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/prestadoras', () => [{ zona_horaria: ZONA_DE_LA_PRESTADORA }]);
   respuestas.set('POST /rest/v1/rpc/tiene_permiso_la_sesion', () => true);
+  // Sin ninguna elección guardada rige la de fábrica: se cobran las horas cubiertas.
+  respuestas.set('GET /rest/v1/elecciones_de_horas', () => []);
   // De fábrica la cobranza la sigue este sistema, que es lo que hace la mayoría. Las pruebas del
   // caso conectado pisan esta respuesta.
   respuestas.set('GET /rest/v1/configuracion_facturacion_clientes', () => [{ regla: {} }]);

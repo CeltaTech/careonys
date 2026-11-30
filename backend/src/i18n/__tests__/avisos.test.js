@@ -65,11 +65,16 @@ const DATOS = {
   },
   incidente_relevo_fase_automatica: {
     fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], minutosUmbral: 60,
-    contactados: 3, sinNivel: false, sinOrden: false, quedaElFamiliar: true,
+    contactados: 3, sinNivel: false, sinOrden: false,
   },
   convocatoria_de_relevo: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
   // El del Cliente es otro mensaje: no lleva minutos, ni nivel de escalada, ni identificador.
   incidente_relevo_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00' },
+  egreso_sin_relevo: {
+    fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], origen: 'boton_del_cliente',
+  },
+  egreso_sin_relevo_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00' },
+  paciente_sin_asistente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'] },
   cambio_de_asistente: {
     asistenteNuevo: 'Rita Solano', asistenteAnterior: 'Marcos Peña',
     turnos_guardia: [
@@ -186,6 +191,13 @@ const DATOS = {
   relevo_elegido: { fecha: 'martes 15 de septiembre', horaInicio: '22:00', horaFin: '06:00' },
   relevo_disponible: { nombre: 'Marta Giménez', fecha: 'martes 15 de septiembre', horaInicio: '22:00', horaFin: '06:00', minutos: 25 },
   relevo_sin_nadie: { fecha: 'martes 15 de septiembre', horaInicio: '22:00', horaFin: '06:00' },
+
+  // La presencia durante el turno de guardia y la Salida con el Paciente.
+  presencia_aplicacion_cerrada: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], minutos: 15 },
+  presencia_fuera_sin_aviso: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'] },
+  salida_con_el_paciente_excedida: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], minutos: 120 },
+  salida_con_el_paciente_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', motivo: 'Consulta médica' },
+  vuelta_con_el_paciente_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00' },
 };
 
 // Sin esto, un mensaje que existe en castellano y no en portugués saldría en castellano sin que
@@ -251,7 +263,7 @@ test('el número de la frase concuerda con la cantidad', () => {
     incidente_relevo_sin_resolver: { ...turno_guardia, minutos: n },
     incidente_relevo_respaldo: { ...turno_guardia, minutos: n },
     incidente_relevo_fase_automatica: {
-      ...turno_guardia, minutosUmbral: n, contactados: 0, sinNivel: false, sinOrden: false, quedaElFamiliar: false,
+      ...turno_guardia, minutosUmbral: n, contactados: 0, sinNivel: false, sinOrden: false,
     },
     vencimiento_documentos: {
       etiqueta: 'el Seguro', dias: n, documentos: [{ nombre: 'Marta', fechaVencimiento: '2026-10-08' }],

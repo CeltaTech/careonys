@@ -38,7 +38,7 @@ que entran los contesta una regla fija, sin IA (punto B).
    - Redactar/proponer el texto de las plantillas de mensaje.
    - Gestionar (o guiar paso a paso) el trámite de aprobación de esas plantillas ante Meta.
    - Las respuestas a las conversaciones entrantes (del suplente, franquero, personal de
-     emergencia, familiar) no las da la IA: las da una regla fija con textos que la Prestadora
+     emergencia) no las da la IA: las da una regla fija con textos que la Prestadora
      aprobó (punto B).
 
 ## Puntos A-E — decididos 2026-07-13
@@ -125,7 +125,7 @@ secuenciales, no el mismo mecanismo):
 2. **Fase automática, opcional por prestadora:** si pasa el tiempo configurado y el
    Coordinador no reaccionó, **y solo si la prestadora activó esta opción**, recién ahí
    entran solas las fases ya previstas en `configuracion_escalada_relevo` (Suplente →
-   Franquero → Personal de emergencia → Familiar). Si la prestadora no activó la
+   Franquero → Personal de emergencia). Si la prestadora no activó la
    automatización, el sistema no toma ninguna acción por su cuenta — queda todo en manos del
    Coordinador.
 

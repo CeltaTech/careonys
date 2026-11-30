@@ -74,6 +74,7 @@ import {
   respuestasConfirmadas,
 } from '../utils/reenvioDeRespuestas.js';
 import { LIMITES_PREAVISO_TURNO_GUARDIA, LIMITES_RECORDATORIO_REPORTE, LIMITES_INSISTENCIA_REPORTE } from '../utils/revisarRecordatoriosPush.js';
+import { LIMITES_CONFIRMACION_PREVIA, minutosDeConfirmacionPrevia } from '../utils/confirmacionPrevia.js';
 import { reglaDePagoDe, revisarReglaDePago, soloLoQueCorreDelPago } from '../utils/formaDePago.js';
 import { ajusteDelPagoDe, ajusteDelPagoQueSePuedeGuardar } from '../utils/ajusteDelPagoPorIndice.js';
 import {
@@ -1127,13 +1128,17 @@ panelConfiguracionRouter.patch('/facturar-turnos-sin-reporte', async (req, res) 
 export const LIMITES_MINUTOS_CONTROL_UBICACION = { minimo: 1, maximo: 60 };
 // Los días que tiene el Asistente para aceptar el control durante el turno.
 export const LIMITES_DIAS_PARA_ACEPTAR_LA_UBICACION = { minimo: 1, maximo: 365 };
+// Los minutos que puede estar cerrada la aplicación del Asistente durante el turno antes de la alarma.
+export const LIMITES_MINUTOS_APLICACION_CERRADA = { minimo: 1, maximo: 120 };
+// Los minutos que puede durar una Salida con el Paciente antes de la alarma.
+export const LIMITES_MINUTOS_SALIDA_CON_EL_PACIENTE = { minimo: 10, maximo: 720 };
 
 const dentroDe = (valor, { minimo, maximo }) => Number.isInteger(valor) && valor >= minimo && valor <= maximo;
 
 panelConfiguracionRouter.get('/ubicacion-del-asistente', async (req, res) => {
   const { data, error } = await clienteDelPedido(req)
     .from('prestadoras')
-    .select('control_de_ubicacion_en_el_turno_guardia, minutos_entre_controles_de_ubicacion, dias_para_aceptar_la_ubicacion')
+    .select('control_de_ubicacion_en_el_turno_guardia, minutos_entre_controles_de_ubicacion, dias_para_aceptar_la_ubicacion, minutos_de_aplicacion_cerrada_tolerados, minutos_maximos_de_salida_con_el_paciente')
     .single();
   if (error) return responderError(res, error);
   res.json(data);
@@ -1144,11 +1149,15 @@ panelConfiguracionRouter.patch('/ubicacion-del-asistente', async (req, res) => {
     control_de_ubicacion_en_el_turno_guardia: controlEnElTurnoGuardia,
     minutos_entre_controles_de_ubicacion: minutos,
     dias_para_aceptar_la_ubicacion: dias,
+    minutos_de_aplicacion_cerrada_tolerados: minutosCerrada,
+    minutos_maximos_de_salida_con_el_paciente: minutosSalida,
   } = req.body ?? {};
   if (
     typeof controlEnElTurnoGuardia !== 'boolean'
     || !dentroDe(minutos, LIMITES_MINUTOS_CONTROL_UBICACION)
     || !dentroDe(dias, LIMITES_DIAS_PARA_ACEPTAR_LA_UBICACION)
+    || !dentroDe(minutosCerrada, LIMITES_MINUTOS_APLICACION_CERRADA)
+    || !dentroDe(minutosSalida, LIMITES_MINUTOS_SALIDA_CON_EL_PACIENTE)
   ) {
     return responderError(res, new ErrorConMotivo('faltan_datos', 'ubicación del asistente: datos inválidos'));
   }
@@ -1161,6 +1170,8 @@ panelConfiguracionRouter.patch('/ubicacion-del-asistente', async (req, res) => {
         control_de_ubicacion_en_el_turno_guardia: controlEnElTurnoGuardia,
         minutos_entre_controles_de_ubicacion: minutos,
         dias_para_aceptar_la_ubicacion: dias,
+        minutos_de_aplicacion_cerrada_tolerados: minutosCerrada,
+        minutos_maximos_de_salida_con_el_paciente: minutosSalida,
       })
       .eq('id', prestadoraId)
   );
@@ -3182,7 +3193,7 @@ panelConfiguracionRouter.patch('/escalada-coordinador', async (req, res) => {
 // Los valores que admite la base para cada elección: los mismos que exige su restricción.
 const MODOS_DE_CONVOCATORIA = ['de_a_uno', 'todos_juntos'];
 const ARRANQUES_DE_CONVOCATORIA = ['siempre', 'si_no_actua'];
-const GRUPOS_DEL_ORDEN_DE_LLAMADO = ['emergencia', 'franquero', 'padron', 'familiar'];
+const GRUPOS_DEL_ORDEN_DE_LLAMADO = ['emergencia', 'franquero', 'padron'];
 
 // Lo sugerido que no sale de lo que la Prestadora ya tiene guardado: preguntar de a uno, y llamar
 // primero al personal de emergencia, después a quien cubre francos y después al resto del Padrón.
@@ -3201,11 +3212,17 @@ const TIEMPOS_DEL_SONIDO_DE_ALARMA = [
   'segundos_entre_sonidos_al_principio', 'minutos_hasta_el_sonido_mas_rapido', 'segundos_entre_sonidos_mas_rapido',
 ];
 
+// Los dos plazos del aviso al Cliente: cuántos minutos esperan, sin que el Coordinador resuelva,
+// el Asistente que no vino y el que se fue antes de que el Cliente reciba el aviso. No tienen valor
+// de fábrica, son obligatorios para confirmar y pueden ser cero: avisar en el momento.
+export const PLAZOS_DEL_AVISO_AL_CLIENTE = ['minutos_aviso_cliente_no_vino', 'minutos_aviso_cliente_se_fue'];
+const esPlazoDelClienteValido = (valor) => Number.isInteger(valor) && valor >= 0 && valor <= MINUTOS_DE_UN_DIA;
+
 const COLUMNAS_DEL_RELEVO = [
   'coordinador_backup_id', 'minutos_antes_backup', 'convocatoria_modo', 'orden_de_llamado',
   'convocatoria_minutos_por_persona', 'fase_automatica_activa', 'convocatoria_arranque',
   'minutos_antes_fase_automatica', 'relevo_confirmado_at', 'relevo_confirmado_por',
-  ...TIEMPOS_DEL_SONIDO_DE_ALARMA,
+  ...TIEMPOS_DEL_SONIDO_DE_ALARMA, ...PLAZOS_DEL_AVISO_AL_CLIENTE,
 ].join(', ');
 
 /** Qué le falta a una configuración del relevo para poder confirmarse. Vacío: está completa. */
@@ -3219,6 +3236,9 @@ export function loQueFaltaDelRelevo(relevo) {
   }
   if (relevo?.fase_automatica_activa === true && !ARRANQUES_DE_CONVOCATORIA.includes(relevo?.convocatoria_arranque)) {
     falta.push('convocatoria_arranque');
+  }
+  for (const campo of PLAZOS_DEL_AVISO_AL_CLIENTE) {
+    if (!esPlazoDelClienteValido(relevo?.[campo])) falta.push(campo);
   }
   return falta;
 }
@@ -3235,6 +3255,8 @@ export function sugerenciaDelRelevo(guardado) {
     convocatoria_arranque: guardado?.convocatoria_arranque ?? SUGERENCIA_DEL_RELEVO.convocatoria_arranque,
     minutos_antes_fase_automatica: guardado?.minutos_antes_fase_automatica ?? null,
     ...Object.fromEntries(TIEMPOS_DEL_SONIDO_DE_ALARMA.map((campo) => [campo, guardado?.[campo] ?? null])),
+    // Sin sugerencia: los decide la Prestadora.
+    ...Object.fromEntries(PLAZOS_DEL_AVISO_AL_CLIENTE.map((campo) => [campo, guardado?.[campo] ?? null])),
   };
 }
 
@@ -3255,6 +3277,11 @@ export function relevoQueSePuedeGuardar(cuerpo, guardado, coordinadorIds) {
     segundos_entre_sonidos_al_principio, minutos_hasta_el_sonido_mas_rapido, segundos_entre_sonidos_mas_rapido,
   } = cuerpo ?? {};
 
+  // Los dos plazos del aviso al Cliente viajan siempre: no tienen valor de fábrica que conservar.
+  for (const campo of PLAZOS_DEL_AVISO_AL_CLIENTE) {
+    if (!esPlazoDelClienteValido(cuerpo?.[campo])) return null;
+  }
+
   if (typeof coordinador_backup_id !== 'string' || !coordinadorIds.has(coordinador_backup_id)) return null;
   if (!MODOS_DE_CONVOCATORIA.includes(convocatoria_modo)) return null;
   if (!Array.isArray(orden_de_llamado) || orden_de_llamado.length === 0) return null;
@@ -3270,6 +3297,7 @@ export function relevoQueSePuedeGuardar(cuerpo, guardado, coordinadorIds) {
     // Con todos juntos no hay espera por persona: se borra lo que hubiera, para que no quede un
     // número que no rige.
     convocatoria_minutos_por_persona: null,
+    ...Object.fromEntries(PLAZOS_DEL_AVISO_AL_CLIENTE.map((campo) => [campo, cuerpo[campo]])),
   };
 
   if (convocatoria_modo === 'de_a_uno') {
@@ -3367,7 +3395,10 @@ panelConfiguracionRouter.put('/relevo', async (req, res) => {
   res.json({ ok: true, confirmado: true });
 });
 
-// --- Las cuatro alertas tempranas: cada una se enciende o se apaga por separado ---
+// --- Las alertas tempranas: cada una se enciende o se apaga por separado ---
+//
+// Va con ellas el plazo de la confirmación previa: cuántos minutos antes del inicio tiene que haber
+// confirmado el Asistente para que no salga la alerta de que no confirmó.
 //
 // Apagada, la alerta no se anota y por lo tanto no avisa a nadie. La base lo hace cumplir al
 // anotarla, venga de donde venga.
@@ -3377,6 +3408,7 @@ export const INTERRUPTORES_DE_ALERTAS_TEMPRANAS = [
   'alerta_aviso_demora_activa',
   'alerta_llegada_tardia_activa',
   'alerta_sin_aviso_ni_salida_activa',
+  'alerta_sin_confirmacion_activa',
 ];
 
 panelConfiguracionRouter.get('/alertas-tempranas', async (req, res) => {
@@ -3385,12 +3417,16 @@ panelConfiguracionRouter.get('/alertas-tempranas', async (req, res) => {
   if (!prestadoraId) return;
   const { data, error } = await db
     .from('configuracion_escalada_coordinador')
-    .select(INTERRUPTORES_DE_ALERTAS_TEMPRANAS.join(', '))
+    .select([...INTERRUPTORES_DE_ALERTAS_TEMPRANAS, 'minutos_confirmacion_previa'].join(', '))
     .maybeSingle();
   if (error) return responderError(res, error);
-  // Sin fila rige lo de fábrica de cada columna, que es encendida.
+  // Sin fila rige lo de fábrica de cada columna, que es encendida, y el plazo de fábrica.
   const alertas = Object.fromEntries(INTERRUPTORES_DE_ALERTAS_TEMPRANAS.map((campo) => [campo, data?.[campo] ?? true]));
-  res.json({ alertas });
+  res.json({
+    alertas,
+    minutos_confirmacion_previa: minutosDeConfirmacionPrevia(data),
+    limites_confirmacion_previa: LIMITES_CONFIRMACION_PREVIA,
+  });
 });
 
 panelConfiguracionRouter.patch('/alertas-tempranas', async (req, res) => {
@@ -3402,6 +3438,19 @@ panelConfiguracionRouter.patch('/alertas-tempranas', async (req, res) => {
       return responderError(res, new ErrorConMotivo('faltan_datos', `${campo} no es encendido ni apagado`));
     }
     cambios[campo] = cuerpo[campo];
+  }
+  // Cuántos minutos antes del inicio tiene que estar la confirmación del Asistente. Se rechaza acá,
+  // antes que la base, para que el Panel reciba un motivo entendible y no el error crudo.
+  if (cuerpo.minutos_confirmacion_previa !== undefined) {
+    const minutos = cuerpo.minutos_confirmacion_previa;
+    if (
+      !Number.isInteger(minutos)
+      || minutos < LIMITES_CONFIRMACION_PREVIA.minimo
+      || minutos > LIMITES_CONFIRMACION_PREVIA.maximo
+    ) {
+      return responderError(res, new ErrorConMotivo('dato_invalido', `minutos_confirmacion_previa fuera de ${LIMITES_CONFIRMACION_PREVIA.minimo}–${LIMITES_CONFIRMACION_PREVIA.maximo}`));
+    }
+    cambios.minutos_confirmacion_previa = minutos;
   }
   if (Object.keys(cambios).length === 0) {
     return responderError(res, new ErrorConMotivo('faltan_datos', 'no vino ninguna alerta temprana'));

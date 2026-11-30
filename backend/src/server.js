@@ -26,6 +26,7 @@ import { panelImportacionRouter } from './routes/panelImportacion.js';
 import { panelAntecedentesRouter } from './routes/panelAntecedentes.js';
 import { panelActualizacionRouter } from './routes/panelActualizacion.js';
 import { cargarLosIndicesPublicos } from './utils/cargaDeLosIndices.js';
+import { cargarLosFeriados } from './utils/cargaDeLosFeriados.js';
 import { panelInformesObraSocialRouter } from './routes/panelInformesObraSocial.js';
 import { panelLiquidacionesRouter } from './routes/panelLiquidaciones.js';
 import { panelCobrosRouter } from './routes/panelCobros.js';
@@ -429,6 +430,23 @@ programar(avisarLosDerechosPorVencer, UN_DIA_MS, { conLaPrestadora: true });
   };
   mensajesListos.then(cargarIndices);
   setInterval(cargarIndices, UN_DIA_MS);
+}
+
+// La carga de los feriados de Argentina, del calendario oficial o, mientras el del año siguiente no
+// se publica, de la ley. No pasa por `programar` porque un feriado no es de ninguna Prestadora: lo
+// anota la cuenta automática sin Prestadora (utils/cargaDeLosFeriados.js). Una vez por día, y no
+// se encima.
+{
+  let cargando = false;
+  const cargarFeriados = () => {
+    if (cargando) return;
+    cargando = true;
+    cargarLosFeriados()
+      .catch((err) => console.error('cargarLosFeriados:', err?.message ?? err))
+      .finally(() => { cargando = false; });
+  };
+  mensajesListos.then(cargarFeriados);
+  setInterval(cargarFeriados, UN_DIA_MS);
 }
 
 // La alarma de las cuentas automáticas. No pasa por `programar` porque no es de ninguna

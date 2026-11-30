@@ -14,6 +14,11 @@
    Lo contesta el backend en la misma respuesta (`relevo.confirmado`). Falla cerrado: si no lo
    dice, el paso figura pendiente. No toca el candado de la carga de gente.
 
+   LA INSCRIPCIÓN DE LAS BASES DE DATOS: el registro ante el organismo de control del país. Va
+   después del relevo, y sólo si el backend manda `inscripcion`, que lo manda únicamente cuando el
+   país de la Prestadora pide el trámite. Falla cerrado como el relevo: si no dice exactamente
+   inscripta, figura pendiente. No bloquea nada: el producto avisa, no frena por razones legales.
+
    `clave` nombra los textos de cada paso (`t.guia_primeros_pasos.paso_<clave>_*`). */
 
 /** A dónde lleva el botón de cada paso. */
@@ -25,6 +30,7 @@ export const RUTA_DE_CADA_PASO = {
   cliente: '/clientes',
   equipo: '/usuarios-panel',
   relevo: '/configuracion/avisos',
+  inscripcion: '/configuracion/prestadora',
 };
 
 /**
@@ -47,14 +53,17 @@ export function pasosDeLaSegundaEtapa({ gente = [], clientes = [], hayCoordinado
  * Los pasos que muestra la guía, en orden y con su ruta: siempre los de la configuración inicial,
  * y los de la etapa 2 sólo cuando la configuración inicial está completa.
  *
- * @param {{ pasos: {clave: string, hecho: boolean}[], completa: boolean, relevo?: {confirmado: boolean} } | null} configuracion
+ * @param {{ pasos: {clave: string, hecho: boolean}[], completa: boolean, relevo?: {confirmado: boolean}, inscripcion?: {inscripta: boolean} } | null} configuracion
  * @param {{clave: string, hecho: boolean}[]} segundaEtapa
  */
 export function pasosVisibles(configuracion, segundaEtapa = []) {
   if (!configuracion) return [];
   const primera = configuracion.pasos ?? [];
   const relevo = { clave: 'relevo', hecho: configuracion.relevo?.confirmado === true };
-  const todos = configuracion.completa === true ? [...primera, ...segundaEtapa, relevo] : primera;
+  const inscripcion = configuracion.inscripcion
+    ? [{ clave: 'inscripcion', hecho: configuracion.inscripcion.inscripta === true }]
+    : [];
+  const todos = configuracion.completa === true ? [...primera, ...segundaEtapa, relevo, ...inscripcion] : primera;
   return todos.map((p) => ({ ...p, ruta: RUTA_DE_CADA_PASO[p.clave] }));
 }
 

@@ -466,7 +466,7 @@ describe('la emergencia', () => {
   });
 
   it('el número sale de la jurisdicción configurada de la Prestadora', async () => {
-    respuestas.set('GET /rest/v1/telefonos_de_emergencia', () => [{ telefono: '911' }]);
+    respuestas.set('GET /rest/v1/telefonos_de_emergencia', () => [{ jurisdiccion: 'AR', telefono: '911' }]);
 
     const derivacion = await avisarAlServicioDeEmergencias({ prestadoraId: PRESTADORA });
 
@@ -557,7 +557,7 @@ describe('con qué credencial', () => {
   });
 
   it('el teléfono de emergencias y el registro, también', async () => {
-    respuestas.set('GET /rest/v1/telefonos_de_emergencia', () => [{ telefono: '911' }]);
+    respuestas.set('GET /rest/v1/telefonos_de_emergencia', () => [{ jurisdiccion: 'AR', telefono: '911' }]);
 
     await avisarAlServicioDeEmergencias({ prestadoraId: PRESTADORA });
     await registrarRespuestaAutomatica({
@@ -576,5 +576,223 @@ describe('con qué credencial', () => {
     assert.equal(resultado.accion, 'derivar');
     assert.equal(resultado.motivo, MOTIVO_NO_SE_PUDO_CLASIFICAR);
     assert.equal(llamadas.length, 0);
+  });
+});
+
+describe('el número de emergencias de la provincia', () => {
+  // Datos inventados.
+  const TELEFONO = '+54 9 11 0000-0000';
+  const CUENTA = '77777777-7777-7777-7777-777777777777';
+  const CLIENTE = '88888888-8888-8888-8888-888888888888';
+  const PACIENTE_1 = '99999999-9999-9999-9999-999999999991';
+  const PACIENTE_2 = '99999999-9999-9999-9999-999999999992';
+  const LUGAR_CIUDAD = 'aaaaaaaa-0000-0000-0000-000000000001';
+  const LUGAR_CORDOBA = 'aaaaaaaa-0000-0000-0000-000000000002';
+  const LUGAR_SANTA_FE = 'aaaaaaaa-0000-0000-0000-000000000003';
+  const LUGAR_ROSARIO = 'aaaaaaaa-0000-0000-0000-000000000004';
+  const LUGAR_SIN_PROVINCIA = 'aaaaaaaa-0000-0000-0000-000000000005';
+  const ZONA = 'bbbbbbbb-0000-0000-0000-000000000001';
+
+  /** Qué provincia tiene cada lugar, como la contesta la base. */
+  const provinciaDelLugar = {
+    [LUGAR_CIUDAD]: 'AR-C',
+    [LUGAR_CORDOBA]: 'AR-X',
+    [LUGAR_SANTA_FE]: 'AR-S',
+    [LUGAR_ROSARIO]: 'AR-S',
+    [LUGAR_SIN_PROVINCIA]: null,
+  };
+
+  /** Los números cargados: el del país y los de algunas provincias. Córdoba no tiene. */
+  const telefonosCargados = [
+    { jurisdiccion: 'AR', telefono: '911' },
+    { jurisdiccion: 'AR-C', telefono: '107' },
+    { jurisdiccion: 'AR-S', telefono: '107' },
+  ];
+
+  /** Los que pidió la consulta, como los filtraría la base. */
+  function telefonosPedidos({ url }) {
+    const filtro = new URL(url, 'http://interno').searchParams.get('jurisdiccion') ?? '';
+    const pedidas = filtro.startsWith('eq.') ? [filtro.slice(3)] : filtro.replace(/^in\.\(|\)$/g, '').split(',');
+    return telefonosCargados.filter((t) => pedidas.includes(t.jurisdiccion));
+  }
+
+  /** Qué jurisdicciones pidió la consulta de teléfonos, en el orden en que las pidió. */
+  function jurisdiccionesPedidas() {
+    const consulta = llamadas.find((l) => l.clave === 'GET /rest/v1/telefonos_de_emergencia');
+    return new URL(consulta.url, 'http://interno').searchParams.get('jurisdiccion');
+  }
+
+  /** Quien escribe es la cuenta de un Cliente con esos Pacientes, domiciliados en esos lugares. */
+  function escribeElCliente(domicilios) {
+    respuestas.set('GET /rest/v1/usuarios', () => [{ id: CUENTA }]);
+    respuestas.set('GET /rest/v1/personas_autorizadas', () => []);
+    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE }]);
+    respuestas.set('GET /rest/v1/pacientes', () => Object.keys(domicilios).map((id) => ({ id })));
+    respuestas.set('POST /rest/v1/rpc/domicilios_de_pacientes_en', () =>
+      Object.entries(domicilios).map(([paciente_id, lugar_id]) => ({ paciente_id, lugar_id })));
+  }
+
+  /** Las zonas activas de la Prestadora cubren esos lugares. */
+  function laPrestadoraCubre(lugares) {
+    respuestas.set('GET /rest/v1/zonas_cobertura', () => [{ id: ZONA }]);
+    respuestas.set('GET /rest/v1/zona_lugares', () => lugares.map((lugar_id) => ({ lugar_id })));
+  }
+
+  const avisar = () => avisarAlServicioDeEmergencias({ prestadoraId: PRESTADORA, telefonoDeQuienEscribe: TELEFONO });
+
+  beforeEach(() => {
+    respuestas.set('GET /rest/v1/prestadoras', () => [{ pais: 'AR', zona_horaria: 'America/Argentina/Buenos_Aires' }]);
+    respuestas.set('GET /rest/v1/telefonos_de_emergencia', telefonosPedidos);
+    respuestas.set('POST /rest/v1/rpc/provincias_de_los_lugares', ({ cuerpo }) =>
+      cuerpo.p_lugares.map((lugar_id) => ({ lugar_id, provincia: provinciaDelLugar[lugar_id] ?? null })));
+    // Por defecto nadie reconocido y una Prestadora sin zonas.
+    respuestas.set('GET /rest/v1/usuarios', () => []);
+    respuestas.set('GET /rest/v1/zonas_cobertura', () => []);
+  });
+
+  it('manda la provincia del domicilio del Paciente de quien escribe', async () => {
+    escribeElCliente({ [PACIENTE_1]: LUGAR_CIUDAD });
+    laPrestadoraCubre([LUGAR_SANTA_FE]);
+
+    const derivacion = await avisar();
+
+    assert.equal(derivacion.telefono, '107');
+    assert.equal(derivacion.motivo, MOTIVO_EMERGENCIA);
+    assert.equal(jurisdiccionesPedidas(), 'in.(AR-C,AR)');
+    // Si se reconoció al Paciente, no se mira dónde trabaja la Prestadora.
+    assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/zonas_cobertura'), false);
+  });
+
+  it('a la base va el identificador de verificación del teléfono, nunca el número', async () => {
+    escribeElCliente({ [PACIENTE_1]: LUGAR_CIUDAD });
+
+    await avisar();
+
+    const cuenta = llamadas.find((l) => l.clave === 'GET /rest/v1/usuarios');
+    assert.ok(cuenta.url.includes('telefono_comparable=eq.'), cuenta.url);
+    assert.ok(cuenta.url.includes('rol=eq.cliente'), cuenta.url);
+    assert.ok(cuenta.url.includes('desactivada_en=is.null'), cuenta.url);
+    for (const llamada of llamadas) {
+      const pedido = `${llamada.url} ${JSON.stringify(llamada.cuerpo)}`;
+      assert.equal(pedido.includes('110000'), false, `${llamada.clave} llevó el número`);
+    }
+  });
+
+  it('el Paciente en una provincia sin número cargado usa el del país, no el de la Prestadora', async () => {
+    escribeElCliente({ [PACIENTE_1]: LUGAR_CORDOBA });
+    laPrestadoraCubre([LUGAR_SANTA_FE]);
+
+    const derivacion = await avisar();
+
+    assert.equal(jurisdiccionesPedidas(), 'in.(AR-X,AR)');
+    assert.equal(derivacion.telefono, '911');
+  });
+
+  it('sin reconocer a quien escribe, manda la provincia de la Prestadora', async () => {
+    laPrestadoraCubre([LUGAR_SANTA_FE, LUGAR_ROSARIO]);
+
+    const derivacion = await avisar();
+
+    assert.equal(jurisdiccionesPedidas(), 'in.(AR-S,AR)');
+    assert.equal(derivacion.telefono, '107');
+  });
+
+  it('sin el teléfono de quien escribe no se busca Paciente, y manda la provincia de la Prestadora', async () => {
+    laPrestadoraCubre([LUGAR_SANTA_FE]);
+
+    const derivacion = await avisarAlServicioDeEmergencias({ prestadoraId: PRESTADORA });
+
+    assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/usuarios'), false);
+    assert.equal(derivacion.telefono, '107');
+  });
+
+  it('Pacientes en provincias distintas no eligen ninguna: pasa a la de la Prestadora', async () => {
+    escribeElCliente({ [PACIENTE_1]: LUGAR_CIUDAD, [PACIENTE_2]: LUGAR_CORDOBA });
+    laPrestadoraCubre([LUGAR_SANTA_FE]);
+
+    const derivacion = await avisar();
+
+    assert.equal(jurisdiccionesPedidas(), 'in.(AR-S,AR)');
+    assert.equal(derivacion.telefono, '107');
+  });
+
+  it('un Paciente sin domicilio deja la duda abierta: pasa a la de la Prestadora', async () => {
+    escribeElCliente({ [PACIENTE_1]: LUGAR_CIUDAD, [PACIENTE_2]: null });
+    laPrestadoraCubre([LUGAR_SANTA_FE]);
+
+    await avisar();
+
+    assert.equal(jurisdiccionesPedidas(), 'in.(AR-S,AR)');
+  });
+
+  it('una Prestadora con zonas en dos provincias usa el número del país', async () => {
+    laPrestadoraCubre([LUGAR_CIUDAD, LUGAR_SANTA_FE]);
+
+    const derivacion = await avisar();
+
+    assert.equal(jurisdiccionesPedidas(), 'eq.AR');
+    assert.equal(derivacion.telefono, '911');
+  });
+
+  it('un lugar de la zona sin provincia conocida no deja adivinar: usa el número del país', async () => {
+    laPrestadoraCubre([LUGAR_SANTA_FE, LUGAR_SIN_PROVINCIA]);
+
+    const derivacion = await avisar();
+
+    assert.equal(jurisdiccionesPedidas(), 'eq.AR');
+    assert.equal(derivacion.telefono, '911');
+  });
+
+  it('si la base no contesta la provincia, falla cerrado y usa el número del país', async () => {
+    escribeElCliente({ [PACIENTE_1]: LUGAR_CIUDAD });
+    laPrestadoraCubre([LUGAR_SANTA_FE]);
+    respuestas.delete('POST /rest/v1/rpc/provincias_de_los_lugares');
+
+    const derivacion = await avisar();
+
+    assert.equal(jurisdiccionesPedidas(), 'eq.AR');
+    assert.equal(derivacion.telefono, '911');
+  });
+
+  it('sin número de la provincia ni del país no se inventa ninguno', async () => {
+    laPrestadoraCubre([LUGAR_CORDOBA]);
+    respuestas.set('GET /rest/v1/telefonos_de_emergencia', () => []);
+
+    const derivacion = await avisar();
+
+    assert.equal(derivacion.telefono, null);
+    assert.equal(derivacion.motivo, MOTIVO_SIN_TELEFONO_DE_EMERGENCIA);
+  });
+
+  it('todo se lee adentro de la Prestadora, con el rol del trabajo sin persona', async () => {
+    escribeElCliente({ [PACIENTE_1]: LUGAR_CIUDAD, [PACIENTE_2]: LUGAR_CORDOBA });
+    laPrestadoraCubre([LUGAR_SANTA_FE]);
+
+    await avisar();
+
+    for (const clave of [
+      'GET /rest/v1/usuarios',
+      'POST /rest/v1/rpc/domicilios_de_pacientes_en',
+      'GET /rest/v1/zona_lugares',
+      'POST /rest/v1/rpc/provincias_de_los_lugares',
+    ]) {
+      assert.ok(llamadas.some((l) => l.clave === clave), `tendría que haber pedido ${clave}`);
+    }
+    for (const llamada of llamadas) {
+      assert.equal(llamada.credencial?.role, 'trabajo_sin_persona', `${llamada.clave} fue con otro rol`);
+      assert.equal(llamada.credencial.prestadora_id, PRESTADORA, `${llamada.clave} fue fuera de la Prestadora`);
+    }
+    // Y cada consulta a una tabla nombra además la Prestadora: la segunda pared.
+    for (const clave of [
+      'GET /rest/v1/usuarios',
+      'GET /rest/v1/personas_autorizadas',
+      'GET /rest/v1/clientes',
+      'GET /rest/v1/pacientes',
+      'GET /rest/v1/zonas_cobertura',
+      'GET /rest/v1/zona_lugares',
+    ]) {
+      const consulta = llamadas.find((l) => l.clave === clave);
+      assert.ok(consulta?.url.includes(`prestadora_id=eq.${PRESTADORA}`), `${clave} no nombró la Prestadora`);
+    }
   });
 });

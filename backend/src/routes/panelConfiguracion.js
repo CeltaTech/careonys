@@ -66,6 +66,13 @@ import { darDeAltaEnMeta, traerEstadosDeMeta } from '../utils/plantillasWhatsapp
 import { redactarPlantillaWhatsapp, corregirPlantillaWhatsapp } from '../utils/iaPlantillasWhatsapp.js';
 import { buscarLugares, listarProvincias } from '../geocodificacion/index.js';
 import { agregarLugar, lugaresDeLaPrestadora, paisDeLaPrestadora } from '../utils/catalogoDeLugares.js';
+import {
+  baseQueSePuedeGuardar,
+  inscripcionGuardada,
+  inscripcionHecha,
+  responsableQueSePuedeGuardar,
+  tramiteDelPais,
+} from '../utils/inscripcionDeLasBasesDeDatos.js';
 import { idiomaDeLaPrestadora } from '../i18n/idiomaDeLaPrestadora.js';
 import { IDIOMAS_SOPORTADOS } from '../i18n/idiomas.js';
 import { direccionDeEnvioDe, esDireccionDeCorreo } from '../utils/email.js';
@@ -3447,6 +3454,144 @@ panelConfiguracionRouter.put('/relevo', async (req, res) => {
     camposCambiados: [...Object.keys(fila), 'relevo_confirmado_at', 'relevo_confirmado_por'],
   });
   res.json({ ok: true, confirmado: true });
+});
+
+// --- La inscripción de las bases de datos personales ---
+//
+// El trámite se hace en el sitio oficial del organismo de control; acá se anota lo que entregó:
+// el código de responsable, la fecha, y cada base inscripta con su fecha de inscripción y la de su
+// última modificación. Sólo para las Prestadoras cuyo país la pide
+// (`utils/inscripcionDeLasBasesDeDatos.js`). No vence y no frena nada.
+
+const RUTA_DE_LA_INSCRIPCION = '/inscripcion-de-las-bases-de-datos';
+
+/** La Prestadora y el trámite de su país. Si el país no pide inscripción, contesta y devuelve null. */
+async function tramiteOContestar(db, res) {
+  const prestadoraId = await prestadoraVisibleOContestar(db, res);
+  if (!prestadoraId) return null;
+  try {
+    const tramite = await tramiteDelPais(db, await paisDeLaPrestadora(db, prestadoraId));
+    if (!tramite) {
+      responderError(res, new ErrorConMotivo('no_encontrado', 'el país de la Prestadora no pide inscripción'));
+      return null;
+    }
+    return { prestadoraId, tramite };
+  } catch (e) {
+    responderError(res, e);
+    return null;
+  }
+}
+
+panelConfiguracionRouter.get(RUTA_DE_LA_INSCRIPCION, async (req, res) => {
+  const db = clienteDelPedido(req);
+  const prestadoraId = await prestadoraVisibleOContestar(db, res);
+  if (!prestadoraId) return;
+  let tramite;
+  let guardada;
+  try {
+    tramite = await tramiteDelPais(db, await paisDeLaPrestadora(db, prestadoraId));
+    if (!tramite) return res.json({ aplica: false });
+    guardada = await inscripcionGuardada(db, prestadoraId);
+  } catch (e) {
+    return responderError(res, e);
+  }
+  res.json({
+    aplica: true,
+    enlace_del_tramite: tramite.enlace_del_tramite,
+    responsable: guardada.responsable,
+    bases: guardada.bases,
+    inscripta: inscripcionHecha(guardada),
+  });
+});
+
+panelConfiguracionRouter.put(`${RUTA_DE_LA_INSCRIPCION}/responsable`, async (req, res) => {
+  const db = clienteDelPedido(req);
+  const contexto = await tramiteOContestar(db, res);
+  if (!contexto) return;
+  const fila = responsableQueSePuedeGuardar(req.body);
+  if (!fila) return responderError(res, new ErrorConMotivo('faltan_datos', 'responsable incompleto o inválido'));
+
+  const { error } = await db
+    .from('inscripcion_del_responsable_de_las_bases')
+    .upsert({
+      prestadora_id: contexto.prestadoraId,
+      ...fila,
+      actualizado_por: req.usuarioPanel.id,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'prestadora_id' });
+  if (error) return responderError(res, error);
+
+  await registrarActividad(req.usuarioPanel, ACCION_MODIFICACION_CRITICA, {
+    tablaAfectada: 'inscripcion_del_responsable_de_las_bases',
+    registroId: contexto.prestadoraId,
+    camposCambiados: Object.keys(fila),
+  });
+  res.json({ ok: true });
+});
+
+panelConfiguracionRouter.post(`${RUTA_DE_LA_INSCRIPCION}/bases`, async (req, res) => {
+  const db = clienteDelPedido(req);
+  const contexto = await tramiteOContestar(db, res);
+  if (!contexto) return;
+  const fila = baseQueSePuedeGuardar(req.body);
+  if (!fila) return responderError(res, new ErrorConMotivo('faltan_datos', 'base incompleta o inválida'));
+
+  const { data, error } = await db
+    .from('bases_de_datos_inscriptas')
+    .insert({ prestadora_id: contexto.prestadoraId, ...fila, actualizado_por: req.usuarioPanel.id })
+    .select('id')
+    .single();
+  if (error) return responderError(res, error);
+
+  await registrarActividad(req.usuarioPanel, ACCION_MODIFICACION_CRITICA, {
+    tablaAfectada: 'bases_de_datos_inscriptas',
+    registroId: data?.id ?? null,
+    camposCambiados: Object.keys(fila),
+  });
+  res.status(201).json({ ok: true, id: data?.id ?? null });
+});
+
+panelConfiguracionRouter.patch(`${RUTA_DE_LA_INSCRIPCION}/bases/:id`, async (req, res) => {
+  const db = clienteDelPedido(req);
+  const contexto = await tramiteOContestar(db, res);
+  if (!contexto) return;
+  const fila = baseQueSePuedeGuardar(req.body);
+  if (!fila) return responderError(res, new ErrorConMotivo('faltan_datos', 'base incompleta o inválida'));
+
+  const { data, error } = await db
+    .from('bases_de_datos_inscriptas')
+    .update({ ...fila, actualizado_por: req.usuarioPanel.id, updated_at: new Date().toISOString() })
+    .eq('id', req.params.id)
+    .select('id');
+  if (error) return responderError(res, error);
+  if (!data?.length) return responderError(res, new ErrorConMotivo('no_encontrado', 'base inexistente'));
+
+  await registrarActividad(req.usuarioPanel, ACCION_MODIFICACION_CRITICA, {
+    tablaAfectada: 'bases_de_datos_inscriptas',
+    registroId: req.params.id,
+    camposCambiados: Object.keys(fila),
+  });
+  res.json({ ok: true });
+});
+
+panelConfiguracionRouter.delete(`${RUTA_DE_LA_INSCRIPCION}/bases/:id`, async (req, res) => {
+  const db = clienteDelPedido(req);
+  const contexto = await tramiteOContestar(db, res);
+  if (!contexto) return;
+
+  const { data, error } = await db
+    .from('bases_de_datos_inscriptas')
+    .delete()
+    .eq('id', req.params.id)
+    .select('id');
+  if (error) return responderError(res, error);
+  if (!data?.length) return responderError(res, new ErrorConMotivo('no_encontrado', 'base inexistente'));
+
+  await registrarActividad(req.usuarioPanel, ACCION_BORRADO_DE_DATOS, {
+    tablaAfectada: 'bases_de_datos_inscriptas',
+    registroId: req.params.id,
+  });
+  res.json({ ok: true });
 });
 
 // --- Las alertas tempranas: cada una se enciende o se apaga por separado ---

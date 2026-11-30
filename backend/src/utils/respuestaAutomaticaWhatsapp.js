@@ -1,6 +1,7 @@
 import { enLaPrestadora } from '../db/connection.js';
 import { idiomaDeLaPrestadora } from '../i18n/idiomaDeLaPrestadora.js';
 import { IDIOMA_POR_DEFECTO } from '../i18n/idiomas.js';
+import { provinciaDeLaEmergencia } from './jurisdiccionDeLaEmergencia.js';
 
 /* Qué contesta sola la respuesta automática de WhatsApp, y qué no.
    ======================================================================================
@@ -117,32 +118,52 @@ export async function terminosDeSaludYEmergencia(prestadoraId) {
 }
 
 /**
- * A qué número se avisa una emergencia donde está esa Prestadora.
+ * A qué número se avisa una emergencia médica que llega por WhatsApp.
  *
- * Mismo camino que la advertencia legal: sale de la jurisdicción configurada de la Prestadora y de
- * ningún otro lado. **Si no hay fila para esa jurisdicción, devuelve `null` y no se inventa
- * ningún número**: llamar a donde no corresponde es peor que no llamar.
+ * Primero se busca la provincia (`jurisdiccionDeLaEmergencia.js`): la del domicilio del Paciente
+ * de quien escribe, o la de la Prestadora si todas sus zonas están en una sola. Si esa provincia
+ * tiene número cargado, sale ése. Si no se supo la provincia, o la provincia no tiene número, sale
+ * el número del país de la Prestadora.
+ *
+ * Cuando se reconoció la provincia del Paciente y no tiene número, no se usa el de la provincia de
+ * la Prestadora: podría ser el de otro lugar. Se usa el del país.
+ *
+ * **Si no hay fila ni para la provincia ni para el país, devuelve `null` y no se inventa ningún
+ * número**: llamar a donde no corresponde es peor que no llamar.
+ *
+ * @param telefonoDeQuienEscribe  el número del que llegó el mensaje. Sin él, no se busca Paciente.
  */
-export async function telefonoDeEmergencia(prestadoraId) {
+export async function telefonoDeEmergencia(prestadoraId, { telefonoDeQuienEscribe = null } = {}) {
   if (!prestadoraId) return null;
 
   return enLaPrestadora(prestadoraId, 'teléfono de emergencias', async (db) => {
     const { data: prestadora, error: errorPrestadora } = await db
       .from('prestadoras')
-      .select('pais')
+      .select('pais, zona_horaria')
       .eq('id', prestadoraId)
       .maybeSingle();
     if (errorPrestadora || !prestadora?.pais) return null;
+    const pais = String(prestadora.pais).trim().toUpperCase();
 
-    const { data, error } = await db
-      .from('telefonos_de_emergencia')
-      .select('telefono')
-      .eq('jurisdiccion', prestadora.pais)
-      .eq('activo', true)
-      .maybeSingle();
-    if (error) return null;
+    const provincia = await provinciaDeLaEmergencia(db, {
+      prestadoraId,
+      telefonoDeQuienEscribe,
+      zonaHoraria: prestadora.zona_horaria,
+    });
+    // Una provincia de otro país no corresponde a esta Prestadora: se descarta.
+    const jurisdicciones = provincia && provincia.startsWith(`${pais}-`) ? [provincia, pais] : [pais];
 
-    return data?.telefono || null;
+    const consulta = db.from('telefonos_de_emergencia').select('jurisdiccion, telefono').eq('activo', true);
+    const { data, error } = await (jurisdicciones.length === 1
+      ? consulta.eq('jurisdiccion', pais)
+      : consulta.in('jurisdiccion', jurisdicciones));
+    if (error || !Array.isArray(data)) return null;
+
+    for (const jurisdiccion of jurisdicciones) {
+      const fila = data.find((f) => f.jurisdiccion === jurisdiccion && f.telefono);
+      if (fila) return fila.telefono;
+    }
+    return null;
   });
 }
 
@@ -312,9 +333,9 @@ export async function resolverRespuestaAutomatica({ prestadoraId, texto, idioma 
 }
 
 /**
- * Qué hace falta para avisar al servicio de emergencias del lugar donde está la Prestadora.
+ * Qué hace falta para avisar al servicio de emergencias del lugar donde está el Paciente.
  *
- * QUÉ HACE HOY. Resuelve el número de esa jurisdicción y contesta con él. Si no hay ninguno
+ * QUÉ HACE HOY. Resuelve el número que corresponde (`telefonoDeEmergencia`) y contesta con él. Si no hay ninguno
  * configurado contesta `null`, **y no inventa ninguno**: quien llama deriva a una persona y lo
  * deja registrado. Es el mismo criterio de la advertencia legal: sin documento no hay advertencia.
  *
@@ -330,8 +351,8 @@ export async function resolverRespuestaAutomatica({ prestadoraId, texto, idioma 
  * clínica, y eso no viaja en un mensaje (`docs/REGLAS_PRODUCTOS_CAREONYS.md`). El detalle queda
  * en el hilo, que es donde la RLS ya lo cuida, y ahí lo lee quien atiende.
  */
-export async function avisarAlServicioDeEmergencias({ prestadoraId }) {
-  const telefono = await telefonoDeEmergencia(prestadoraId);
+export async function avisarAlServicioDeEmergencias({ prestadoraId, telefonoDeQuienEscribe = null }) {
+  const telefono = await telefonoDeEmergencia(prestadoraId, { telefonoDeQuienEscribe });
 
   if (!telefono) {
     console.warn(

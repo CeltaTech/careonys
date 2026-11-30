@@ -18,10 +18,12 @@ import { ConsentimientoPagadorTab } from './ConsentimientoPagadorTab';
 import { ConsentimientoMedicacionTab } from './ConsentimientoMedicacionTab';
 import { TabLugares } from './LosLugares';
 import { LaMoneda } from './LaMoneda';
+import { InscripcionDeLasBasesDeDatos } from './InscripcionDeLasBasesDeDatos';
 import '../../styles/molde-paginas.css';
 
 /* Quién es la Prestadora y cómo trabaja: su nombre y sus datos, en qué moneda
-   trabaja, las zonas donde presta y a qué plazo le pagan los Clientes. */
+   trabaja, las zonas donde presta, a qué plazo le pagan los Clientes y, en los países que lo
+   piden, la inscripción de sus bases de datos personales. */
 export function ConfiguracionPrestadora() {
   return (
     <div className="molde-pila">
@@ -35,6 +37,7 @@ export function ConfiguracionPrestadora() {
       <IndicesDeActualizacion />
       <ConsentimientoPagadorTab />
       <ConsentimientoMedicacionTab />
+      <InscripcionDeLasBasesDeDatos />
     </div>
   );
 }

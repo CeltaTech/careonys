@@ -332,11 +332,11 @@ async function procesarEventoEntrante(payload, { db, prestadoraId, phoneNumberId
       .eq('prestadora_id', prestadoraId)
       .eq('id', conversacion.id);
 
-  // Una emergencia se deriva igual, y además se resuelve a qué número corresponde llamar en la
-  // jurisdicción de la Prestadora. Sin número configurado no se inventa ninguno: queda la
-  // constancia de que se derivó por eso.
+  // Una emergencia se deriva igual, y además se resuelve a qué número corresponde llamar: el de
+  // la provincia del Paciente de quien escribe, el de la provincia de la Prestadora o el del país.
+  // Sin número configurado no se inventa ninguno: queda la constancia de que se derivó por eso.
   if (decision.accion === 'emergencia') {
-    const servicioDeEmergencias = await avisarAlServicioDeEmergencias({ prestadoraId });
+    const servicioDeEmergencias = await avisarAlServicioDeEmergencias({ prestadoraId, telefonoDeQuienEscribe: telefono });
     await derivarAUnaPersona();
     await anotar(
       servicioDeEmergencias.telefono ? RESULTADO_EMERGENCIA_AVISADA : RESULTADO_DERIVADA,

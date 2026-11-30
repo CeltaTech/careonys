@@ -12,6 +12,8 @@
  * - con los dos pasos hechos, el candado deja pasar y la ruta sigue con lo suyo, aunque la lista
  *   de precios esté vacía: la lista es una orientación y no entra en la configuración inicial;
  * - el Panel recibe el mismo criterio por `GET /configuracion-inicial`, también un Coordinador;
+ * - la misma respuesta dice si falta inscribir las bases de datos, sólo en un país que lo pide, y
+ *   eso no frena la carga de gente;
  * - si la base no contesta, el candado no deja pasar.
  *
  * La base de mentira imita la protección por fila en lo que hace falta para que la prueba pueda
@@ -117,7 +119,13 @@ const TODO_CARGADO = {
   zonas: [{ id: 'z1' }],
   precios: [{ id: 'p1' }],
   relevo: { relevo_confirmado_at: '2026-11-01T12:00:00Z' },
+  pais: 'AR',
+  responsable: { codigo_de_responsable: 'RESP-0001', inscripto_el: '2026-10-01' },
+  bases: [{ id: 'b1', nombre: 'Base inventada', numero_de_inscripcion: null, inscripta_el: '2026-10-02', ultima_modificacion_el: null }],
 };
+
+/** Los países con trámite de inscripción, como los trae el catálogo. */
+const PAISES_CON_INSCRIPCION = ['AR'];
 
 beforeEach(() => {
   llamadas = [];
@@ -133,6 +141,16 @@ beforeEach(() => {
   respuestas.set('GET /rest/v1/lista_precios', (_url, credencial) => (esDeLaPersona(credencial) ? cargado.precios : []));
   respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', (_url, credencial) =>
     (esDelTrabajo(credencial) && cargado.relevo ? [cargado.relevo] : []));
+  // Como la protección por fila: el país, el responsable y las bases los contesta sólo al trabajo
+  // de esta Prestadora. Si se preguntara con otra sesión, la inscripción nunca daría hecha.
+  respuestas.set('GET /rest/v1/prestadoras', (_url, quien) => (esDelTrabajo(quien) ? [{ pais: cargado.pais }] : []));
+  respuestas.set('GET /rest/v1/inscripcion_de_bases_de_datos_por_pais', (url) => {
+    const pais = new URL(url, 'http://interno').searchParams.get('pais')?.replace('eq.', '');
+    return PAISES_CON_INSCRIPCION.includes(pais) ? [{ pais, enlace_del_tramite: 'https://tramite.test' }] : [];
+  });
+  respuestas.set('GET /rest/v1/inscripcion_del_responsable_de_las_bases', (_url, quien) =>
+    (esDelTrabajo(quien) && cargado.responsable ? [cargado.responsable] : []));
+  respuestas.set('GET /rest/v1/bases_de_datos_inscriptas', (_url, quien) => (esDelTrabajo(quien) ? cargado.bases : []));
 });
 
 const escrituras = () => llamadas.filter((l) => l.clave.startsWith('POST /rest/v1/') && !l.clave.includes('/rpc/'));
@@ -233,6 +251,52 @@ describe('el Panel también sabe si falta confirmar el relevo', () => {
 
   it('el candado de las altas no depende del relevo: sin confirmar, igual se carga gente', async () => {
     cargado.relevo = { relevo_confirmado_at: null };
+    const { cuerpo } = await pedir('POST', '/cuentas/asistente-directo', {});
+    assert.notEqual(cuerpo.motivo, 'configuracion_inicial_incompleta');
+  });
+});
+
+describe('el Panel también sabe si falta inscribir las bases de datos', () => {
+  it('en un país que la pide, con el responsable y una base cargados, dice que está inscripta', async () => {
+    const { estado, cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
+    assert.equal(estado, 200);
+    assert.deepEqual(cuerpo.inscripcion, { inscripta: true });
+    const lectura = llamadas.find((l) => l.clave === 'GET /rest/v1/bases_de_datos_inscriptas');
+    assert.ok(lectura.url.includes(`prestadora_id=eq.${PRESTADORA}`));
+  });
+
+  it('sin ninguna base inscripta, o sin el responsable, dice que falta', async () => {
+    cargado.bases = [];
+    assert.deepEqual((await pedir('GET', '/cuentas/configuracion-inicial')).cuerpo.inscripcion, { inscripta: false });
+    cargado.bases = structuredClone(TODO_CARGADO.bases);
+    cargado.responsable = null;
+    assert.deepEqual((await pedir('GET', '/cuentas/configuracion-inicial')).cuerpo.inscripcion, { inscripta: false });
+  });
+
+  it('en un país que no la pide, el paso no existe', async () => {
+    cargado.pais = 'UY';
+    const { estado, cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
+    assert.equal(estado, 200);
+    assert.equal(cuerpo.inscripcion, undefined);
+    assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/bases_de_datos_inscriptas'), false);
+  });
+
+  it('sin país conocido, tampoco', async () => {
+    cargado.pais = null;
+    const { cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
+    assert.equal(cuerpo.inscripcion, undefined);
+  });
+
+  it('un Coordinador recibe la misma respuesta que la Administración', async () => {
+    rolDelUsuario = 'coordinador';
+    cargado.bases = [];
+    const { cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
+    assert.deepEqual(cuerpo.inscripcion, { inscripta: false });
+  });
+
+  it('el candado de las altas no depende de la inscripción: sin inscribir, igual se carga gente', async () => {
+    cargado.responsable = null;
+    cargado.bases = [];
     const { cuerpo } = await pedir('POST', '/cuentas/asistente-directo', {});
     assert.notEqual(cuerpo.motivo, 'configuracion_inicial_incompleta');
   });

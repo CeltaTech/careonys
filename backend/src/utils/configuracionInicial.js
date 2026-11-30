@@ -1,5 +1,6 @@
 import { enLaPrestadora } from '../db/connection.js';
 import { ErrorConMotivo, responderError } from './errorConMotivo.js';
+import { estadoDeLaInscripcion } from './inscripcionDeLasBasesDeDatos.js';
 
 /* La configuración inicial de una Prestadora: lo que tiene que estar cargado antes de cargar gente.
    ==========================================================================
@@ -81,19 +82,23 @@ async function relevoConfirmado(prestadoraId) {
 }
 
 /**
- * Lo que el Panel muestra en la guía de puesta en marcha: los dos pasos, y además si falta
- * confirmar la configuración del relevo. El relevo no entra en `completa`: sin él no se asignan
- * turnos de guardia, pero sí se puede cargar gente.
+ * Lo que el Panel muestra en la guía de puesta en marcha: los dos pasos, si falta confirmar la
+ * configuración del relevo y, sólo si el país de la Prestadora la pide, si falta la inscripción
+ * de las bases de datos personales. Ni el relevo ni la inscripción entran en `completa`: ninguno
+ * de los dos frena la carga de gente.
  */
 export async function configuracionInicialDe(req) {
   const prestadoraId = req.usuarioPanel?.prestadoraId;
   if (!prestadoraId) throw new Error('configuracionInicialDe: sin Organización activa');
 
-  const [{ pasos, completa }, confirmado] = await Promise.all([
+  const [{ pasos, completa }, confirmado, inscripcion] = await Promise.all([
     pasosLeidos(prestadoraId),
     relevoConfirmado(prestadoraId),
+    estadoDeLaInscripcion(prestadoraId),
   ]);
-  return { pasos, completa, relevo: { confirmado } };
+  const respuesta = { pasos, completa, relevo: { confirmado } };
+  if (inscripcion) respuesta.inscripcion = inscripcion;
+  return respuesta;
 }
 
 /**

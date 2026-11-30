@@ -62,6 +62,31 @@ describe('la guía de primeros pasos', () => {
     expect(cargaDeGenteBloqueada({ ...configuracion(['datos', 'zonas']), relevo: { confirmado: false } })).toBe(false);
   });
 
+  it('la inscripción de las bases de datos aparece sólo si el backend la manda, y va después del relevo', () => {
+    const completa = configuracion(['datos', 'zonas']);
+    expect(pasosVisibles(completa, SEGUNDA).map((p) => p.clave)).not.toContain('inscripcion');
+    const pasos = pasosVisibles({ ...completa, inscripcion: { inscripta: false } }, SEGUNDA);
+    expect(pasos.map((p) => p.clave).slice(-2)).toEqual(['relevo', 'inscripcion']);
+    expect(pasos.at(-1)).toEqual({ clave: 'inscripcion', hecho: false, ruta: '/configuracion/prestadora' });
+  });
+
+  it('la inscripción está hecha sólo cuando el backend dice exactamente inscripta', () => {
+    const conInscripcion = (inscripcion) =>
+      pasosVisibles({ ...configuracion(['datos', 'zonas']), inscripcion }, SEGUNDA).find((p) => p.clave === 'inscripcion').hecho;
+    expect(conInscripcion({ inscripta: true })).toBe(true);
+    expect(conInscripcion({ inscripta: 'true' })).toBe(false);
+    expect(conInscripcion({})).toBe(false);
+  });
+
+  it('la inscripción no aparece mientras falte la configuración inicial', () => {
+    const claves = pasosVisibles({ ...configuracion(['datos']), inscripcion: { inscripta: false } }, SEGUNDA).map((p) => p.clave);
+    expect(claves).not.toContain('inscripcion');
+  });
+
+  it('la inscripción pendiente no apaga la carga de gente', () => {
+    expect(cargaDeGenteBloqueada({ ...configuracion(['datos', 'zonas']), inscripcion: { inscripta: false } })).toBe(false);
+  });
+
   it('sin respuesta del backend no muestra nada', () => {
     expect(pasosVisibles(null, SEGUNDA)).toEqual([]);
   });

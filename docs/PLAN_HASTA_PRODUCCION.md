@@ -87,7 +87,8 @@ Por eso no reemplaza a ninguno de los pasos anteriores.
 2. **Las contraseñas equivocadas de las cuentas automáticas no se vigilan.** La alarma de las
    entradas ya funciona (`interno.armar_el_pase`): más de 10 entradas con contraseña en una hora
    desactivan la cuenta y le mandan un correo a `CORREO_DE_LAS_ALARMAS` del backend. Las
-   equivocadas, Supabase sólo las informa en el plan Teams. Espera ese cambio de plan. Para
+   equivocadas, Supabase sólo las informa en el plan Team. Espera ese cambio de plan, que es de
+   CeltaTech y está en su lista, `panel/docs/PENDIENTES.md`, `X-13`. Para
    reactivar una cuenta cortada: contraseña nueva, `banned_until` vacío y la contraseña nueva en
    Railway y en la caja fuerte. Si la cortada es `lista@`, el correo no sale hasta reactivarla.
 3. **La clave de los secretos de terceros de cada Prestadora.** Hoy no la tiene ninguna:
@@ -686,15 +687,9 @@ exige residencia: lo que pide es el contrato con el proveedor de la nube, que es
 cliente que la pida: está en `docs/LEGAJO_PARA_EL_FUTURO.md`, «Más de una región».
 
 **Lo que no es código: los contratos con los proveedores, firmados y presentados antes del alta de
-la primera Prestadora real.** Brasil no figura en la lista de países adecuados de la autoridad
-argentina, así que alojar en São Paulo es una transferencia internacional. CeltaTech se constituye
-en Argentina, así que quien saca los datos del país es CeltaTech, hacia cada proveedor que los
-guarda o los procesa afuera: Supabase, Railway y Backblaze B2. Ninguno firma el modelo argentino:
-se firma el contrato de tratamiento de datos de cada uno y se lo presenta a la autoridad dentro de
-los 30 días corridos de firmado (Disposición 60-E/2016, art. 2). **Espera a que CeltaTech esté
-constituida**, porque el contrato lo firma la sociedad. No hay que buscar proveedor en Argentina:
-la ley no obliga a alojar dentro del país. **El procedimiento está en
-`celtatech/docs/CLAUSULA_TRANSFERENCIA_INTERNACIONAL.md`.**
+la primera Prestadora real.** Alojar en São Paulo los datos de una Prestadora argentina es una
+transferencia internacional, y la habilitan esos contratos. Son de CeltaTech y están en su lista,
+`panel/docs/PENDIENTES.md`, `X-31`. No se da de alta una Prestadora real hasta cerrarlo.
 
 Lo que obliga cada lado, que es lo que sostiene todo lo anterior:
 
@@ -714,7 +709,7 @@ Lo que obliga cada lado, que es lo que sostiene todo lo anterior:
   Resolución AAIP 34/2019. Alojar en São Paulo es transferencia del art. 12 de la Ley 25.326, y lo
   que la habilita es el contrato de CeltaTech con cada proveedor, presentado a la autoridad dentro
   de los 30 días corridos de firmado porque no sigue el modelo (art. 2 de esa disposición).
-  **Tiene que estar firmado y presentado antes del alta de la primera Prestadora real.** La excepción de datos médicos del art. 12(2)(b) es para un intercambio
+  **Tiene que estar firmado y presentado antes del alta de la primera Prestadora real: `X-31`.** La excepción de datos médicos del art. 12(2)(b) es para un intercambio
   concreto exigido por el tratamiento de un paciente y no cubre alojar el padrón: no se la invoca.
   **Y hay cuatro destinos donde no haría falta ningún instrumento, porque la lista argentina los
   declara adecuados: la Unión Europea, el Reino Unido, Suiza y Uruguay.** Uruguay es el único de la
@@ -1405,8 +1400,6 @@ cuando usted decide cada uno y se aplica.
 
 ## Respaldo, continuidad y secretos
 
-**96. Usted** — El alta del gestor de contraseñas, y completar las cinco filas en blanco de `celtatech/docs/CUENTAS.md`.
-
 **97.** Rotar clave por clave lo que corresponda, decidiéndolo de a una. Supabase ya no tiene clave secreta: la que había se borró, y las heredadas están apagadas.
 
 **Ya no queda ninguna contraseña escrita en el repositorio.** Todas salen del entorno, y las
@@ -1421,14 +1414,7 @@ una copia de trabajo**, que no es un archivo del repositorio y por eso el barrid
 
 **98. Usted** — Abrir el último respaldo de cada Prestadora: desde `backend/`, con las variables `R2_*` del respaldo cargadas en el entorno, `node scripts/abrir_respaldo.mjs --prestadora <id> --clave <archivo con la clave privada>`. Baja el respaldo más nuevo de esa Prestadora, lo abre, muestra cuántas filas trae cada tabla y revisa que no haya ninguna de otra Prestadora. Le toca a usted porque la clave privada vive en la caja fuerte; el programa la lee del archivo y no la muestra. Se hace después de la primera noche con `CLAVES_PUBLICAS_DE_LOS_RESPALDOS` cargada en Railway, con las dos Prestadoras. **Si contesta `no_probado`, no salió mal: quiere decir que el respaldo estaba en orden y no traía ninguna fila**, y entonces hay que repetirlo con datos de prueba cargados.
 
-**99. Usted** — Los dominios se renovaron en julio de 2026 y vencen en julio de 2027, y esa fecha hoy no está en ningún calendario: `celtatech.com` y `careonys.com` en Cloudflare, y `celtatech.com.ar` y `celtatech.net.ar` en NIC Argentina. Poner un recordatorio un mes antes de cada uno y, donde el registrador lo permita, dejar la renovación automática encendida — NIC Argentina no la tiene, así que ésos son los dos que de verdad dependen del recordatorio. Un dominio vencido no se cae despacio: deja de resolver, y con él se van las pantallas, el correo de la empresa y la entrada a las cuentas que se registraron con ese correo.
-
-**136. Usted** — Abierto el 2026-10-25. Borrar la llave de la cuenta vieja de Backblaze, la del depósito `aurevia-backups-mirror`, que quedó escrita a la vista. El respaldo diario ya no la usa: escribe en la cuenta nueva, a nombre de cuentas@celtatech.com. Hoy no se pudo porque la cuenta bloqueó el ingreso por intentos fallidos. Se cierra cuando la llave ya no figure en **Application Keys**. Qué se hace con esa cuenta y con los respaldos viejos lo decide usted aparte.
-
 Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
-
-
-**139. Usted** — Abierto el 2026-10-25. Railway y Cloudflare están a nombre de su correo personal. Pasarlos a cuentas@celtatech.com. Se cierra cuando ninguno de los dos dependa de su correo personal.
 
 ---
 
@@ -1445,10 +1431,6 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 
 **101.** Pasar a `careonys` los dos depósitos de respaldo, que son los únicos nombres de afuera que
 todavía no lo llevan.
-
-**102. Usted** — ¿Contra qué base guarda un módulo sus datos? Dónde corre ya está decidido: en
-Railway, sin afectar lo que Careonys corre ahí (`celtatech/docs/POLITICA_DE_MODULOS.md:315-318`).
-Hoy `Modulos\` no tiene ningún módulo. **Facturación y créditos y cobranzas ya están decididas como software aparte del que Careonys se sirve**, así que esto no decide si salen, sino dónde corren el día que existan.
 
 Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
 
@@ -1540,11 +1522,9 @@ qué pasa con lo ya liquidado.
 
 ## El sitio web
 
-**119. Usted** — ¿Se autoriza construir `careonys.com` según `docs/PRD_01_Sitio_Web.md`? El PRD ya está entero. Hoy `sitio-web/` es una página que dice «En construcción». **El diseño se hace de cero**: del sitio público de Match no viaja nada visual.
+**119. Usted** — ¿Se autoriza construir `careonys.com` según `docs/PRD_01_Sitio_Web.md`? El PRD ya está entero. Hoy `sitio-web/` es una página que dice «En construcción». **El diseño se hace de cero**: del sitio público de Match no viaja nada visual. Espera a que CeltaTech decida de quién es la página, `panel/docs/PENDIENTES.md`, `X-32`.
 
 **120.** Construirlo.
-
-**146. Usted** — De quién es la página pública de Careonys: de CeltaTech o del producto. Hoy el código vive en `sitio-web/` de este repositorio. Si es de CeltaTech, el código y `docs/PRD_01_Sitio_Web.md` se mudan.
 
 **147.** El cartel de obra y el `noindex` de `careonys.com` (`sitio-web/index.html:103` y `:11`) salen juntos, cuando estén escritas las seis páginas y los textos de privacidad y de términos.
 
@@ -1643,10 +1623,9 @@ preguntas sobre la ubicación de las personas. Los pasos que dependen de ellas d
 construye igual mientras tanto.
 
 **Y hay una tanda que no espera al MVP, porque no es consulta sino contrato:** los contratos con
-los proveedores que habilitan alojar en São Paulo los datos de una Prestadora argentina tienen que
-estar firmados y presentados a la autoridad antes del alta de la primera Prestadora real. Eso está
-en «Los cimientos», y por eso está ahí y no acá. El procedimiento está en
-`celtatech/docs/CLAUSULA_TRANSFERENCIA_INTERNACIONAL.md`.
+los proveedores que habilitan alojar en São Paulo los datos de una Prestadora argentina. Son de
+CeltaTech, `panel/docs/PENDIENTES.md`, `X-31`, y no se da de alta una Prestadora real hasta
+cerrarlo.
 
 **131. Usted** — Las escalas legales: la validación. En el mismo viaje va el texto de la advertencia sobre el abandono de persona: ninguno de los veintisiete documentos de `docs/legal/`
 lo menciona —lo único parecido es el abandono de *trabajo*, art. 244 LCT, en

@@ -11,6 +11,8 @@ import { categoriasDelAcceso, lugarDelAcceso, quienAccedio } from '../lib/derech
 export default function AccesosALaSaludDelPaciente({ pacienteId }) {
   const { t, locale } = useLocale();
   const textos = t.derechos;
+  const lugares = t.derechos.lugares;
+  const categorias = t.derechos.categorias;
   const [estado, setEstado] = useState('cargando');
   const [accesos, setAccesos] = useState([]);
   const [error, setError] = useState('');
@@ -49,8 +51,8 @@ export default function AccesosALaSaludDelPaciente({ pacienteId }) {
           {accesos.map((acceso, indice) => (
             <li key={`${acceso.momento}-${indice}`}>
               <div className="pwa-card-dato">{quienAccedio(acceso, textos)}</div>
-              <div className="mini">{`${fechaYHoraDelMomento(acceso.momento, locale)} · ${lugarDelAcceso(acceso, textos)}`}</div>
-              <div className="mini">{categoriasDelAcceso(acceso, textos).join(' · ')}</div>
+              <div className="mini">{`${fechaYHoraDelMomento(acceso.momento, locale)} · ${lugarDelAcceso(acceso, lugares)}`}</div>
+              <div className="mini">{categoriasDelAcceso(acceso, categorias).join(' · ')}</div>
             </li>
           ))}
         </ul>

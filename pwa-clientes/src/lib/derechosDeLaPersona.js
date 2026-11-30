@@ -60,15 +60,15 @@ export function quienAccedio(acceso, textos) {
 }
 
 /** Desde dónde accedió, con el nombre de la parte del producto. */
-export function lugarDelAcceso(acceso, textos) {
-  const lugares = textos?.lugares ?? {};
+export function lugarDelAcceso(acceso, nombresDeLosLugares) {
+  const lugares = nombresDeLosLugares ?? {};
   const lugar = acceso?.lugar;
   return Object.prototype.hasOwnProperty.call(lugares, lugar) ? lugares[lugar] : lugares.sistema ?? '—';
 }
 
 /** Qué información vio, sin repetir: una categoría que no tiene nombre cae en «otra». */
-export function categoriasDelAcceso(acceso, textos) {
-  const nombres = textos?.categorias ?? {};
+export function categoriasDelAcceso(acceso, nombresDeLasCategorias) {
+  const nombres = nombresDeLasCategorias ?? {};
   const vistas = [];
   for (const categoria of acceso?.categorias ?? []) {
     const clave = Object.prototype.hasOwnProperty.call(nombres, categoria) ? categoria : 'otra';

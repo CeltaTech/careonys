@@ -63,16 +63,16 @@ test('un estado desconocido no se muestra como código', () => {
 test('el acceso sin persona es del sistema, y el lugar desconocido también', () => {
   assert.equal(quienAccedio({ quien: 'Carla Prueba' }, TEXTOS), 'Carla Prueba');
   assert.equal(quienAccedio({ quien: null }, TEXTOS), 'Sistema');
-  assert.equal(lugarDelAcceso({ lugar: 'panel' }, TEXTOS), 'Panel');
-  assert.equal(lugarDelAcceso({ lugar: 'otro_lado' }, TEXTOS), 'Sistema');
+  assert.equal(lugarDelAcceso({ lugar: 'panel' }, TEXTOS.lugares), 'Panel');
+  assert.equal(lugarDelAcceso({ lugar: 'otro_lado' }, TEXTOS.lugares), 'Sistema');
 });
 
 test('las categorías sin nombre caen en «otra» y no se repiten', () => {
   assert.deepEqual(
-    categoriasDelAcceso({ categorias: ['alertas', 'desconocida', 'reportes', 'alertas', 'otra_mas'] }, TEXTOS),
+    categoriasDelAcceso({ categorias: ['alertas', 'desconocida', 'reportes', 'alertas', 'otra_mas'] }, TEXTOS.categorias),
     ['Alertas', 'Otra información de salud', 'Reportes'],
   );
-  assert.deepEqual(categoriasDelAcceso({ categorias: null }, TEXTOS), []);
+  assert.deepEqual(categoriasDelAcceso({ categorias: null }, TEXTOS.categorias), []);
 });
 
 test('el archivo bajado conserva los datos', async () => {

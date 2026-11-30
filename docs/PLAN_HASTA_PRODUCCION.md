@@ -1520,16 +1520,6 @@ qué pasa con lo ya liquidado.
 
 ---
 
-## El sitio web
-
-**119. Usted** — ¿Se autoriza construir `careonys.com` según `docs/PRD_01_Sitio_Web.md`? El PRD ya está entero. Hoy `sitio-web/` es una página que dice «En construcción». **El diseño se hace de cero**: del sitio público de Match no viaja nada visual. Espera a que CeltaTech decida de quién es la página, `panel/docs/PENDIENTES.md`, `X-32`.
-
-**120.** Construirlo.
-
-**147.** El cartel de obra y el `noindex` de `careonys.com` (`sitio-web/index.html:103` y `:11`) salen juntos, cuando estén escritas las seis páginas y los textos de privacidad y de términos.
-
----
-
 ## El cumplimiento que se agrega encima
 
 **Va al final porque nada de esto obliga a reescribir lo anterior.** Son piezas que se apoyan sobre

@@ -21,6 +21,7 @@ const OPCIONES = [
   { valor: 'a', texto: 'Primera' },
   { valor: 'b', texto: 'Segunda' },
 ];
+const ETIQUETA_DE_FILA = 'Activo: Monotributo';
 
 describe('Numero', () => {
   it('une la etiqueta al casillero y pone los bordes', () => {
@@ -54,16 +55,16 @@ describe('Desplegable', () => {
       <Desplegable etiqueta="Quién" valor="b" vacio="—" opciones={OPCIONES} guardar={guardar} />,
     );
     expect(html).not.toContain('>—<');
-    expect(html).toContain('<option value="b" selected="">Segunda</option>');
+    expect(html).toContain(`<option value="b" selected="">${OPCIONES[1].texto}</option>`);
   });
 });
 
 describe('InterruptorDeFila', () => {
   it('dice de qué fila es y si está encendido', () => {
-    const html = renderToStaticMarkup(<InterruptorDeFila etiqueta="Activo: Monotributo" valor guardar={guardar} />);
+    const html = renderToStaticMarkup(<InterruptorDeFila etiqueta={ETIQUETA_DE_FILA} valor guardar={guardar} />);
     expect(html).toContain('role="switch"');
     expect(html).toContain('aria-checked="true"');
-    expect(html).toContain('aria-label="Activo: Monotributo"');
+    expect(html).toContain(`aria-label="${ETIQUETA_DE_FILA}"`);
     expect(html).toContain('config-interruptor-encendido');
   });
 

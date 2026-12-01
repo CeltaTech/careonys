@@ -5,14 +5,16 @@ import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
 import { useFiltros } from '../hooks/useFiltros';
 import { useZonasCobertura } from '../hooks/useZonasCobertura';
 import { useListaDeOpciones } from '../hooks/useListaDeOpciones';
-import { useOpcionesPostulacion } from '../hooks/useOpcionesPostulacion';
+import { useEspecialidades } from '../hooks/useEspecialidades';
+import { useEstadosDePostulacion } from '../hooks/useEstadosDePostulacion';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { Cabecera } from '../components/ui/Cabecera';
 import { MapaDelPadron } from '../components/mapa/MapaDelPadron';
 import { usePadronEnElMapa } from '../hooks/usePadronEnElMapa';
 import { FiltroDeCatalogo } from '../components/layout/FiltroDeCatalogo';
 import { PostulacionDetalle } from './PostulacionDetalle';
-import { traducirCodigos } from '../lib/postulacionCodigos';
+import { nombresDe } from '../lib/postulacionCodigos';
+import { nombreCompleto } from '../lib/nombreDelPostulante';
 import { totalesDePostulaciones } from '../lib/totalesDePostulaciones';
 import { filtrarPostulaciones } from '../lib/filtrarPostulaciones';
 import { formatearImporte } from '../lib/dinero';
@@ -22,13 +24,12 @@ import '../styles/molde-paginas.css';
 import './tarjetas.css';
 import './postulaciones.css';
 
-// Las columnas del tablero son los estados de la postulación, en el orden en que avanza.
-const ESTADOS = ['pendiente', 'en_revision', 'aprobado', 'rechazado'];
 const TIPOS_DE_SERVICIO = ['con_retiro', 'sin_retiro'];
 
 const FILTROS_INICIALES = {
   busqueda: '',
   estado: '',
+  especialidad: '',
   zona: '',
   disponibilidad: '',
   situacion_fiscal: '',
@@ -39,12 +40,12 @@ const FILTROS_INICIALES = {
   distancia_desde: '',
 };
 
-function iniciales(nombre) {
-  return (nombre || '')
-    .split(/\s+/)
+// La inicial del nombre y la del apellido.
+function iniciales(p) {
+  return [p.nombre, p.apellido]
+    .map((parte) => String(parte ?? '').trim())
     .filter(Boolean)
-    .slice(0, 2)
-    .map((palabra) => palabra[0].toUpperCase())
+    .map((parte) => parte[0].toUpperCase())
     .join('');
 }
 
@@ -61,8 +62,11 @@ export function Postulaciones() {
   const zonas = zonasDeCobertura.filas;
   const laDisponibilidad = useListaDeOpciones('disponibilidad');
   const laSituacionFiscal = useListaDeOpciones('situacion_fiscal');
-  // Las especialidades son las que cargó esta Prestadora: lo guardado es el código.
-  const { labels: especialidadesLabels } = useOpcionesPostulacion(prestadoraId, 'especialidad');
+  // Las especialidades son las que cargó esta Prestadora: lo guardado es su identificador.
+  const lasEspecialidades = useEspecialidades(prestadoraId);
+  // Las columnas del tablero son los estados del catálogo, en el orden en que avanza la postulación.
+  const losEstados = useEstadosDePostulacion();
+  const claves = losEstados.claves;
   const { f, set, limpiar, hayFiltros } = useFiltros(FILTROS_INICIALES);
   const [seleccionada, setSeleccionada] = useState(null);
   const elMapa = usePadronEnElMapa();
@@ -71,15 +75,15 @@ export function Postulaciones() {
 
   // El total de cada columna se cuenta sobre todas las postulaciones traídas, para que con un
   // filtro puesto se vea cuántas quedaron afuera.
-  const totales = useMemo(() => totalesDePostulaciones(filas, ESTADOS), [filas]);
+  const totales = useMemo(() => totalesDePostulaciones(filas, claves), [filas, claves]);
 
   const columnas = useMemo(
     () =>
-      ESTADOS.filter((clave) => !f.estado || f.estado === clave).map((clave) => ({
+      claves.filter((clave) => !f.estado || f.estado === clave).map((clave) => ({
         clave,
         filas: filasFiltradas.filter((p) => p.estado === clave),
       })),
-    [filasFiltradas, f.estado],
+    [filasFiltradas, f.estado, claves],
   );
 
   // La Postulación abierta ocupa la página entera en lugar del tablero.
@@ -114,19 +118,29 @@ export function Postulaciones() {
             value={f.busqueda}
             onChange={(e) => set('busqueda', e.target.value)}
           />
-          <select value={f.estado} onChange={(e) => set('estado', e.target.value)} aria-label={t.comun.filtro_estado}>
-            <option value="">{t.comun.todos}</option>
-            {ESTADOS.map((e) => (
-              <option key={e} value={e}>
-                {t.postulaciones[`estado_${e}`]}
-              </option>
-            ))}
-          </select>
+          <FiltroDeCatalogo
+            etiqueta={t.comun.filtro_estado}
+            valor={f.estado}
+            onCambiar={(v) => set('estado', v)}
+            opciones={losEstados.estados.map((e) => ({ valor: e.clave, texto: e.texto }))}
+            estado={losEstados.estado}
+            error={losEstados.error}
+            recargar={losEstados.recargar}
+          />
+          <FiltroDeCatalogo
+            etiqueta={t.postulaciones.filtro_especialidad}
+            valor={f.especialidad}
+            onCambiar={(v) => set('especialidad', v)}
+            opciones={lasEspecialidades.filas.map((e) => ({ valor: e.id, texto: e.nombre }))}
+            estado={lasEspecialidades.estado}
+            error={lasEspecialidades.error}
+            recargar={lasEspecialidades.recargar}
+          />
           <FiltroDeCatalogo
             etiqueta={t.postulaciones.filtro_zona}
             valor={f.zona}
             onCambiar={(v) => set('zona', v)}
-            opciones={zonas.map((z) => ({ valor: z.codigo, texto: z.nombre }))}
+            opciones={zonas.map((z) => ({ valor: z.id, texto: z.nombre }))}
             estado={zonasDeCobertura.estado}
             error={zonasDeCobertura.error}
             recargar={zonasDeCobertura.recargar}
@@ -187,11 +201,13 @@ export function Postulaciones() {
           />
         </div>
 
+        {/* El tablero necesita las postulaciones y también el catálogo de estados, que son sus
+            columnas: sin uno de los dos no hay nada que dibujar. */}
         <EstadoLista
-          estado={estado}
-          error={error}
-          vacio={estado === 'listo' && filasFiltradas.length === 0}
-          recargar={recargar}
+          estado={estado === 'listo' ? losEstados.estado : estado}
+          error={error ?? losEstados.error}
+          vacio={estado === 'listo' && losEstados.estado === 'listo' && filasFiltradas.length === 0}
+          recargar={estado === 'listo' ? losEstados.recargar : recargar}
           filtrado={hayFiltros}
           onLimpiarFiltros={limpiar}
         >
@@ -200,11 +216,11 @@ export function Postulaciones() {
               <section
                 key={columna.clave}
                 className="postulaciones-columna"
-                aria-label={t.postulaciones[`estado_${columna.clave}`]}
+                aria-label={losEstados.nombreDe(columna.clave)}
               >
                 <div className="postulaciones-columna-cabeza">
                   <span className={`postulaciones-punto postulaciones-tono-${tonoDeEstado(columna.clave)}`} aria-hidden="true" />
-                  <h2>{t.postulaciones[`estado_${columna.clave}`]}</h2>
+                  <h2>{losEstados.nombreDe(columna.clave)}</h2>
                   <span className="postulaciones-cuenta">
                     {columna.filas.length}
                     {hayFiltros && columna.filas.length !== totales.porEstado[columna.clave] && (
@@ -215,13 +231,13 @@ export function Postulaciones() {
                 <div className="postulaciones-tarjetas">
                   {columna.filas.map((p) => {
                     const fila = propsDeFilaQueAbre(() => abrir(p));
-                    const especialidades = traducirCodigos(p.especialidades, especialidadesLabels);
+                    const especialidades = nombresDe(p.especialidades, lasEspecialidades.nombres);
                     return (
                       <div key={p.id} {...fila} className={`${fila.className} postulaciones-tarjeta`}>
                         <div className="postulaciones-tarjeta-persona">
-                          <span className="postulaciones-iniciales" aria-hidden="true">{iniciales(p.nombre)}</span>
+                          <span className="postulaciones-iniciales" aria-hidden="true">{iniciales(p)}</span>
                           <div className="postulaciones-tarjeta-texto">
-                            <b>{p.nombre}</b>
+                            <b>{nombreCompleto(p)}</b>
                             {especialidades && <span className="panel-mini">{especialidades}</span>}
                           </div>
                         </div>

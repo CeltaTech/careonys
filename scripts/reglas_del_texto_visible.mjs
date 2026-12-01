@@ -141,7 +141,6 @@ const COLUMNAS_QUE_SON_TITULOS = new Set([
   'formas_de_cobro_intermediacion.nombre',
   'relaciones_laborales.nombre',
   'finales_turno_guardia_sin_cubrir.nombre',
-  'opciones_postulacion.etiqueta',
   'contenidos.titulo',
   'catalogo_software_externo.nombre',
   'indices_de_actualizacion.nombre',

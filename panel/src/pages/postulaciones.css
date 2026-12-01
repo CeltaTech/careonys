@@ -129,3 +129,16 @@
 .postulaciones-dato-ancho {
   grid-column: 1 / -1;
 }
+
+.postulaciones-foto {
+  display: block;
+  max-width: 160px;
+  width: 100%;
+  border-radius: var(--radio-card);
+}
+
+.postulaciones-renglones {
+  margin: 0;
+  padding-left: 1.2em;
+  font-weight: 700;
+}

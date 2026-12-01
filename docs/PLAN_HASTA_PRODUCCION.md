@@ -116,10 +116,6 @@ habilitado cada Prestadora: hoy no entra nada por ahí. Mientras tanto, «Presta
 «Match» siguen escritos en los textos del Panel. Con una sola modalidad habilitada, el Panel ya no
 la nombra.
 
-### Reclutamiento
-
-**66.** El formulario de postulación, por una API única: entrega la definición del formulario —casilleros, listas de opciones y cuáles son obligatorios— y recibe la postulación. Cada Prestadora lo pone en su propio sitio, hecho con quien elija; OctoBuilder lo trae listo como una pieza más de la página, y con otro diseñador el diseñador lo conecta a la misma API (`docs/PRD_01_Sitio_Web.md`, §8). Careonys no dibuja la pantalla del formulario. La base ya tiene dónde guardarla, y la entrada del backend está en el estante, en `Codigos-utiles\postulacion-desde-un-sitio-publico`, con las listas, la edad mínima y el aviso por correo. Se dibuja desde la declaración, no a mano. Sirve de guía, sin copiarlo, el formulario de Match, que ya está construido: va por pasos con una barra que muestra en cuál está, guarda lo hecho si la persona se va y vuelve, y cubre identidad, domicilio, formación, experiencia clínica, disponibilidad, zonas, documentos y cierre (`productos/Careonys-Marketplace/web/src/pantallas/RegistrarAsistente/`). Lo que no se toma de él: ahí quien se registra entra directo al Padrón de la Prestadora que elige, sin ningún control; acá entra como postulación, y al Padrón lo pasa la Prestadora.
-
 ### Las dos aplicaciones
 
 **74. Usted** — La alerta por salida del domicilio, dos decisiones que no puedo tomar yo. Hoy la cuenta se hace con una velocidad media única y distancia en línea recta (`backend/src/utils/llegadaEstimada.js:39-45`), se dispara recién cuando alguien marcó la salida, y mide llegada tarde, no que el Asistente siga en su casa.
@@ -1148,25 +1144,8 @@ configuración una de dos formas de trabajo:
 En ninguna de las dos el Asistente decide nada desde la aplicación: en Perfil → Privacidad sólo
 ve el texto que firmó. Lo que falta es el paso del reclutamiento donde se firma.
 
-El reclutamiento es un módulo común a las dos
-modalidades y la base de Asistentes de cada Prestadora es una sola para las dos; lo que faltaba
-para poder construirlo son las listas de opciones por Prestadora y los formularios declarados, y **las
-dos ya están construidas** —`listas_de_opciones` y `opciones_de_lista`, con su
-pantalla en `panel/src/pages/configuracion/LasListasDeOpciones.jsx`, y
-`formularios_declarados`, `formulario_secciones` y `formulario_campos`—. Sigue trabada por la pregunta **«¿dónde corre un módulo y contra
-qué base?»**, más abajo.
-
-Los tres arreglos, para que estén escritos:
-
-1. **No existe el formulario público de postulación**, ni pantalla ni ruta del backend que reciba una postulación, y en la base no hay ninguna. Cuando se haga, pide lo mismo que el alta de un Legajo: tipo y número de documento, DNI donde el documento lo contiene, y género, todos obligatorios.
-2. **Faltan las listas.** Género ya es un catálogo con tres opciones, y hay cinco listas de fábrica: disponibilidad, situación fiscal —con una sola opción—, los medios de pago al Asistente y del Cliente, y los motivos de salida con el Paciente. Nacionalidad y los cinco subgrupos de experiencia clínica no existen como lista: hoy se guardan como texto libre. **La pantalla donde se cargan ya está construida** —`panel/src/pages/configuracion/LasListasDeOpciones.jsx`—, así que lo que queda es crear y sembrar las que faltan.
-3. **Al incorporar un aspirante se pierden datos.** Lo que cargó en la postulación no llega entero al Legajo del Asistente: pasan el nombre, el teléfono, el email, el documento, el género, la disponibilidad y las referencias laborales, y se quedan afuera, entre otros, las especialidades, el domicilio, la situación fiscal, los estudios y el honorario pretendido (`backend/src/routes/panelCuentas.js:184-238`). Las zonas no pasan a propósito.
-
-4. **Le faltan datos a la postulación.** `postulaciones` guarda el nombre en una sola columna y el documento sólo como `dni`; tiene que guardar el apellido aparte y el tipo y el número de documento, igual que `asistentes` (`documento_tipo`, `documento_numero`, `documento_pais`).
-5. **Los estados de la postulación están escritos en la pantalla** (`panel/src/pages/Postulaciones.jsx:24`) y la base no los restringe. Pasan a la base, según «Los catálogos salen de la base».
-
-Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
-
+El reclutamiento va dentro de Careonys, con la base de Careonys. La base de Asistentes de cada
+Prestadora es una sola para las dos modalidades.
 
 **67. Usted** — ¿Se le bloquea la asignación de guardias a quien no está inscripto en monotributo, o se avisa y decide la Prestadora? La regla del producto dice avisar, no bloquear, así que el PRD y la regla no coinciden. **Lo que se asigna es un turno de guardia**, y asignarlo supone el Servicio armado, más arriba en esta lista.
 
@@ -1248,9 +1227,9 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 
 **95. Usted** — **Guardar sólo lo que hace falta.** La revisión está hecha y escrita en
 `docs/DATOS_PERSONALES.md`: cada dato personal dice para qué sirve y quién lo lee, qué sale hacia
-terceros y que los registros de actividad y de errores no guardan valores personales. Quedan cinco
+terceros y que los registros de actividad y de errores no guardan valores personales. Quedan cuatro
 grupos de datos que nadie usa y que hay que decidir si se sacan, porque sacarlos borra columnas: el
-recorrido punto por punto del Asistente, 17 datos de las postulaciones, el dato del navegador de
+recorrido punto por punto del Asistente, el dato del navegador de
 los avisos de la aplicación, la Persona dentro de la guardia y las notas de la Persona. Se cierra
 cuando usted decide cada uno y se aplica.
 
@@ -1297,12 +1276,7 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 
 ## Decisiones que no traban nada empezado
 
-**151. Usted** — ¿Qué tabla de opciones queda? Hay dos para lo mismo: `listas_de_opciones`, con su
-pantalla y cinco listas cargadas, y `opciones_postulacion`, vacía, que lee sólo el detalle de la
-postulación para las especialidades (`panel/src/pages/PostulacionDetalle.jsx:50`).
-
-**152.** Hacerlo según lo contestado, y sumar al glosario de los productos Careonys las palabras que
-sigan en uso: «Guardia de cobertura». La definición se le presenta para aprobar.
+**152.** Sumar al glosario de los productos Careonys la palabra «Guardia de cobertura». La definición se le presenta para aprobar.
 
 **162. Usted** — La consulta de antecedentes penales hoy es manual. Si se automatiza, ¿con qué
 proveedor?

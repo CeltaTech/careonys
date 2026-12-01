@@ -5,14 +5,21 @@ import { useAuth } from '../context/AuthContext';
 import { usePuestaEnMarchaAlDia } from '../context/PuestaEnMarchaContext';
 import { useConfirmarDestructivo } from '../context/ConfirmacionContext';
 import { useZonasCobertura } from '../hooks/useZonasCobertura';
-import { useOpcionesPostulacion } from '../hooks/useOpcionesPostulacion';
+import { useEspecialidades } from '../hooks/useEspecialidades';
+import { useEstadosDePostulacion } from '../hooks/useEstadosDePostulacion';
+import { useExperienciaClinica } from '../hooks/useExperienciaClinica';
+import { useFotoDePostulacion } from '../hooks/useFotoDePostulacion';
+import { usePaises } from '../hooks/usePaises';
+import { useTiposDeDocumento } from '../hooks/useTiposDeDocumento';
 import { useListaDeOpciones } from '../hooks/useListaDeOpciones';
 import { useTiposAsistente } from '../hooks/useTiposAsistente';
 import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
 import { esAdminOSuperior } from '../lib/roles';
 import { usePermisos } from '../context/PermisosContext';
 import { nombreTipo } from '../lib/tiposAsistente';
-import { traducirCodigos } from '../lib/postulacionCodigos';
+import { nombresDe } from '../lib/postulacionCodigos';
+import { nombreCompleto } from '../lib/nombreDelPostulante';
+import { nombreDelTipo } from '../lib/documentoDeIdentidad';
 import { useMotivosDeResolucion } from '../hooks/useMotivosDeResolucion';
 import { resolver } from '../lib/resoluciones';
 import { supabase } from '../lib/supabaseClient';
@@ -33,6 +40,32 @@ import './postulaciones.css';
 const TABLA = 'postulaciones';
 const API_URL = import.meta.env.VITE_API_URL;
 
+// Un mes del formulario («2024-03») con el nombre del mes en el idioma de quien mira. Lo que no
+// tiene esa forma se muestra como vino.
+function mesVisible(valor, locale) {
+  const partes = /^(\d{4})-(\d{2})$/.exec(String(valor ?? ''));
+  if (!partes) return valor || '';
+  return new Date(Number(partes[1]), Number(partes[2]) - 1, 1).toLocaleDateString(locale, { month: 'short', year: 'numeric' });
+}
+
+// Los renglones de una parte repetible del formulario: estudios, experiencia laboral, referencias.
+// Cada renglón junta sus datos en una línea; sin renglones, un guion como cualquier otro dato.
+function Renglones({ filas, armar }) {
+  const lista = (Array.isArray(filas) ? filas : []).map(armar).filter(Boolean);
+  if (lista.length === 0) return <b>—</b>;
+  return (
+    <ul className="postulaciones-renglones">
+      {lista.map((texto, i) => (
+        <li key={i}>{texto}</li>
+      ))}
+    </ul>
+  );
+}
+
+function juntar(...partes) {
+  return partes.map((parte) => String(parte ?? '').trim()).filter(Boolean).join(' · ');
+}
+
 export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
   const { t, locale } = useLocale();
   const { usuario } = useAuth();
@@ -43,12 +76,25 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
   const navigate = useNavigate();
   const prestadoraId = usePrestadoraActual();
   const { filas: zonas } = useZonasCobertura(prestadoraId);
-  const zonasLabels = useMemo(
-    () => Object.fromEntries(zonas.map((z) => [z.codigo, z.nombre])),
+  const nombresDeZonas = useMemo(
+    () => Object.fromEntries(zonas.map((z) => [z.id, z.nombre])),
     [zonas],
   );
-  // Las especialidades son las que cargó esta Prestadora, no dos escritas en las traducciones.
-  const { labels: especialidadesLabels } = useOpcionesPostulacion(prestadoraId, 'especialidad');
+  // Las especialidades son las que cargó esta Prestadora: lo guardado es su identificador.
+  const { nombres: nombresDeEspecialidades } = useEspecialidades(prestadoraId);
+  const losEstados = useEstadosDePostulacion();
+  const laExperienciaClinica = useExperienciaClinica();
+  const { nombreDe: nombreDelPais } = usePaises();
+  const documentos = useTiposDeDocumento(prestadoraId);
+  const laFoto = useFotoDePostulacion(postulacion.foto_perfil_url);
+  // El documento se lee como en el resto del Panel: el tipo, el número y el país que lo emitió.
+  const documento = useMemo(() => {
+    const todos = [...(documentos.porClase.fisica ?? []), ...(documentos.porClase.juridica ?? [])];
+    const tipo = todos.find((uno) => uno.codigo === postulacion.documento_tipo);
+    const nombre = tipo ? nombreDelTipo(tipo, t.personas.tipos_de_documento) : '';
+    const pais = postulacion.documento_pais ? ` (${nombreDelPais(postulacion.documento_pais)})` : '';
+    return `${nombre} ${postulacion.documento_numero ?? ''}${pais}`.trim();
+  }, [documentos.porClase, postulacion, nombreDelPais, t]);
   const { paraElegir: tiposAsistente } = useTiposAsistente();
   // La disponibilidad y la situación fiscal salen del registro de opciones, no del archivo de
   // traducciones: lo guardado es la clave y el texto lo pone el catálogo.
@@ -169,7 +215,7 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
 
   return (
     <div>
-      <Cabecera titulo={postulacion.nombre}>
+      <Cabecera titulo={nombreCompleto(postulacion)}>
         <Button variant="secondary" onClick={onClose} disabled={guardando}>
           {t.comun.cancelar}
         </Button>
@@ -178,7 +224,7 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
         </Button>
       </Cabecera>
       <div className="panel-mini tarjeta-ficha-datos">
-        <span className={claseBadge(postulacion.estado)}>{t.postulaciones[`estado_${postulacion.estado}`]}</span>
+        <span className={claseBadge(postulacion.estado)}>{losEstados.nombreDe(postulacion.estado)}</span>
         {' '}· {postulacion.telefono} · {postulacion.email}
       </div>
 
@@ -190,13 +236,37 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
             <h2>{t.comun.detalle}</h2>
           </div>
           <div className="panel-grilla panel-columnas-3">
+            {/* La foto es un archivo privado: se ve con un enlace temporal. */}
+            {laFoto.estado !== 'vacio' && (
+              <div className="tarjeta-dato">
+                <div className="panel-mini">{t.postulaciones.foto}</div>
+                {laFoto.estado === 'cargando' && <span className="panel-mini">{t.comun.cargando}</span>}
+                {laFoto.estado === 'error' && (
+                  <Alert variant="error">
+                    {laFoto.error}{' '}
+                    <Button variant="secondary" onClick={laFoto.recargar}>{t.comun.reintentar}</Button>
+                  </Alert>
+                )}
+                {laFoto.estado === 'listo' && (
+                  <img className="postulaciones-foto" src={laFoto.enlace} alt={nombreCompleto(postulacion)} />
+                )}
+              </div>
+            )}
             <div className="tarjeta-dato">
               <div className="panel-mini">{t.postulaciones.col_fecha}</div>
               <b>{new Date(postulacion.creado_en).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })}</b>
             </div>
             <div className="tarjeta-dato">
+              <div className="panel-mini">{t.postulaciones.documento}</div>
+              <b>{documento || '—'}</b>
+            </div>
+            <div className="tarjeta-dato">
               <div className="panel-mini">{t.postulaciones.dni}</div>
               <b>{postulacion.dni || '—'}</b>
+            </div>
+            <div className="tarjeta-dato">
+              <div className="panel-mini">{t.postulaciones.nacionalidad}</div>
+              <b>{postulacion.nacionalidad ? nombreDelPais(postulacion.nacionalidad) : '—'}</b>
             </div>
             <div className="tarjeta-dato">
               <div className="panel-mini">{t.postulaciones.telefono}</div>
@@ -208,15 +278,15 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
             </div>
             <div className="tarjeta-dato">
               <div className="panel-mini">{t.postulaciones.col_especialidades}</div>
-              <b>{traducirCodigos(postulacion.especialidades, especialidadesLabels)}</b>
+              <b>{nombresDe(postulacion.especialidades, nombresDeEspecialidades) || '—'}</b>
             </div>
             <div className="tarjeta-dato">
               <div className="panel-mini">{t.postulaciones.col_zonas}</div>
-              <b>{traducirCodigos(postulacion.zonas, zonasLabels)}</b>
+              <b>{nombresDe(postulacion.zonas, nombresDeZonas) || '—'}</b>
             </div>
             <div className="tarjeta-dato">
               <div className="panel-mini">{t.postulaciones.disponibilidad}</div>
-              <b>{traducirCodigos(postulacion.disponibilidad, laDisponibilidad.textos)}</b>
+              <b>{nombresDe(postulacion.disponibilidad, laDisponibilidad.textos) || '—'}</b>
             </div>
             <div className="tarjeta-dato">
               <div className="panel-mini">{t.postulaciones.anios_experiencia}</div>
@@ -224,7 +294,7 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
             </div>
             <div className="tarjeta-dato">
               <div className="panel-mini">{t.postulaciones.col_situacion_fiscal}</div>
-              <b>{laSituacionFiscal.textos[postulacion.situacion_fiscal] ?? postulacion.situacion_fiscal}</b>
+              <b>{laSituacionFiscal.textos[postulacion.situacion_fiscal] || '—'}</b>
             </div>
             <div className="tarjeta-dato">
               <div className="panel-mini">{t.postulaciones.col_honorario_pretendido}</div>
@@ -238,6 +308,42 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
               <div className="panel-mini">{t.postulaciones.como_conocio}</div>
               <b>{postulacion.como_conocio || '—'}</b>
             </div>
+            <div className="tarjeta-dato">
+              <div className="panel-mini">{t.postulaciones.canal}</div>
+              <b>{postulacion.canal || '—'}</b>
+            </div>
+            <div className="tarjeta-dato">
+              <div className="panel-mini">{t.postulaciones.campana}</div>
+              <b>{postulacion.campana || '—'}</b>
+            </div>
+            <div className="tarjeta-dato postulaciones-dato-ancho">
+              <div className="panel-mini">{t.postulaciones.experiencia_clinica}</div>
+              <b>{nombresDe(postulacion.experiencia_clinica, laExperienciaClinica.textos) || '—'}</b>
+            </div>
+            <div className="tarjeta-dato postulaciones-dato-ancho">
+              <div className="panel-mini">{t.postulaciones.estudios}</div>
+              <Renglones
+                filas={postulacion.estudios}
+                armar={(fila) => juntar(fila?.titulo, fila?.institucion, fila?.anio)}
+              />
+            </div>
+            <div className="tarjeta-dato postulaciones-dato-ancho">
+              <div className="panel-mini">{t.postulaciones.experiencia_laboral}</div>
+              <Renglones
+                filas={postulacion.experiencia_laboral}
+                armar={(fila) => {
+                  const periodo = [mesVisible(fila?.desde, locale), mesVisible(fila?.hasta, locale)].filter(Boolean).join(' – ');
+                  return juntar(fila?.puesto, fila?.lugar, periodo);
+                }}
+              />
+            </div>
+            <div className="tarjeta-dato postulaciones-dato-ancho">
+              <div className="panel-mini">{t.postulaciones.referencias}</div>
+              <Renglones
+                filas={postulacion.referencias_laborales}
+                armar={(fila) => juntar(fila?.nombre, fila?.vinculo, fila?.telefono)}
+              />
+            </div>
             <div className="tarjeta-dato postulaciones-dato-ancho">
               <div className="panel-mini">{t.postulaciones.mensaje}</div>
               <b>{postulacion.mensaje || '—'}</b>
@@ -249,7 +355,7 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
           <div className="panel-tarjeta-titulo">
             <h2>{t.postulaciones.col_estado}</h2>
             <span className={claseBadge(postulacion.estado)}>
-              {t.postulaciones[`estado_${postulacion.estado}`]}
+              {losEstados.nombreDe(postulacion.estado)}
             </span>
           </div>
 

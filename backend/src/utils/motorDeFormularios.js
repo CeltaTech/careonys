@@ -32,6 +32,7 @@ export const TIPOS_DE_CAMPO = [
   'casilla',
   'archivo',
   'telefono',
+  'importe',
   'lista',
   'lista_multiple',
 ];
@@ -54,6 +55,7 @@ export const MOTIVOS = {
   anio_mal_escrito: 'anio_mal_escrito',
   mes_y_anio_mal_escritos: 'mes_y_anio_mal_escritos',
   telefono_mal_escrito: 'telefono_mal_escrito',
+  importe_no_valido: 'importe_no_valido',
   opcion_fuera_de_la_lista: 'opcion_fuera_de_la_lista',
   falta_hasta_cuando_vale: 'falta_hasta_cuando_vale',
   se_repite_de_mas: 'se_repite_de_mas',
@@ -156,6 +158,9 @@ const FORMAS = {
   // Se admite el signo de más adelante, los espacios, los guiones y los paréntesis, porque cada
   // país escribe el teléfono a su manera. Lo que se cuenta son los dígitos.
   telefono: { patron: /^\+?[\d\s().-]{6,25}$/, motivo: MOTIVOS.telefono_mal_escrito },
+  // Cifras, y si lleva decimales, una coma o un punto con una o dos cifras detrás. Sin separador de
+  // miles: «15.000» se rechaza en vez de leerse como quince.
+  importe: { patron: /^\d+(?:[.,]\d{1,2})?$/, motivo: MOTIVOS.importe_no_valido },
 };
 
 function estaVacio(valor) {
@@ -215,6 +220,9 @@ export function validarCampo(campo, valor, { bloque = {}, contexto = {}, opcione
 
   const forma = FORMAS[campo.tipo];
   if (forma && !forma.patron.test(String(valor).trim())) return forma.motivo;
+  if (campo.tipo === 'importe' && !(Number(String(valor).trim().replace(',', '.')) > 0)) {
+    return MOTIVOS.importe_no_valido;
+  }
 
   const maximo = Number(campo.maximo ?? 0);
   if (maximo > 0 && String(valor).trim().length > maximo) return MOTIVOS.texto_demasiado_largo;

@@ -1,17 +1,23 @@
-// postulaciones.especialidades/zonas/disponibilidad se guardan como códigos separados por
-// coma (ver TrabajaConNosotrosForm.jsx del sitio-web) — nunca como texto ya traducido, para
-// que una postulación en cualquier idioma guarde siempre el mismo valor. Estas funciones
-// traducen esos códigos a la etiqueta del locale activo del Panel para mostrarlos y filtrarlos.
-export function traducirCodigos(valorGuardado, labels) {
-  return (valorGuardado || '')
-    .split(',')
-    .map((v) => v.trim())
+// Una postulación guarda listas de identificadores o de claves —especialidades, zonas,
+// disponibilidad, experiencia clínica—, nunca el texto ya traducido: así una postulación hecha en
+// cualquier idioma guarda siempre lo mismo. Estas dos funciones pasan esas listas al nombre que ve
+// quien mira el Panel, y preguntan si una lista tiene un valor.
+
+function comoLista(valorGuardado) {
+  return Array.isArray(valorGuardado) ? valorGuardado.filter(Boolean) : [];
+}
+
+// Los nombres de una lista guardada, separados por coma. Lo que el diccionario todavía no tiene
+// —porque el catálogo no terminó de llegar— no se muestra como un identificador suelto.
+export function nombresDe(valorGuardado, nombres) {
+  return comoLista(valorGuardado)
+    .map((valor) => nombres?.[valor])
     .filter(Boolean)
-    .map((codigo) => labels[codigo] ?? codigo)
     .join(', ');
 }
 
-export function contieneCodigo(valorGuardado, codigo) {
-  if (!codigo) return true;
-  return (valorGuardado || '').split(',').map((v) => v.trim()).includes(codigo);
+// Si la lista guardada tiene ese valor. Sin valor pedido no filtra.
+export function contiene(valorGuardado, valor) {
+  if (!valor) return true;
+  return comoLista(valorGuardado).includes(valor);
 }

@@ -297,6 +297,23 @@ intermediación, y las tres primeras las ve sólo la administración.
 revisión del registro de accesos, los derechos de la persona, las brechas de seguridad, el segundo
 paso de verificación obligatorio y el acceso de emergencia.
 
+**Paso 66, el formulario de postulación.** El reclutamiento quedó dentro de Careonys, con su
+propia base. Cada Prestadora pone el formulario en su sitio, hecho con quien elija, y lo conecta a
+una sola dirección de Careonys. Esa dirección entrega cómo es el formulario: qué casilleros tiene,
+qué listas ofrece y cuáles son obligatorios. Y recibe la postulación, con el canal por el que llegó
+y la campaña. El formulario de fábrica está guardado en la base, y cada Prestadora puede tener el
+suyo. La postulación ahora guarda el apellido aparte y el documento con su tipo, su número y su
+país, y el sistema lo valida igual que en el Legajo. Nacionalidad, especialidades, zonas,
+disponibilidad, situación fiscal y experiencia clínica se eligen de listas, y el sistema rechaza lo
+que no esté en la lista de esa Prestadora. Las cinco listas de experiencia clínica quedaron
+cargadas de fábrica. Los estados de la postulación salen de la base. La foto se guarda en un lugar
+privado, que ve sólo el personal de esa Prestadora. El formulario pide el honorario pretendido por hora, y la base
+rechaza un importe mal cargado. Al incorporar a la persona, todos sus datos pasan al Legajo del
+Asistente, incluido el honorario pretendido, que queda como valor por hora del Legajo. El Asistente
+ve sólo su propia foto, y el Panel la muestra con un enlace temporal. Los géneros tienen nombre en
+los tres idiomas, y los avisos de error del formulario están traducidos. Con esto también quedó contestado el paso 151: la lista de opciones
+vieja de las postulaciones se borró, y quedan sólo las listas de Configuración.
+
 ## Cómo se comprobó
 
 El veto del paso 27: pasaron las 2743 pruebas del backend y las 1072 del Panel, y el Panel
@@ -342,11 +359,16 @@ interruptor se guarda al tocarlo. La pantalla de entrada usa un molde único. El
 muestra el nombre de cada idioma. Las direcciones viejas llevan a la página nueva. Lo que la
 maqueta muestra y la base no tiene no se construyó.
 
+El formulario de postulación del paso 66: pasaron las 3416 pruebas del backend y las 1417 del
+Panel, y el Panel construye sin error. Las cinco migraciones están aplicadas en la base en la nube,
+y en ella se probó cargar una postulación como trabajo sin persona. No hay todavía ninguna
+postulación real ni ninguna foto cargada en la base en la nube.
+
 ## Lo que le toca a usted
 
 - Lo que tiene contratado cada Prestadora y la región de cada país.
 - Aprobar las 43 fichas de redacción.
-- Decidir si se sacan los 5 grupos de datos personales que nadie usa.
+- Decidir si se sacan los 4 grupos de datos personales que nadie usa.
 - Revisar si las llaves de los dos depósitos de respaldo tienen permiso de borrar.
 - Autorizar las pantallas de seguridad de la cuenta en las dos aplicaciones.
 - Autorizar los botones de compra y de baja del acceso de Match en la aplicación del Cliente.
@@ -354,7 +376,7 @@ maqueta muestra y la base no tiene no se construyó.
 
 ## Los pasos que no se hicieron
 
-**Esperan una decisión suya.** Son 49 pasos. Cada uno dice en el plan qué pregunta espera.
+**Esperan una decisión suya.** Son 46 pasos. Cada uno dice en el plan qué pregunta espera.
 
 **Dependen de un paso suyo o de algo de afuera.** Por ejemplo, los contratos con los
 proveedores esperan que CeltaTech esté constituida. El registro de accesos holandés pasó al Legajo

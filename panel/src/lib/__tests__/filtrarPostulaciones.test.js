@@ -4,14 +4,21 @@ import { filtrarPostulaciones } from '../filtrarPostulaciones';
 // Personas inventadas. Cada una está armada para caer de un solo lado de algún filtro, así que
 // con el filtrado roto —dejando pasar todo, o escondiendo a quien no declaró un dato— el nombre
 // que sobra o falta dice cuál condición se rompió.
+// Las especialidades y las zonas se guardan por su identificador, que es un uuid.
+const ENFERMERIA = '0b6c0e1a-0000-4000-8000-000000000001';
+const KINESIOLOGIA = '0b6c0e1a-0000-4000-8000-000000000002';
+const NORTE = '0b6c0e1a-0000-4000-8000-000000000011';
+const SUR = '0b6c0e1a-0000-4000-8000-000000000012';
+
 const ADA = {
-  nombre: 'Ada Ponce',
+  nombre: 'Ada',
+  apellido: 'Ponce',
   email: 'ada.ponce@ejemplo.test',
   telefono: '11 5555 0001',
   estado: 'pendiente',
-  especialidades: 'enfermeria,kinesiologia',
-  zonas: 'norte',
-  disponibilidad: 'manana,tarde',
+  especialidades: [ENFERMERIA, KINESIOLOGIA],
+  zonas: [NORTE],
+  disponibilidad: ['manana', 'tarde'],
   situacion_fiscal: 'monotributo',
   disponible_urgencias: true,
   disponible_con_retiro: true,
@@ -21,13 +28,14 @@ const ADA = {
 };
 
 const BRUNO = {
-  nombre: 'Bruno Salas',
+  nombre: 'Bruno',
+  apellido: 'Salas',
   email: 'bruno.salas@ejemplo.test',
   telefono: '11 5555 0002',
   estado: 'aprobado',
-  especialidades: 'kinesiologia',
-  zonas: 'sur',
-  disponibilidad: 'noche',
+  especialidades: [KINESIOLOGIA],
+  zonas: [SUR],
+  disponibilidad: ['noche'],
   situacion_fiscal: 'relacion_dependencia',
   disponible_urgencias: false,
   disponible_con_retiro: false,
@@ -39,13 +47,14 @@ const BRUNO = {
 // No dijo cuánto pretende cobrar ni hasta dónde viaja: es el caso que decide qué hace cada filtro
 // con el dato ausente.
 const CALLADA = {
-  nombre: 'Carla Vidal',
+  nombre: 'Carla',
+  apellido: 'Vidal',
   email: 'carla.vidal@ejemplo.test',
   telefono: '11 5555 0003',
   estado: 'pendiente',
-  especialidades: 'enfermeria',
-  zonas: 'norte',
-  disponibilidad: 'manana',
+  especialidades: [ENFERMERIA],
+  zonas: [NORTE],
+  disponibilidad: ['manana'],
   situacion_fiscal: 'monotributo',
   disponible_urgencias: false,
   disponible_con_retiro: false,
@@ -55,7 +64,7 @@ const CALLADA = {
 };
 
 const TODAS = [ADA, BRUNO, CALLADA];
-const nombres = (filas) => filas.map((p) => p.nombre);
+const nombres = (filas) => filas.map((p) => `${p.nombre} ${p.apellido}`);
 
 describe('qué postulaciones quedan después de los filtros', () => {
   it('sin ningún filtro puesto quedan todas', () => {
@@ -63,15 +72,18 @@ describe('qué postulaciones quedan después de los filtros', () => {
     expect(filtrarPostulaciones(TODAS, { busqueda: '', estado: '', honorario_desde: '' })).toHaveLength(3);
   });
 
-  it('la búsqueda mira nombre, correo y teléfono, sin importar mayúsculas', () => {
+  it('la búsqueda mira nombre, apellido, correo y teléfono, sin importar mayúsculas', () => {
     expect(nombres(filtrarPostulaciones(TODAS, { busqueda: 'PONCE' }))).toEqual(['Ada Ponce']);
+    expect(nombres(filtrarPostulaciones(TODAS, { busqueda: 'ada ponce' }))).toEqual(['Ada Ponce']);
     expect(nombres(filtrarPostulaciones(TODAS, { busqueda: 'bruno.salas@' }))).toEqual(['Bruno Salas']);
     expect(nombres(filtrarPostulaciones(TODAS, { busqueda: '0003' }))).toEqual(['Carla Vidal']);
   });
 
-  it('las listas de códigos se buscan por código entero, no por pedazo', () => {
-    expect(nombres(filtrarPostulaciones(TODAS, { zona: 'sur' }))).toEqual(['Bruno Salas']);
-    expect(filtrarPostulaciones(TODAS, { zona: 'su' })).toHaveLength(0);
+  it('las listas guardadas se buscan por valor entero, no por pedazo', () => {
+    expect(nombres(filtrarPostulaciones(TODAS, { zona: SUR }))).toEqual(['Bruno Salas']);
+    expect(filtrarPostulaciones(TODAS, { zona: SUR.slice(0, 10) })).toHaveLength(0);
+    expect(nombres(filtrarPostulaciones(TODAS, { especialidad: KINESIOLOGIA }))).toEqual(['Ada Ponce', 'Bruno Salas']);
+    expect(nombres(filtrarPostulaciones(TODAS, { especialidad: ENFERMERIA }))).toEqual(['Ada Ponce', 'Carla Vidal']);
     expect(nombres(filtrarPostulaciones(TODAS, { disponibilidad: 'tarde' }))).toEqual(['Ada Ponce']);
   });
 
@@ -118,7 +130,7 @@ describe('qué postulaciones quedan después de los filtros', () => {
   it('los filtros se suman entre sí', () => {
     const quedan = filtrarPostulaciones(TODAS, {
       estado: 'pendiente',
-      zona: 'norte',
+      zona: NORTE,
       situacion_fiscal: 'monotributo',
       urgencias: 'si',
     });

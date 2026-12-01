@@ -3,6 +3,12 @@
 > Registra por qué cambió una regla vigente de `CLAUDE.md`. La regla vigente en sí vive solo en `CLAUDE.md` (§9, «Protocolo de sesión») — este archivo guarda el "antes" y el motivo, no vuelve a describir el estado actual en detalle.
 
 
+## El reclutamiento va dentro de Careonys
+
+- **Antes:** el plan trataba el reclutamiento como un módulo común aparte, y dejaba abierta la pregunta de dónde iba a correr y contra qué base.
+- **Ahora:** el reclutamiento va dentro de Careonys, con la base de Careonys. Cada Prestadora conecta el formulario de su sitio a una sola dirección de Careonys, que entrega cómo es el formulario y recibe la postulación.
+- **Motivo:** la gestión de los Asistentes la comparten las dos modalidades de Careonys, y no hay otra base contra la que pueda correr.
+
 ## Nunca una franja roja fija arriba
 
 - **Antes:** el diseño nuevo del Panel tenía pendiente una franja roja fija arriba, en todas las páginas, mientras hubiera una emergencia sin tomar.

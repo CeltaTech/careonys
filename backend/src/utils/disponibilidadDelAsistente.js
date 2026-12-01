@@ -31,15 +31,6 @@ export async function opcionesDeDisponibilidad(db, prestadoraId) {
 }
 
 /**
- * Lo que guardó la postulación —claves separadas por coma— como se guarda en el Legajo.
- * Nulo si no indicó ninguna.
- */
-export function disponibilidadDeLaPostulacion(texto) {
-  const claves = [...new Set(String(texto ?? '').split(',').map((v) => v.trim()).filter(Boolean))];
-  return claves.length ? claves : null;
-}
-
-/**
  * Lo que llega en el pedido, comprobado contra la lista: sólo claves que existen, sin repetir.
  * Devuelve `{ valida: true, guardar }` —`guardar` es nulo si no eligió ninguna— o
  * `{ valida: false }` si llegó algo que no es de la lista.

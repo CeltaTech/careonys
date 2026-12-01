@@ -105,6 +105,7 @@ export function perfilPublicoDeAsistente({
   return {
     id: asistente.id,
     nombre: asistente.nombre ?? null,
+    // Llega ya con su enlace temporal (`enlaceTemporal.js`): este armado no lee el depósito.
     foto_url: asistente.foto_url ?? null,
     // Dónde trabaja es la única parte del "dónde" que sale: dice si esa persona llega hasta el
     // barrio, que es lo que el Cliente necesita para elegir. El domicilio de la persona no está

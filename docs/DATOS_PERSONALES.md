@@ -57,7 +57,11 @@ Hay 151 guardias.
 
 ## Postulaciones
 
-Hoy no hay ninguna postulación cargada. Ninguna parte del código guarda postulaciones: el reclutamiento espera la mudanza a Careonys Match. Pero el lugar donde se guardarían tiene muchos datos personales que nadie lee: fecha de nacimiento, domicilio y su ubicación en el mapa, localidad, nacionalidad, foto, situación ante el organismo de recaudación, obra social, estudios, experiencia laboral y clínica, distancia máxima, y tres datos de disponibilidad. La pretensión de honorarios sólo la usa un filtro. Ningún control compara la fecha de nacimiento con la edad mínima para trabajar. También repite el DNI dentro del CUIL y la situación ante el organismo de recaudación en dos lugares. Ver la propuesta al final.
+Hoy no hay ninguna postulación cargada. La postulación entra desde el sitio de cada Prestadora. Guarda nombre y apellido, el documento con su tipo, número y país, género, fecha de nacimiento, nacionalidad, teléfono, correo, domicilio, localidad, CUIL, foto, situación fiscal, obra social, especialidades, estudios, experiencia laboral, referencias laborales, experiencia clínica, zonas, distancia máxima, disponibilidad y un mensaje. También guarda por dónde llegó y de qué campaña. Sirven para elegir a quién incorporar. Hacen falta.
+
+- **Foto.** Se guarda en un depósito privado, en la carpeta de su Prestadora. La ve sólo el personal del Panel de esa Prestadora.
+- **DNI aparte.** Lo saca el sistema del documento, igual que en el Asistente.
+- **Al incorporar a la persona**, sus datos pasan al Legajo del Asistente.
 
 ## Mensajes y conversaciones
 
@@ -93,10 +97,9 @@ Hoy no hay ninguna postulación cargada. Ninguna parte del código guarda postul
 Ninguno de estos cambios está aplicado. Sacar un dato es borrarlo, y lo decide el Desarrollador.
 
 1. **Recorrido del Asistente punto por punto.** Nadie lo lee ni lo escribe, y está vacío. Propuesta: sacarlo. Se pierde: nada.
-2. **Datos personales de las postulaciones que nadie lee.** Son los de la lista de la sección Postulaciones. Hoy no hay ninguna postulación. Propuesta: sacarlos y decidirlos de nuevo en la mudanza a Careonys Match. Se pierde: nada, porque no hay ninguna cargada.
-3. **Datos del navegador en los avisos de la aplicación.** Se escriben en dos lugares y nadie los lee. Hay 1 caso. Propuesta: dejar de guardarlos y sacarlos. Se pierde: el nombre del navegador de 1 cuenta de prueba.
-4. **Persona atendida dentro de la guardia.** Ya está marcada para retirar. Propuesta: terminar de sacarla. Se pierde: nada, porque el mismo dato está en el Servicio.
-5. **Notas de la Persona.** El Panel la muestra pero hoy está vacía en las 40 Personas. Propuesta: preguntarle al Desarrollador si queda. Un casillero libre junta datos de salud sin control.
+2. **Datos del navegador en los avisos de la aplicación.** Se escriben en dos lugares y nadie los lee. Hay 1 caso. Propuesta: dejar de guardarlos y sacarlos. Se pierde: el nombre del navegador de 1 cuenta de prueba.
+3. **Persona atendida dentro de la guardia.** Ya está marcada para retirar. Propuesta: terminar de sacarla. Se pierde: nada, porque el mismo dato está en el Servicio.
+4. **Notas de la Persona.** El Panel la muestra pero hoy está vacía en las 40 Personas. Propuesta: preguntarle al Desarrollador si queda. Un casillero libre junta datos de salud sin control.
 
 ## Para quien programa
 
@@ -108,6 +111,6 @@ Nombres en la base, por sección:
 - Correo repetido en `usuarios`, `asistentes`, `personas` y `personas_autorizadas`, sincronizado por disparadores.
 - Guardia: `turnos_guardia` (`ubicacion_actual`, salida, punto de entrada y de salida de la casa, `paciente_id` marcado «EN RETIRO»); `turno_guardia_comprobaciones`; `turnos_guardia_tracking_gps` (sin uso, 0 filas).
 - Consentimientos: `consentimientos_pagador.pagador_nombre` y `firmante_nombre`; `consentimientos_medicacion.firmante_nombre`.
-- Postulaciones: `postulaciones` (sin código que escriba). Columnas sin lectura: `fecha_nacimiento`, `domicilio`, `lat`, `lng`, `localidad`, `nacionalidad`, `foto_perfil_url`, `tipo_registro_afip`, `obra_social`, `estudios`, `experiencia_laboral`, `experiencia_clinica`, `distancia_maxima_km`, `disponible_urgencias`, `disponible_con_retiro`, `disponible_sin_retiro`, `moneda`. `honorario_pretendido` sólo en un filtro. Duplicados: `cuil`/`dni`, `situacion_fiscal`/`tipo_registro_afip`.
+- Postulaciones: `postulaciones`, que escribe la API pública única con `trabajo_sin_persona` (sólo inserta, sin lectura). Campos del formulario declarado `postulacion_asistente` (`formularios_declarados`, `formulario_secciones`, `formulario_campos`). Columnas de identidad: `nombre`, `apellido`, `documento_tipo`, `documento_numero`, `documento_pais`, `dni` (derivado en `interno.identidad_validada`), `cuil`, `genero`, `fecha_nacimiento`, `nacionalidad` (`catalogo_paises`); además `canal` y `campana`. Validación en el disparador `interno.la_postulacion_es_valida`. Foto en `foto_perfil_url`, depósito privado `fotos-de-postulaciones`, ruta `<prestadora_id>/<archivo>`. Columnas que el formulario de fábrica no pide: `lat`, `lng`, `anios_experiencia`, `como_conocio`, `honorario_pretendido`. Al incorporar pasan a `asistentes` (`fecha_nacimiento`, `nacionalidad`, `obra_social`, `situacion_fiscal`, `experiencia_clinica`, `estudios`, `experiencia_laboral`, `distancia_maxima_km`, `disponible_urgencias`, `disponible_con_retiro`, `disponible_sin_retiro`). Se quitó `tipo_registro_afip`.
 - Registros: `registro_actividad` (sólo nombres de columnas), `auditoria_de_accesos`, `consultas_a_hce` (ruta sin parámetros), `importaciones.errores`.
 - Servicios externos: `backend/src/utils/importacionIA.js`, `reporteIA.js`, `alertasIA.js`, `iaPlantillasWhatsapp.js`, `motivoSugeridoDelAviso.js` (modelo en `backend/src/config/modeloIA.js`); `mensajeDeTexto.js` (apagado); `copiaDeLosArchivos.js` (R2 y B2, cifrado); `videollamada.js`; `backend/src/geocodificacion/georefAr.js`; `backend/src/utils/push.js`.

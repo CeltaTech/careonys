@@ -83,6 +83,13 @@ function contestar(req, url) {
     return LEGAJOS.filter((legajo) => legajo.prestadora_id === credencial.prestadora_id && legajo.usuario_id === usuarioId);
   }
 
+  // La foto se guarda como ruta en el depósito privado y sale como enlace temporal, firmado con la
+  // misma credencial del trabajo.
+  if (req.method === 'POST' && ruta.startsWith('/storage/v1/object/sign/fotos-identidad/')) {
+    if (!delTrabajo) return undefined;
+    return { signedURL: `${ruta.replace('/storage/v1', '')}?token=enlace-de-mentira` };
+  }
+
   return undefined;
 }
 
@@ -135,10 +142,12 @@ async function buscar(texto) {
   return { estado: respuesta.status, cuerpo: await respuesta.json() };
 }
 
-/** Lo que la búsqueda le pidió a la base: las cuentas con el texto buscado y las fotos. */
+/** Lo que la búsqueda le pidió a la base: las cuentas con el texto buscado, las fotos y sus enlaces. */
 function consultasDeLaBusqueda() {
   return llamadas.filter((l) =>
-    (l.clave === 'GET /rest/v1/usuarios' && l.url.searchParams.has('or')) || l.clave === 'GET /rest/v1/asistentes');
+    (l.clave === 'GET /rest/v1/usuarios' && l.url.searchParams.has('or'))
+    || l.clave === 'GET /rest/v1/asistentes'
+    || l.clave.startsWith('POST /storage/v1/object/sign/'));
 }
 
 beforeEach(() => {
@@ -199,10 +208,12 @@ describe('buscar a quién habilitarle un cambio de clave', () => {
     assert.equal('telefono' in asistente, false);
   });
 
-  it('trae la foto del Legajo del Asistente, y nada a quien no tiene Legajo', async () => {
+  it('trae la foto del Legajo del Asistente como enlace temporal, y nada a quien no tiene Legajo', async () => {
     const { cuerpo } = await buscar('Ros');
 
-    assert.equal(cuerpo.cuentas.find((c) => c.id === ASISTENTE).foto, 'fotos/rosario.jpg');
+    const foto = cuerpo.cuentas.find((c) => c.id === ASISTENTE).foto;
+    assert.ok(foto.includes('/object/sign/fotos-identidad/fotos/rosario.jpg'), `la foto salió como ${foto}`);
+    assert.ok(foto.includes('token='), 'la foto salió sin enlace temporal');
     assert.equal(cuerpo.cuentas.find((c) => c.id === CLIENTE).foto, null);
   });
 

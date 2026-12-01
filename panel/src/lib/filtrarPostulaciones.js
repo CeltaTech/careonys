@@ -1,7 +1,7 @@
 // Qué postulaciones quedan después de los filtros de la pantalla de Postulantes.
 //
 // POR QUÉ ESTÁ ACÁ Y NO ADENTRO DE LA PANTALLA. Empezó siendo cinco condiciones escritas adentro
-// del `useMemo` de `pages/Postulaciones.jsx`. Hoy son once, y varias no son una comparación sino
+// del `useMemo` de `pages/Postulaciones.jsx`. Hoy son doce, y varias no son una comparación sino
 // una decisión: qué pasa con quien no dijo cuánto pretende cobrar, o qué significa "viaja al
 // menos 20 km" para alguien que no declaró distancia. Esas decisiones no se prueban desde una
 // pantalla; acá sí, con datos inventados y sin navegador.
@@ -14,13 +14,16 @@
 // meterla adentro del resultado la haría pasar por alguien que dijo un número bajo. Mientras no se
 // toque ese filtro, aparece como todas las demás.
 
-import { contieneCodigo } from './postulacionCodigos';
+import { contiene } from './postulacionCodigos';
 
 function coincideBusqueda(postulacion, texto) {
   if (!texto) return true;
   const buscado = texto.toLowerCase();
-  return ['nombre', 'email', 'telefono'].some(
-    (campo) => postulacion[campo]?.toLowerCase().includes(buscado),
+  // El nombre y el apellido se guardan aparte, pero se buscan juntos: quien escribe «Ada Ponce»
+  // tiene que encontrarla.
+  const nombreCompleto = [postulacion.nombre, postulacion.apellido].filter(Boolean).join(' ');
+  return [nombreCompleto, postulacion.email, postulacion.telefono].some(
+    (valor) => valor?.toLowerCase().includes(buscado),
   );
 }
 
@@ -51,8 +54,9 @@ export function filtrarPostulaciones(filas, f = {}) {
   return lista.filter((p) => {
     if (!coincideBusqueda(p, f.busqueda)) return false;
     if (f.estado && p.estado !== f.estado) return false;
-    if (!contieneCodigo(p.zonas, f.zona)) return false;
-    if (!contieneCodigo(p.disponibilidad, f.disponibilidad)) return false;
+    if (!contiene(p.especialidades, f.especialidad)) return false;
+    if (!contiene(p.zonas, f.zona)) return false;
+    if (!contiene(p.disponibilidad, f.disponibilidad)) return false;
     if (f.situacion_fiscal && p.situacion_fiscal !== f.situacion_fiscal) return false;
 
     // Quien no marcó que está disponible para urgencias no lo está: la columna nace en falso y

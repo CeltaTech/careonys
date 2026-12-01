@@ -119,17 +119,16 @@ entrevista.
 | Email | email | Sí | con confirmación |
 | Domicilio | texto + Maps | Sí | confirmar en mapa |
 | Localidad/Barrio | texto | Sí | |
-| Nacionalidad | select | No | |
+| Nacionalidad | select (catálogo de países) | Sí | |
 | CUIL | numérico | No | |
-| Género | select (opciones que carga cada Prestadora; ver «Cómo quedó construido») | Sí | |
-| Foto de perfil | file (imagen) | Sí | |
+| Género | select (catálogo de géneros) | Sí | |
+| Foto de perfil | file (imagen) | No | depósito privado; ver «Cómo quedó construido» |
 
 ### Sección B — Situación fiscal
 
 | Campo | Opciones | Obligatorio |
 |---|---|---|
-| Situación ante AFIP | Monotributista / Me comprometo a inscribirme / Otra | Sí |
-| Tipo de registro AFIP | No inscripto / Monotributo social / Monotributista / Responsable inscripto | Sí |
+| Situación ante AFIP | lista `situacion_fiscal` de cada Prestadora | Sí |
 | Obra social | texto libre | No |
 
 Ningún control del sistema impide asignar guardias a quien no es monotributista. Si eso avisa o
@@ -169,45 +168,52 @@ urgencias, disponible con retiro (por horas), disponible sin retiro (cama adentr
 
 ### Cómo quedó construido
 
-`postulaciones` guarda todos los campos de las seis secciones. Los que son lista de renglones
-—estudios y cursos, experiencia laboral, referencias— van como documento adentro de la
-postulación, porque se leen enteros con ella y nunca por separado. Domicilio, latitud y longitud
-se llaman igual que en `asistentes`: una postulación aprobada se convierte en Asistente y los dos
-nombres tienen que coincidir.
+**El reclutamiento va dentro de Careonys, con la base de Careonys.** La gestión de Asistentes es
+una sola para las dos modalidades de cada Prestadora.
 
-**Las listas de opciones no están escritas en la pantalla.** Las opciones que este documento
-enumera más arriba son lo que se esperaba encontrar, no lo que el sistema impone: **cada
-Prestadora carga las suyas.** Hoy las listas de la postulación están en dos tablas:
+**La postulación entra por una API pública única, por Prestadora.** El formulario va en el sitio de
+cada Prestadora, hecho con quien ella elija (`docs/PRD_01_Sitio_Web.md`, §8). La API hace dos
+cosas: entrega la definición del formulario —secciones, casilleros, listas de opciones y cuáles
+son obligatorios— y recibe la postulación. Con la postulación anota el canal por el que llegó y la
+campaña. Escribe con la cuenta automática de esa Prestadora (`trabajo_sin_persona`), que puede
+insertar postulaciones y no puede leerlas.
 
-- `opciones_postulacion`, una fila por opción, por grupo y por Prestadora. Está pensada para
-  género, nacionalidad, tipo de registro ante AFIP y los cinco subgrupos de experiencia clínica.
-  No tiene filas, y el Panel la lee sólo para rotular las especialidades en la ficha de una
-  postulación (`panel/src/pages/PostulacionDetalle.jsx:50`,
-  `panel/src/hooks/useOpcionesPostulacion.js:12`).
-- `listas_de_opciones` y `opciones_de_lista`, el registro de listas que usa el resto del Panel.
-  La pantalla de postulaciones toma de ahí las listas `disponibilidad` y `situacion_fiscal` para
-  sus filtros (`panel/src/pages/Postulaciones.jsx:54-55`).
- El catálogo completo de experiencia clínica está
-en el documento fuente, que no está en el repositorio, así que no se sembró ninguno: inventarlo
-sería inventar contenido de negocio.
+**El formulario está declarado en la base, no dibujado.** El de fábrica es
+`postulacion_asistente` en `formularios_declarados`, con sus secciones en `formulario_secciones` y
+sus casilleros en `formulario_campos`: datos personales, situación fiscal, formación, estudios,
+experiencia laboral, referencias, experiencia clínica, zonas y disponibilidad. Estudios,
+experiencia laboral y referencias son secciones que se repiten, y se guardan como documento adentro
+de la postulación. Cada Prestadora puede declarar el suyo.
+
+**Los datos son listas que valida la base.** Nada de esto es texto libre:
+
+- Tipo de documento, país del documento, nacionalidad y género salen de los catálogos de
+  documentos, de países y de géneros. La identidad la valida `interno.identidad_validada`, igual
+  que en el Legajo: en Argentina se pide el CUIL, con su dígito verificador, y el DNI se saca de él.
+- Especialidades y zonas son las de esa Prestadora (`especialidades`, `zonas_cobertura`). Se pide
+  al menos una especialidad, una zona y una disponibilidad.
+- Disponibilidad, situación fiscal y los cinco subgrupos de experiencia clínica son listas de
+  `listas_de_opciones` y `opciones_de_lista`, sembradas de fábrica y editables por cada Prestadora.
+- El disparador `interno.la_postulacion_es_valida` rechaza lo que no esté en la lista de esa
+  Prestadora, con un motivo por cada caso.
+
+**Los estados salen de un catálogo.** `catalogo_estados_de_postulacion` tiene pendiente, en
+revisión, aprobado y rechazado, con su nombre en los tres idiomas. Al recibir una postulación la
+base le pone el estado inicial, y cambiarlo pasa por la resolución.
+
+**La foto va a un depósito privado.** `fotos-de-postulaciones`, sólo JPEG o PNG y hasta 5 MB, en la
+carpeta de la Prestadora. La sube la API de esa Prestadora y la ve sólo el personal del Panel de
+esa Prestadora, con enlace temporal.
+
+**Al incorporar, todo pasa al Legajo.** El Legajo del Asistente tiene los mismos datos que la
+postulación: fecha de nacimiento, nacionalidad, obra social, situación fiscal, experiencia clínica,
+estudios, experiencia laboral, distancia máxima y los tres datos de disponibilidad.
 
 **La mayoría de edad no son dieciocho escritos en el código.** La edad mínima para trabajar es un
 valor legal y vive en `escalas_legales` (`tipo = 'edad_minima_para_trabajar'`), resuelta a la
 fecha de la postulación y en la jurisdicción de la Prestadora. Si no hay escala vigente, **no se
 rechaza a nadie por edad**: la postulación entra con su fecha de nacimiento y quien la revisa
-decide. Hoy ningún código lee esa escala: la base no recibe postulaciones de ningún formulario, y
-el control se escribe junto con la recepción.
-
-La entrada pública de postulaciones y la comprobación del servidor antes de guardar —edad, forma
-del CUIL y que corresponda al documento, que lo elegido esté en el catálogo, que las listas
-traigan renglones completos, que la distancia sea una distancia y que el punto del mapa viaje
-entero— no están en el producto: están en el estante,
-`celtatech/Codigos-utiles/postulacion-desde-un-sitio-publico/`, con su documento de cómo se
-vuelven a poner.
-
-**El formulario se entrega por una API.** El formulario va en el sitio de cada Prestadora, hecho
-con quien ella elija, y Careonys lo entrega por una API única (`docs/PRD_01_Sitio_Web.md`, §8). El
-trabajo está en `docs/PLAN_HASTA_PRODUCCION.md`.
+decide.
 
 ## Panel de administración — sección Postulantes
 
@@ -258,9 +264,8 @@ hora hasta y distancia («viaja al menos tantos kilómetros», que es la pregunt
 alguien para una casa lejos).
 
 **El filtro por «Suspendida» no existe porque esa situación no existe**: una postulación está
-pendiente, en revisión, aprobada o rechazada. Las cuatro situaciones están escritas en la
-pantalla (`panel/src/pages/Postulaciones.jsx:23`), y la base no tiene ninguna restricción sobre
-`postulaciones.estado`.
+pendiente, en revisión, aprobada o rechazada. Las cuatro situaciones salen del catálogo
+`catalogo_estados_de_postulacion`, y la base no acepta otra.
 
 Mapa geolocalizado de los Asistentes activos del Padrón agrupado por zona (mismo componente de mapa
 del Padrón, `panel/src/components/mapa/MapaDelPadron.jsx`, no duplicar implementación).

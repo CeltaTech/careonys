@@ -1,6 +1,6 @@
 /**
- * Los horarios en que suele estar disponible un Asistente: qué se acepta, qué se copia de la
- * postulación y a qué Prestadora se ata la lista.
+ * Los horarios en que suele estar disponible un Asistente: qué se acepta y a qué Prestadora se
+ * ata la lista.
  *
  *   node --test src/utils/__tests__/disponibilidadDelAsistente.test.js
  *
@@ -12,7 +12,6 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import {
-  disponibilidadDeLaPostulacion,
   disponibilidadElegida,
   opcionesDeDisponibilidad,
 } from '../disponibilidadDelAsistente.js';
@@ -54,18 +53,6 @@ describe('disponibilidadElegida', () => {
 
   it('sin opciones no acepta ninguna', () => {
     assert.equal(disponibilidadElegida(['manana'], []).valida, false);
-  });
-});
-
-describe('disponibilidadDeLaPostulacion', () => {
-  it('separa las claves por coma, sin espacios ni repetidas', () => {
-    assert.deepEqual(disponibilidadDeLaPostulacion('manana, noche,manana'), ['manana', 'noche']);
-  });
-
-  it('vacío o ausente queda nulo', () => {
-    assert.equal(disponibilidadDeLaPostulacion(''), null);
-    assert.equal(disponibilidadDeLaPostulacion(null), null);
-    assert.equal(disponibilidadDeLaPostulacion(' , '), null);
   });
 });
 

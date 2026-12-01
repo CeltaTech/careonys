@@ -30,7 +30,8 @@ import { importarHojaDePersonas, TIPOS_DE_PERSONAS } from '../utils/importacionD
 import { esDeLaPrestadora, importarDocumento, importarHojaDeHistoria } from '../utils/historiaAnterior.js';
 import { importarHojaDeMedicacion, importarHojaDeRangos } from '../utils/medicacionImportada.js';
 import { leerDocumentoIA } from '../utils/lecturaIA.js';
-import { DEPOSITO_DE_ORIGINALES, enlaceTemporal, guardarOriginal } from '../utils/originalesDeImportacion.js';
+import { DEPOSITO_DE_ORIGINALES, guardarOriginal } from '../utils/originalesDeImportacion.js';
+import { enlaceTemporal } from '../utils/enlaceTemporal.js';
 import { esTipoAceptado, extensionDeArchivo, rutaDeLaReceta } from '../utils/archivosSubidos.js';
 
 // La lista de precios es de la facturación del Cliente: la importa y la revisa la administración, o

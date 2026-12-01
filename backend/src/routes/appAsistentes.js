@@ -82,6 +82,7 @@ import {
   configuracionDeLaPresencia,
   resolverLaAlarmaDelTurno,
 } from '../utils/presenciaDelTurnoGuardia.js';
+import { enlaceDeLaFotoDelAsistente } from '../utils/enlaceTemporal.js';
 
 export const appAsistentesRouter = Router();
 
@@ -260,6 +261,9 @@ appAsistentesRouter.get('/perfil', requiereRolAsistente, async (req, res) => {
   const { relacion_laboral_asistente: suRelacion } = perfil;
   delete perfil.relacion_laboral_asistente;
   perfil.relaciones_laborales = (Array.isArray(suRelacion) ? suRelacion[0] : suRelacion)?.relaciones_laborales ?? null;
+  // Su foto sale con su enlace temporal, firmado con su propia sesión: el depósito le deja leer
+  // la suya y ninguna otra.
+  perfil.foto_url = await enlaceDeLaFotoDelAsistente(db, perfil.foto_url);
 
   // Su Certificado de Aptitud, el último, y con cuántos días de anticipación lo da por vencer su
   // Prestadora: el teléfono calcula el estado con esos días y no con unos fijos. La base le deja

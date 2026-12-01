@@ -15,6 +15,7 @@ import { diaDelMomento, sumarDias } from './horarios';
 import { excepcionPorId, filtrarPorExcepcion } from './excepciones';
 import { NIVEL_CRITICO } from './alertaSinResolver';
 import { ESTADO_VENCIMIENTO, diasParaVencer, estadoDeVencimiento } from './reglaVencimientos';
+import { nombreCompleto } from './nombreDelPostulante';
 
 /** Los renglones, en el orden en que se muestran. Es también la clave de su texto. */
 export const RENGLON = Object.freeze({
@@ -309,7 +310,7 @@ export function armarRenglones(entrada) {
   const casosPostulante = postulaciones.map((p) => ({
     clave: `postulacion-${p.id}`,
     momento: p.creado_en,
-    titulo: p.nombre ?? null,
+    titulo: nombreCompleto(p) || null,
     pacientes: [],
     estado: ESTADO_DEL_CASO.PENDIENTE,
     a: '/postulaciones',

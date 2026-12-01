@@ -6,8 +6,6 @@ import { mensajeDelSistema } from '../i18n/avisos.js';
 
 export const panelNotificacionesRouter = Router();
 
-const ESTADOS = ['en_revision', 'aprobado', 'rechazado'];
-
 // El Postulante recibe este email en el idioma en el que completó el formulario público
 // (columna `postulaciones.idioma`) — no siempre en español. El nombre de la Prestadora se arma en
 // el momento a partir de `configuracion_prestadora`, para que el mismo software sirva a cualquier
@@ -20,13 +18,23 @@ const ESTADOS = ['en_revision', 'aprobado', 'rechazado'];
 panelNotificacionesRouter.post('/postulante', requiereRolPanel, async (req, res) => {
   const { email, nombre, nuevoEstado, idioma } = req.body;
 
-  if (!email || !ESTADOS.includes(nuevoEstado)) {
+  if (!email || typeof nuevoEstado !== 'string' || !nuevoEstado) {
     return res.status(400).json({ error: 'Datos inválidos' });
   }
 
   const prestadoraId = req.usuarioPanel.prestadoraId;
   try {
-    await enLaPrestadora(prestadoraId, 'aviso al postulante', async (db) => {
+    const enviado = await enLaPrestadora(prestadoraId, 'aviso al postulante', async (db) => {
+      // Los estados salen del catálogo de la base, no de una lista escrita acá. Al estado con el que
+      // nace una postulación no se pasa: no hay aviso que mandar.
+      const { data: estado } = await db
+        .from('catalogo_estados_de_postulacion')
+        .select('clave, inicial')
+        .eq('clave', nuevoEstado)
+        .eq('activo', true)
+        .maybeSingle();
+      if (!estado || estado.inicial) return false;
+
       const { data: configuracion } = await db
         .from('prestadoras')
         .select('nombre_fantasia')
@@ -40,7 +48,9 @@ panelNotificacionesRouter.post('/postulante', requiereRolPanel, async (req, res)
         }),
         prestadoraId,
       });
+      return true;
     });
+    if (!enviado) return res.status(400).json({ error: 'Datos inválidos' });
     res.json({ ok: true });
   } catch (error) {
     res.status(500).json({ error: 'No se pudo enviar el email' });

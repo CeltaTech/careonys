@@ -58,6 +58,7 @@ import {
   videollamadaEnCurso,
 } from '../utils/conversacionIntermediacion.js';
 import { direccionDeVideollamada } from '../utils/videollamada.js';
+import { conLaFotoDelAsistente } from '../utils/enlaceTemporal.js';
 import { abrirElContactoDeUnAsistente, comoEstaElContacto } from '../utils/contactoDelAsistente.js';
 import { MODALIDAD } from '../utils/modalidades.js';
 import { hoyEnLaPrestadora, zonaDeLaPrestadora } from '../utils/relojDeLaPrestadora.js';
@@ -555,6 +556,14 @@ async function resumenDelPaciente(dbTrabajo, paciente, visibilidad, hoy) {
     alertasActivas = data || [];
   }
 
+  // La foto del Asistente sale con su enlace temporal, nunca con la ruta del depósito.
+  if (turnoGuardiaActivo?.asistentes) {
+    turnoGuardiaActivo.asistentes = await conLaFotoDelAsistente(dbTrabajo, turnoGuardiaActivo.asistentes);
+  }
+  if (turnoGuardiaProximo?.asistentes) {
+    turnoGuardiaProximo.asistentes = await conLaFotoDelAsistente(dbTrabajo, turnoGuardiaProximo.asistentes);
+  }
+
   return { turnoGuardiaActivo, turnoGuardiaProximo, llegadaEstimadaAt, alertasActivas };
 }
 
@@ -995,7 +1004,8 @@ appClientesRouter.get('/pacientes/:id/asistente', requiereRolCliente, async (req
       if (errorPrestadora) throw errorPrestadora;
       return {
         turno_guardia: vigente,
-        asistente: ficha,
+        // La foto sale con su enlace temporal, firmado mientras la conexión del trabajo sigue abierta.
+        asistente: await conLaFotoDelAsistente(dbTrabajo, ficha),
         certificado: cert,
         documentos: docs,
         diasAviso: prestadora?.dias_aviso_vencimiento_documentos,
@@ -1594,11 +1604,13 @@ appClientesRouter.get('/intermediacion/asistentes', requiereRolCliente, async (r
       const delPool = (todosLosAsistentes || []).filter((a) => delLugar(a.id));
 
       const ids = delPool.map((a) => a.id);
-      const [docs, califs] = await Promise.all([
+      const [docs, califs, conSuFoto] = await Promise.all([
         documentacionDeVarios(dbTrabajo, ids, hoy),
         calificacionesDeVarios(dbTrabajo, ids, visibilidad),
+        // La foto sale con su enlace temporal, firmado mientras la conexión del trabajo sigue abierta.
+        Promise.all(delPool.map((asistente) => conLaFotoDelAsistente(dbTrabajo, asistente))),
       ]);
-      return { asistentes: delPool, documentacion: docs, calificaciones: califs };
+      return { asistentes: conSuFoto, documentacion: docs, calificaciones: califs };
     });
     const tipos = await tiposDeLaVidriera(clienteDelPedido(req), tiposOfrecidos);
 
@@ -1670,7 +1682,13 @@ appClientesRouter.get('/intermediacion/asistentes/:id', requiereRolCliente, asyn
         if (errorOpiniones) throw errorOpiniones;
         escritas = data || [];
       }
-      return { asistente: delPool, documentacion: docs, calificaciones: califs, opiniones: escritas };
+      return {
+        // La foto sale con su enlace temporal, firmado mientras la conexión del trabajo sigue abierta.
+        asistente: await conLaFotoDelAsistente(dbTrabajo, delPool),
+        documentacion: docs,
+        calificaciones: califs,
+        opiniones: escritas,
+      };
     });
     // El que no existe y el que está fuera de la vidriera contestan lo mismo: desde afuera se
     // tienen que ver iguales.
@@ -1825,7 +1843,11 @@ appClientesRouter.get('/intermediacion/conversaciones', requiereRolCliente, asyn
         .eq('cliente_id', req.usuarioCliente.clienteId)
         .order('ultimo_mensaje_at', { ascending: false, nullsFirst: false });
       if (error) throw error;
-      return filas;
+      // La foto sale con su enlace temporal, firmado mientras la conexión del trabajo sigue abierta.
+      return Promise.all((filas || []).map(async (fila) => ({
+        ...fila,
+        asistentes: await conLaFotoDelAsistente(dbTrabajo, fila.asistentes),
+      })));
     });
 
     const hilos = data || [];
@@ -1898,9 +1920,12 @@ appClientesRouter.get('/intermediacion/conversaciones/:id', requiereRolCliente, 
     // Cliente un Asistente que todavía no lo atiende.
     const [mensajes, { data: asistente }, enCurso, base] = await Promise.all([
       mensajesDeLaConversacion({ conversacion, desde, db: clienteDelPedido(req) }),
-      enLaPrestadora(conversacion.prestadora_id, 'el Asistente de un hilo', (dbTrabajo) =>
-        dbTrabajo.from('asistentes').select('id, nombre, foto_url').eq('id', conversacion.asistente_id).maybeSingle()
-      ),
+      enLaPrestadora(conversacion.prestadora_id, 'el Asistente de un hilo', async (dbTrabajo) => {
+        const { data, error } = await dbTrabajo
+          .from('asistentes').select('id, nombre, foto_url').eq('id', conversacion.asistente_id).maybeSingle();
+        // La foto sale con su enlace temporal, firmado mientras la conexión del trabajo sigue abierta.
+        return { data: await conLaFotoDelAsistente(dbTrabajo, data), error };
+      }),
       videollamadaEnCurso(conversacion),
       direccionDeVideollamada(conversacion.prestadora_id),
     ]);

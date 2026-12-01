@@ -37,6 +37,7 @@ import { appAsistentesCuentaSeguraRouter } from './routes/appAsistentesCuentaSeg
 import { appClientesCuentaSeguraRouter } from './routes/appClientesCuentaSegura.js';
 import { panelHabilitarClaveRouter } from './routes/panelHabilitarClave.js';
 import { configuracionPublicaRouter } from './routes/configuracionPublica.js';
+import { postulacionPublicaRouter } from './routes/postulacionPublica.js';
 import { activarCuentaRouter } from './routes/activarCuenta.js';
 import { documentoParaFirmarRouter } from './routes/documentoParaFirmar.js';
 import { recuperarClaveRouter } from './routes/recuperarClave.js';
@@ -169,6 +170,8 @@ app.get('/health', (req, res) => {
 // a mano. El porqué completo está en
 // backend/src/middleware/resolverPrestadoraPublica.js.
 app.use('/api/publico/:prestadora/configuracion', configuracionPublicaRouter);
+app.use('/api/publico/:prestadora/postulacion', postulacionPublicaRouter);
+app.use('/api/v1/publico/:prestadora/postulacion', postulacionPublicaRouter);
 app.use('/api/panel/notificar', panelNotificacionesRouter);
 app.use('/api/panel/cuentas', panelCuentasRouter);
 app.use('/api/panel/usuarios', panelUsuariosRouter);

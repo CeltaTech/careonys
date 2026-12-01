@@ -12,7 +12,8 @@ import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { clienteDelPedido } from '../db/connection.js';
 import { esIdentificador } from '../utils/loteManual.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
-import { DEPOSITO_DE_LA_HISTORIA, enlaceTemporal } from '../utils/originalesDeImportacion.js';
+import { DEPOSITO_DE_LA_HISTORIA } from '../utils/originalesDeImportacion.js';
+import { enlaceTemporal } from '../utils/enlaceTemporal.js';
 
 export const panelAntecedentesRouter = Router();
 

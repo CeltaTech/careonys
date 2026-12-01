@@ -198,7 +198,7 @@ export async function cargarSituacion(prestadoraId, hoy) {
     ),
     supabase
       .from('postulaciones')
-      .select('id, nombre, creado_en')
+      .select('id, nombre, apellido, creado_en')
       .eq('prestadora_id', prestadoraId)
       .in('estado', POSTULACION_ESPERA),
     informacionDeSalud.from('emergencias_turno_guardia').select('reportado_at').gte('reportado_at', desde),

@@ -13,6 +13,7 @@ import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
 import { emitirElEnlaceYAvisar } from '../utils/recuperacionDeClave.js';
 import { avisarDeSeguridad, MENSAJE_CAMBIO_HABILITADO } from '../utils/avisoDeSeguridad.js';
 import { registrarActividad, yaQuedoRegistrado } from '../utils/registroDeActividad.js';
+import { enlaceDeLaFotoDelAsistente } from '../utils/enlaceTemporal.js';
 
 // LA PRESTADORA HABILITA UN CAMBIO DE CLAVE. NO ELIGE NINGUNA CLAVE Y NO VE NINGUNA.
 //
@@ -108,7 +109,8 @@ async function conFoto(db, cuenta, prestadoraId) {
     rol: cuenta.rol,
     telefonoCargado: Boolean(cuenta.telefono),
     telefonoVerificado: Boolean(cuenta.telefono_verificado_en),
-    foto: data?.foto_url ?? null,
+    // Con su enlace temporal, firmado con el trabajo de la Prestadora, que es quien la puede leer.
+    foto: await enlaceDeLaFotoDelAsistente(db, data?.foto_url),
   };
 }
 

@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { disponibilidadDeLaPostulacion } from '../utils/disponibilidadDelAsistente.js';
+import {
+  copiarLaFoto,
+  datosDelLegajo,
+  llevarAlLegajo,
+  quitarLaFotoCopiada,
+} from '../utils/legajoDeLaPostulacion.js';
 import { Router } from 'express';
 import multer from 'multer';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
@@ -30,7 +35,6 @@ import {
   yaQuedoRegistrado,
 } from '../utils/registroDeActividad.js';
 import { APROBADAS, filasDeIncorporacion } from '../utils/etapasDeIncorporacion.js';
-import { RESULTADO_PENDIENTE } from '../utils/referenciasLaborales.js';
 import { requierePermiso, permisosEfectivos, tienePermiso } from '../utils/permisos.js';
 import { exigirAdministracion } from '../middleware/exigirAdministracion.js';
 import { extensionDeArchivo } from '../utils/archivosSubidos.js';
@@ -172,79 +176,71 @@ panelCuentasRouter.post('/asistente', requiereRolPanel, exigirOrganizacionActiva
   // La cuenta es la persona; el Legajo del Asistente es lo suyo en esta Prestadora, y la numera la base.
   let cuentaId;
   let asistenteId;
+  let fotoCopiada = null;
   try {
     // La postulación se leyó con la credencial de quien pide, que es lo que prueba que la ve. Lo
     // que sigue va con el trabajo de la Prestadora, porque el permiso se le puede dar a quien
     // coordina y `asistentes` sólo acepta altas de la administración — igual que /asistente-directo.
-    await enLaPrestadora(prestadoraId, 'alta de Asistente', async (db) => {
-      const tipoAsistenteId = await validarTipoAsistente(db, tipo_asistente_id, prestadoraId);
-      const identidad = await identidadDelAsistente(db, {
+    // La foto de la postulación es la excepción: la lee quien incorpora, que es quien puede verla.
+    await enLaPrestadora(prestadoraId, 'alta de Asistente', async (dbTrabajo) => {
+      const tipoAsistenteId = await validarTipoAsistente(dbTrabajo, tipo_asistente_id, prestadoraId);
+      const identidad = await identidadDelAsistente(dbTrabajo, {
         prestadoraId,
         documento: postulacion.cuil,
+        documento_tipo: postulacion.documento_tipo,
+        documento_numero: postulacion.documento_numero,
+        documento_pais: postulacion.documento_pais,
         dni: postulacion.dni,
         genero: postulacion.genero,
       });
+      const datos = datosDelLegajo(postulacion);
 
       ({ userId: cuentaId } = await crearCuentaConPerfil({
-        email: postulacion.email,
-        nombre: postulacion.nombre,
-        telefono: postulacion.telefono,
+        email: datos.email,
+        nombre: datos.nombre,
+        telefono: datos.telefono,
         rol: 'asistente',
         prestadoraId,
         enviarActivacion: true,
       }));
 
-      const { data: asistenteNuevo, error: errorAsistente } = await db.from('asistentes').insert({
-        usuario_id: cuentaId,
-        nombre: postulacion.nombre,
+      // Todo lo que la persona cargó pasa al Legajo y no se vuelve a tipear
+      // (`utils/legajoDeLaPostulacion.js` dice qué va a cada lugar).
+      const { data: asistenteNuevo, error: errorAsistente } = await dbTrabajo.from('asistentes').insert({
+        ...datos,
         ...identidad,
-        telefono: postulacion.telefono,
-        email: postulacion.email,
+        usuario_id: cuentaId,
         tipo_asistente_id: tipoAsistenteId,
-        // En qué horarios suele estar disponible sí se copia: la postulación lo guardó con las
-        // claves de la misma lista de opciones, así que es lo que la persona eligió, tal cual.
-        disponibilidad: disponibilidadDeLaPostulacion(postulacion.disponibilidad),
-        // Dónde acepta trabajar no se copia de la postulación. Ahí la persona escribió sus zonas a
-        // mano, y lo escrito a mano no es ninguno de los lugares de la Prestadora: casarlos por
-        // parecido crearía una coincidencia que nadie decidió. Se eligen en su Legajo, de la lista.
         estado: 'inactivo',
         prestadora_id: prestadoraId,
       }).select('id').single();
       if (errorAsistente) throw errorDeLaIdentidad(errorAsistente, 'asistente');
       asistenteId = asistenteNuevo.id;
 
-      const filasVerificacion = await filasDeIncorporacion(db, asistenteId, prestadoraId, {
+      const filasVerificacion = await filasDeIncorporacion(dbTrabajo, asistenteId, prestadoraId, {
         aprobadas: APROBADAS.LA_PRIMERA,
         revisadoPor: req.usuarioPanel.id,
       });
-      const { error: errorVerificaciones } = await db.from('verificaciones_asistente').insert(filasVerificacion);
+      const { error: errorVerificaciones } = await dbTrabajo.from('verificaciones_asistente').insert(filasVerificacion);
       if (errorVerificaciones) throw new Error(errorVerificaciones.message);
 
-      // Las referencias que la persona escribió en el formulario pasan a ser una fila cada una, para
-      // que se las pueda llamar y quede constancia de qué contestaron. Se copian acá y no se vuelven
-      // a tipear. Las que vengan sin nombre o sin teléfono se descartan en silencio: una fila
-      // sin teléfono no se puede llamar, así que no hay nada que avisar.
-      const referenciasDeLaPostulacion = (postulacion.referencias_laborales ?? [])
-        .filter((una) => una?.nombre && una?.telefono)
-        .map((una) => ({
-          prestadora_id: prestadoraId,
-          asistente_id: asistenteId,
-          nombre: String(una.nombre).trim(),
-          telefono: String(una.telefono).trim(),
-          vinculo: una.vinculo ? String(una.vinculo).trim() : null,
-          resultado: RESULTADO_PENDIENTE,
-        }));
-      if (referenciasDeLaPostulacion.length > 0) {
-        const { error: errorReferencias } = await db
-          .from('referencias_laborales_asistente')
-          .insert(referenciasDeLaPostulacion);
-        if (errorReferencias) throw new Error(errorReferencias.message);
-      }
+      await llevarAlLegajo(dbTrabajo, { postulacion, prestadoraId, asistenteId, tipoAsistenteId });
+      await copiarLaFoto({
+        dbLectura: db,
+        dbTrabajo,
+        postulacion,
+        prestadoraId,
+        asistenteId,
+        alCopiar: (ruta) => {
+          fotoCopiada = ruta;
+        },
+      });
 
-      const { error: errorUpdate } = await db
+      const { error: errorUpdate } = await dbTrabajo
         .from('postulaciones')
         .update({ asistente_id: asistenteId })
-        .eq('id', postulacionId);
+        .eq('id', postulacionId)
+        .eq('prestadora_id', prestadoraId);
       if (errorUpdate) throw new Error(errorUpdate.message);
     });
 
@@ -255,8 +251,12 @@ panelCuentasRouter.post('/asistente', requiereRolPanel, exigirOrganizacionActiva
     // se manda siempre — antes, un tropiezo del deshacer dejaba a la pantalla esperando.
     // Con el trabajo de la Prestadora, porque la fila de `usuarios` de la cuenta nueva no la ve
     // quien da el alta. La Prestadora es la de la postulación que la base ya dejó ver.
-    await enLaPrestadora(prestadoraId, 'alta de Asistente deshecha', (dbTrabajo) =>
-      deshacerAlta(dbTrabajo, cuentaId, { prestadoraId, filas: filasDeUnAsistente(asistenteId) }));
+    // Al borrar el Legajo se borran con él sus especialidades y su domicilio. La foto copiada se
+    // borra después, porque la base sólo deja borrar una foto que ningún Legajo tiene anotada.
+    await enLaPrestadora(prestadoraId, 'alta de Asistente deshecha', async (dbTrabajo) => {
+      await deshacerAlta(dbTrabajo, cuentaId, { prestadoraId, filas: filasDeUnAsistente(asistenteId) });
+      await quitarLaFotoCopiada(dbTrabajo, fotoCopiada);
+    });
     responderError(res, error);
   }
 });

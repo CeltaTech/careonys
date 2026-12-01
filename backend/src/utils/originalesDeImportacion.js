@@ -18,7 +18,6 @@ import { randomUUID } from 'node:crypto';
 
 export const DEPOSITO_DE_ORIGINALES = 'originales-importacion';
 export const DEPOSITO_DE_LA_HISTORIA = 'historia-anterior-pacientes';
-export const SEGUNDOS_DEL_ENLACE = 60;
 
 /** El nombre de un archivo, sin barras ni caracteres que la ruta de un depósito no admite. */
 export function nombreParaGuardar(nombre) {
@@ -71,15 +70,4 @@ export async function guardarDocumento(db, { prestadoraId, pacienteId, loteId, a
   const ruta = rutaDelDocumento({ prestadoraId, pacienteId, loteId, nombre: archivo.originalname });
   await subir(db, DEPOSITO_DE_LA_HISTORIA, ruta, archivo);
   return ruta;
-}
-
-/**
- * El enlace temporal de un archivo, pedido con la sesión de quien lo va a ver, o null si el
- * depósito no se lo deja ver.
- */
-export async function enlaceTemporal(dbDeQuienPide, deposito, ruta) {
-  if (!ruta) return null;
-  const { data, error } = await dbDeQuienPide.storage.from(deposito).createSignedUrl(ruta, SEGUNDOS_DEL_ENLACE);
-  if (error || !data?.signedUrl) return null;
-  return data.signedUrl;
 }

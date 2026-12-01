@@ -390,7 +390,6 @@ const TEXTOS_DE_LA_PLATAFORMA = [
   { tabla: 'formas_de_cobro_intermediacion', señal: 'nombre', columnas: ['nombre'], soloGeneral: true },
   { tabla: 'relaciones_laborales', señal: 'nombre', columnas: ['nombre'], soloGeneral: true },
   { tabla: 'finales_turno_guardia_sin_cubrir', señal: 'clave', columnas: ['nombre'], soloGeneral: true },
-  { tabla: 'opciones_postulacion', señal: "grupo || ' / ' || clave", columnas: ['etiqueta'], soloGeneral: true },
   { tabla: 'contenidos', señal: 'id', columnas: ['titulo', 'cuerpo'], soloGeneral: true },
   { tabla: 'plantillas_whatsapp', señal: 'nombre_interno', columnas: ['cuerpo_texto'], idioma: 'idioma', soloGeneral: true },
   { tabla: 'configuracion_escalada_relevo', señal: 'nivel', columnas: ['plantilla_mensaje'], soloGeneral: true },

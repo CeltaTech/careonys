@@ -79,7 +79,7 @@ export function AlarmasDePresencia() {
               </span>
             </div>
             <div className="seguimiento-acciones">
-              <LaTomoYo tipo={TIPOS_DE_ALARMA.ALARMA_DE_PRESENCIA} referenciaId={f.id} {...tomas} />
+              <LaTomoYo tipo={TIPOS_DE_ALARMA.ALARMA_DE_PRESENCIA} referenciaId={f.id} {...tomas} conBoton />
             </div>
           </div>
         ))}

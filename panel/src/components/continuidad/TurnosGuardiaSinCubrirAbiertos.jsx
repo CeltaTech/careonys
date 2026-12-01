@@ -135,6 +135,7 @@ export function TurnosGuardiaSinCubrirAbiertos() {
         <div className="panel-tarjeta-titulo">
           <h2>{t.continuidad.turnos_guardia_vacios_titulo}</h2>
         </div>
+      {tomas.errorDeLaToma && <Alert variant="error">{mensajeDeError(tomas.errorDeLaToma, t)}</Alert>}
       <EstadoLista
         estado={estado}
         error={error}
@@ -172,13 +173,13 @@ export function TurnosGuardiaSinCubrirAbiertos() {
               {/* Asignarlo desde acá, con quien está libre primero. El turno sigue abierto hasta
                   que el Asistente lo acepte, y ahí lo cierra el backend. */}
               {i.turno_guardia && !tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, i.id) && (
-                <Button onClick={() => setAsignando(i)}>{t.documentos_asistente.asignar}</Button>
+                <Button onClick={() => { setAsignando(i); tomas.tomarAlActuar(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, i.id); }} disabled={tomas.trabajando === i.id}>{t.documentos_asistente.asignar}</Button>
               )}
               {!tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, i.id) && (
-                <Button variant="secondary" onClick={() => setCerrando(i)}>{t.continuidad.turnos_guardia_vacios_cerrar}</Button>
+                <Button variant="secondary" onClick={() => { setCerrando(i); tomas.tomarAlActuar(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, i.id); }} disabled={tomas.trabajando === i.id}>{t.continuidad.turnos_guardia_vacios_cerrar}</Button>
               )}
-              {/* Cerrarlo dice cómo terminó; tomarlo dice que alguien está buscando quién lo
-                  cubra ahora mismo, y mientras tanto el recordatorio no le llega a los demás. */}
+              {/* Asignarlo o cerrarlo toma la alarma: mientras tanto el recordatorio no le llega a
+                  los demás, y el renglón dice quién lo está atendiendo. */}
               <LaTomoYo tipo={TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR} referenciaId={i.id} {...tomas} />
               {/* Los dos hechos que pueden haber pasado en esa casa. Ninguno cierra el turno:
                   registrarlos no lo cuenta como cubierto, y por eso están al lado del botón de

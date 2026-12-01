@@ -21,13 +21,17 @@ import { minutosQueLeQuedan } from '../../lib/alarmasTomadas';
    trabajando en el asunto la vuelve a tomar sin ninguna penalidad. Por eso el renglón muestra los
    minutos que faltan: el número es la promesa de que la alarma va a volver. */
 
-export function LaTomoYo({ tipo, referenciaId, tomaDe, tomar, soltar, trabajando, regla }) {
+/* Donde la sección tiene un botón que hace la tarea, ese botón toma la alarma y acá no se dibuja
+   nada mientras nadie la tenga. El botón «La tomo yo» queda sólo donde tomarla es la única acción
+   del renglón: se pide con `conBoton`. */
+export function LaTomoYo({ tipo, referenciaId, tomaDe, tomar, soltar, trabajando, regla, conBoton = false }) {
   const { t } = useLocale();
   const { usuario } = useAuth();
   const toma = tomaDe(tipo, referenciaId);
   const ocupado = trabajando === referenciaId;
 
   if (!toma) {
+    if (!conBoton) return null;
     return (
       <Button
         variant="secondary"

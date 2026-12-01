@@ -33,6 +33,7 @@ export function useAlarmasTomadas() {
   const [tomas, setTomas] = useState([]);
   const [regla, setRegla] = useState(() => reglaDeLaTomaDe(null));
   const [trabajando, setTrabajando] = useState(null);
+  const [errorDeLaToma, setErrorDeLaToma] = useState(null);
 
   const recargar = useCallback(async () => {
     if (!prestadoraId) return;
@@ -116,5 +117,18 @@ export function useAlarmasTomadas() {
     [recargar],
   );
 
-  return { regla, tomaDe, laTieneOtraPersona, tomadasDe, tomar, soltar, recargar, trabajando };
+  /** Tomar la alarma al actuar sobre ella: el botón que hace la tarea la toma a nombre de quien
+   *  apretó, si nadie la tenía. No hay un botón aparte para tomarla. Devuelve el error, si hubo. */
+  const tomarAlActuar = useCallback(
+    async (tipo, referenciaId) => {
+      setErrorDeLaToma(null);
+      if (!usuario?.id || tomaDe(tipo, referenciaId)) return null;
+      const error = await tomar(tipo, referenciaId, usuario.id);
+      if (error) setErrorDeLaToma(error);
+      return error;
+    },
+    [usuario?.id, tomaDe, tomar],
+  );
+
+  return { regla, tomaDe, laTieneOtraPersona, tomadasDe, tomar, tomarAlActuar, errorDeLaToma, soltar, recargar, trabajando };
 }

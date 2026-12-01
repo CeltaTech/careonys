@@ -52,6 +52,12 @@ function puedeResolver(incidente, usuario, serviciosQueCoordino, tomas) {
   }) === RESOLVER_EL_RELEVO.PUEDE;
 }
 
+/** Puede resolverlo ya, o puede tomarlo ahora mismo porque nadie lo tiene: el botón lo toma. */
+function puedeResolverAlTomar(incidente, usuario, serviciosQueCoordino, tomas) {
+  if (puedeResolver(incidente, usuario, serviciosQueCoordino, tomas)) return true;
+  return Boolean(usuario?.id) && !tomas.tomaDe(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, incidente.id);
+}
+
 const hhmm = (hora) => String(hora ?? '').slice(0, 5);
 
 function diaCorto(fecha, locale) {
@@ -286,6 +292,11 @@ export function Continuidad({ incrustada = false }) {
     };
   }, [cargar, recargarTomas]);
 
+  async function abrirLaResolucion(incidente) {
+    const errorAlTomar = await tomas.tomarAlActuar(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, incidente.id);
+    if (!errorAlTomar) setIncidenteResolviendo(incidente);
+  }
+
   async function resolverAlerta(alerta) {
     if (!(await confirmarDestructivo(t.continuidad.confirmar_resolver_alerta))) return;
     setActualizandoId(alerta.id);
@@ -347,6 +358,7 @@ export function Continuidad({ incrustada = false }) {
     <div>
       {!incrustada && <Cabecera titulo={t.continuidad.titulo} />}
       {estado === 'listo' && error && <Alert variant="error">{error}</Alert>}
+      {tomas.errorDeLaToma && <Alert variant="error">{mensajeDeError(tomas.errorDeLaToma, t)}</Alert>}
 
       <div className="molde-pila">
       <section className="panel-tarjeta">
@@ -378,13 +390,13 @@ export function Continuidad({ incrustada = false }) {
               <span className="panel-mini">{haceCuanto(i.iniciado_at, t)}</span>
             </div>
             <div className="seguimiento-acciones">
-              {i.turno_guardia && puedeResolver(i, usuario, serviciosQueCoordino, tomas) && (
-                <Button onClick={() => setIncidenteResolviendo(i)} disabled={actualizandoId === i.id}>
+              {/* Resolver toma la alarma si nadie la tenía: así los demás dejan de recibir el
+                  aviso, y quien no coordina ese Servicio recibe con la toma la mano para resolverlo. */}
+              {i.turno_guardia && puedeResolverAlTomar(i, usuario, serviciosQueCoordino, tomas) && (
+                <Button onClick={() => abrirLaResolucion(i)} disabled={actualizandoId === i.id || tomas.trabajando === i.id}>
                   {t.continuidad.resolver}
                 </Button>
               )}
-              {/* Resolver dice que el problema terminó; tomarlo dice que alguien está en eso
-                  ahora, y de paso le da a quien lo tomó la mano para resolverlo. */}
               <LaTomoYo tipo={TIPOS_DE_ALARMA.INCIDENTE_RELEVO} referenciaId={i.id} {...tomas} />
             </div>
           </div>

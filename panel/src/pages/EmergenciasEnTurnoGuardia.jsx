@@ -47,14 +47,25 @@ export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
   const [parametros, setParametros] = useSearchParams();
   const senalada = parametros.get('alarma');
 
+  // Abrir una emergencia sin atender toma la alarma a nombre de quien la abrió, si nadie la tenía:
+  // los demás dejan de recibir el aviso mientras la lee. No hay un botón aparte para tomarla.
+  const { tomarAlActuar } = tomas;
+  const abrirLaEmergencia = useCallback(
+    (emergencia) => {
+      setSeleccionada(emergencia);
+      if (!emergencia.atendida_at) tomarAlActuar(TIPOS_DE_ALARMA.EMERGENCIA, emergencia.id);
+    },
+    [tomarAlActuar],
+  );
+
   // Una emergencia tocada en un renglón de alarmas llega con su número en la dirección: se abre su
   // detalle directamente. Se quita el número para que cerrar el detalle no lo vuelva a abrir.
   useEffect(() => {
     if (estado !== 'listo' || !senalada) return;
     const tocada = emergencias.find((e) => e.id === senalada);
-    if (tocada) setSeleccionada(tocada);
+    if (tocada) abrirLaEmergencia(tocada);
     setParametros((p) => { p.delete('alarma'); return p; }, { replace: true });
-  }, [estado, senalada, emergencias, setParametros]);
+  }, [estado, senalada, emergencias, setParametros, abrirLaEmergencia]);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -97,6 +108,7 @@ export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
         <Cabecera titulo={t.emergencias.titulo}>{filtros}</Cabecera>
       )}
       {estado === 'error' && error && <Alert variant="error">{error}</Alert>}
+      {tomas.errorDeLaToma && <Alert variant="error">{mensajeDeError(tomas.errorDeLaToma, t)}</Alert>}
 
       <section className="panel-tarjeta tarjeta-desplazable">
         <div className="panel-tarjeta-titulo">
@@ -120,7 +132,7 @@ export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
           </thead>
           <tbody>
             {emergencias.map((emergencia) => (
-              <tr key={emergencia.id} {...propsDeFilaQueAbre(() => setSeleccionada(emergencia))}>
+              <tr key={emergencia.id} {...propsDeFilaQueAbre(() => abrirLaEmergencia(emergencia))}>
                 <td>
                   <b>{emergencia.reportado_at?.slice(0, 10)}</b>
                   <div className="panel-mini">{horaDelMomento(emergencia.reportado_at, locale)}</div>

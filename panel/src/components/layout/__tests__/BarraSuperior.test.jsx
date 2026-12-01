@@ -113,10 +113,9 @@ describe('el desplegable de alarmas', () => {
     expect(renglones).toEqual(['vencido', 'verde', 'verde', 'neutro']);
   });
 
-  it('«La tomo yo» sólo en la que nadie tomó, y quien la tomó puede soltarla', () => {
+  it('sin botones para tomar, soltar ni abrir: el renglón entero abre, y dice quién la atiende', () => {
     const html = lista();
-    expect(html.split(tb.la_tomo_yo)).toHaveLength(2);
-    expect(html.split(tb.ya_no_la_atiendo)).toHaveLength(2);
+    expect(html).not.toContain('class="btn');
     expect(html).toContain('Coordinadora Inventada la está atendiendo');
   });
 
@@ -124,11 +123,11 @@ describe('el desplegable de alarmas', () => {
     const html = lista();
     expect(html).toContain(tb.persona_en_la_puerta);
     expect(html).toContain('Asistente Inventada');
-    expect(html.split(`>${tb.atender}<`)).toHaveLength(2);
+    expect(html.match(/<button type="button" class="barra-sup-alarma-texto barra-sup-alarma-abre"/g)).toHaveLength(1);
     expect(html).toContain('href="/turnos-guardia?turno=t-1"');
     expect(html).toContain('href="/turnos-guardia?turno=t-2"');
     expect(html).toContain('href="/turnos-guardia?vista=emergencias&turno=t-3"');
-    expect(html.match(/class="btn btn-primary" href=/g)).toHaveLength(3);
+    expect(html.match(/class="barra-sup-alarma-texto barra-sup-alarma-abre" href=/g)).toHaveLength(3);
   });
 
   it('los cuatro estados', () => {

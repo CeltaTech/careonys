@@ -1087,9 +1087,8 @@ revisa antes del siguiente.
 3. **Los nombres nuevos del menú**: Documentación a regularizar, Facturación y pagos, Plantillas.
    Cada nombre lo aprueba usted.
 4. **La apariencia de las páginas**, que es el cambio de más riesgo.
-5. **La franja fija de Emergencias**, que hoy no existe.
-6. **Las cuatro secciones de Match**, que se deciden junto con el paso 22.
-7. **La columna Modalidad en el Directorio de Clientes** (`panel/src/pages/Clientes.jsx:161`):
+5. **Las cuatro secciones de Match**, que se deciden junto con el paso 22.
+6. **La columna Modalidad en el Directorio de Clientes** (`panel/src/pages/Clientes.jsx:161`):
    primero, si se quiere.
 
 **155.** Aplicar cada uno a medida que se apruebe.

@@ -3,6 +3,12 @@
 > Registra por qué cambió una regla vigente de `CLAUDE.md`. La regla vigente en sí vive solo en `CLAUDE.md` (§9, «Protocolo de sesión») — este archivo guarda el "antes" y el motivo, no vuelve a describir el estado actual en detalle.
 
 
+## Nunca una franja roja fija arriba
+
+- **Antes:** el diseño nuevo del Panel tenía pendiente una franja roja fija arriba, en todas las páginas, mientras hubiera una emergencia sin tomar.
+- **Ahora:** no hay franja roja arriba, ni para emergencias ni para nada, y no se vuelve a proponer.
+- **Motivo:** no la usa ningún software maduro estudiado y la maqueta no la trae. El Desarrollador, textual: «la franja roja arriba es una idea de mierda y no debes volver a insistir con ella nunca mas».
+
 ## Varios Responsables de pagos a la vez
 
 - **Antes:** cada Servicio tenía, cada día, un solo Responsable de pagos, y cambiarlo reemplazaba al anterior desde un día.

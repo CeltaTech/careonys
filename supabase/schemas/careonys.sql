@@ -1338,6 +1338,20 @@ $$;
 ALTER FUNCTION "interno"."borrar_la_cuenta_automatica"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."borrar_la_clave_de_los_secretos_de_terceros"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+BEGIN
+  DELETE FROM vault.secrets WHERE name = 'clave_de_los_secretos_de_terceros_' || OLD.id;
+  RETURN NULL;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."borrar_la_clave_de_los_secretos_de_terceros"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "interno"."borrar_la_clave_del_respaldo"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -15797,6 +15811,50 @@ $$;
 ALTER FUNCTION "public"."tablas_del_respaldo"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."clave_de_los_secretos_de_terceros"() RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_prestadora uuid := interno.prestadora_actual();
+  v_nombre     text;
+  v_guardada   text;
+  v_nueva      jsonb;
+BEGIN
+  -- Sólo la cuenta del trabajo de una Prestadora. La de la lista no tiene Prestadora, y la de la
+  -- importación de planillas no maneja contraseñas de otros servicios.
+  IF auth.jwt() ->> 'role' IS DISTINCT FROM 'trabajo_sin_persona'
+     OR auth.jwt() ->> 'trabajo' IS NOT NULL
+     OR v_prestadora IS NULL THEN
+    RAISE EXCEPTION 'Sin permiso para la clave de los secretos' USING ERRCODE = '42501';
+  END IF;
+
+  v_nombre := 'clave_de_los_secretos_de_terceros_' || v_prestadora;
+
+  SELECT decrypted_secret INTO v_guardada FROM vault.decrypted_secrets WHERE name = v_nombre;
+  IF v_guardada IS NOT NULL THEN
+    RETURN v_guardada::jsonb;
+  END IF;
+
+  -- Una Prestadora por vez: dos pedidos que llegan juntos no fabrican dos claves.
+  PERFORM pg_advisory_xact_lock(hashtextextended(v_nombre, 0));
+  SELECT decrypted_secret INTO v_guardada FROM vault.decrypted_secrets WHERE name = v_nombre;
+  IF v_guardada IS NOT NULL THEN
+    RETURN v_guardada::jsonb;
+  END IF;
+
+  v_nueva := jsonb_build_object(
+    'version', 1,
+    'claves', jsonb_build_object('1', encode(extensions.gen_random_bytes(32), 'base64')));
+  PERFORM vault.create_secret(v_nueva::text, v_nombre);
+  RETURN v_nueva;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."clave_de_los_secretos_de_terceros"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."clave_privada_del_respaldo"() RETURNS "text"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -28356,6 +28414,9 @@ CREATE OR REPLACE TRIGGER "trg_sembrar_configuracion_prestadora" AFTER INSERT ON
 CREATE OR REPLACE TRIGGER "crear_las_cuentas_automaticas" AFTER INSERT ON "public"."prestadoras" FOR EACH ROW EXECUTE FUNCTION "interno"."crear_las_cuentas_de_la_prestadora_nueva"();
 
 
+CREATE OR REPLACE TRIGGER "borrar_la_clave_de_los_secretos_de_terceros" AFTER DELETE ON "public"."prestadoras" FOR EACH ROW EXECUTE FUNCTION "interno"."borrar_la_clave_de_los_secretos_de_terceros"();
+
+
 CREATE OR REPLACE TRIGGER "borrar_la_clave_del_respaldo" AFTER DELETE ON "public"."prestadoras" FOR EACH ROW EXECUTE FUNCTION "interno"."borrar_la_clave_del_respaldo"();
 
 
@@ -36937,6 +36998,11 @@ GRANT ALL ON FUNCTION "interno"."borrar_la_cuenta_automatica"() TO "service_role
 
 
 
+REVOKE ALL ON FUNCTION "interno"."borrar_la_clave_de_los_secretos_de_terceros"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."borrar_la_clave_de_los_secretos_de_terceros"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "interno"."borrar_la_clave_del_respaldo"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."borrar_la_clave_del_respaldo"() TO "service_role";
 
@@ -39634,6 +39700,12 @@ GRANT ALL ON FUNCTION "public"."sumar_intento_de_codigo"("p_tabla" "text", "p_id
 REVOKE ALL ON FUNCTION "public"."tablas_del_respaldo"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."tablas_del_respaldo"() TO "service_role";
 GRANT ALL ON FUNCTION "public"."tablas_del_respaldo"() TO "copia_de_respaldo";
+
+
+
+REVOKE ALL ON FUNCTION "public"."clave_de_los_secretos_de_terceros"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."clave_de_los_secretos_de_terceros"() TO "service_role";
+GRANT ALL ON FUNCTION "public"."clave_de_los_secretos_de_terceros"() TO "trabajo_sin_persona";
 
 
 

@@ -10,14 +10,15 @@
    que es sólo de esa Prestadora. La base guarda el texto cifrado y, al lado, con qué versión de la
    clave se cifró. La clave nunca llega a la base.
 
-   DE DÓNDE SALE LA CLAVE. De la variable de entorno CLAVES_DE_LOS_SECRETOS_DE_TERCEROS, un JSON
-   con una entrada por Prestadora:
+   DE DÓNDE SALE LA CLAVE. De la caja de secretos de la base (Vault). La pide la cuenta del trabajo
+   de esa misma Prestadora con `clave_de_los_secretos_de_terceros`, y la base la fabrica la primera
+   vez que se la piden. Ninguna cuenta alcanza la clave de otra Prestadora. Llega así:
 
-     {"<prestadora>": {"version": 2, "claves": {"1": "<base64>", "2": "<base64>"}}}
+     {"version": 2, "claves": {"1": "<base64>", "2": "<base64>"}}
 
    `version` es la que se usa para cifrar de acá en adelante; las anteriores quedan para leer lo
-   que se guardó con ellas. Cada clave son 32 bytes al azar, escritos en base64. La genera
-   `scripts/generar_clave_de_secretos.mjs`, que nunca la muestra.
+   que se guardó con ellas. Cada clave son 32 bytes al azar, escritos en base64. Nadie la genera ni
+   la carga a mano.
 
    POR QUÉ UNA POR PRESTADORA. Una sola clave para todas sería una llave maestra: quien la tuviera
    leería las contraseñas de todas. Con una por Prestadora, la de una no descifra nada de otra. Y
@@ -31,7 +32,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { ErrorConMotivo } from './errorConMotivo.js';
 
-const VARIABLE = 'CLAVES_DE_LOS_SECRETOS_DE_TERCEROS';
+const FUNCION_DE_LA_CLAVE = 'clave_de_los_secretos_de_terceros';
 const TABLA = 'secretos_de_terceros';
 const ALGORITMO = 'aes-256-gcm';
 const LARGO_DE_LA_CLAVE = 32;
@@ -71,25 +72,22 @@ function sinClave(detalle) {
   return new ErrorConMotivo(MOTIVO_SECRETO.SIN_CLAVE, detalle);
 }
 
-/** Las claves, leídas de la variable de entorno cada vez: así cambiarla no exige reiniciar nada
- *  más que el proceso, y las pruebas pueden fijar la suya. Falla si la variable está mal escrita. */
-export function clavesDeLosSecretos(texto = process.env[VARIABLE]) {
-  if (!texto) return {};
-  let claves;
-  try {
-    claves = JSON.parse(texto);
-  } catch {
-    throw sinClave(`La variable ${VARIABLE} no es un JSON válido`);
+/**
+ * Las claves de la Prestadora, pedidas a la base con la conexión del trabajo de esa misma
+ * Prestadora. Devuelve `{ [prestadoraId]: { version, claves } }`, la forma que usan cifrar y
+ * descifrar. Si la base no la entrega, corta: sin clave no se guarda ni se lee nada.
+ */
+export async function clavesDeLaPrestadora(db, prestadoraId) {
+  const { data, error } = await db.rpc(FUNCION_DE_LA_CLAVE);
+  if (error || !data || typeof data !== 'object') {
+    throw sinClave(`La base no entregó la clave de secretos de la Prestadora ${prestadoraId}`);
   }
-  if (!claves || typeof claves !== 'object' || Array.isArray(claves)) {
-    throw sinClave(`La variable ${VARIABLE} tiene que ser un objeto con una entrada por Prestadora`);
-  }
-  return claves;
+  return { [prestadoraId]: data };
 }
 
 /** La clave de esa Prestadora en esa versión, como bytes. Corta si no está o no mide 32 bytes. */
 function claveDe(prestadoraId, version, claves) {
-  const entrada = claves[prestadoraId];
+  const entrada = claves?.[prestadoraId];
   const texto = entrada && typeof entrada === 'object' ? entrada.claves?.[String(version)] : undefined;
   const clave = typeof texto === 'string' ? Buffer.from(texto, 'base64') : null;
   if (!clave || clave.length !== LARGO_DE_LA_CLAVE) {
@@ -100,7 +98,7 @@ function claveDe(prestadoraId, version, claves) {
 
 /** La versión con la que se cifra hoy para esa Prestadora. */
 function versionVigente(prestadoraId, claves) {
-  const version = Number(claves[prestadoraId]?.version);
+  const version = Number(claves?.[prestadoraId]?.version);
   if (!Number.isInteger(version) || version < 1) {
     throw sinClave(`La Prestadora ${prestadoraId} no tiene clave de secretos`);
   }
@@ -120,7 +118,7 @@ function exigirUso(uso) {
  * Cifra un texto para una Prestadora y un uso. Devuelve la fila tal como se guarda: el texto
  * cifrado —inicio, etiqueta y datos, en base64 y separados por punto— y la versión de la clave.
  */
-export function cifrarSecreto({ prestadoraId, uso, texto }, claves = clavesDeLosSecretos()) {
+export function cifrarSecreto({ prestadoraId, uso, texto }, claves) {
   exigirUso(uso);
   if (!prestadoraId) throw new Error('secretosDeTerceros: falta la Prestadora');
   const version = versionVigente(prestadoraId, claves);
@@ -142,7 +140,7 @@ export function cifrarSecreto({ prestadoraId, uso, texto }, claves = clavesDeLos
  * Descifra lo que se guardó para una Prestadora y un uso. Corta si falta la clave de esa versión,
  * si el texto está alterado, si se cifró con otra clave o si es de otra Prestadora o de otro uso.
  */
-export function descifrarSecreto({ prestadoraId, uso, texto_cifrado, version_de_clave }, claves = clavesDeLosSecretos()) {
+export function descifrarSecreto({ prestadoraId, uso, texto_cifrado, version_de_clave }, claves) {
   exigirUso(uso);
   const clave = claveDe(prestadoraId, version_de_clave, claves);
 
@@ -173,7 +171,7 @@ export function descifrarSecreto({ prestadoraId, uso, texto_cifrado, version_de_
 
 /** Guarda, o reemplaza, la contraseña de ese uso. Cifra antes de escribir: sin clave no escribe. */
 export async function guardarSecretoDeTercero(db, prestadoraId, uso, texto) {
-  const fila = cifrarSecreto({ prestadoraId, uso, texto });
+  const fila = cifrarSecreto({ prestadoraId, uso, texto }, await clavesDeLaPrestadora(db, prestadoraId));
   const { error } = await db
     .from(TABLA)
     .upsert(
@@ -198,7 +196,7 @@ export async function leerSecretoDeTercero(db, prestadoraId, uso) {
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
-  return descifrarSecreto({ prestadoraId, uso, ...data });
+  return descifrarSecreto({ prestadoraId, uso, ...data }, await clavesDeLaPrestadora(db, prestadoraId));
 }
 
 /**

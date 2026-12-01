@@ -9,7 +9,6 @@ import {
   MOTIVO_SECRETO,
   cifrarSecreto,
   descifrarSecreto,
-  clavesDeLosSecretos,
   guardarSecretoDeTercero,
   leerSecretoDeTercero,
 } from '../secretosDeTerceros.js';
@@ -80,11 +79,6 @@ test('una clave que no mide 32 bytes no sirve', () => {
   );
 });
 
-test('la variable mal escrita falla cerrado', () => {
-  assert.throws(() => clavesDeLosSecretos('{no es json'), (error) => error.motivo === MOTIVO_SECRETO.SIN_CLAVE);
-  assert.throws(() => clavesDeLosSecretos('[]'), (error) => error.motivo === MOTIVO_SECRETO.SIN_CLAVE);
-});
-
 test('un texto cifrado alterado no se lee', () => {
   const fila = cifrarSecreto({ prestadoraId: PRESTADORA_A, uso: USO.AVISO_DE_COBRANZA, texto: TEXTO }, CLAVES);
   const [inicio, etiqueta, datos] = fila.texto_cifrado.split('.');
@@ -110,11 +104,21 @@ test('con una versión nueva de la clave se sigue leyendo lo guardado con la ant
   assert.equal(descifrarSecreto({ prestadoraId: PRESTADORA_A, uso: USO.MENSAJE_DE_TEXTO, ...nueva }, rotada), TEXTO);
 });
 
-/** Una base de mentira con una sola tabla, para ver qué llega a la base y qué vuelve. */
-function baseDeMentira() {
+/**
+ * Una base de mentira con una sola tabla, para ver qué llega a la base y qué vuelve. Entrega la
+ * clave de la Prestadora como la entrega la base de verdad, o un error si no la tiene.
+ */
+function baseDeMentira(claveDeLaPrestadora) {
   const filas = new Map();
-  return {
+  const base = {
     filas,
+    clave: claveDeLaPrestadora,
+    rpc(funcion) {
+      assert.equal(funcion, 'clave_de_los_secretos_de_terceros');
+      return Promise.resolve(base.clave
+        ? { data: base.clave, error: null }
+        : { data: null, error: { message: 'Sin permiso para la clave de los secretos' } });
+    },
     from() {
       const filtros = {};
       const consulta = {
@@ -131,30 +135,32 @@ function baseDeMentira() {
       return consulta;
     },
   };
+  return base;
 }
 
-test('a la base llega sólo el texto cifrado, y se lee de vuelta con la variable de entorno', async () => {
-  const antes = process.env.CLAVES_DE_LOS_SECRETOS_DE_TERCEROS;
-  process.env.CLAVES_DE_LOS_SECRETOS_DE_TERCEROS = JSON.stringify(CLAVES);
-  try {
-    const db = baseDeMentira();
-    await guardarSecretoDeTercero(db, PRESTADORA_A, USO.WHATSAPP_TOKEN_DE_ACCESO, TEXTO);
-    const guardada = db.filas.get(`${PRESTADORA_A}|${USO.WHATSAPP_TOKEN_DE_ACCESO}`);
-    assert.ok(!JSON.stringify(guardada).includes(TEXTO));
-    assert.equal(await leerSecretoDeTercero(db, PRESTADORA_A, USO.WHATSAPP_TOKEN_DE_ACCESO), TEXTO);
-    assert.equal(await leerSecretoDeTercero(db, PRESTADORA_A, USO.WHATSAPP_SECRETO_DE_LA_APLICACION), null);
+test('a la base llega sólo el texto cifrado, y se lee de vuelta con la clave que entrega la base', async () => {
+  const db = baseDeMentira(CLAVES[PRESTADORA_A]);
+  await guardarSecretoDeTercero(db, PRESTADORA_A, USO.WHATSAPP_TOKEN_DE_ACCESO, TEXTO);
+  const guardada = db.filas.get(`${PRESTADORA_A}|${USO.WHATSAPP_TOKEN_DE_ACCESO}`);
+  assert.ok(!JSON.stringify(guardada).includes(TEXTO));
+  assert.equal(await leerSecretoDeTercero(db, PRESTADORA_A, USO.WHATSAPP_TOKEN_DE_ACCESO), TEXTO);
+  assert.equal(await leerSecretoDeTercero(db, PRESTADORA_A, USO.WHATSAPP_SECRETO_DE_LA_APLICACION), null);
 
-    process.env.CLAVES_DE_LOS_SECRETOS_DE_TERCEROS = '';
-    await assert.rejects(
-      () => leerSecretoDeTercero(db, PRESTADORA_A, USO.WHATSAPP_TOKEN_DE_ACCESO),
-      (error) => error.motivo === MOTIVO_SECRETO.SIN_CLAVE,
-    );
-    await assert.rejects(
-      () => guardarSecretoDeTercero(db, PRESTADORA_A, USO.WHATSAPP_TOKEN_DE_ACCESO, TEXTO),
-      (error) => error.motivo === MOTIVO_SECRETO.SIN_CLAVE,
-    );
-  } finally {
-    if (antes === undefined) delete process.env.CLAVES_DE_LOS_SECRETOS_DE_TERCEROS;
-    else process.env.CLAVES_DE_LOS_SECRETOS_DE_TERCEROS = antes;
-  }
+  // Si la base no entrega la clave, no se lee ni se guarda nada.
+  db.clave = null;
+  await assert.rejects(
+    () => leerSecretoDeTercero(db, PRESTADORA_A, USO.WHATSAPP_TOKEN_DE_ACCESO),
+    (error) => error.motivo === MOTIVO_SECRETO.SIN_CLAVE,
+  );
+  await assert.rejects(
+    () => guardarSecretoDeTercero(db, PRESTADORA_A, USO.WHATSAPP_TOKEN_DE_ACCESO, TEXTO),
+    (error) => error.motivo === MOTIVO_SECRETO.SIN_CLAVE,
+  );
+
+  // Y si la base entregara la clave de otra Prestadora, lo guardado no se lee.
+  db.clave = CLAVES[PRESTADORA_B];
+  await assert.rejects(
+    () => leerSecretoDeTercero(db, PRESTADORA_A, USO.WHATSAPP_TOKEN_DE_ACCESO),
+    (error) => error.motivo === MOTIVO_SECRETO.ILEGIBLE,
+  );
 });

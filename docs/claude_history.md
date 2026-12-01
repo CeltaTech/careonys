@@ -696,3 +696,9 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 - **Qué decía antes:** cada Prestadora tenía un par de claves para sus respaldos. La pública la cargaba una persona en el servidor, y la privada la guardaba el Desarrollador afuera del sistema, a la espera de que CeltaTech la custodiara.
 - **Qué dice ahora:** el sistema fabrica el par solo, en el primer respaldo de cada Prestadora, y lo guarda la caja de secretos de la base. Sólo la cuenta de los respaldos de esa misma Prestadora puede pedirlo, cada entrega queda anotada, y al borrarse la Prestadora se borra su clave.
 - **Motivo:** el Desarrollador decidió que ni un servicio externo ni CeltaTech guardan los secretos del sistema, y que el sistema los maneja solo, sin intervención de ninguna persona, como hace el software maduro.
+
+## La clave de los secretos de terceros la fabrica y la guarda el sistema
+
+- **Qué decía antes:** las claves con que se cifran los secretos de terceros de cada Prestadora iban todas juntas en una variable de entorno del servidor, que generaba y cargaba una persona.
+- **Qué dice ahora:** la base fabrica la clave de cada Prestadora la primera vez que se pide y la guarda en su caja de secretos. Sólo la recibe la cuenta del trabajo de esa misma Prestadora, y al borrarse la Prestadora se borra su clave. El servidor no guarda ninguna.
+- **Motivo:** el mismo que el de la clave de los respaldos: el sistema maneja sus secretos solo, sin intervención de ninguna persona, y ninguna pieza junta las claves de todas las Prestadoras.

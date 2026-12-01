@@ -34,6 +34,8 @@ import {
   claveDePruebaPara,
   quitarClaveDePrueba,
   respuestaDeSecretosDePrueba,
+  PEDIDO_DE_LA_CLAVE,
+  respuestaDeLaClaveDePrueba,
 } from '../../__tests__/secretosDeTercerosDePrueba.js';
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
@@ -177,6 +179,7 @@ function prepararLosSecretos() {
   // La Prestadora con la que se escribe es la que la base deja ver a quien pide.
   respuestas.set('GET /rest/v1/prestadoras', () => [{ id: PRESTADORA }]);
   // Las tres claves cargadas, cifradas con la clave de esta Prestadora como las guarda la base.
+  respuestas.set(PEDIDO_DE_LA_CLAVE, () => respuestaDeLaClaveDePrueba(PRESTADORA));
   respuestas.set(
     'GET /rest/v1/secretos_de_terceros',
     respuestaDeSecretosDePrueba(PRESTADORA, {

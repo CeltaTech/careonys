@@ -74,8 +74,11 @@ Por eso no reemplaza a ninguno de los pasos anteriores.
   mensajes de texto, los secretos de firma de los avisos de facturación y de cobranzas y el acceso
   a esos dos programas— los cifra el backend con la clave de esa Prestadora
   (`backend/src/utils/secretosDeTerceros.js`), y la base guarda sólo el texto cifrado, bajo la
-  protección por fila. Las claves van en `CLAVES_DE_LOS_SECRETOS_DE_TERCEROS` de Railway. Fuera de
-  eso, el único cifrado del código es el del acceso guardado en el teléfono.
+  protección por fila. La clave de cada Prestadora la fabrica la base la primera vez que el backend
+  la pide y la guarda su caja de secretos (Vault)
+  (`public.clave_de_los_secretos_de_terceros`); sólo la entrega a la cuenta del trabajo de esa
+  misma Prestadora, y al borrarse la Prestadora se borra su clave. Fuera de eso, el único cifrado
+  del código es el del acceso guardado en el teléfono.
 - **El cifrado del disco** lo pone Supabase, con una clave suya. No se puede comprobar desde la base.
 
 **Lo que falta:**
@@ -96,22 +99,16 @@ Por eso no reemplaza a ninguno de los pasos anteriores.
    lista no cambia: sólo da la alarma. Las equivocadas, Supabase sólo las informa en el plan Team.
    Espera ese cambio de plan, que es de CeltaTech y está en su lista, `panel/docs/PENDIENTES.md`,
    `X-13`.
-3. **La clave de los secretos de terceros de cada Prestadora.** Hoy no la tiene ninguna:
-   `CLAVES_DE_LOS_SECRETOS_DE_TERCEROS` no existe en Railway. Mientras falte la clave de una
-   Prestadora, esa Prestadora no manda mensajes de WhatsApp, rechaza los avisos firmados y
-   Configuración no le deja guardar esos datos. Hace falta antes de que la primera Prestadora real
-   cargue alguno de ellos.
 
 **Todo esto lo genera y lo guarda el sistema solo, sin pedirle nada a nadie**: las tres cuentas
-automáticas, sus contraseñas, la clave de respaldo y la clave de los secretos de terceros nacen en
-el alta de cada Prestadora. Es un manejo interno: ni el Desarrollador ni la Prestadora generan ni
+automáticas y sus contraseñas nacen en el alta de cada Prestadora; la clave de respaldo y la de los
+secretos de terceros, la primera vez que se necesitan. Es un manejo interno: ni el Desarrollador ni la Prestadora generan ni
 cargan claves. Las contraseñas de las cuentas las guarda la caja de secretos de la propia base.
-La clave de respaldo también la guarda la caja de secretos de la base. Falta la de los secretos de
-terceros, que se guarda de la misma manera.
+La clave de respaldo y la de los secretos de terceros también las guarda la caja de secretos de la
+base.
 
 **Comprobación:** las claves de una Prestadora no descifran nada de otra; ningún secreto del
-repositorio, de GitHub ni del backend alcanza a más de una Prestadora —el backend las guarda todas,
-porque trabaja para todas, pero cada una abre sólo la suya—; un pase pedido con la cuenta
+repositorio, de GitHub ni del backend alcanza a más de una Prestadora; un pase pedido con la cuenta
 de una Prestadora no lee nada de otra.
 
 ### El Paciente nunca queda solo

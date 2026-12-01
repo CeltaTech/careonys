@@ -16,8 +16,12 @@ azar, que la base guarda en su caja de secretos y que nadie ve. El servidor la p
 necesita, y con la cuenta de una Prestadora no se puede pedir la de otra. Si una cuenta entra
 demasiadas veces, la base le cambia la contraseña, cierra sus sesiones y manda la alarma, y el
 servidor sigue trabajando con la nueva. Ningún servicio de afuera ni de CeltaTech guarda estas
-contraseñas. El paso sigue en el plan por dos claves que todavía no tienen dónde guardarse: la de
-los respaldos y la de las contraseñas de otros servicios.
+contraseñas. La clave de los respaldos y la de las contraseñas de otros servicios también las
+fabrica la base sola, la primera vez que hacen falta, y las guarda en la misma caja de secretos.
+Cada una sirve para una sola Prestadora, y sólo la entrega a la cuenta automática de esa misma
+Prestadora. Al borrarse una Prestadora, se borran sus claves. El servidor ya no guarda ninguna
+clave. El paso sigue en el plan por dos cosas que esperan una fecha o un cambio de contrato con
+Supabase.
 
 **Paso 29, la importación de una Prestadora que ya trabajaba.** La importación acepta planillas,
 libros de varias hojas, documentos y texto pegado, en cualquier formato. Nada se descarta: lo que

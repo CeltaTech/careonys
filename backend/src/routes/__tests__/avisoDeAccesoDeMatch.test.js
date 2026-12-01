@@ -21,7 +21,7 @@ import { after, afterEach, beforeEach, describe, it } from 'node:test';
 import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
-import { respuestaDeSecretosDePrueba } from '../../__tests__/secretosDeTercerosDePrueba.js';
+import { respuestaDeSecretosDePrueba, PEDIDO_DE_LA_CLAVE, respuestaDeLaClaveDePrueba, prestadoraDelPase } from '../../__tests__/secretosDeTercerosDePrueba.js';
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
 const OTRA_PRESTADORA = '99999999-9999-9999-9999-999999999999';
@@ -123,6 +123,8 @@ beforeEach(() => {
   llamadas = [];
   secretoCargado = SECRETO;
   respuestas.clear();
+  respuestas.set(PEDIDO_DE_LA_CLAVE, () =>
+    respuestaDeLaClaveDePrueba(prestadoraDelPase(llamadas.at(-1).credencial)));
   respuestas.set('GET /rest/v1/secretos_de_terceros', (filtros) =>
     respuestaDeSecretosDePrueba(
       filtros.get('prestadora_id')?.replace(/^eq\./, '') ?? PRESTADORA,

@@ -21,7 +21,7 @@ import { strict as assert } from 'node:assert';
 import { after, afterEach, beforeEach, describe, it } from 'node:test';
 import { createHmac } from 'node:crypto';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
-import { quitarClaveDePrueba, respuestaDeSecretosDePrueba } from '../../__tests__/secretosDeTercerosDePrueba.js';
+import { quitarClaveDePrueba, respuestaDeSecretosDePrueba, PEDIDO_DE_LA_CLAVE, respuestaDeLaClaveDePrueba, prestadoraDelPase } from '../../__tests__/secretosDeTercerosDePrueba.js';
 import { createServer } from 'node:http';
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
@@ -148,6 +148,8 @@ beforeEach(() => {
   respuestas.clear();
   // El secreto llega como lo devuelve la base: cifrado con la clave de esta Prestadora.
   // Cada Prestadora tiene su clave: la fila se cifra para la Prestadora que pide la consulta.
+  respuestas.set(PEDIDO_DE_LA_CLAVE, () =>
+    respuestaDeLaClaveDePrueba(prestadoraDelPase(llamadas.at(-1).credencial)));
   respuestas.set('GET /rest/v1/secretos_de_terceros', (filtros) =>
     respuestaDeSecretosDePrueba(
       filtros.get('prestadora_id')?.replace(/^eq\./, '') ?? PRESTADORA,

@@ -78,6 +78,16 @@ otra Prestadora o trae alguna fila de otra, y `no_probado` si estaba en orden pe
 fila. Muestra cantidades, nunca una fila. Qué decide cada uno está en
 `backend/src/utils/comprobacionDeRestauracion.js`. Lo corre quien tiene el entorno del servidor.
 
+**Los secretos de terceros de cada Prestadora se cifran con una clave de esa Prestadora**
+(`backend/src/utils/secretosDeTerceros.js`): la conexión con WhatsApp, el proveedor de mensajes de
+texto, los secretos de firma de los avisos de facturación y de cobranzas y el acceso a esos dos
+programas. La base guarda sólo el texto cifrado. La clave la fabrica la base la primera vez que el
+backend la pide, y la guarda la caja de secretos de la base (Vault)
+(`public.clave_de_los_secretos_de_terceros`). Sólo la entrega a la cuenta del trabajo de esa misma
+Prestadora: ni la persona que inició sesión, ni la cuenta de la copia, ni la de la importación, ni
+la de la lista la reciben. Al borrarse la Prestadora se borra su clave. El backend no guarda
+ninguna.
+
 **La restauración se prueba de dos maneras, y ninguna junta las claves privadas.** Juntas serían una
 llave maestra: cada una se pide de a una Prestadora.
 

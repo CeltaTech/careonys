@@ -49,7 +49,7 @@ await import(`${BACKEND}server.js`);
 await new Promise((r) => setTimeout(r, 2500));
 
 // El secreto se guarda por la misma puerta que usa el Panel: cifrado con la clave de la
-// Prestadora A, que tiene que estar en CLAVES_DE_LOS_SECRETOS_DE_TERCEROS. La B no tiene secreto.
+// Prestadora A, que la base fabrica si todavía no la tiene. La B no tiene secreto.
 await enA((db) => guardarSecretoDeTercero(db, PRESTADORA_A, USO.AVISO_DE_COBRANZA, SECRETO));
 
 const numero = `prueba-${Date.now()}`;

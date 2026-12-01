@@ -17,7 +17,11 @@ import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
-import { respuestaDeSecretosDePrueba } from '../../__tests__/secretosDeTercerosDePrueba.js';
+import {
+  PEDIDO_DE_LA_CLAVE,
+  respuestaDeLaClaveDePrueba,
+  respuestaDeSecretosDePrueba,
+} from '../../__tests__/secretosDeTercerosDePrueba.js';
 
 const PRESTADORA = '11111111-1111-4111-8111-111111111111';
 const PLANTILLA = '66666666-6666-4666-8666-666666666666';
@@ -47,6 +51,7 @@ const baseFalsa = createServer((req, res) => {
       respuesta = { activo: true, phone_number_id: 'numero-inventado', waba_id: 'cuenta-inventada' };
     }
     if (clave === 'GET /rest/v1/secretos_de_terceros') respuesta = TOKEN_CIFRADO(url.searchParams);
+    if (clave === PEDIDO_DE_LA_CLAVE) respuesta = respuestaDeLaClaveDePrueba(PRESTADORA);
     if (clave === 'GET /rest/v1/plantillas_whatsapp') {
       respuesta = { id: PLANTILLA, nombre_interno: 'aviso', idioma: 'es-AR', cuerpo_texto: '{{1}}', estado: 'aprobada' };
     }
@@ -80,10 +85,13 @@ describe('lo que lee el envío por WhatsApp', () => {
   it('las credenciales del número y el token se leen con el trabajo de la Prestadora', async () => {
     const credenciales = await credencialesWhatsapp(PRESTADORA);
     assert.deepEqual(credenciales, { phoneNumberId: 'numero-inventado', wabaId: 'cuenta-inventada', token: 'token-inventado' });
-    assert.equal(llamadas.length, 2);
+    // La configuración, la clave de la Prestadora y el token cifrado.
+    assert.equal(llamadas.length, 3);
     for (const llamada of llamadas) conElTrabajoDeLaPrestadora(llamada);
-    assert.equal(llamadas[1].url.searchParams.get('prestadora_id'), `eq.${PRESTADORA}`);
-    assert.equal(llamadas[1].url.searchParams.get('uso'), 'eq.whatsapp_access_token');
+    assert.ok(llamadas.some((l) => l.clave === PEDIDO_DE_LA_CLAVE));
+    const token = llamadas.find((l) => l.clave === 'GET /rest/v1/secretos_de_terceros');
+    assert.equal(token.url.searchParams.get('prestadora_id'), `eq.${PRESTADORA}`);
+    assert.equal(token.url.searchParams.get('uso'), 'eq.whatsapp_access_token');
   });
 
   it('la plantilla de un aviso se lee con el trabajo de la Prestadora', async () => {

@@ -21,7 +21,7 @@
 import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
-import { respuestaDeSecretosDePrueba } from '../../__tests__/secretosDeTercerosDePrueba.js';
+import { respuestaDeSecretosDePrueba, PEDIDO_DE_LA_CLAVE, respuestaDeLaClaveDePrueba } from '../../__tests__/secretosDeTercerosDePrueba.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
@@ -122,6 +122,7 @@ beforeEach(() => {
   respuestas.set('GET /rest/v1/configuracion_whatsapp_prestadora', () => [
     { activo: true, phone_number_id: NUMERO, waba_id: CUENTA },
   ]);
+  respuestas.set(PEDIDO_DE_LA_CLAVE, () => respuestaDeLaClaveDePrueba(PRESTADORA));
   respuestas.set('GET /rest/v1/secretos_de_terceros', respuestaDeSecretosDePrueba(PRESTADORA, { whatsapp_access_token: TOKEN }));
 });
 

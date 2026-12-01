@@ -17,7 +17,7 @@
 import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
-import { respuestaDeSecretosDePrueba } from '../../__tests__/secretosDeTercerosDePrueba.js';
+import { respuestaDeSecretosDePrueba, PEDIDO_DE_LA_CLAVE, respuestaDeLaClaveDePrueba } from '../../__tests__/secretosDeTercerosDePrueba.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 
 const PRESTADORA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -145,6 +145,7 @@ function prepararRecuperacion({ codigoExpiraEn, pedidosEnLaHora = 0 }) {
   respuestas.set('GET /rest/v1/configuracion_whatsapp_prestadora', [
     { activo: true, phone_number_id: '1234567890', waba_id: '0987654321' },
   ]);
+  respuestas.set(PEDIDO_DE_LA_CLAVE, () => respuestaDeLaClaveDePrueba(PRESTADORA));
   respuestas.set('GET /rest/v1/secretos_de_terceros', respuestaDeSecretosDePrueba(PRESTADORA, { whatsapp_access_token: 'token-de-mentira' }));
 }
 

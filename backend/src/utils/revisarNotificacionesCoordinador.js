@@ -5,7 +5,7 @@ import { configuracionEvento, enviarEmail } from './email.js';
 import { correoDe } from './correoDeUnaPersona.js';
 import { cuentasDeLasFilas } from './cuentaDeLaFila.js';
 import { escalonesYaAvisados, escalarSiCorresponde, URL_DE_CONTINUIDAD } from './avisosDeEscalon.js';
-import { necesitaNotificar } from './insistencia.js';
+import { necesitaNotificar, sinCorreoAlInsistir } from './insistencia.js';
 import { correrFaseAutomatica } from './faseAutomaticaRelevo.js';
 import { pacientesDeTurnoGuardia, pacientesDeTurnosGuardia } from './pacientesDeTurnoGuardia.js';
 import { intervaloParaPremura, intervaloDeEmergencia } from './umbralesPremura.js';
@@ -606,7 +606,8 @@ async function revisarEmergencias(config, ahora, idioma, reglaDeLasTomas) {
         cambios: { ultima_notificacion_at: ahora.toISOString(), veces_notificado: (emergencia.veces_notificado ?? 0) + 1 },
       })
     ) {
-      await notificarCoordinador({ evento, prestadoraId, ...mensaje });
+      await notificarCoordinador({ evento, prestadoraId, ...mensaje, sinCorreo: sinCorreoAlInsistir(emergencia.veces_notificado) });
+      await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
     }
 
     // Ver el comentario de los turnos de guardia sin cerrar.
@@ -883,7 +884,7 @@ async function revisarEgresos(config, ahora, idioma) {
       })
     ) {
       const mensaje = mensajeDelSistema('egreso_sin_relevo', idioma, { ...turno_guardia, origen: egreso.origen });
-      await notificarCoordinador({ evento: 'egreso_sin_relevo', prestadoraId, ...mensaje });
+      await notificarCoordinador({ evento: 'egreso_sin_relevo', prestadoraId, ...mensaje, sinCorreo: sinCorreoAlInsistir(egreso.veces_notificado) });
       await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
     }
   });

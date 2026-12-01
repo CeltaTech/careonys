@@ -26,7 +26,7 @@ import { mensajeDelSistema } from '../i18n/avisos.js';
 import { idiomaDeLaPrestadora } from '../i18n/idiomaDeLaPrestadora.js';
 import { notificarCoordinador } from './whatsapp.js';
 import { zonaDeLaPrestadora } from './relojDeLaPrestadora.js';
-import { necesitaNotificar } from './insistencia.js';
+import { necesitaNotificar, sinCorreoAlInsistir } from './insistencia.js';
 import { intervaloDeEmergencia } from './umbralesPremura.js';
 import { anotarEgresoSinRelevo, ORIGENES_DEL_EGRESO } from './egresoSinRelevo.js';
 import { anotarElAviso, avisarAlTelefono, datosDeLosTurnosGuardia, unaPorUna } from './revisarNotificacionesCoordinador.js';
@@ -316,7 +316,7 @@ async function avisar(alarma, { prestadoraId, idioma, datos, minutosDe, ahora })
   const estado = minutosDe.get(alarma.turno_guardia_id) ?? {};
   const minutos = alarma.clase === CLASES_DE_ALARMA.SALIDA_EXCEDIDA ? estado.minutosDeSalida : estado.minutosSinSenal;
   const mensaje = mensajeDelSistema(MENSAJE_DE_LA_CLASE[alarma.clase], idioma, { ...turno, minutos }, prestadoraId);
-  await notificarCoordinador({ evento: EVENTO_DE_LA_PRESENCIA, prestadoraId, ...mensaje });
+  await notificarCoordinador({ evento: EVENTO_DE_LA_PRESENCIA, prestadoraId, ...mensaje, sinCorreo: sinCorreoAlInsistir(alarma.veces_notificado) });
   await avisarAlTelefono({ prestadoraId, usuarioId: turno.coordinadorId, ...mensaje });
 }
 

@@ -30,3 +30,14 @@ export function necesitaNotificar({ ultimaNotificacionAt, intervaloMinutos, ahor
   const proxima = new Date(ultimaNotificacionAt).getTime() + intervaloMinutos * 60_000;
   return ahora.getTime() >= proxima - MARGEN_MS;
 }
+
+// EL CORREO NO INSISTE. Una alarma que se repite cada pocos minutos —la emergencia, el Asistente
+// que se fue sin relevo, la presencia en el turno de guardia— insiste por los medios que suenan:
+// el aviso al teléfono, WhatsApp y el mensaje de texto. El correo sale una sola vez, en el primer
+// aviso, para que quede escrito. Repetido cada minuto no lo lee nadie y agota el tope diario del
+// servicio de correo, y con el tope agotado no sale ningún otro correo de ninguna Prestadora.
+//
+// @param {number|null} vecesAnteriores cuántas veces se avisó esta alarma antes de este aviso
+export function sinCorreoAlInsistir(vecesAnteriores) {
+  return (vecesAnteriores ?? 0) > 0;
+}

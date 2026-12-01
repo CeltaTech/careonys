@@ -1,0 +1,135 @@
+-- Las reglas escritas para las personas valen sólo para quien inició sesión.
+--
+-- Estas reglas de protección de datos comparan la fila con la persona que inició sesión. Valían
+-- para cualquier cuenta, también para las cuentas automáticas del sistema. Una cuenta automática
+-- no tiene permiso para preguntar quién inició sesión, así que cada consulta suya a una de estas
+-- tablas fallaba entera, aunque otra regla le diera acceso. Así fallaban las tareas programadas
+-- que recorren las Prestadoras.
+--
+-- No cambia qué ve nadie: para una cuenta sin persona estas reglas daban siempre «no». Sólo dejan
+-- de evaluarse donde no corresponden. Todas son permisivas: ninguna restringía a otra cuenta.
+
+ALTER POLICY cliente_ve_su_acceso_intermediacion ON public.accesos_intermediacion TO authenticated;
+ALTER POLICY prestadora_ve_accesos_intermediacion ON public.accesos_intermediacion TO authenticated;
+ALTER POLICY panel_gestiona_alarmas_tomadas ON public.alarmas_tomadas TO authenticated;
+ALTER POLICY cliente_ve_alertas_de_sus_pacientes ON public.alertas TO authenticated;
+ALTER POLICY panel_gestiona_alertas ON public.alertas TO authenticated;
+ALTER POLICY panel_gestiona_alertas_tempranas_turno_guardia ON public.alertas_tempranas_turno_guardia TO authenticated;
+ALTER POLICY coordinador_gestiona_asignaciones_de_su_zona ON public.asignaciones_de_turno_guardia TO authenticated;
+ALTER POLICY panel_gestiona_asignaciones_de_su_prestadora ON public.asignaciones_de_turno_guardia TO authenticated;
+ALTER POLICY admin_prestadora_lee_su_auditoria_legal ON public.auditoria_advertencias_legales TO authenticated;
+ALTER POLICY panel_registra_advertencia_mostrada ON public.auditoria_advertencias_legales TO authenticated;
+ALTER POLICY admin_prestadora_lee_asignaciones_con_aviso ON public.auditoria_asignaciones_con_aviso TO authenticated;
+ALTER POLICY panel_registra_asignacion_con_aviso ON public.auditoria_asignaciones_con_aviso TO authenticated;
+ALTER POLICY admin_prestadora_lee_los_cambios_de_su_prestadora ON public.auditoria_cambio_dueno_push TO authenticated;
+ALTER POLICY admin_prestadora_lee_auditoria_de_su_prestadora ON public.auditoria_de_accesos TO authenticated;
+ALTER POLICY admin_gestiona_ausencias ON public.ausencias TO authenticated;
+ALTER POLICY admin_gestiona_certificados ON public.certificados TO authenticated;
+ALTER POLICY admin_gestiona_clientes ON public.clientes TO authenticated;
+ALTER POLICY cliente_ve_su_propia_fila ON public.clientes TO authenticated;
+ALTER POLICY cliente_ve_sus_cobros ON public.cobros_cliente TO authenticated;
+ALTER POLICY cliente_ve_los_cobros_de_su_acceso ON public.cobros_intermediacion TO authenticated;
+ALTER POLICY prestadora_ve_cobros_intermediacion ON public.cobros_intermediacion TO authenticated;
+ALTER POLICY admin_gestiona_configuracion_alertas_ia ON public.configuracion_alertas_ia TO authenticated;
+ALTER POLICY coordinador_lee_configuracion_alertas_ia ON public.configuracion_alertas_ia TO authenticated;
+ALTER POLICY admin_gestiona_configuracion_ausencia_automatica ON public.configuracion_ausencia_automatica TO authenticated;
+ALTER POLICY coordinador_lee_configuracion_ausencia_automatica ON public.configuracion_ausencia_automatica TO authenticated;
+ALTER POLICY admin_gestiona_configuracion_aviso_cierre_del_servicio ON public.configuracion_aviso_cierre_del_servicio TO authenticated;
+ALTER POLICY coordinador_lee_configuracion_aviso_cierre_del_servicio ON public.configuracion_aviso_cierre_del_servicio TO authenticated;
+ALTER POLICY admin_gestiona_configuracion_aviso_turno_guardia_sin_cubrir ON public.configuracion_aviso_turno_guardia_sin_cubrir TO authenticated;
+ALTER POLICY coordinador_lee_configuracion_aviso_turno_guardia_sin_cubrir ON public.configuracion_aviso_turno_guardia_sin_cubrir TO authenticated;
+ALTER POLICY admin_gestiona_configuracion_escalada_coordinador ON public.configuracion_escalada_coordinador TO authenticated;
+ALTER POLICY coordinador_lee_configuracion_escalada_coordinador ON public.configuracion_escalada_coordinador TO authenticated;
+ALTER POLICY admin_gestiona_configuracion_escalada_relevo ON public.configuracion_escalada_relevo TO authenticated;
+ALTER POLICY coordinador_lee_configuracion_escalada_relevo ON public.configuracion_escalada_relevo TO authenticated;
+ALTER POLICY admin_gestiona_configuracion_notificaciones ON public.configuracion_notificaciones TO authenticated;
+ALTER POLICY coordinador_lee_configuracion_notificaciones ON public.configuracion_notificaciones TO authenticated;
+ALTER POLICY prestadora_edita_su_configuracion ON public.configuracion_prestadora TO authenticated;
+ALTER POLICY prestadora_lee_su_configuracion ON public.configuracion_prestadora TO authenticated;
+ALTER POLICY admin_gestiona_configuracion_respuesta_automatica_whatsapp ON public.configuracion_respuesta_automatica_whatsapp TO authenticated;
+ALTER POLICY coordinador_lee_configuracion_respuesta_automatica_whatsapp ON public.configuracion_respuesta_automatica_whatsapp TO authenticated;
+ALTER POLICY admin_gestiona_visibilidad_app ON public.configuracion_visibilidad_app TO authenticated;
+ALTER POLICY coordinador_lee_visibilidad_app ON public.configuracion_visibilidad_app TO authenticated;
+ALTER POLICY admin_gestiona_configuracion_whatsapp_prestadora ON public.configuracion_whatsapp_prestadora TO authenticated;
+ALTER POLICY panel_lee_consentimientos_de_su_prestadora ON public.consentimientos_asistente TO authenticated;
+ALTER POLICY cliente_ve_los_contactos_que_abrio ON public.contactos_vistos_intermediacion TO authenticated;
+ALTER POLICY prestadora_ve_los_contactos_vistos ON public.contactos_vistos_intermediacion TO authenticated;
+ALTER POLICY el_cliente_ve_lo_publicado_para_el ON public.contenidos TO authenticated;
+ALTER POLICY el_personal_ve_lo_publicado_para_el ON public.contenidos TO authenticated;
+ALTER POLICY admin_gestiona_conversaciones_whatsapp ON public.conversaciones_whatsapp TO authenticated;
+ALTER POLICY cliente_ve_sus_correcciones ON public.correcciones_factura_cliente TO authenticated;
+ALTER POLICY panel_lee_descansos_turno_guardia ON public.descansos_turno_guardia TO authenticated;
+ALTER POLICY admin_prestadora_gestiona_documentos_asistente ON public.documentos_asistente TO authenticated;
+ALTER POLICY panel_lee_emergencias_turno_guardia ON public.emergencias_turno_guardia TO authenticated;
+ALTER POLICY panel_lee_entrevistas_postulacion ON public.entrevistas_postulacion TO authenticated;
+ALTER POLICY panel_lee_escalas_legales ON public.escalas_legales TO authenticated;
+ALTER POLICY admin_prestadora_gestiona_etapas_incorporacion ON public.etapas_incorporacion_asistente TO authenticated;
+ALTER POLICY coordinador_lee_etapas_incorporacion ON public.etapas_incorporacion_asistente TO authenticated;
+ALTER POLICY panel_gestiona_excepciones_de_relevo ON public.excepciones_de_relevo TO authenticated;
+ALTER POLICY panel_lee_extensiones_de_turno_guardia ON public.extensiones_de_turno_guardia TO authenticated;
+ALTER POLICY cliente_ve_sus_facturas ON public.facturas_cliente TO authenticated;
+ALTER POLICY cliente_ve_items_de_sus_facturas ON public.facturas_cliente_items TO authenticated;
+ALTER POLICY panel_gestiona_facturas_cliente_items ON public.facturas_cliente_items TO authenticated;
+ALTER POLICY admin_prestadora_gestiona_finales_turno_guardia_sin_cubrir ON public.finales_turno_guardia_sin_cubrir TO authenticated;
+ALTER POLICY coordinador_lee_finales_turno_guardia_sin_cubrir ON public.finales_turno_guardia_sin_cubrir TO authenticated;
+ALTER POLICY cliente_ve_las_formas_ofrecidas ON public.formas_de_cobro_intermediacion TO authenticated;
+ALTER POLICY prestadora_administra_sus_formas_de_cobro ON public.formas_de_cobro_intermediacion TO authenticated;
+ALTER POLICY cliente_ve_hospitalizaciones_de_su_paciente ON public.hospitalizaciones_paciente TO authenticated;
+ALTER POLICY admin_lee_importaciones_de_su_prestadora ON public.importaciones_prestadora TO authenticated;
+ALTER POLICY panel_gestiona_incidentes_relevo ON public.incidentes_relevo TO authenticated;
+ALTER POLICY panel_gestiona_incidentes_turno_guardia_sin_cubrir ON public.incidentes_turno_guardia_sin_cubrir TO authenticated;
+ALTER POLICY admin_prestadora_gestiona_indicaciones_medicacion ON public.indicaciones_medicacion TO authenticated;
+ALTER POLICY cliente_carga_indicaciones_de_sus_pacientes ON public.indicaciones_medicacion TO authenticated;
+ALTER POLICY cliente_lee_indicaciones_de_sus_pacientes ON public.indicaciones_medicacion TO authenticated;
+ALTER POLICY admin_gestiona_informacion_de_salud ON public.informacion_de_salud_del_paciente TO authenticated;
+ALTER POLICY panel_gestiona_informes_obra_social ON public.informes_obra_social TO authenticated;
+ALTER POLICY titular_lee_sus_instrucciones_acceso_personas_autorizadas ON public.instrucciones_acceso_personas_autorizadas TO authenticated;
+ALTER POLICY admin_actualiza_lista_precios ON public.lista_precios TO authenticated;
+ALTER POLICY admin_borra_lista_precios ON public.lista_precios TO authenticated;
+ALTER POLICY admin_edita_lista_precios ON public.lista_precios TO authenticated;
+ALTER POLICY admin_prestadora_gestiona_mensajes_asistente ON public.mensajes_asistente TO authenticated;
+ALTER POLICY admin_gestiona_mensajes_whatsapp ON public.mensajes_whatsapp TO authenticated;
+ALTER POLICY admin_prestadora_gestiona_motivos_aviso_previo ON public.motivos_aviso_previo_turno_guardia TO authenticated;
+ALTER POLICY coordinador_lee_motivos_aviso_previo ON public.motivos_aviso_previo_turno_guardia TO authenticated;
+ALTER POLICY admin_prestadora_gestiona_motivos_cierre ON public.motivos_cierre_servicio TO authenticated;
+ALTER POLICY coordinador_lee_motivos_cierre ON public.motivos_cierre_servicio TO authenticated;
+ALTER POLICY admin_prestadora_gestiona_motivos_resolucion ON public.motivos_resolucion TO authenticated;
+ALTER POLICY coordinador_lee_motivos_resolucion ON public.motivos_resolucion TO authenticated;
+ALTER POLICY admin_prestadora_gestiona_motivos_sustitucion ON public.motivos_sustitucion_turno_guardia TO authenticated;
+ALTER POLICY coordinador_lee_motivos_sustitucion ON public.motivos_sustitucion_turno_guardia TO authenticated;
+ALTER POLICY panel_gestiona_notificaciones_cierre_servicio ON public.notificaciones_cierre_servicio TO authenticated;
+ALTER POLICY admin_gestiona_pacientes ON public.pacientes TO authenticated;
+ALTER POLICY cliente_ve_sus_pacientes ON public.pacientes TO authenticated;
+ALTER POLICY miembro_lee_sus_propios_permisos ON public.permisos_personas_autorizadas TO authenticated;
+ALTER POLICY titular_lee_los_permisos_de_sus_personas_autorizadas ON public.permisos_personas_autorizadas TO authenticated;
+ALTER POLICY admin_gestiona_permisos_prestadora ON public.permisos_prestadora TO authenticated;
+ALTER POLICY admin_gestiona_personal_emergencia ON public.personal_emergencia TO authenticated;
+ALTER POLICY coordinador_lee_personal_emergencia ON public.personal_emergencia TO authenticated;
+ALTER POLICY admin_gestiona_personas_autorizadas ON public.personas_autorizadas TO authenticated;
+ALTER POLICY miembro_lee_su_propia_fila ON public.personas_autorizadas TO authenticated;
+ALTER POLICY admin_gestiona_plantillas_whatsapp ON public.plantillas_whatsapp TO authenticated;
+ALTER POLICY coordinador_lee_plantillas_whatsapp ON public.plantillas_whatsapp TO authenticated;
+ALTER POLICY panel_edita_postulaciones ON public.postulaciones TO authenticated;
+ALTER POLICY panel_lee_postulaciones ON public.postulaciones TO authenticated;
+ALTER POLICY admin_prestadora_lee_su_prestadora ON public.prestadoras TO authenticated;
+ALTER POLICY coordinador_lee_su_prestadora ON public.prestadoras TO authenticated;
+ALTER POLICY admin_prestadora_gestiona_rangos_vitales ON public.rangos_referencia_vitales TO authenticated;
+ALTER POLICY cliente_ve_reportes_de_sus_pacientes ON public.reportes TO authenticated;
+ALTER POLICY panel_lee_reportes ON public.reportes TO authenticated;
+ALTER POLICY personal_prestadora_lee_resoluciones ON public.resoluciones TO authenticated;
+ALTER POLICY personal_prestadora_resuelve ON public.resoluciones TO authenticated;
+ALTER POLICY panel_gestiona_series_turnos_guardia ON public.series_turnos_guardia TO authenticated;
+ALTER POLICY cliente_ve_sus_servicios ON public.servicios TO authenticated;
+ALTER POLICY admin_prestadora_gestiona_tareas_tipo_propias ON public.tareas_tipo_asistente TO authenticated;
+ALTER POLICY admin_prestadora_gestiona_tipos_asistente_propios ON public.tipos_asistente TO authenticated;
+ALTER POLICY admin_prestadora_gestiona_tipos_documento ON public.tipos_documento_asistente TO authenticated;
+ALTER POLICY coordinador_lee_tipos_documento ON public.tipos_documento_asistente TO authenticated;
+ALTER POLICY panel_gestiona_comprobaciones ON public.turno_guardia_comprobaciones TO authenticated;
+ALTER POLICY panel_gestiona_turnos_guardia ON public.turnos_guardia TO authenticated;
+ALTER POLICY admin_gestiona_turnos_guardia_cobertura ON public.turnos_guardia_cobertura TO authenticated;
+ALTER POLICY panel_gestiona_turnos_guardia_tracking_gps ON public.turnos_guardia_tracking_gps TO authenticated;
+ALTER POLICY usuario_ve_su_propia_fila ON public.usuarios TO authenticated;
+ALTER POLICY admin_gestiona_verificaciones ON public.verificaciones_asistente TO authenticated;
+ALTER POLICY panel_gestiona_zonas_cobertura ON public.zonas_cobertura TO authenticated;
+
+NOTIFY pgrst, 'reload schema';

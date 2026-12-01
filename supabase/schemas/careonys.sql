@@ -31622,13 +31622,13 @@ ALTER TABLE "public"."accesos_intermediacion" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."aclaraciones_reporte" ENABLE ROW LEVEL SECURITY;
 
 
-CREATE POLICY "admin_actualiza_lista_precios" ON "public"."lista_precios" FOR UPDATE USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_actualiza_lista_precios" ON "public"."lista_precios" FOR UPDATE TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_borra_lista_precios" ON "public"."lista_precios" FOR DELETE USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_borra_lista_precios" ON "public"."lista_precios" FOR DELETE TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -31642,49 +31642,49 @@ CREATE POLICY "admin_contesta_pedidos_de_importacion" ON "public"."pedidos_de_im
 
 
 
-CREATE POLICY "admin_edita_lista_precios" ON "public"."lista_precios" FOR INSERT WITH CHECK ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_edita_lista_precios" ON "public"."lista_precios" FOR INSERT TO "authenticated" WITH CHECK ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_ausencias" ON "public"."ausencias" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_ausencias" ON "public"."ausencias" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_certificados" ON "public"."certificados" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_certificados" ON "public"."certificados" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_clientes" ON "public"."clientes" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_clientes" ON "public"."clientes" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_configuracion_alertas_ia" ON "public"."configuracion_alertas_ia" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_configuracion_alertas_ia" ON "public"."configuracion_alertas_ia" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text"))))));
 
 
 
-CREATE POLICY "admin_gestiona_configuracion_ausencia_automatica" ON "public"."configuracion_ausencia_automatica" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_configuracion_ausencia_automatica" ON "public"."configuracion_ausencia_automatica" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_configuracion_aviso_cierre_del_servicio" ON "public"."configuracion_aviso_cierre_del_servicio" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_configuracion_aviso_cierre_del_servicio" ON "public"."configuracion_aviso_cierre_del_servicio" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_configuracion_aviso_turno_guardia_sin_cubrir" ON "public"."configuracion_aviso_turno_guardia_sin_cubrir" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_configuracion_aviso_turno_guardia_sin_cubrir" ON "public"."configuracion_aviso_turno_guardia_sin_cubrir" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text"))))))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
@@ -31692,25 +31692,25 @@ CREATE POLICY "admin_gestiona_configuracion_aviso_turno_guardia_sin_cubrir" ON "
 
 
 
-CREATE POLICY "admin_gestiona_configuracion_escalada_coordinador" ON "public"."configuracion_escalada_coordinador" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_configuracion_escalada_coordinador" ON "public"."configuracion_escalada_coordinador" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_configuracion_escalada_relevo" ON "public"."configuracion_escalada_relevo" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_configuracion_escalada_relevo" ON "public"."configuracion_escalada_relevo" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_configuracion_notificaciones" ON "public"."configuracion_notificaciones" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_configuracion_notificaciones" ON "public"."configuracion_notificaciones" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_configuracion_respuesta_automatica_whatsapp" ON "public"."configuracion_respuesta_automatica_whatsapp" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_configuracion_respuesta_automatica_whatsapp" ON "public"."configuracion_respuesta_automatica_whatsapp" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text"))))))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
@@ -31718,49 +31718,49 @@ CREATE POLICY "admin_gestiona_configuracion_respuesta_automatica_whatsapp" ON "p
 
 
 
-CREATE POLICY "admin_gestiona_configuracion_whatsapp_prestadora" ON "public"."configuracion_whatsapp_prestadora" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_configuracion_whatsapp_prestadora" ON "public"."configuracion_whatsapp_prestadora" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_conversaciones_whatsapp" ON "public"."conversaciones_whatsapp" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_conversaciones_whatsapp" ON "public"."conversaciones_whatsapp" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_informacion_de_salud" ON "public"."informacion_de_salud_del_paciente" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_informacion_de_salud" ON "public"."informacion_de_salud_del_paciente" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_mensajes_whatsapp" ON "public"."mensajes_whatsapp" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_mensajes_whatsapp" ON "public"."mensajes_whatsapp" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_pacientes" ON "public"."pacientes" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_pacientes" ON "public"."pacientes" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_permisos_prestadora" ON "public"."permisos_prestadora" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_permisos_prestadora" ON "public"."permisos_prestadora" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_personal_emergencia" ON "public"."personal_emergencia" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_personal_emergencia" ON "public"."personal_emergencia" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_personas_autorizadas" ON "public"."personas_autorizadas" USING ((("interno"."es_superadmin"() AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_personas_autorizadas" ON "public"."personas_autorizadas" TO "authenticated" USING ((("interno"."es_superadmin"() AND (EXISTS ( SELECT 1
    FROM "public"."clientes" "f"
   WHERE (("f"."id" = "personas_autorizadas"."cliente_id") AND ("f"."prestadora_id" = "interno"."prestadora_actual"()))))) OR (EXISTS ( SELECT 1
    FROM "public"."clientes" "f"
@@ -31770,19 +31770,19 @@ CREATE POLICY "admin_gestiona_personas_autorizadas" ON "public"."personas_autori
 
 
 
-CREATE POLICY "admin_gestiona_plantillas_whatsapp" ON "public"."plantillas_whatsapp" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_plantillas_whatsapp" ON "public"."plantillas_whatsapp" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_turnos_guardia_cobertura" ON "public"."turnos_guardia_cobertura" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_turnos_guardia_cobertura" ON "public"."turnos_guardia_cobertura" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_gestiona_verificaciones" ON "public"."verificaciones_asistente" USING ((("interno"."es_superadmin"() AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_verificaciones" ON "public"."verificaciones_asistente" TO "authenticated" USING ((("interno"."es_superadmin"() AND (EXISTS ( SELECT 1
    FROM "public"."asistentes" "a"
   WHERE (("a"."id" = "verificaciones_asistente"."asistente_id") AND ("a"."prestadora_id" = "interno"."prestadora_actual"()))))) OR (EXISTS ( SELECT 1
    FROM ("public"."usuarios" "u"
@@ -31791,7 +31791,7 @@ CREATE POLICY "admin_gestiona_verificaciones" ON "public"."verificaciones_asiste
 
 
 
-CREATE POLICY "admin_gestiona_visibilidad_app" ON "public"."configuracion_visibilidad_app" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_gestiona_visibilidad_app" ON "public"."configuracion_visibilidad_app" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text"))))));
 
@@ -31801,7 +31801,7 @@ CREATE POLICY "admin_lee_asistentes" ON "public"."asistentes" FOR SELECT USING (
 
 
 
-CREATE POLICY "admin_lee_importaciones_de_su_prestadora" ON "public"."importaciones_prestadora" FOR SELECT USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_lee_importaciones_de_su_prestadora" ON "public"."importaciones_prestadora" FOR SELECT TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -31821,19 +31821,19 @@ CREATE POLICY "admin_prestadora_gestiona_campos_propios" ON "public"."formulario
 
 
 
-CREATE POLICY "admin_prestadora_gestiona_documentos_asistente" ON "public"."documentos_asistente" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_gestiona_documentos_asistente" ON "public"."documentos_asistente" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_prestadora_gestiona_etapas_incorporacion" ON "public"."etapas_incorporacion_asistente" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_gestiona_etapas_incorporacion" ON "public"."etapas_incorporacion_asistente" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_prestadora_gestiona_finales_turno_guardia_sin_cubrir" ON "public"."finales_turno_guardia_sin_cubrir" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_gestiona_finales_turno_guardia_sin_cubrir" ON "public"."finales_turno_guardia_sin_cubrir" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -31851,25 +31851,25 @@ CREATE POLICY "admin_prestadora_gestiona_funciones_intermediacion" ON "public"."
 
 
 
-CREATE POLICY "admin_prestadora_gestiona_indicaciones_medicacion" ON "public"."indicaciones_medicacion" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_gestiona_indicaciones_medicacion" ON "public"."indicaciones_medicacion" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_prestadora_gestiona_mensajes_asistente" ON "public"."mensajes_asistente" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_gestiona_mensajes_asistente" ON "public"."mensajes_asistente" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_prestadora_gestiona_motivos_aviso_previo" ON "public"."motivos_aviso_previo_turno_guardia" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_gestiona_motivos_aviso_previo" ON "public"."motivos_aviso_previo_turno_guardia" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_prestadora_gestiona_motivos_cierre" ON "public"."motivos_cierre_servicio" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_gestiona_motivos_cierre" ON "public"."motivos_cierre_servicio" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -31879,19 +31879,19 @@ CREATE POLICY "admin_prestadora_gestiona_motivos_cierre_turno_guardia" ON "publi
 
 
 
-CREATE POLICY "admin_prestadora_gestiona_motivos_resolucion" ON "public"."motivos_resolucion" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_gestiona_motivos_resolucion" ON "public"."motivos_resolucion" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_prestadora_gestiona_motivos_sustitucion" ON "public"."motivos_sustitucion_turno_guardia" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_gestiona_motivos_sustitucion" ON "public"."motivos_sustitucion_turno_guardia" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_prestadora_gestiona_rangos_vitales" ON "public"."rangos_referencia_vitales" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_gestiona_rangos_vitales" ON "public"."rangos_referencia_vitales" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -31901,7 +31901,7 @@ CREATE POLICY "admin_prestadora_gestiona_secciones_propias" ON "public"."formula
 
 
 
-CREATE POLICY "admin_prestadora_gestiona_tareas_tipo_propias" ON "public"."tareas_tipo_asistente" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_gestiona_tareas_tipo_propias" ON "public"."tareas_tipo_asistente" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
@@ -31909,7 +31909,7 @@ CREATE POLICY "admin_prestadora_gestiona_tareas_tipo_propias" ON "public"."tarea
 
 
 
-CREATE POLICY "admin_prestadora_gestiona_tipos_asistente_propios" ON "public"."tipos_asistente" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_gestiona_tipos_asistente_propios" ON "public"."tipos_asistente" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
@@ -31917,13 +31917,13 @@ CREATE POLICY "admin_prestadora_gestiona_tipos_asistente_propios" ON "public"."t
 
 
 
-CREATE POLICY "admin_prestadora_gestiona_tipos_documento" ON "public"."tipos_documento_asistente" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_gestiona_tipos_documento" ON "public"."tipos_documento_asistente" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "admin_prestadora_lee_asignaciones_con_aviso" ON "public"."auditoria_asignaciones_con_aviso" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_lee_asignaciones_con_aviso" ON "public"."auditoria_asignaciones_con_aviso" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -31931,7 +31931,7 @@ CREATE POLICY "admin_prestadora_lee_asignaciones_con_aviso" ON "public"."auditor
 
 CREATE POLICY admin_prestadora_lee_auditoria_de_su_prestadora ON public.auditoria_de_accesos
   FOR SELECT
-  USING (interno.sesion_con_token() AND EXISTS (
+  TO "authenticated" USING (interno.sesion_con_token() AND EXISTS (
     SELECT 1 FROM public.usuarios u
      WHERE u.id = auth.uid()
        AND u.rol = 'admin_prestadora'
@@ -31941,7 +31941,7 @@ CREATE POLICY admin_prestadora_lee_auditoria_de_su_prestadora ON public.auditori
 
 CREATE POLICY admin_prestadora_lee_los_cambios_de_su_prestadora ON public.auditoria_cambio_dueno_push
   FOR SELECT
-  USING (interno.sesion_con_token() AND EXISTS (
+  TO "authenticated" USING (interno.sesion_con_token() AND EXISTS (
     SELECT 1 FROM public.usuarios u
      WHERE u.id = auth.uid()
        AND u.rol = 'admin_prestadora'
@@ -31949,7 +31949,7 @@ CREATE POLICY admin_prestadora_lee_los_cambios_de_su_prestadora ON public.audito
 
 
 
-CREATE POLICY "admin_prestadora_lee_su_auditoria_legal" ON "public"."auditoria_advertencias_legales" FOR SELECT USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "admin_prestadora_lee_su_auditoria_legal" ON "public"."auditoria_advertencias_legales" FOR SELECT TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -31957,7 +31957,7 @@ CREATE POLICY "admin_prestadora_lee_su_auditoria_legal" ON "public"."auditoria_a
 
 CREATE POLICY admin_prestadora_lee_su_prestadora ON public.prestadoras
   FOR SELECT
-  USING (interno.sesion_con_token() AND EXISTS (
+  TO "authenticated" USING (interno.sesion_con_token() AND EXISTS (
     SELECT 1 FROM public.usuarios u
      WHERE u.id = auth.uid()
        AND u.rol = 'admin_prestadora'
@@ -32550,11 +32550,11 @@ CREATE POLICY "cliente_califica_al_asistente" ON "public"."calificaciones_asiste
 
 
 
-CREATE POLICY "cliente_carga_indicaciones_de_sus_pacientes" ON "public"."indicaciones_medicacion" FOR INSERT WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("paciente_id" IN ( SELECT "interno"."pacientes_del_cliente"() AS "pacientes_del_cliente")) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_pide_medicacion'::"text")));
+CREATE POLICY "cliente_carga_indicaciones_de_sus_pacientes" ON "public"."indicaciones_medicacion" FOR INSERT TO "authenticated" WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("paciente_id" IN ( SELECT "interno"."pacientes_del_cliente"() AS "pacientes_del_cliente")) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_pide_medicacion'::"text")));
 
 
 
-CREATE POLICY "cliente_lee_indicaciones_de_sus_pacientes" ON "public"."indicaciones_medicacion" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("paciente_id" IN ( SELECT "interno"."pacientes_del_cliente"() AS "pacientes_del_cliente")) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_medicacion'::"text")));
+CREATE POLICY "cliente_lee_indicaciones_de_sus_pacientes" ON "public"."indicaciones_medicacion" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("paciente_id" IN ( SELECT "interno"."pacientes_del_cliente"() AS "pacientes_del_cliente")) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_medicacion'::"text")));
 
 
 
@@ -32562,25 +32562,25 @@ CREATE POLICY "cliente_lee_rangos_de_sus_pacientes" ON "public"."rangos_referenc
 
 
 
-CREATE POLICY "cliente_ve_alertas_de_sus_pacientes" ON "public"."alertas" FOR SELECT USING (((EXISTS ( SELECT 1
+CREATE POLICY "cliente_ve_alertas_de_sus_pacientes" ON "public"."alertas" FOR SELECT TO "authenticated" USING (((EXISTS ( SELECT 1
    FROM "public"."pacientes" "p"
   WHERE (("p"."id" = "alertas"."paciente_id") AND ("p"."cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"()))))) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_alertas'::"text")));
 
 
 
-CREATE POLICY "cliente_ve_hospitalizaciones_de_su_paciente" ON "public"."hospitalizaciones_paciente" FOR SELECT USING (((EXISTS ( SELECT 1
+CREATE POLICY "cliente_ve_hospitalizaciones_de_su_paciente" ON "public"."hospitalizaciones_paciente" FOR SELECT TO "authenticated" USING (((EXISTS ( SELECT 1
    FROM "public"."pacientes" "p"
   WHERE (("p"."id" = "hospitalizaciones_paciente"."paciente_id") AND ("p"."cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"()))))) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_internaciones'::"text")));
 
 
 
-CREATE POLICY "cliente_ve_items_de_sus_facturas" ON "public"."facturas_cliente_items" FOR SELECT USING (((EXISTS ( SELECT 1
+CREATE POLICY "cliente_ve_items_de_sus_facturas" ON "public"."facturas_cliente_items" FOR SELECT TO "authenticated" USING (((EXISTS ( SELECT 1
    FROM "public"."facturas_cliente" "f"
   WHERE (("f"."id" = "facturas_cliente_items"."factura_id") AND ("f"."cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"()))))) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_dinero'::"text")));
 
 
 
-CREATE POLICY "cliente_ve_las_formas_ofrecidas" ON "public"."formas_de_cobro_intermediacion" FOR SELECT USING (("ofrecida" AND ("prestadora_id" = ( SELECT "f"."prestadora_id"
+CREATE POLICY "cliente_ve_las_formas_ofrecidas" ON "public"."formas_de_cobro_intermediacion" FOR SELECT TO "authenticated" USING (("ofrecida" AND ("prestadora_id" = ( SELECT "f"."prestadora_id"
    FROM "public"."clientes" "f"
   WHERE ("f"."id" = "interno"."cliente_id_de_usuario"("auth"."uid"()))))));
 
@@ -32592,27 +32592,27 @@ CREATE POLICY "cliente_ve_las_tareas_de_sus_servicios" ON "public"."tareas_del_s
 
 
 
-CREATE POLICY "cliente_ve_los_cobros_de_su_acceso" ON "public"."cobros_intermediacion" FOR SELECT USING (((EXISTS ( SELECT 1
+CREATE POLICY "cliente_ve_los_cobros_de_su_acceso" ON "public"."cobros_intermediacion" FOR SELECT TO "authenticated" USING (((EXISTS ( SELECT 1
    FROM "public"."accesos_intermediacion" "s"
   WHERE (("s"."id" = "cobros_intermediacion"."acceso_id") AND ("s"."cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"()))))) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_dinero'::"text")));
 
 
 
-CREATE POLICY "cliente_ve_los_contactos_que_abrio" ON "public"."contactos_vistos_intermediacion" FOR SELECT USING ((("cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"())) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_dinero'::"text")));
+CREATE POLICY "cliente_ve_los_contactos_que_abrio" ON "public"."contactos_vistos_intermediacion" FOR SELECT TO "authenticated" USING ((("cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"())) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_dinero'::"text")));
 
 
 
-CREATE POLICY "cliente_ve_reportes_de_sus_pacientes" ON "public"."reportes" FOR SELECT USING (((EXISTS ( SELECT 1
+CREATE POLICY "cliente_ve_reportes_de_sus_pacientes" ON "public"."reportes" FOR SELECT TO "authenticated" USING (((EXISTS ( SELECT 1
    FROM "public"."pacientes" "p"
   WHERE (("p"."id" = "reportes"."paciente_id") AND ("p"."cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"()))))) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_reportes'::"text")));
 
 
 
-CREATE POLICY "cliente_ve_su_acceso_intermediacion" ON "public"."accesos_intermediacion" FOR SELECT USING ((("cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"())) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_dinero'::"text")));
+CREATE POLICY "cliente_ve_su_acceso_intermediacion" ON "public"."accesos_intermediacion" FOR SELECT TO "authenticated" USING ((("cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"())) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_dinero'::"text")));
 
 
 
-CREATE POLICY "cliente_ve_su_propia_fila" ON "public"."clientes" FOR SELECT USING (("id" = "interno"."cliente_id_de_usuario"("auth"."uid"())));
+CREATE POLICY "cliente_ve_su_propia_fila" ON "public"."clientes" FOR SELECT TO "authenticated" USING (("id" = "interno"."cliente_id_de_usuario"("auth"."uid"())));
 
 
 
@@ -32620,23 +32620,23 @@ CREATE POLICY "cliente_ve_sus_calificaciones" ON "public"."calificaciones_asiste
 
 
 
-CREATE POLICY "cliente_ve_sus_cobros" ON "public"."cobros_cliente" FOR SELECT USING (((EXISTS ( SELECT 1
+CREATE POLICY "cliente_ve_sus_cobros" ON "public"."cobros_cliente" FOR SELECT TO "authenticated" USING (((EXISTS ( SELECT 1
    FROM "public"."facturas_cliente" "f"
   WHERE (("f"."id" = "cobros_cliente"."factura_id") AND ("f"."cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"()))))) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_dinero'::"text")));
 
 
 
-CREATE POLICY "cliente_ve_sus_correcciones" ON "public"."correcciones_factura_cliente" FOR SELECT USING (((EXISTS ( SELECT 1
+CREATE POLICY "cliente_ve_sus_correcciones" ON "public"."correcciones_factura_cliente" FOR SELECT TO "authenticated" USING (((EXISTS ( SELECT 1
    FROM "public"."facturas_cliente" "f"
   WHERE (("f"."id" = "correcciones_factura_cliente"."factura_id") AND ("f"."cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"()))))) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_dinero'::"text")));
 
 
 
-CREATE POLICY "cliente_ve_sus_facturas" ON "public"."facturas_cliente" FOR SELECT USING ((("cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"())) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_dinero'::"text")));
+CREATE POLICY "cliente_ve_sus_facturas" ON "public"."facturas_cliente" FOR SELECT TO "authenticated" USING ((("cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"())) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_dinero'::"text")));
 
 
 
-CREATE POLICY "cliente_ve_sus_pacientes" ON "public"."pacientes" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"()))));
+CREATE POLICY "cliente_ve_sus_pacientes" ON "public"."pacientes" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"()))));
 
 
 
@@ -32644,7 +32644,7 @@ CREATE POLICY "cliente_ve_sus_push_subscriptions" ON "public"."push_subscription
 
 
 
-CREATE POLICY "cliente_ve_sus_servicios" ON "public"."servicios" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"()))));
+CREATE POLICY "cliente_ve_sus_servicios" ON "public"."servicios" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"()))));
 
 
 
@@ -32975,7 +32975,7 @@ CREATE POLICY "coordinador_gestiona_alertas_turno_guardia_de_sus_servicios" ON "
 
 
 
-CREATE POLICY "coordinador_gestiona_asignaciones_de_su_zona" ON "public"."asignaciones_de_turno_guardia" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_gestiona_asignaciones_de_su_zona" ON "public"."asignaciones_de_turno_guardia" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text")))) AND "interno"."coordinador_alcanza_asistente"("asistente_id"))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
@@ -33071,49 +33071,49 @@ CREATE POLICY "coordinador_lee_clientes" ON "public"."clientes" FOR SELECT TO "a
 
 
 
-CREATE POLICY "coordinador_lee_configuracion_alertas_ia" ON "public"."configuracion_alertas_ia" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_configuracion_alertas_ia" ON "public"."configuracion_alertas_ia" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
 
 
-CREATE POLICY "coordinador_lee_configuracion_ausencia_automatica" ON "public"."configuracion_ausencia_automatica" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_configuracion_ausencia_automatica" ON "public"."configuracion_ausencia_automatica" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
 
 
-CREATE POLICY "coordinador_lee_configuracion_aviso_cierre_del_servicio" ON "public"."configuracion_aviso_cierre_del_servicio" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_configuracion_aviso_cierre_del_servicio" ON "public"."configuracion_aviso_cierre_del_servicio" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
 
 
-CREATE POLICY "coordinador_lee_configuracion_aviso_turno_guardia_sin_cubrir" ON "public"."configuracion_aviso_turno_guardia_sin_cubrir" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_configuracion_aviso_turno_guardia_sin_cubrir" ON "public"."configuracion_aviso_turno_guardia_sin_cubrir" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
 
 
-CREATE POLICY "coordinador_lee_configuracion_escalada_coordinador" ON "public"."configuracion_escalada_coordinador" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_configuracion_escalada_coordinador" ON "public"."configuracion_escalada_coordinador" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
 
 
-CREATE POLICY "coordinador_lee_configuracion_escalada_relevo" ON "public"."configuracion_escalada_relevo" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_configuracion_escalada_relevo" ON "public"."configuracion_escalada_relevo" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
 
 
-CREATE POLICY "coordinador_lee_configuracion_notificaciones" ON "public"."configuracion_notificaciones" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_configuracion_notificaciones" ON "public"."configuracion_notificaciones" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
 
 
-CREATE POLICY "coordinador_lee_configuracion_respuesta_automatica_whatsapp" ON "public"."configuracion_respuesta_automatica_whatsapp" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_configuracion_respuesta_automatica_whatsapp" ON "public"."configuracion_respuesta_automatica_whatsapp" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
@@ -33139,7 +33139,7 @@ CREATE POLICY "coordinador_lee_emergencias_de_sus_servicios" ON "public"."emerge
 
 
 
-CREATE POLICY "coordinador_lee_etapas_incorporacion" ON "public"."etapas_incorporacion_asistente" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_etapas_incorporacion" ON "public"."etapas_incorporacion_asistente" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
@@ -33149,7 +33149,7 @@ CREATE POLICY "coordinador_lee_extensiones_de_turno_guardia" ON "public"."extens
 
 
 
-CREATE POLICY "coordinador_lee_finales_turno_guardia_sin_cubrir" ON "public"."finales_turno_guardia_sin_cubrir" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_finales_turno_guardia_sin_cubrir" ON "public"."finales_turno_guardia_sin_cubrir" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
@@ -33177,13 +33177,13 @@ CREATE POLICY "coordinador_lee_lista_de_comprobacion" ON "public"."lista_de_comp
 
 
 
-CREATE POLICY "coordinador_lee_motivos_aviso_previo" ON "public"."motivos_aviso_previo_turno_guardia" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_motivos_aviso_previo" ON "public"."motivos_aviso_previo_turno_guardia" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
 
 
-CREATE POLICY "coordinador_lee_motivos_cierre" ON "public"."motivos_cierre_servicio" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_motivos_cierre" ON "public"."motivos_cierre_servicio" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
@@ -33197,13 +33197,13 @@ CREATE POLICY "coordinador_lee_motivos_reactivacion" ON "public"."motivos_reacti
 
 
 
-CREATE POLICY "coordinador_lee_motivos_resolucion" ON "public"."motivos_resolucion" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_motivos_resolucion" ON "public"."motivos_resolucion" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
 
 
-CREATE POLICY "coordinador_lee_motivos_sustitucion" ON "public"."motivos_sustitucion_turno_guardia" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_motivos_sustitucion" ON "public"."motivos_sustitucion_turno_guardia" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
@@ -33213,13 +33213,13 @@ CREATE POLICY "coordinador_lee_pacientes" ON "public"."pacientes" FOR SELECT TO 
 
 
 
-CREATE POLICY "coordinador_lee_personal_emergencia" ON "public"."personal_emergencia" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_personal_emergencia" ON "public"."personal_emergencia" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
 
 
-CREATE POLICY "coordinador_lee_plantillas_whatsapp" ON "public"."plantillas_whatsapp" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_plantillas_whatsapp" ON "public"."plantillas_whatsapp" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
@@ -33243,7 +33243,7 @@ CREATE POLICY "coordinador_lee_salidas_con_el_paciente" ON "public"."salidas_con
 
 CREATE POLICY coordinador_lee_su_prestadora ON public.prestadoras
   FOR SELECT
-  USING (interno.sesion_con_token() AND EXISTS (
+  TO "authenticated" USING (interno.sesion_con_token() AND EXISTS (
     SELECT 1 FROM public.usuarios u
      WHERE u.id = auth.uid()
        AND u.rol = 'coordinador'
@@ -33251,13 +33251,13 @@ CREATE POLICY coordinador_lee_su_prestadora ON public.prestadoras
 
 
 
-CREATE POLICY "coordinador_lee_tipos_documento" ON "public"."tipos_documento_asistente" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_tipos_documento" ON "public"."tipos_documento_asistente" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
 
 
-CREATE POLICY "coordinador_lee_visibilidad_app" ON "public"."configuracion_visibilidad_app" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_visibilidad_app" ON "public"."configuracion_visibilidad_app" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
 
@@ -33433,7 +33433,7 @@ CREATE POLICY "el_asistente_ve_lo_publicado_para_el" ON "public"."contenidos" FO
 
 
 
-CREATE POLICY "el_cliente_ve_lo_publicado_para_el" ON "public"."contenidos" FOR SELECT USING (("publicado" AND ('clientes'::"text" = ANY ("destinatarios")) AND ("prestadora_id" = ( SELECT "f"."prestadora_id"
+CREATE POLICY "el_cliente_ve_lo_publicado_para_el" ON "public"."contenidos" FOR SELECT TO "authenticated" USING (("publicado" AND ('clientes'::"text" = ANY ("destinatarios")) AND ("prestadora_id" = ( SELECT "f"."prestadora_id"
    FROM "public"."clientes" "f"
   WHERE ("f"."id" = "interno"."cliente_id_de_usuario"("auth"."uid"()))))));
 
@@ -33459,7 +33459,7 @@ CREATE POLICY "el_panel_gestiona_las_especialidades_de_cada_asistente" ON "publi
 
 
 
-CREATE POLICY "el_personal_ve_lo_publicado_para_el" ON "public"."contenidos" FOR SELECT USING (("publicado" AND ('personal'::"text" = ANY ("destinatarios")) AND ("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "el_personal_ve_lo_publicado_para_el" ON "public"."contenidos" FOR SELECT TO "authenticated" USING (("publicado" AND ('personal'::"text" = ANY ("destinatarios")) AND ("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = ANY (ARRAY['admin_prestadora'::"text", 'coordinador'::"text", 'superadmin'::"text"])))))));
 
@@ -34161,11 +34161,11 @@ ALTER TABLE "public"."mensajes_intermediacion" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."mensajes_whatsapp" ENABLE ROW LEVEL SECURITY;
 
 
-CREATE POLICY "miembro_lee_su_propia_fila" ON "public"."personas_autorizadas" FOR SELECT USING (("usuario_id" = "auth"."uid"()));
+CREATE POLICY "miembro_lee_su_propia_fila" ON "public"."personas_autorizadas" FOR SELECT TO "authenticated" USING (("usuario_id" = "auth"."uid"()));
 
 
 
-CREATE POLICY "miembro_lee_sus_propios_permisos" ON "public"."permisos_personas_autorizadas" FOR SELECT USING (("usuario_id" = "auth"."uid"()));
+CREATE POLICY "miembro_lee_sus_propios_permisos" ON "public"."permisos_personas_autorizadas" FOR SELECT TO "authenticated" USING (("usuario_id" = "auth"."uid"()));
 
 
 
@@ -34262,31 +34262,31 @@ CREATE POLICY "panel_edita_asistentes" ON "public"."asistentes" USING ((("presta
 
 
 
-CREATE POLICY "panel_edita_postulaciones" ON "public"."postulaciones" FOR UPDATE USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_edita_postulaciones" ON "public"."postulaciones" FOR UPDATE TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = ANY (ARRAY['admin_prestadora'::"text", 'coordinador'::"text"]))))))));
 
 
 
-CREATE POLICY "panel_gestiona_alarmas_tomadas" ON "public"."alarmas_tomadas" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_alarmas_tomadas" ON "public"."alarmas_tomadas" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "panel_gestiona_alertas" ON "public"."alertas" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_alertas" ON "public"."alertas" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "panel_gestiona_alertas_tempranas_turno_guardia" ON "public"."alertas_tempranas_turno_guardia" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_alertas_tempranas_turno_guardia" ON "public"."alertas_tempranas_turno_guardia" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "panel_gestiona_asignaciones_de_su_prestadora" ON "public"."asignaciones_de_turno_guardia" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_asignaciones_de_su_prestadora" ON "public"."asignaciones_de_turno_guardia" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = ANY (ARRAY['admin_prestadora'::"text", 'superadmin'::"text"]))))))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
@@ -34298,7 +34298,7 @@ CREATE POLICY "panel_gestiona_cobros_cliente" ON "public"."cobros_cliente" USING
 
 
 
-CREATE POLICY "panel_gestiona_comprobaciones" ON "public"."turno_guardia_comprobaciones" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_comprobaciones" ON "public"."turno_guardia_comprobaciones" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -34312,7 +34312,7 @@ CREATE POLICY "panel_gestiona_el_cronograma_de_guardias" ON "public"."cronograma
 
 
 
-CREATE POLICY "panel_gestiona_excepciones_de_relevo" ON "public"."excepciones_de_relevo" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_excepciones_de_relevo" ON "public"."excepciones_de_relevo" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -34322,7 +34322,7 @@ CREATE POLICY "panel_gestiona_facturas_cliente" ON "public"."facturas_cliente" U
 
 
 
-CREATE POLICY "panel_gestiona_facturas_cliente_items" ON "public"."facturas_cliente_items" USING ((EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_facturas_cliente_items" ON "public"."facturas_cliente_items" TO "authenticated" USING ((EXISTS ( SELECT 1
    FROM "public"."facturas_cliente" "f"
   WHERE (("f"."id" = "facturas_cliente_items"."factura_id") AND (("interno"."es_superadmin"() AND ("f"."prestadora_id" = "interno"."prestadora_actual"())) OR (("f"."prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
            FROM "public"."usuarios" "u"
@@ -34334,19 +34334,19 @@ CREATE POLICY "panel_gestiona_hospitalizaciones_paciente" ON "public"."hospitali
 
 
 
-CREATE POLICY "panel_gestiona_incidentes_relevo" ON "public"."incidentes_relevo" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_incidentes_relevo" ON "public"."incidentes_relevo" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "panel_gestiona_incidentes_turno_guardia_sin_cubrir" ON "public"."incidentes_turno_guardia_sin_cubrir" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_incidentes_turno_guardia_sin_cubrir" ON "public"."incidentes_turno_guardia_sin_cubrir" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "panel_gestiona_informes_obra_social" ON "public"."informes_obra_social" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_informes_obra_social" ON "public"."informes_obra_social" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -34356,7 +34356,7 @@ CREATE POLICY "panel_gestiona_instrucciones_acceso_personas_autorizadas" ON "pub
 
 
 
-CREATE POLICY "panel_gestiona_notificaciones_cierre_servicio" ON "public"."notificaciones_cierre_servicio" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_notificaciones_cierre_servicio" ON "public"."notificaciones_cierre_servicio" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -34374,7 +34374,7 @@ CREATE POLICY "panel_gestiona_prestaciones_con_precio" ON "public"."prestaciones
 
 
 
-CREATE POLICY "panel_gestiona_series_turnos_guardia" ON "public"."series_turnos_guardia" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_series_turnos_guardia" ON "public"."series_turnos_guardia" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -34384,19 +34384,19 @@ CREATE POLICY "panel_gestiona_tareas_del_servicio" ON "public"."tareas_del_servi
 
 
 
-CREATE POLICY "panel_gestiona_turnos_guardia" ON "public"."turnos_guardia" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_turnos_guardia" ON "public"."turnos_guardia" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "panel_gestiona_turnos_guardia_tracking_gps" ON "public"."turnos_guardia_tracking_gps" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_turnos_guardia_tracking_gps" ON "public"."turnos_guardia_tracking_gps" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "panel_gestiona_zonas_cobertura" ON "public"."zonas_cobertura" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_gestiona_zonas_cobertura" ON "public"."zonas_cobertura" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -34427,7 +34427,7 @@ CREATE POLICY "panel_lee_configuracion_pago_asistentes" ON "public"."configuraci
 
 
 
-CREATE POLICY "panel_lee_consentimientos_de_su_prestadora" ON "public"."consentimientos_asistente" FOR SELECT USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_lee_consentimientos_de_su_prestadora" ON "public"."consentimientos_asistente" FOR SELECT TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = ANY (ARRAY['admin_prestadora'::"text", 'coordinador'::"text"]))))))));
 
@@ -34437,7 +34437,7 @@ CREATE POLICY "panel_lee_correcciones_factura_cliente" ON "public"."correcciones
 
 
 
-CREATE POLICY "panel_lee_descansos_turno_guardia" ON "public"."descansos_turno_guardia" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
+CREATE POLICY "panel_lee_descansos_turno_guardia" ON "public"."descansos_turno_guardia" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -34447,13 +34447,13 @@ CREATE POLICY "panel_lee_el_equipo_del_servicio" ON "public"."equipo_servicio" F
 
 
 
-CREATE POLICY "panel_lee_emergencias_turno_guardia" ON "public"."emergencias_turno_guardia" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
+CREATE POLICY "panel_lee_emergencias_turno_guardia" ON "public"."emergencias_turno_guardia" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "panel_lee_entrevistas_postulacion" ON "public"."entrevistas_postulacion" FOR SELECT USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_lee_entrevistas_postulacion" ON "public"."entrevistas_postulacion" FOR SELECT TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = ANY (ARRAY['admin_prestadora'::"text", 'coordinador'::"text"]))))))));
 
@@ -34461,7 +34461,7 @@ CREATE POLICY "panel_lee_entrevistas_postulacion" ON "public"."entrevistas_postu
 
 CREATE POLICY panel_lee_escalas_legales ON public.escalas_legales
   FOR SELECT
-  USING (interno.es_superadmin() OR (interno.sesion_con_token() AND EXISTS (
+  TO "authenticated" USING (interno.es_superadmin() OR (interno.sesion_con_token() AND EXISTS (
     SELECT 1 FROM public.usuarios u
      WHERE u.id = auth.uid()
        AND u.rol = 'admin_prestadora')));
@@ -34476,7 +34476,7 @@ CREATE POLICY "panel_lee_estados_de_cuenta_externos" ON "public"."estados_de_cue
 
 
 
-CREATE POLICY "panel_lee_extensiones_de_turno_guardia" ON "public"."extensiones_de_turno_guardia" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
+CREATE POLICY "panel_lee_extensiones_de_turno_guardia" ON "public"."extensiones_de_turno_guardia" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -34510,7 +34510,7 @@ CREATE POLICY "panel_lee_monedas_por_pais" ON "public"."monedas_por_pais" FOR SE
 
 
 
-CREATE POLICY "panel_lee_postulaciones" ON "public"."postulaciones" FOR SELECT USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_lee_postulaciones" ON "public"."postulaciones" FOR SELECT TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = ANY (ARRAY['admin_prestadora'::"text", 'coordinador'::"text"]))))))));
 
@@ -34522,19 +34522,19 @@ CREATE POLICY "panel_lee_reasignaciones_por_emergencia" ON "public"."auditoria_r
 
 
 
-CREATE POLICY "panel_lee_reportes" ON "public"."reportes" FOR SELECT USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_lee_reportes" ON "public"."reportes" FOR SELECT TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "panel_registra_advertencia_mostrada" ON "public"."auditoria_advertencias_legales" FOR INSERT WITH CHECK ((("usuario_id" = "auth"."uid"()) AND ("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_registra_advertencia_mostrada" ON "public"."auditoria_advertencias_legales" FOR INSERT TO "authenticated" WITH CHECK ((("usuario_id" = "auth"."uid"()) AND ("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text"))))));
 
 
 
-CREATE POLICY "panel_registra_asignacion_con_aviso" ON "public"."auditoria_asignaciones_con_aviso" FOR INSERT WITH CHECK ((("usuario_id" = "auth"."uid"()) AND ("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "panel_registra_asignacion_con_aviso" ON "public"."auditoria_asignaciones_con_aviso" FOR INSERT TO "authenticated" WITH CHECK ((("usuario_id" = "auth"."uid"()) AND ("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = ANY (ARRAY['superadmin'::"text", 'admin_prestadora'::"text", 'coordinador'::"text"])))))));
 
@@ -34615,13 +34615,13 @@ CREATE POLICY "personal_lee_elecciones_de_horas" ON "public"."elecciones_de_hora
 
 
 
-CREATE POLICY "personal_prestadora_lee_resoluciones" ON "public"."resoluciones" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
+CREATE POLICY "personal_prestadora_lee_resoluciones" ON "public"."resoluciones" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = ANY (ARRAY['coordinador'::"text", 'admin_prestadora'::"text"]))))))));
 
 
 
-CREATE POLICY "personal_prestadora_resuelve" ON "public"."resoluciones" FOR INSERT WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
+CREATE POLICY "personal_prestadora_resuelve" ON "public"."resoluciones" FOR INSERT TO "authenticated" WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = ANY (ARRAY['coordinador'::"text", 'admin_prestadora'::"text"]))))))));
 
@@ -34678,7 +34678,7 @@ ALTER TABLE "public"."postulaciones" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."prestaciones" ENABLE ROW LEVEL SECURITY;
 
 
-CREATE POLICY "prestadora_administra_sus_formas_de_cobro" ON "public"."formas_de_cobro_intermediacion" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "prestadora_administra_sus_formas_de_cobro" ON "public"."formas_de_cobro_intermediacion" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
@@ -34686,13 +34686,13 @@ CREATE POLICY "prestadora_administra_sus_formas_de_cobro" ON "public"."formas_de
 
 
 
-CREATE POLICY "prestadora_edita_su_configuracion" ON "public"."configuracion_prestadora" FOR UPDATE USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
+CREATE POLICY "prestadora_edita_su_configuracion" ON "public"."configuracion_prestadora" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
-CREATE POLICY "prestadora_lee_su_configuracion" ON "public"."configuracion_prestadora" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
+CREATE POLICY "prestadora_lee_su_configuracion" ON "public"."configuracion_prestadora" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -34701,7 +34701,7 @@ CREATE POLICY "prestadora_lee_su_configuracion" ON "public"."configuracion_prest
 ALTER TABLE "public"."prestadora_modalidades" ENABLE ROW LEVEL SECURITY;
 
 
-CREATE POLICY "prestadora_ve_accesos_intermediacion" ON "public"."accesos_intermediacion" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "prestadora_ve_accesos_intermediacion" ON "public"."accesos_intermediacion" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = ANY (ARRAY['admin_prestadora'::"text", 'coordinador'::"text"])))))));
 
@@ -34711,13 +34711,13 @@ CREATE POLICY "prestadora_ve_calificaciones" ON "public"."calificaciones_asisten
 
 
 
-CREATE POLICY "prestadora_ve_cobros_intermediacion" ON "public"."cobros_intermediacion" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "prestadora_ve_cobros_intermediacion" ON "public"."cobros_intermediacion" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text"))))));
 
 
 
-CREATE POLICY "prestadora_ve_los_contactos_vistos" ON "public"."contactos_vistos_intermediacion" FOR SELECT USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+CREATE POLICY "prestadora_ve_los_contactos_vistos" ON "public"."contactos_vistos_intermediacion" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = ANY (ARRAY['admin_prestadora'::"text", 'coordinador'::"text"])))))));
 
@@ -35128,11 +35128,11 @@ CREATE POLICY "tipos_documento_pagador_los_lee_su_prestadora" ON "public"."tipos
 ALTER TABLE "public"."tipos_documento_por_tipo_asistente" ENABLE ROW LEVEL SECURITY;
 
 
-CREATE POLICY "titular_lee_los_permisos_de_sus_personas_autorizadas" ON "public"."permisos_personas_autorizadas" FOR SELECT USING (("cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"())));
+CREATE POLICY "titular_lee_los_permisos_de_sus_personas_autorizadas" ON "public"."permisos_personas_autorizadas" FOR SELECT TO "authenticated" USING (("cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"())));
 
 
 
-CREATE POLICY "titular_lee_sus_instrucciones_acceso_personas_autorizadas" ON "public"."instrucciones_acceso_personas_autorizadas" FOR SELECT USING (("cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"())));
+CREATE POLICY "titular_lee_sus_instrucciones_acceso_personas_autorizadas" ON "public"."instrucciones_acceso_personas_autorizadas" FOR SELECT TO "authenticated" USING (("cliente_id" = "interno"."cliente_id_de_usuario"("auth"."uid"())));
 
 
 
@@ -35905,7 +35905,7 @@ CREATE POLICY "usuario_panel_ve_sus_push_subscriptions" ON "public"."push_subscr
 
 
 
-CREATE POLICY "usuario_ve_su_propia_fila" ON "public"."usuarios" FOR SELECT USING (("id" = "auth"."uid"()));
+CREATE POLICY "usuario_ve_su_propia_fila" ON "public"."usuarios" FOR SELECT TO "authenticated" USING (("id" = "auth"."uid"()));
 
 
 

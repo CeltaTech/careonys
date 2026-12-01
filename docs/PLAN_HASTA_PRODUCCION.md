@@ -1119,8 +1119,8 @@ escribió sin mirarlo.
 **La modalidad se decide en el reclutamiento.** El postulante dice en qué modalidades se ofrece
 —Prestación directa, Match o las dos, entre las que la Prestadora tiene habilitadas— y la
 Prestadora lo habilita o no en cada una como uno de los pasos del reclutamiento. No es una casilla
-que se configura después en el Legajo. Hoy el código hace otra cosa: al pasar de postulación a
-Asistente le pone todas las habilitadas de la Prestadora, sin que nadie lo elija.
+que se configura después en el Legajo. Hoy el Asistente no tiene modalidad propia: trabaja en
+todas las que la Prestadora tiene habilitadas, sin que nadie lo elija.
 
 **Primero el Certificado de Aptitud, después Activo.** El certificado es lo que cierra la
 verificación, y recién con él se lo pasa a Activo. Hoy el código lo tiene al revés: el certificado

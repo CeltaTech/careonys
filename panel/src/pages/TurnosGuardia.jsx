@@ -408,7 +408,14 @@ export function TurnosGuardia() {
     if (!servicioDelEnlace) cambiarDireccion({ eje: ejeDeLaDireccion(nueva) });
   }
 
-  const abrirTurno = useCallback((turno_guardia) => cambiarDireccion({ turno: turno_guardia.id }), [cambiarDireccion]);
+  const [vecesAbierto, setVecesAbierto] = useState(0);
+  const abrirTurno = useCallback(
+    (turno_guardia) => {
+      setVecesAbierto((n) => n + 1);
+      cambiarDireccion({ turno: turno_guardia.id });
+    },
+    [cambiarDireccion],
+  );
   const cerrarTurno = useCallback(() => cambiarDireccion({ turno: null }), [cambiarDireccion]);
   const nombreDeAsistente = useCallback(
     (id) => (id ? asistentes.find((a) => a.id === id)?.nombre ?? '—' : '—'),
@@ -680,6 +687,7 @@ export function TurnosGuardia() {
       {turnoAbierto && (
         <PanelDelTurnoGuardia
           turno_guardia={turnoAbierto}
+          vez={vecesAbierto}
           nombreDeAsistente={nombreDeAsistente}
           onClose={cerrarTurno}
           onReasignar={handleReasignar}

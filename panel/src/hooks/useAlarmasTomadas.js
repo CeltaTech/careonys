@@ -90,6 +90,8 @@ export function useAlarmasTomadas() {
         });
         if (error) console.error(error);
         await recargar();
+        // Quien llama decide si se lo dice a la persona; la consola sola no lo ve nadie.
+        return error ?? null;
       } finally {
         setTrabajando(null);
       }

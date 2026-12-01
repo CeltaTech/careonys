@@ -13,6 +13,9 @@ import { useAlarmasTomadas } from '../../hooks/useAlarmasTomadas';
 import { LaTomoYo } from '../../components/continuidad/LaTomoYo';
 import { TIPOS_DE_ALARMA } from '../../lib/alarmasTomadas';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
+import { useAuth } from '../../context/AuthContext';
+import { Alert } from '../../components/ui/Alert';
+import { horaCorta } from '../../lib/horarioDeTurnoGuardia';
 
 import { FICHA_NOMBRE, conSusFichas } from '../../lib/fichaDelPaciente';
 
@@ -28,8 +31,7 @@ import { FICHA_NOMBRE, conSusFichas } from '../../lib/fichaDelPaciente';
 // Estado actual, se mueve la etiqueta y ya está.
 //
 // QUÉ HACE EL CIERRE
-// Lo hace la ventana compartida de cierre a mano, la misma del botón «Registrar check-out» del
-// detalle. Pide un motivo de la lista de la Prestadora y la hora de salida, que se propone con la
+// Lo hace la ventana compartida de cierre a mano, la misma del detalle del turno de guardia. Pide un motivo de la lista de la Prestadora y la hora de salida, que se propone con la
 // última vez que se supo que el Asistente estaba en la casa. El turno de guardia queda marcado como
 // cerrado desde el Panel, con el motivo y quién lo cerró, así una salida cargada a mano se
 // distingue siempre de una marcada por el Asistente. Si el Reporte está pendiente, queda en
@@ -48,6 +50,8 @@ export function TurnosGuardiaSinCerrar({ onCerrada }) {
   const [error, setError] = useState(null);
   const [aCerrar, setACerrar] = useState(null);
   const tomas = useAlarmasTomadas();
+  const { usuario } = useAuth();
+  const [errorDeLaToma, setErrorDeLaToma] = useState(null);
   const { hash } = useLocation();
 
   const cargar = useCallback(async () => {
@@ -107,6 +111,17 @@ export function TurnosGuardiaSinCerrar({ onCerrada }) {
     }
   }, [hash, estadoCarga]);
 
+  // Un solo botón por renglón: abre la ventana de cierre y, si nadie la tenía, toma la alarma a
+  // nombre de quien apretó, así los demás dejan de recibir el aviso mientras la cierra.
+  async function abrirElCierre(g) {
+    setErrorDeLaToma(null);
+    setACerrar(g);
+    if (!tomas.tomaDe(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CERRAR, g.id) && usuario?.id) {
+      const errorAlTomar = await tomas.tomar(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CERRAR, g.id, usuario.id);
+      if (errorAlTomar) setErrorDeLaToma(mensajeDeError(errorAlTomar, t));
+    }
+  }
+
   async function alCerrarUna() {
     await cargar();
     if (onCerrada) await onCerrada();
@@ -122,6 +137,8 @@ export function TurnosGuardiaSinCerrar({ onCerrada }) {
           el primer dato, y acá que la lista esté vacía es la buena noticia —no hay nada que
           cerrar—. Los estados de cargando y de error sí salen de ahí, que es donde tienen que
           estar escritos una sola vez. */}
+      {errorDeLaToma && <Alert variant="error">{errorDeLaToma}</Alert>}
+
       <EstadoLista estado={estadoCarga} error={error} vacio={false} recargar={cargar}>
         {filas.length === 0 ? (
           <div className="estado-vacio-bloque">
@@ -144,7 +161,7 @@ export function TurnosGuardiaSinCerrar({ onCerrada }) {
               {filas.map((g) => (
                 <tr key={g.id}>
                   <td>{g.fecha}</td>
-                  <td>{g.hora_inicio} – {g.hora_fin}</td>
+                  <td>{horaCorta(g.hora_inicio)} – {horaCorta(g.hora_fin)}</td>
                   <td>{g.asistente_nombre}</td>
                   <td>{textoDePacientes(g.pacientes_nombres, t.turnos_guardia.pacientes_y_mas)}</td>
                   <td>
@@ -156,17 +173,18 @@ export function TurnosGuardiaSinCerrar({ onCerrada }) {
                   </td>
                   <td>
                     {!tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CERRAR, g.id) && (
-                      <Button variant="secondary" onClick={() => setACerrar(g)}>
+                      <Button onClick={() => abrirElCierre(g)} disabled={tomas.trabajando === g.id}>
                         {t.turnos_guardia_sin_cerrar.cerrar}
                       </Button>
                     )}
-                    {/* Cerrarla es el final; tomarla es decir que alguien la está averiguando
-                        ahora, para que el mensaje no siga llegándole a los demás mientras tanto. */}
-                    <LaTomoYo
-                      tipo={TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CERRAR}
-                      referenciaId={g.id}
-                      {...tomas}
-                    />
+                    {/* Tomada, el renglón dice quién la atiende y cuánto falta para que vuelva. */}
+                    {tomas.tomaDe(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CERRAR, g.id) && (
+                      <LaTomoYo
+                        tipo={TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CERRAR}
+                        referenciaId={g.id}
+                        {...tomas}
+                      />
+                    )}
                   </td>
                 </tr>
               ))}
@@ -183,7 +201,7 @@ export function TurnosGuardiaSinCerrar({ onCerrada }) {
               <dt>{t.turnos_guardia_sin_cerrar.col_fecha}</dt>
               <dd>{aCerrar.fecha}</dd>
               <dt>{t.turnos_guardia_sin_cerrar.col_horario}</dt>
-              <dd>{aCerrar.hora_inicio} – {aCerrar.hora_fin}</dd>
+              <dd>{horaCorta(aCerrar.hora_inicio)} – {horaCorta(aCerrar.hora_fin)}</dd>
               <dt>{t.turnos_guardia_sin_cerrar.col_asistente}</dt>
               <dd>{aCerrar.asistente_nombre}</dd>
               <dt>{t.turnos_guardia_sin_cerrar.col_paciente}</dt>

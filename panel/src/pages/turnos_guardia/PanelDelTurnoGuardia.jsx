@@ -9,6 +9,7 @@ import { useSugerenciasDeAsistentes } from '../../hooks/useSugerenciasDeAsistent
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { Button } from '../../components/ui/Button';
 import { TurnoGuardiaAcciones } from './TurnoGuardiaAcciones';
+import { ESTADO_EN_CURSO } from '../../lib/turnoGuardiaSinCerrar';
 import { cargarHistorialDelTurnoGuardia } from './historialDelTurnoGuardia';
 import { asignacionVigenteFueraDeLaSugerencia, fueraDeLaSugerencia } from './semanaDeGuardias';
 
@@ -34,6 +35,9 @@ export function PanelDelTurnoGuardia({
   onClose,
   onReasignar,
   onActualizada,
+  // Cuántas veces se pidió abrir este turno de guardia: volver a pedirlo con el panel ya abierto
+  // lo arma de nuevo, y un turno sin cerrar vuelve a mostrar la ventana de cierre.
+  vez = 0,
 }) {
   const { t, locale } = useLocale();
   const tv = t.guardias_v2;
@@ -80,6 +84,8 @@ export function PanelDelTurnoGuardia({
     }
   }
 
+  // Un turno de guardia en curso ya tiene a su Asistente trabajando: sugerir a otro no corresponde.
+  const enCurso = turno_guardia.estado === ESTADO_EN_CURSO;
   const sePuedeAsignarConUnClic = turno_guardia.estado !== ESTADO_QUE_PIDE_MOTIVO;
   const motivo = (m) => (t.turnos_guardia.cobertura_panel[m.clave] ? con(t.turnos_guardia.cobertura_panel[m.clave], m.valores) : null);
 
@@ -151,13 +157,13 @@ export function PanelDelTurnoGuardia({
       )}
 
       <TurnoGuardiaAcciones
-        key={turno_guardia.id}
+        key={`${turno_guardia.id}-${vez}`}
         turno_guardia={turno_guardia}
         onReasignar={reasignar}
         onClose={onClose}
         onActualizada={onActualizada}
         enPanel
-        antesDeLasAcciones={sugerenciasDelTurno}
+        antesDeLasAcciones={enCurso ? null : sugerenciasDelTurno}
       />
 
       <HistorialDelTurno historial={historial} nombreDeAsistente={nombreDeAsistente} locale={locale} />

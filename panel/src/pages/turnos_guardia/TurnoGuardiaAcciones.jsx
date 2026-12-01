@@ -24,6 +24,7 @@ import { CerrarTurnoGuardiaModal } from '../../components/turnos_guardia/CerrarT
 import { textoDelDia, textoDelHorario } from '../../lib/horarioDeTurnoGuardia';
 import { EditarRecurrenteModal } from '../servicios/EditarRecurrenteModal';
 import { fechaYHoraDelMomento } from '../../lib/horarios';
+import { quedoSinCerrar } from '../../lib/turnoGuardiaSinCerrar';
 
 // Qué se resuelve en esta pantalla y en qué estado queda. Es el nombre guardado de la tabla, y con
 // él salen los motivos del catálogo de la Prestadora y se escribe la resolución. El estado se nombra
@@ -84,8 +85,10 @@ export function TurnoGuardiaAcciones({ turno_guardia, onReasignar, onClose, onAc
   // dibuja: nunca dos ventanas una encima de la otra.
   const [accionCobertura, setAccionCobertura] = useState(null);
   // La salida registrada desde acá es un cierre a mano: se hace en la ventana compartida, con
-  // motivo y hora de salida, por el único camino del cierre.
-  const [cerrandoTurno, setCerrandoTurno] = useState(false);
+  // motivo y hora de salida, por el único camino del cierre. Un turno de guardia que quedó sin
+  // cerrar abre directamente esa ventana: es lo único que hay que hacer con él, y llegar a él desde
+  // la alarma, la lista o el Panel de control no debe pedir un clic más.
+  const [cerrandoTurno, setCerrandoTurno] = useState(() => quedoSinCerrar(turno_guardia));
   // La cobertura la gestiona la administración o el Coordinador que coordina el Servicio. La base
   // aplica el mismo corte; esto sólo decide si se muestran los botones.
   const esAdministracion = esAdminOSuperior(usuario?.rol);
@@ -432,6 +435,15 @@ export function TurnoGuardiaAcciones({ turno_guardia, onReasignar, onClose, onAc
           ))}
         </ul>
 
+        {/* Con el turno de guardia en curso, cerrarlo es lo primero: va antes que todo lo demás. */}
+        {muestraCheckout && (
+          <div className="panel-resultado-calculo">
+            <Button onClick={() => setCerrandoTurno(true)} disabled={procesando}>
+              {t.turnos_guardia.detalle.registrar_checkout}
+            </Button>
+          </div>
+        )}
+
         {antesDeLasAcciones}
 
         {puedeRegistrarSalida && (
@@ -455,15 +467,6 @@ export function TurnoGuardiaAcciones({ turno_guardia, onReasignar, onClose, onAc
             <h3>{t.turnos_guardia.detalle.checkin_llegada}</h3>
             <Button variant="secondary" onClick={handleRegistrarLlegada} disabled={procesando}>
               {t.turnos_guardia.detalle.registrar_llegada}
-            </Button>
-          </div>
-        )}
-
-        {muestraCheckout && (
-          <div className="panel-resultado-calculo">
-            <h3>{t.turnos_guardia.detalle.checkout}</h3>
-            <Button variant="secondary" onClick={() => setCerrandoTurno(true)} disabled={procesando}>
-              {t.turnos_guardia.detalle.registrar_checkout}
             </Button>
           </div>
         )}

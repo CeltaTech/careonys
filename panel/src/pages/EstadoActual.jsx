@@ -29,8 +29,7 @@ import { soloSinResolver } from '../lib/alertaSinResolver';
 import { MODALIDAD, MODALIDADES, contarPorModalidad } from '../lib/modalidades';
 import { clienteDelServicio, contactosDeClientes } from '../lib/clienteDelServicio';
 import { mensajeDeError } from '../lib/errores';
-import { RenglonesDeEmergencias } from '../components/emergencias/RenglonesDeEmergencias';
-import { useEmergenciasSinAtender } from '../context/EmergenciasSinAtenderContext';
+import { RenglonesDeAlarmas, useAlarmasEnPie } from '../components/alarmas/RenglonesDeAlarmas';
 import './EstadoActual.css';
 import { AlarmaDeAjustesPorIndice } from '../components/AlarmaDeAjustesPorIndice';
 import { FICHA_NOMBRE, conSusFichas } from '../lib/fichaDelPaciente';
@@ -234,7 +233,7 @@ export function EstadoActual() {
   const navigate = useNavigate();
   const prestadoraId = usePrestadoraActual();
   const umbrales = useUmbrales();
-  const { emergencias } = useEmergenciasSinAtender();
+  const alarmasEnPie = useAlarmasEnPie();
   // Con una sola modalidad habilitada, el Panel no la nombra: el recuadro de modalidades sale entero.
   const { modalidades, ambas } = useModalidades();
 
@@ -490,7 +489,7 @@ export function EstadoActual() {
   const otrasExcepciones = resumen.filter((r) => !EXCEPCIONES_CON_RENGLON_PROPIO.has(r.id) && r.cantidad > 0);
   // Sin ninguna alerta en pie, el cuadro no se dibuja: sale el cartel entero.
   const hayAlertas =
-    emergencias.length > 0 ||
+    alarmasEnPie.length > 0 ||
     cantidadDe(EXCEPCION_SIN_CUBRIR) > 0 ||
     datos.documentosPorVencer > 0 ||
     datos.alertasSinResolver > 0 ||
@@ -605,7 +604,7 @@ export function EstadoActual() {
             </Link>
           }
         >
-          <RenglonesDeEmergencias />
+          <RenglonesDeAlarmas />
           <FilaAlerta
             {...aLosTurnosGuardia(EXCEPCION_SIN_CUBRIR)}
             titulo={tx.turnos_guardia_sin_cobertura}

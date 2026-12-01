@@ -10,7 +10,7 @@ import { Alert } from '../components/ui/Alert';
 import { HiloComunicacion } from '../components/comunicacion/HiloComunicacion';
 import { HiloWhatsapp } from '../components/comunicacion/HiloWhatsapp';
 import { mensajeDeError } from '../lib/errores';
-import { RenglonesDeEmergencias } from '../components/emergencias/RenglonesDeEmergencias';
+import { RenglonesDeAlarmas } from '../components/alarmas/RenglonesDeAlarmas';
 import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
 import '../styles/molde-paginas.css';
 import './comunicacion.css';
@@ -157,7 +157,7 @@ export function Comunicacion() {
 
       <div className="molde-detalle">
         <section className="panel-tarjeta molde-lista">
-          <RenglonesDeEmergencias />
+          <RenglonesDeAlarmas />
           <div className="comunicacion-filtros">
             <select value={f.canal} onChange={(e) => set('canal', e.target.value)} aria-label={t.comun.filtro_canal}>
               <option value="todos">{t.comunicacion.filtro_todos_los_canales}</option>

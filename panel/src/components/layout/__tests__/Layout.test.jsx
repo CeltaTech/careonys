@@ -19,6 +19,7 @@ import { T } from '../../../i18n/translations.js';
 let rol;
 let activas;
 let vetadas = [];
+let suenan = [];
 
 vi.mock('../../../i18n/LocaleContext', () => ({
   useLocale: () => ({ t: T['es-AR'], locale: 'es-AR' }),
@@ -45,6 +46,10 @@ vi.mock('../../../context/ModalidadesContext', () => ({
 vi.mock('../../../context/EmergenciasSinAtenderContext', () => ({
   useEmergenciasSinAtender: () => ({ emergencias: [] }),
 }));
+vi.mock('../../../context/AlarmasQueSuenanContext', () => ({
+  useAlarmasQueSuenan: () => ({ suenan, tiempos: null, ahora: new Date(), tomaDe: () => null }),
+}));
+vi.mock('../SonidoDeAlarmas', () => ({ SonidoDeAlarmas: () => null }));
 vi.mock('../../../context/VetosSinVerContext', () => ({
   useVetosSinVer: () => ({ vetadas }),
 }));
@@ -78,6 +83,7 @@ describe('El menú del Panel', () => {
   beforeEach(() => {
     activas = ['intermediacion'];
     vetadas = [];
+    suenan = [];
   });
 
   it('al Coordinador no le muestra los enlaces de la plata de Match', () => {
@@ -126,5 +132,23 @@ describe('El menú del Panel', () => {
     activas = ['directa'];
     rol = 'coordinador';
     expect(enlacesDelMenu().has('/decisiones-vetadas')).toBe(false);
+  });
+
+  // Lo que hace sonar el Panel se ve desde cualquier pantalla: la campana de avisos se pone en rojo
+  // y lleva a Continuidad. Si el contador de Continuidad dejara de mirar la lista que suena, el
+  // Panel volvería a sonar sin mostrar por qué, y esta prueba falla.
+  it('con un Egreso sin relevo sonando marca Continuidad en rojo desde cualquier pantalla', () => {
+    activas = ['directa'];
+    rol = 'coordinador';
+    const dibujar = () =>
+      renderToStaticMarkup(
+        <StaticRouter location="/personas">
+          <Layout />
+        </StaticRouter>,
+      );
+    expect(dibujar()).not.toContain('panel-notificaciones-critico');
+    suenan = [{ tipo: 'egreso_sin_relevo', id: 'e-1', desde: '2026-01-01T10:00:00Z' }];
+    const html = dibujar();
+    expect(html).toContain('panel-notificaciones-critico');
   });
 });

@@ -10,6 +10,7 @@ import { ConfirmacionProvider } from './context/ConfirmacionContext';
 import { AdvertenciaLegalProvider } from './context/AdvertenciaLegalContext';
 import { PedidosDeAutorizacionProvider } from './context/PedidosDeAutorizacionContext';
 import { EmergenciasSinAtenderProvider } from './context/EmergenciasSinAtenderContext';
+import { AlarmasQueSuenanProvider } from './context/AlarmasQueSuenanContext';
 import { VetosSinVerProvider } from './context/VetosSinVerContext';
 import { PuestaEnMarchaProvider } from './context/PuestaEnMarchaContext';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
@@ -92,6 +93,9 @@ function App() {
             {/* Las emergencias sin atender. Va acá por el mismo motivo: el menú las cuenta desde
                 cualquier pantalla, y Situación operativa y Comunicación las muestran. */}
             <EmergenciasSinAtenderProvider>
+            {/* Las alarmas que hacen sonar el Panel. Una sola lista para el sonido, el menú y los
+                renglones de alarmas: el Panel no puede sonar sin mostrar por qué. */}
+            <AlarmasQueSuenanProvider>
             {/* Las decisiones del Coordinador que la administración vetó y él no vio. El menú las
                 cuenta desde cualquier pantalla. */}
             <VetosSinVerProvider>
@@ -280,6 +284,7 @@ function App() {
             </PuestaEnMarchaProvider>
             </UmbralesProvider>
             </VetosSinVerProvider>
+            </AlarmasQueSuenanProvider>
             </EmergenciasSinAtenderProvider>
             </PedidosDeAutorizacionProvider>
           </ConfirmacionProvider>

@@ -3734,6 +3734,13 @@ export const T = {
       frase: 'La dirección no existe. Revise que esté bien escrita.',
       ir_a_la_portada: 'Ir a la portada',
     },
+    alarmas: {
+      incidente_relevo: 'Incidente de continuidad',
+      turno_guardia_sin_cubrir: 'Turno de guardia sin cubrir',
+      emergencia: 'Emergencia',
+      egreso_sin_relevo: 'Egreso sin relevo',
+      alarma_de_presencia: 'Alarma de presencia',
+    },
     emergencias: {
       titulo: 'Emergencias',
       filtro_sin_atender: 'Sin atender',
@@ -7567,6 +7574,13 @@ export const T = {
       frase: 'This address does not exist. Check that it is spelled correctly.',
       ir_a_la_portada: 'Go to the home page',
     },
+    alarmas: {
+      incidente_relevo: 'Continuity incident',
+      turno_guardia_sin_cubrir: 'Uncovered guard shift',
+      emergencia: 'Emergency',
+      egreso_sin_relevo: 'Departure without relief',
+      alarma_de_presencia: 'Presence alarm',
+    },
     emergencias: {
       titulo: 'Emergencies',
       filtro_sin_atender: 'Unattended',
@@ -11393,6 +11407,13 @@ export const T = {
       titulo: 'Página não encontrada',
       frase: 'O endereço não existe. Verifique se está bem escrito.',
       ir_a_la_portada: 'Ir para a página inicial',
+    },
+    alarmas: {
+      incidente_relevo: 'Incidente de continuidade',
+      turno_guardia_sin_cubrir: 'Turno de plantão sem cobertura',
+      emergencia: 'Emergência',
+      egreso_sin_relevo: 'Saída sem substituição',
+      alarma_de_presencia: 'Alarme de presença',
     },
     emergencias: {
       titulo: 'Emergências',

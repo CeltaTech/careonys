@@ -16,6 +16,8 @@ import { SelectoresPreferencias } from './SelectoresPreferencias';
 import { EquipoNuevo } from './EquipoNuevo';
 import { AvisoDeInactividad } from './AvisoDeInactividad';
 import { SonidoDeAlarmas } from './SonidoDeAlarmas';
+import { useAlarmasQueSuenan } from '../../context/AlarmasQueSuenanContext';
+import { TIPOS_DE_ALARMA } from '../../lib/alarmasTomadas';
 
 /* Los dibujos del menú, de trazo, en el color del texto que los rodea. Son los de la maqueta
    de la interfaz (carpeta `celtatech/maquetas`); Facturación no tiene entrada allá y conserva
@@ -138,6 +140,10 @@ export function Layout() {
   // esperando, y no puede depender de que a alguien se le ocurra abrir esa sección.
   const { emergencias: emergenciasSinAtender } = useEmergenciasSinAtender();
   const { vetadas } = useVetosSinVer();
+  // Lo que hace sonar el Panel: la misma lista alimenta el sonido y el contador de Continuidad,
+  // para que el Panel nunca suene sin mostrar por qué en cualquier pantalla.
+  const alarmas = useAlarmasQueSuenan();
+  const suenanEnContinuidad = alarmas.suenan.filter((a) => a.tipo !== TIPOS_DE_ALARMA.EMERGENCIA).length;
   const ubicacion = useLocation();
   const navegar = useNavigate();
 
@@ -226,7 +232,7 @@ export function Layout() {
       enlaces: [
         { a: '/turnos-guardia', texto: t.nav.turnos_guardia, ver: verDirecta, modalidad: MODALIDAD.DIRECTA },
         { a: '/emergencias', texto: t.nav.emergencias, ver: hayPadron, contador: emergenciasSinAtender.length, critico: true },
-        { a: '/continuidad', texto: t.nav.continuidad, ver: hayPadron },
+        { a: '/continuidad', texto: t.nav.continuidad, ver: hayPadron, contador: suenanEnContinuidad, critico: true },
         { a: '/verificacion-turnos-guardia', texto: t.nav.verificacion_turnos_guardia, ver: hayPadron },
         { a: '/reportes', texto: t.nav.reportes, ver: verDirecta, modalidad: MODALIDAD.DIRECTA },
         { a: '/medicacion', texto: t.nav.medicacion, ver: verDirecta, modalidad: MODALIDAD.DIRECTA },
@@ -577,7 +583,7 @@ export function Layout() {
           </div>
         </header>
         <AvisoDeInactividad />
-        <SonidoDeAlarmas />
+        <SonidoDeAlarmas suenan={alarmas.suenan} tiempos={alarmas.tiempos} ahora={alarmas.ahora} />
         <main className="panel-content" id="contenido-principal" tabIndex={-1}>
           {seccionActual && seccionActual.visibles.length > 1 && (
             <nav className="panel-subnav" aria-label={seccionActual.texto}>

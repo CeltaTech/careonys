@@ -702,3 +702,9 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 - **Qué decía antes:** las claves con que se cifran los secretos de terceros de cada Prestadora iban todas juntas en una variable de entorno del servidor, que generaba y cargaba una persona.
 - **Qué dice ahora:** la base fabrica la clave de cada Prestadora la primera vez que se pide y la guarda en su caja de secretos. Sólo la recibe la cuenta del trabajo de esa misma Prestadora, y al borrarse la Prestadora se borra su clave. El servidor no guarda ninguna.
 - **Motivo:** el mismo que el de la clave de los respaldos: el sistema maneja sus secretos solo, sin intervención de ninguna persona, y ninguna pieza junta las claves de todas las Prestadoras.
+
+## La administración recibe la alarma junto con la primera
+
+- **Qué decía antes:** la administración recibía el aviso de una alarma sin resolver recién después de los minutos que fijaba cada Prestadora. Las dos Prestadoras ficticias tenían 90 minutos.
+- **Qué dice ahora:** la administración recibe el aviso en el mismo momento en que sale la primera alarma, por correo y al teléfono. Ese plazo ya no existe ni en la base ni en el Panel. Los Coordinadores siguen recibiendo el aviso en el minuto que fija la Prestadora.
+- **Motivo:** el Desarrollador ordenó que la administración se entere de una alarma desde el principio, y no después de una hora y media de problema sin resolver.

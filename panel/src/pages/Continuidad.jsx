@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale } from '../i18n/LocaleContext';
+import { claseDelRenglon, idDelRenglon, useAlarmaSenalada } from '../hooks/useAlarmaSenalada';
 import { Cabecera } from '../components/ui/Cabecera';
 import { useAuth } from '../context/AuthContext';
 import { useConfirmarDestructivo } from '../context/ConfirmacionContext';
@@ -112,6 +113,7 @@ export function Continuidad() {
   const [notificacionesCierre, setNotificacionesCierre] = useState([]);
   const [excepciones, setExcepciones] = useState([]);
   const [estado, setEstado] = useState('cargando');
+  const senalada = useAlarmaSenalada(estado === 'listo');
   const [error, setError] = useState(null);
   const [incidenteResolviendo, setIncidenteResolviendo] = useState(null);
   const [actualizandoId, setActualizandoId] = useState(null);
@@ -362,7 +364,7 @@ export function Continuidad() {
       >
         {incidentes.map((i) => (
           <Fragment key={i.id}>
-          <div className="panel-fila-alerta seguimiento-fila">
+          <div id={idDelRenglon(i.id)} className={claseDelRenglon('panel-fila-alerta seguimiento-fila', i.id, senalada)}>
             <div>
               <b>{i.paciente_nombre}</b>
               <span className="panel-mini">

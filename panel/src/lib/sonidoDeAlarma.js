@@ -7,8 +7,8 @@
    el que anotó el relevo al entrar con el código del Cliente: ese relevo ya está en el domicilio.
 
    CUÁNDO CALLA. En cuanto alguien toma la alarma o la resuelve. Una toma vencida es una alarma
-   que volvió, y vuelve a sonar. El Egreso sin relevo y la alarma de presencia no se toman: callan
-   cuando alguien los atiende, y la alarma de presencia también cuando se resuelve sola.
+   que volvió, y vuelve a sonar. La alarma de presencia se resuelve sola, cuando la situación
+   termina. El Egreso sin relevo no se toma: calla cuando alguien lo atiende.
 
    INSISTE CADA VEZ MÁS SEGUIDO. Cuanto más rato lleva abierta la alarma más vieja, menos espera
    entre un sonido y el siguiente. Los tres tiempos los decide cada Prestadora en la configuración
@@ -29,8 +29,8 @@ export const EGRESO_SIN_RELEVO = 'egreso_sin_relevo';
 /** El origen del Egreso sin relevo que no suena: el relevo entró y ya hay alguien en el domicilio. */
 export const ORIGEN_QUE_NO_SUENA = 'relevo_sin_nadie';
 
-/** La alarma de presencia suena, pero no se toma: se atiende, o se resuelve sola. */
-export const ALARMA_DE_PRESENCIA = 'alarma_de_presencia';
+/** La alarma de presencia: se toma, como las demás, y se resuelve sola. */
+export const ALARMA_DE_PRESENCIA = TIPOS_DE_ALARMA.ALARMA_DE_PRESENCIA;
 
 /** Las cinco clases de alarma que suenan. */
 export const ALARMAS_QUE_SUENAN = [
@@ -70,7 +70,7 @@ export function tiemposDelSonido(fila) {
  *   cada una una lista de filas con `id` y su momento de apertura (`iniciado_at`, `abierto_at`,
  *   `reportado_at`, `detectado_at` o `abierta_at`). De las emergencias suenan sólo las del relevo
  *   de emergencia; de los Egresos sin relevo, todos menos los que anotó el relevo al entrar; de las
- *   alarmas de presencia, las que siguen abiertas y nadie atendió.
+ *   alarmas de presencia, las que siguen abiertas.
  * @param {(tipo: string, id: string) => object|null} tomaDe La toma en pie de una alarma, o `null`.
  * @returns {{ tipo: string, id: string, desde: string }[]}
  */
@@ -81,14 +81,14 @@ export function alarmasQueSuenan({ incidentesRelevo = [], sinCubrir = [], emerge
     ...emergencias
       .filter((f) => f.relevo_de_emergencia === true)
       .map((f) => ({ tipo: TIPOS_DE_ALARMA.EMERGENCIA, id: f.id, desde: f.reportado_at })),
+    ...presencia
+      .filter((f) => !f.resuelta_at)
+      .map((f) => ({ tipo: ALARMA_DE_PRESENCIA, id: f.id, desde: f.abierta_at })),
   ];
   const egresos = egresosSinRelevo
     .filter((f) => f.id && !f.atendido_at && f.origen !== ORIGEN_QUE_NO_SUENA)
     .map((f) => ({ tipo: EGRESO_SIN_RELEVO, id: f.id, desde: f.detectado_at }));
-  const deLaPresencia = presencia
-    .filter((f) => f.id && !f.resuelta_at && !f.atendida_at)
-    .map((f) => ({ tipo: ALARMA_DE_PRESENCIA, id: f.id, desde: f.abierta_at }));
-  return [...todas.filter((a) => a.id && !tomaDe(a.tipo, a.id)), ...egresos, ...deLaPresencia];
+  return [...todas.filter((a) => a.id && !tomaDe(a.tipo, a.id)), ...egresos];
 }
 
 /** Cuántos minutos lleva abierta la alarma más vieja. Sin alarmas, `null`. */

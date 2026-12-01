@@ -15,7 +15,7 @@ import { claseBadgeTono, TONO } from '../../lib/tonos';
    todo lo que hace sonar el Panel, sacado de la misma lista que el sonido: si suena, acá se ve.
 
    Cada renglón dice qué alarma es, quién la está atendiendo y desde qué hora, y lleva a la sección
-   donde se atiende. Quién la tomó sale del mismo lugar que el botón «La tomo yo», con la misma regla
+   donde se atiende, con esa alarma abierta o marcada en su lista. Quién la tomó sale del mismo lugar que el botón «La tomo yo», con la misma regla
    de vencimiento: una toma vencida se dibuja como que nadie la está atendiendo. */
 
 const DESTINO = {
@@ -54,7 +54,7 @@ export function RenglonesDeAlarmas() {
   return alarmas.map((alarma) => {
     const toma = tomaDe(alarma.tipo, alarma.id, ahora);
     return (
-      <Link key={`${alarma.tipo}-${alarma.id}`} className="panel-fila-alerta" to={DESTINO[alarma.tipo]}>
+      <Link key={`${alarma.tipo}-${alarma.id}`} className="panel-fila-alerta" to={`${DESTINO[alarma.tipo]}?alarma=${alarma.id}`}>
         <div>
           <b>{t.alarmas[CLAVE_DEL_NOMBRE[alarma.tipo]]}</b>
           <span className="panel-mini">

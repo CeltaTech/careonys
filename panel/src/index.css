@@ -3126,3 +3126,11 @@ button.panel-kpi-card[aria-pressed='true'] {
     animation: none;
   }
 }
+/* La alarma que se tocó en un renglón de alarmas, marcada en su lista. */
+.panel-fila-senalada {
+  margin: 0 -8px;
+  padding-left: 8px;
+  padding-right: 8px;
+  border-radius: var(--radio-control);
+  background: var(--tono-critico-fondo);
+}

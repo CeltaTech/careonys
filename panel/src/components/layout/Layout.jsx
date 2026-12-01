@@ -583,7 +583,9 @@ export function Layout() {
           </div>
         </header>
         <AvisoDeInactividad />
-        <SonidoDeAlarmas suenan={alarmas.suenan} tiempos={alarmas.tiempos} ahora={alarmas.ahora} />
+        {alarmas.sonidoActivo && (
+          <SonidoDeAlarmas suenan={alarmas.suenan} tiempos={alarmas.tiempos} ahora={alarmas.ahora} />
+        )}
         <main className="panel-content" id="contenido-principal" tabIndex={-1}>
           {seccionActual && seccionActual.visibles.length > 1 && (
             <nav className="panel-subnav" aria-label={seccionActual.texto}>

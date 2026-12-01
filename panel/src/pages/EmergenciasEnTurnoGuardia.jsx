@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useLocale } from '../i18n/LocaleContext';
 import { Cabecera } from '../components/ui/Cabecera';
 import { llamarApiEmergencias } from '../lib/apiEmergencias';
@@ -43,6 +44,17 @@ export function EmergenciasEnTurnoGuardia() {
   const [seleccionada, setSeleccionada] = useState(null);
   const tomas = useAlarmasTomadas();
   const { recargar: recargarSinAtender } = useEmergenciasSinAtender();
+  const [parametros, setParametros] = useSearchParams();
+  const senalada = parametros.get('alarma');
+
+  // Una emergencia tocada en un renglón de alarmas llega con su número en la dirección: se abre su
+  // detalle directamente. Se quita el número para que cerrar el detalle no lo vuelva a abrir.
+  useEffect(() => {
+    if (estado !== 'listo' || !senalada) return;
+    const tocada = emergencias.find((e) => e.id === senalada);
+    if (tocada) setSeleccionada(tocada);
+    setParametros((p) => { p.delete('alarma'); return p; }, { replace: true });
+  }, [estado, senalada, emergencias, setParametros]);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');

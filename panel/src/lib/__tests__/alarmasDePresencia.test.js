@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-/* Las alarmas de presencia en el Panel: la lista y el botón «Atender». Con el sistema roto
-   —atender una ya atendida, mostrar una resuelta o filtrar por otra Prestadora— alguna de estas
-   pruebas falla. Datos inventados. */
+/* Las alarmas de presencia en el Panel: la lista. Con el sistema roto —esconder una abierta,
+   mostrar una resuelta o filtrar por otra Prestadora— alguna de estas pruebas falla. Datos
+   inventados. */
 
 const respuestas = new Map();
 const pedidos = [];
@@ -26,8 +26,7 @@ vi.mock('../supabaseClient', () => ({ supabase: { from: (tabla) => consulta(tabl
 
 import {
   CLASES_DE_ALARMA_DE_PRESENCIA,
-  atenderAlarmaDePresencia,
-  cargarAlarmasDePresenciaSinAtender,
+  cargarAlarmasDePresenciaAbiertas,
   filasDeLasAlarmas,
 } from '../alarmasDePresencia';
 
@@ -46,28 +45,13 @@ describe('las alarmas de presencia en el Panel', () => {
     expect(fila.pacientes_nombres).toEqual([]);
   });
 
-  it('la lista pide sólo las de esta Prestadora abiertas y sin atender', async () => {
+  it('la lista pide todas las abiertas de esta Prestadora, aunque alguien las haya tomado', async () => {
     pedidos.length = 0;
-    await cargarAlarmasDePresenciaSinAtender('p1');
+    await cargarAlarmasDePresenciaAbiertas('p1');
     const pedido = pedidos.find((p) => p.tabla === 'alarmas_de_presencia');
     expect(pedido.filtros).toContainEqual(['eq', 'prestadora_id', 'p1']);
     expect(pedido.filtros).toContainEqual(['is', 'resuelta_at', null]);
-    expect(pedido.filtros).toContainEqual(['is', 'atendida_at', null]);
-  });
-
-  it('atender anota quién y cuándo, y sólo si nadie la atendió antes', async () => {
-    pedidos.length = 0;
-    respuestas.set('alarmas_de_presencia', { data: [{ id: 'p1' }], error: null });
-    expect(await atenderAlarmaDePresencia('p1', 'u1')).toBe(true);
-    const pedido = pedidos.at(-1);
-    expect(pedido.cambios.atendida_por).toBe('u1');
-    expect(typeof pedido.cambios.atendida_at).toBe('string');
-    expect(pedido.filtros).toContainEqual(['is', 'atendida_at', null]);
-  });
-
-  it('si ya la había atendido otra persona, contesta que no', async () => {
-    respuestas.set('alarmas_de_presencia', { data: [], error: null });
-    expect(await atenderAlarmaDePresencia('p1', 'u1')).toBe(false);
+    expect(pedido.filtros.some(([, columna]) => columna === 'atendida_at')).toBe(false);
   });
 
   it('las clases son las tres que hace cumplir la base', () => {

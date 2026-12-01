@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
+import { claseDelRenglon, idDelRenglon, useAlarmaSenalada } from '../../hooks/useAlarmaSenalada';
 import { useAuth } from '../../context/AuthContext';
 import { useEmpresa } from '../../context/EmpresaContext';
 import { useConfirmarDestructivo } from '../../context/ConfirmacionContext';
@@ -57,6 +58,7 @@ export function TurnosGuardiaSinCubrirAbiertos() {
   const { t } = useLocale();
   const [abiertos, setAbiertos] = useState([]);
   const [estado, setEstado] = useState('cargando');
+  const senalada = useAlarmaSenalada(estado === 'listo');
   const [error, setError] = useState(null);
   const [cerrando, setCerrando] = useState(null);
   const [asignando, setAsignando] = useState(null);
@@ -141,7 +143,7 @@ export function TurnosGuardiaSinCubrirAbiertos() {
         mensajeVacio={t.continuidad.turnos_guardia_vacios_vacio}
       >
         {abiertos.map((i) => (
-          <div key={i.id} className="panel-fila-alerta seguimiento-fila">
+          <div key={i.id} id={idDelRenglon(i.id)} className={claseDelRenglon('panel-fila-alerta seguimiento-fila', i.id, senalada)}>
             <div>
               <b>
                 {i.turno_guardia ? `${i.turno_guardia.fecha} · ${i.turno_guardia.hora_inicio} – ${i.turno_guardia.hora_fin}` : '—'}

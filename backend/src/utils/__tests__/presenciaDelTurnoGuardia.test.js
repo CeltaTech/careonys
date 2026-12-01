@@ -33,6 +33,8 @@ const haceMinutos = (minutos) => new Date(AHORA.getTime() - minutos * 60_000).to
 let prestadora;
 let turnos;
 let abiertas;
+let salidas;
+let tomas;
 let llamadas;
 
 const baseFalsa = createServer((req, res) => {
@@ -47,6 +49,10 @@ const baseFalsa = createServer((req, res) => {
     if (clave === 'GET /rest/v1/prestadoras') filas = [prestadora];
     if (clave === 'GET /rest/v1/alarmas_de_presencia') filas = abiertas;
     if (clave === 'GET /rest/v1/turnos_guardia') filas = turnos;
+    if (clave === 'GET /rest/v1/salidas_con_el_paciente') filas = salidas;
+    if (clave === 'GET /rest/v1/alarmas_tomadas') filas = tomas;
+    if (clave === 'GET /rest/v1/configuracion_escalada_coordinador') filas = [{ minutos_insistencia_emergencia: 5, umbrales_premura: null }];
+    if (clave === 'PATCH /rest/v1/alarmas_de_presencia') filas = [{ id: url.searchParams.get('id')?.replace('eq.', '') }];
     if (clave === 'POST /rest/v1/alarmas_de_presencia') {
       const fila = JSON.parse(cuerpo);
       filas = [{ id: 'alarma-nueva', atendida_at: null, ultima_notificacion_at: null, veces_notificado: 0, ...fila }];
@@ -71,6 +77,8 @@ beforeEach(() => {
   prestadora = { ...CONFIG };
   turnos = [];
   abiertas = [];
+  salidas = [];
+  tomas = [];
   llamadas = [];
 });
 
@@ -143,6 +151,34 @@ describe('la vuelta de una Prestadora', () => {
     assert.ok(egreso);
     assert.equal(egreso.cuerpo.p_origen, 'aplicacion_cerrada');
     assert.equal(egreso.cuerpo.p_turno_guardia_id, TURNO);
+  });
+
+  describe('la salida con el Paciente excedida', () => {
+    const conLaSalidaExcedida = () => {
+      turnos = [{ id: TURNO, asistente_id: ASISTENTE, checkin_at: haceMinutos(300), ultima_senal_de_la_aplicacion_at: haceMinutos(1) }];
+      salidas = [{ id: 'salida-1', turno_guardia_id: TURNO, empezada_at: haceMinutos(150), terminada_at: null }];
+      abiertas = [{
+        id: 'alarma-salida', turno_guardia_id: TURNO, clase: CLASES_DE_ALARMA.SALIDA_EXCEDIDA,
+        abierta_at: haceMinutos(30), ultima_notificacion_at: haceMinutos(29), veces_notificado: 1,
+        atendida_at: haceMinutos(28),
+      }];
+    };
+    const insistio = () => llamadas.some((l) => l.clave === 'PATCH /rest/v1/alarmas_de_presencia' && l.cuerpo?.ultima_notificacion_at);
+
+    it('insiste mientras nadie la tomó, aunque alguien la haya atendido antes', async () => {
+      conLaSalidaExcedida();
+      await revisarLaPresencia(PRESTADORA, AHORA);
+      assert.equal(insistio(), true);
+    });
+
+    it('tomada, no insiste mientras dura la toma', async () => {
+      conLaSalidaExcedida();
+      tomas = [{ referencia_id: 'alarma-salida', tomada_at: haceMinutos(5), vence_at: new Date(AHORA.getTime() + 30 * 60_000).toISOString(), soltada_at: null }];
+      await revisarLaPresencia(PRESTADORA, AHORA);
+      assert.equal(insistio(), false);
+      const pregunta = llamadas.find((l) => l.clave === 'GET /rest/v1/alarmas_tomadas');
+      assert.equal(pregunta.url.searchParams.get('tipo'), 'eq.alarma_de_presencia');
+    });
   });
 
   it('con la aplicación abierta y sin controles no abre ninguna alarma', async () => {

@@ -3605,17 +3605,22 @@ export const INTERRUPTORES_DE_ALERTAS_TEMPRANAS = [
   'alerta_sin_confirmacion_activa',
 ];
 
+// El sonido de las alarmas en el Panel se enciende y se apaga igual que las alertas: un
+// interruptor que se guarda al tocarlo. Viaja con ellas porque se guarda en la misma fila y de la
+// misma forma. Apagado, el Panel no suena; las alarmas se siguen viendo igual.
+const INTERRUPTORES_DE_LA_CONFIGURACION = [...INTERRUPTORES_DE_ALERTAS_TEMPRANAS, 'sonido_de_alarma_activo'];
+
 panelConfiguracionRouter.get('/alertas-tempranas', async (req, res) => {
   const db = clienteDelPedido(req);
   const prestadoraId = await prestadoraVisibleOContestar(db, res);
   if (!prestadoraId) return;
   const { data, error } = await db
     .from('configuracion_escalada_coordinador')
-    .select([...INTERRUPTORES_DE_ALERTAS_TEMPRANAS, 'minutos_confirmacion_previa'].join(', '))
+    .select([...INTERRUPTORES_DE_LA_CONFIGURACION, 'minutos_confirmacion_previa'].join(', '))
     .maybeSingle();
   if (error) return responderError(res, error);
   // Sin fila rige lo de fábrica de cada columna, que es encendida, y el plazo de fábrica.
-  const alertas = Object.fromEntries(INTERRUPTORES_DE_ALERTAS_TEMPRANAS.map((campo) => [campo, data?.[campo] ?? true]));
+  const alertas = Object.fromEntries(INTERRUPTORES_DE_LA_CONFIGURACION.map((campo) => [campo, data?.[campo] ?? true]));
   res.json({
     alertas,
     minutos_confirmacion_previa: minutosDeConfirmacionPrevia(data),
@@ -3626,7 +3631,7 @@ panelConfiguracionRouter.get('/alertas-tempranas', async (req, res) => {
 panelConfiguracionRouter.patch('/alertas-tempranas', async (req, res) => {
   const cuerpo = req.body ?? {};
   const cambios = {};
-  for (const campo of INTERRUPTORES_DE_ALERTAS_TEMPRANAS) {
+  for (const campo of INTERRUPTORES_DE_LA_CONFIGURACION) {
     if (cuerpo[campo] === undefined) continue;
     if (typeof cuerpo[campo] !== 'boolean') {
       return responderError(res, new ErrorConMotivo('faltan_datos', `${campo} no es encendido ni apagado`));

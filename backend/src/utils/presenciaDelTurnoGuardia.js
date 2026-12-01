@@ -28,6 +28,8 @@ import { notificarCoordinador } from './whatsapp.js';
 import { zonaDeLaPrestadora } from './relojDeLaPrestadora.js';
 import { necesitaNotificar, sinCorreoAlInsistir } from './insistencia.js';
 import { intervaloDeEmergencia } from './umbralesPremura.js';
+import { tomadasAhora } from './tomasDeAlarma.js';
+import { TIPOS_DE_ALARMA } from './alarmasTomadas.js';
 import { anotarEgresoSinRelevo, ORIGENES_DEL_EGRESO } from './egresoSinRelevo.js';
 import { anotarElAviso, avisarAlTelefono, datosDeLosTurnosGuardia, unaPorUna } from './revisarNotificacionesCoordinador.js';
 
@@ -193,6 +195,8 @@ async function revisarCon(db, prestadoraId, ahora) {
   }
 
   const abiertaDe = new Map((abiertas ?? []).map((a) => [`${a.turno_guardia_id}:${a.clase}`, a]));
+  // De cuáles ya se hizo cargo alguien: una alarma tomada no insiste mientras dura la toma.
+  const tomadas = await tomadasAhora({ prestadoraId, tipo: TIPOS_DE_ALARMA.ALARMA_DE_PRESENCIA, ahora });
   const aResolver = [];
   const nuevas = [];
   const paraInsistir = [];
@@ -213,7 +217,7 @@ async function revisarCon(db, prestadoraId, ahora) {
       const abierta = abiertaDe.get(`${turno.id}:${clase}`);
       if (estado[clase] && !abierta) nuevas.push({ turno_guardia_id: turno.id, clase });
       else if (!estado[clase] && abierta) aResolver.push(abierta);
-      else if (estado[clase] && abierta && clase === CLASES_DE_ALARMA.SALIDA_EXCEDIDA && !abierta.atendida_at) paraInsistir.push(abierta);
+      else if (estado[clase] && abierta && clase === CLASES_DE_ALARMA.SALIDA_EXCEDIDA && !tomadas.has(abierta.id)) paraInsistir.push(abierta);
     }
   }
 

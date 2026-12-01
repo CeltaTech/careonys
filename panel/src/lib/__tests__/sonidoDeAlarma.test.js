@@ -62,16 +62,27 @@ describe('qué alarmas suenan', () => {
     expect(suenan.map((a) => a.id)).toEqual(['g1']);
   });
 
-  it('suena la alarma de presencia abierta y sin atender, y no se calla con una toma', () => {
-    const todoTomado = () => ({ tomada_por: 'x' });
+  it('suena la alarma de presencia abierta hasta que se resuelve, aunque alguien la haya atendido antes', () => {
     const suenan = alarmasQueSuenan({
       presencia: [
         { id: 'p1', abierta_at: '2026-11-29T10:30:00Z' },
         { id: 'p2', abierta_at: '2026-11-29T10:30:00Z', resuelta_at: '2026-11-29T10:35:00Z' },
         { id: 'p3', abierta_at: '2026-11-29T10:30:00Z', atendida_at: '2026-11-29T10:32:00Z' },
       ],
-    }, todoTomado);
-    expect(suenan).toEqual([{ tipo: ALARMA_DE_PRESENCIA, id: 'p1', desde: '2026-11-29T10:30:00Z' }]);
+    }, nadieLaTomo);
+    expect(suenan.map((a) => a.id)).toEqual(['p1', 'p3']);
+    expect(suenan[0]).toEqual({ tipo: ALARMA_DE_PRESENCIA, id: 'p1', desde: '2026-11-29T10:30:00Z' });
+  });
+
+  it('la alarma de presencia tomada calla mientras dura la toma', () => {
+    const tomadaP1 = (tipo, id) => (tipo === ALARMA_DE_PRESENCIA && id === 'p1' ? { tomada_por: 'x' } : null);
+    const suenan = alarmasQueSuenan({
+      presencia: [
+        { id: 'p1', abierta_at: '2026-11-29T10:30:00Z' },
+        { id: 'p2', abierta_at: '2026-11-29T10:31:00Z' },
+      ],
+    }, tomadaP1);
+    expect(suenan.map((a) => a.id)).toEqual(['p2']);
   });
 
   it('la alarma de presencia es una de las que suenan', () => {

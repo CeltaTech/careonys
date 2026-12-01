@@ -41,6 +41,8 @@ export const TIPOS_DE_ALARMA = {
   TURNO_GUARDIA_SIN_CUBRIR: 'incidente_turno_guardia_sin_cubrir',
   /** Una emergencia avisada desde un turno de guardia en curso. */
   EMERGENCIA: 'emergencia_turno_guardia',
+  /** La aplicación del Asistente cerrada, el teléfono fuera del domicilio o la salida excedida. */
+  ALARMA_DE_PRESENCIA: 'alarma_de_presencia',
 };
 
 export const TIPOS_DE_ALARMA_POSIBLES = Object.values(TIPOS_DE_ALARMA);

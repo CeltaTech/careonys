@@ -315,6 +315,18 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
             {error && <Alert variant="error">{error}</Alert>}
             {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
             <div className="molde-formgrid">
+              <div className="molde-ancho">
+                <FormField
+                  label={t.configuracion.relevo_sonido_activo}
+                  name="sonido_de_alarma_activo"
+                  type="checkbox"
+                  checked={alertas.sonido_de_alarma_activo === true}
+                  disabled={alertaGuardando !== null}
+                  onChange={(e) => cambiarAlerta('sonido_de_alarma_activo', e.target.checked)}
+                />
+              </div>
+            </div>
+            <div className="molde-formgrid">
               {CAMPOS_DEL_RELEVO.filter((campo) => esVisible(campo, form)).map((campo) => (
                 <Fragment key={campo.clave}>{campoDibujado(campo)}</Fragment>
               ))}

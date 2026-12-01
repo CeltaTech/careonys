@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
+import { claseDelRenglon, idDelRenglon, useAlarmaSenalada } from '../../hooks/useAlarmaSenalada';
 import { useAuth } from '../../context/AuthContext';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { EstadoLista } from '../layout/EstadoLista';
@@ -26,6 +27,7 @@ export function EgresosSinRelevo() {
   const prestadoraId = usePrestadoraActual();
   const [filas, setFilas] = useState([]);
   const [estado, setEstado] = useState('cargando');
+  const senalada = useAlarmaSenalada(estado === 'listo');
   const [error, setError] = useState(null);
   const [atendiendoId, setAtendiendoId] = useState(null);
   const [errorAlAtender, setErrorAlAtender] = useState(null);
@@ -74,7 +76,7 @@ export function EgresosSinRelevo() {
         mensajeVacio={te.egresos_vacio}
       >
         {filas.map((f) => (
-          <div key={f.id} className="panel-fila-alerta seguimiento-fila">
+          <div key={f.id} id={idDelRenglon(f.id)} className={claseDelRenglon('panel-fila-alerta seguimiento-fila', f.id, senalada)}>
             <div>
               <b>
                 {f.turno_guardia ? `${f.turno_guardia.fecha} · ${f.turno_guardia.hora_inicio} – ${f.turno_guardia.hora_fin}` : '—'}

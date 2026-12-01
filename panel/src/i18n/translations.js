@@ -85,7 +85,6 @@ export const T = {
     presencia: {
       titulo: 'Alarmas de presencia',
       vacio: 'No hay alarmas de presencia abiertas.',
-      ya_atendida: 'Atendida',
       col_asistente: 'Asistente',
       desde: 'Desde',
       col_clase: 'Alarma',
@@ -93,7 +92,6 @@ export const T = {
       clase_fuera_sin_aviso: 'Fuera del domicilio sin aviso',
       clase_salida_excedida: 'Salida con el Paciente excedida',
       clase_desconocida: 'Alarma de presencia',
-      atender: 'Atender',
     },
     // Las tres preferencias personales de quien mira la pantalla: en qué idioma la lee, con
     // qué colores la ve y cuánto aire hay entre las filas. Se guardan en el navegador, no en
@@ -603,6 +601,7 @@ export const T = {
       relevo_sonido_segundos_mas_rapido: 'Segundos entre sonidos de alarma al ritmo más rápido',
       relevo_segundos_invalidos: 'Ingrese un número entero de segundos mayor que cero.',
       relevo_sonido_mas_lento: 'Ingrese un número de segundos igual o menor que el del principio.',
+      relevo_sonido_activo: 'Sonido de alarma',
       relevo_revise_los_datos: 'Faltan datos en la configuración del relevo. Revise los campos marcados.',
       titulo: 'Configuración',
       seccion_prestadora: 'Prestadora',
@@ -3977,7 +3976,6 @@ export const T = {
     presencia: {
       titulo: 'Presence alarms',
       vacio: 'There are no open presence alarms.',
-      ya_atendida: 'Handled',
       col_asistente: 'Assistant',
       desde: 'Since',
       col_clase: 'Alarm',
@@ -3985,7 +3983,6 @@ export const T = {
       clase_fuera_sin_aviso: 'Away from the home without notice',
       clase_salida_excedida: 'Outing with the Patient overdue',
       clase_desconocida: 'Presence alarm',
-      atender: 'Handle',
     },
     preferencias: {
       idioma: 'Language',
@@ -4466,6 +4463,7 @@ export const T = {
       relevo_sonido_segundos_mas_rapido: 'Seconds between alarm sounds at the fastest rate',
       relevo_segundos_invalidos: 'Enter a whole number of seconds greater than zero.',
       relevo_sonido_mas_lento: 'Enter a number of seconds equal to or less than the one at the start.',
+      relevo_sonido_activo: 'Alarm sound',
       relevo_revise_los_datos: 'The replacement settings are missing data. Review the marked fields.',
       titulo: 'Settings',
       seccion_prestadora: 'Provider',
@@ -7811,7 +7809,6 @@ export const T = {
     presencia: {
       titulo: 'Alarmes de presença',
       vacio: 'Não há alarmes de presença abertos.',
-      ya_atendida: 'Atendido',
       col_asistente: 'Assistente',
       desde: 'Desde',
       col_clase: 'Alarme',
@@ -7819,7 +7816,6 @@ export const T = {
       clase_fuera_sin_aviso: 'Fora do domicílio sem aviso',
       clase_salida_excedida: 'Saída com o Paciente excedida',
       clase_desconocida: 'Alarme de presença',
-      atender: 'Atender',
     },
     preferencias: {
       idioma: 'Idioma',
@@ -8300,6 +8296,7 @@ export const T = {
       relevo_sonido_segundos_mas_rapido: 'Segundos entre sons de alarme no ritmo mais rápido',
       relevo_segundos_invalidos: 'Informe um número inteiro de segundos maior que zero.',
       relevo_sonido_mas_lento: 'Informe um número de segundos igual ou menor que o do início.',
+      relevo_sonido_activo: 'Som de alarme',
       relevo_revise_los_datos: 'Faltam dados na configuração da substituição. Revise os campos marcados.',
       titulo: 'Configuração',
       seccion_prestadora: 'Prestadora',

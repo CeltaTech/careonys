@@ -5,17 +5,16 @@
 //
 // Nadie la carga desde el Panel. La abre el backend en su vuelta de cada minuto, y la resuelve solo
 // cuando la situación termina: vuelve la señal, el teléfono vuelve al domicilio o la salida
-// termina. El Panel muestra en Continuidad las abiertas que nadie atendió.
+// termina. El Panel muestra en Continuidad todas las abiertas, hasta que se resuelven.
 //
-// Atenderla dice que una persona del Panel se hizo cargo, y calla el sonido. La base deja
-// atenderla una sola vez, y sólo al Coordinador del Servicio o a la administración.
+// Quien se hace cargo la toma, como las demás alarmas que suenan: tomarla no la cierra.
 
 import { supabase } from './supabaseClient';
 import { cargarPacientesDeTurnosGuardia, conPacientes } from './pacientesDeTurnoGuardia';
 import { FICHA_NOMBRE, conSusFichas } from './fichaDelPaciente';
 
 const TABLA = 'alarmas_de_presencia';
-const COLUMNAS = 'id, turno_guardia_id, clase, abierta_at, resuelta_at, atendida_at, veces_notificado';
+const COLUMNAS = 'id, turno_guardia_id, clase, abierta_at, resuelta_at, veces_notificado';
 
 /** Qué la abrió. Es la misma lista que hace cumplir la base; cada una tiene su texto. */
 export const CLASES_DE_ALARMA_DE_PRESENCIA = Object.freeze({
@@ -73,33 +72,17 @@ async function completar(alarmas) {
 }
 
 /**
- * Las alarmas de presencia abiertas que nadie atendió, de la más vieja a la más nueva. La
+ * Las alarmas de presencia abiertas, de la más vieja a la más nueva. La
  * protección por fila decide cuáles ve cada persona. Un error de la base se lanza tal cual: lo
  * traduce la pantalla.
  */
-export async function cargarAlarmasDePresenciaSinAtender(prestadoraId) {
+export async function cargarAlarmasDePresenciaAbiertas(prestadoraId) {
   const { data, error } = await supabase
     .from(TABLA)
     .select(COLUMNAS)
     .eq('prestadora_id', prestadoraId)
     .is('resuelta_at', null)
-    .is('atendida_at', null)
     .order('abierta_at', { ascending: true });
   if (error) throw error;
   return completar(data ?? []);
-}
-
-/**
- * Anota que una persona del Panel atendió la alarma de presencia. Si ya la había atendido otra, la
- * base no cambia ninguna fila y se devuelve `false`.
- */
-export async function atenderAlarmaDePresencia(id, usuarioId) {
-  const { data, error } = await supabase
-    .from(TABLA)
-    .update({ atendida_at: new Date().toISOString(), atendida_por: usuarioId })
-    .eq('id', id)
-    .is('atendida_at', null)
-    .select('id');
-  if (error) throw error;
-  return (data ?? []).length > 0;
 }

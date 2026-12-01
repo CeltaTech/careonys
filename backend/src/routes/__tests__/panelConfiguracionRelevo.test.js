@@ -311,7 +311,7 @@ describe('con el relevo confirmado, la escalada no lo deja incompleto', () => {
 });
 
 describe('las cinco alertas tempranas', () => {
-  it('sin fila, las cinco están encendidas', async () => {
+  it('sin fila, las cinco y el sonido están encendidos', async () => {
     guardado = null;
     const { estado, cuerpo } = await pedir('GET', '/alertas-tempranas');
     assert.equal(estado, 200);
@@ -321,7 +321,24 @@ describe('las cinco alertas tempranas', () => {
       alerta_llegada_tardia_activa: true,
       alerta_sin_aviso_ni_salida_activa: true,
       alerta_sin_confirmacion_activa: true,
+      sonido_de_alarma_activo: true,
     });
+  });
+
+  it('apagar el sonido guarda sólo eso, y queda auditado', async () => {
+    const { estado } = await pedir('PATCH', '/alertas-tempranas', { sonido_de_alarma_activo: false });
+    assert.equal(estado, 200);
+    const fila = unaFila(escrituras('configuracion_escalada_coordinador')[0]);
+    assert.equal(fila.sonido_de_alarma_activo, false);
+    assert.equal(Object.hasOwn(fila, 'alerta_aviso_telefonico_activa'), false);
+    const renglon = unaFila(escrituras('registro_actividad')[0]);
+    assert.deepEqual(renglon.campos_cambiados, ['sonido_de_alarma_activo']);
+  });
+
+  it('el sonido apagado se lee apagado', async () => {
+    guardado = { ...guardado, sonido_de_alarma_activo: false };
+    const { cuerpo } = await pedir('GET', '/alertas-tempranas');
+    assert.equal(cuerpo.alertas.sonido_de_alarma_activo, false);
   });
 
   it('se lee la apagada como apagada', async () => {

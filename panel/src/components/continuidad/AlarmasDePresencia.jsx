@@ -1,34 +1,36 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
-import { useAuth } from '../../context/AuthContext';
+import { claseDelRenglon, idDelRenglon, useAlarmaSenalada } from '../../hooks/useAlarmaSenalada';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
+import { useAlarmasTomadas } from '../../hooks/useAlarmasTomadas';
 import { EstadoLista } from '../layout/EstadoLista';
-import { Button } from '../ui/Button';
-import { Alert } from '../ui/Alert';
+import { LaTomoYo } from './LaTomoYo';
+import { TIPOS_DE_ALARMA } from '../../lib/alarmasTomadas';
 import { diaDelMomento, horaDelMomento } from '../../lib/horarios';
 import { textoDePacientes } from '../../lib/pacientesDeTurnoGuardia';
 import { mensajeDeError } from '../../lib/errores';
-import { atenderAlarmaDePresencia, cargarAlarmasDePresenciaSinAtender } from '../../lib/alarmasDePresencia';
+import { cargarAlarmasDePresenciaAbiertas } from '../../lib/alarmasDePresencia';
 import '../../pages/seguimientoDeTurnosGuardia.css';
 
-/* LAS ALARMAS DE PRESENCIA QUE NADIE ATENDIÓ
+/* LAS ALARMAS DE PRESENCIA ABIERTAS
 
    Durante el turno de guardia, la aplicación del Asistente estuvo cerrada demasiado tiempo, el
    teléfono quedó fuera del domicilio sin una Salida con el Paciente abierta, o la salida pasó su
    tiempo máximo. Lo abre el backend, que además le manda la alarma al Coordinador. Acá queda a la
-   vista hasta que una persona la atiende o la situación termina, y mientras tanto el Panel suena.
+   vista hasta que la situación termina, que es cuando el backend la resuelve. Quien se hace cargo
+   la toma, como las demás alarmas: el Panel calla mientras dura la toma, y si la toma vence con la
+   alarma abierta, vuelve a sonar.
 
    Trae y recarga sus propios datos, como la lista de Egresos sin relevo. */
 
 export function AlarmasDePresencia() {
   const { t } = useLocale();
-  const { usuario } = useAuth();
+  const tomas = useAlarmasTomadas();
   const prestadoraId = usePrestadoraActual();
   const [filas, setFilas] = useState([]);
   const [estado, setEstado] = useState('cargando');
+  const senalada = useAlarmaSenalada(estado === 'listo');
   const [error, setError] = useState(null);
-  const [atendiendoId, setAtendiendoId] = useState(null);
-  const [errorAlAtender, setErrorAlAtender] = useState(null);
   const te = t.continuidad;
   const tp = t.presencia;
 
@@ -37,7 +39,7 @@ export function AlarmasDePresencia() {
     setEstado('cargando');
     setError(null);
     try {
-      setFilas(await cargarAlarmasDePresenciaSinAtender(prestadoraId));
+      setFilas(await cargarAlarmasDePresenciaAbiertas(prestadoraId));
       setEstado('listo');
     } catch (e) {
       setError(mensajeDeError(e, t));
@@ -47,26 +49,11 @@ export function AlarmasDePresencia() {
 
   useEffect(() => { recargar(); }, [recargar]);
 
-  async function atender(fila) {
-    setAtendiendoId(fila.id);
-    setErrorAlAtender(null);
-    try {
-      const atendida = await atenderAlarmaDePresencia(fila.id, usuario?.id ?? null);
-      if (!atendida) setErrorAlAtender(tp.ya_atendida);
-      await recargar();
-    } catch (e) {
-      setErrorAlAtender(mensajeDeError(e, t));
-    } finally {
-      setAtendiendoId(null);
-    }
-  }
-
   return (
     <section className="panel-tarjeta">
       <div className="panel-tarjeta-titulo">
         <h2>{tp.titulo}</h2>
       </div>
-      {errorAlAtender && <Alert variant="error">{errorAlAtender}</Alert>}
       <EstadoLista
         estado={estado}
         error={error}
@@ -75,7 +62,7 @@ export function AlarmasDePresencia() {
         mensajeVacio={tp.vacio}
       >
         {filas.map((f) => (
-          <div key={f.id} className="panel-fila-alerta seguimiento-fila">
+          <div key={f.id} id={idDelRenglon(f.id)} className={claseDelRenglon('panel-fila-alerta seguimiento-fila', f.id, senalada)}>
             <div>
               <b>
                 {f.turno_guardia ? `${f.turno_guardia.fecha} · ${f.turno_guardia.hora_inicio} – ${f.turno_guardia.hora_fin}` : '—'}
@@ -92,9 +79,7 @@ export function AlarmasDePresencia() {
               </span>
             </div>
             <div className="seguimiento-acciones">
-              <Button onClick={() => atender(f)} disabled={atendiendoId === f.id}>
-                {tp.atender}
-              </Button>
+              <LaTomoYo tipo={TIPOS_DE_ALARMA.ALARMA_DE_PRESENCIA} referenciaId={f.id} {...tomas} />
             </div>
           </div>
         ))}

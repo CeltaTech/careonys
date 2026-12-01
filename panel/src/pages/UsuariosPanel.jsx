@@ -20,7 +20,6 @@ import { TurnosGuardiaQueTraban } from '../components/cuenta/TurnosGuardiaQueTra
 import '../styles/molde-paginas.css';
 import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
 import { fechaYHoraDelMomento } from '../lib/horarios';
-import { avisar } from '../lib/mensajeEmergente';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -263,7 +262,6 @@ function EditarUsuarioPanel({ usuario, otrosCoordinadores, onClose, onActualizad
   const [telefono, setTelefono] = useState(usuario.telefono || '');
   const [guardando, setGuardando] = useState(false);
   const [borrando, setBorrando] = useState(false);
-  const [quitandoToken, setQuitandoToken] = useState(false);
   const [error, setError] = useState(null);
   // Los turnos que no dejaron desactivar la cuenta, con qué hacer con cada uno.
   const [traban, setTraban] = useState(null);
@@ -337,26 +335,6 @@ function EditarUsuarioPanel({ usuario, otrosCoordinadores, onClose, onActualizad
     }
   }
 
-  /* Quien perdió el teléfono no puede entrar: el Administrador le quita el token y, al volver a
-     entrar, esa cuenta configura uno nuevo. Se cierran además sus sesiones abiertas. */
-  async function handleQuitarToken() {
-    const confirmado = await confirmarDestructivo({ texto: t.usuarios_panel.confirmar_quitar_token });
-    if (!confirmado) return;
-
-    setQuitandoToken(true);
-    setError(null);
-    try {
-      await llamarApi(`/${usuario.id}/quitar-token`, { method: 'POST' });
-      avisar(t.usuarios_panel.token_quitado);
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setQuitandoToken(false);
-    }
-  }
-
-  const ocupado = guardando || borrando || quitandoToken;
-
   return (
     <div className="panel-modal-fondo" onClick={onClose}>
       <div className="panel-modal" onClick={(e) => e.stopPropagation()} {...modal.props}>
@@ -379,16 +357,11 @@ function EditarUsuarioPanel({ usuario, otrosCoordinadores, onClose, onActualizad
           <AusenciasDelCoordinador usuario={usuario} otrosCoordinadores={otrosCoordinadores} />
         )}
         <div className="panel-modal-acciones">
-          <Button variant="secondary" onClick={handleDarDeBaja} disabled={ocupado}>
+          <Button variant="secondary" onClick={handleDarDeBaja} disabled={guardando || borrando}>
             {borrando ? t.comun.guardando : t.usuarios_panel.dar_de_baja}
           </Button>
-          {esCoordinador && (
-            <Button variant="secondary" onClick={handleQuitarToken} disabled={ocupado}>
-              {quitandoToken ? t.comun.guardando : t.usuarios_panel.quitar_token}
-            </Button>
-          )}
-          <Button variant="secondary" onClick={onClose} disabled={ocupado}>{t.comun.cancelar}</Button>
-          <Button onClick={handleGuardar} disabled={ocupado}>
+          <Button variant="secondary" onClick={onClose} disabled={guardando || borrando}>{t.comun.cancelar}</Button>
+          <Button onClick={handleGuardar} disabled={guardando || borrando}>
             {guardando ? t.comun.guardando : t.comun.guardar}
           </Button>
         </div>

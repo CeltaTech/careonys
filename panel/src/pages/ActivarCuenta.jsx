@@ -17,7 +17,7 @@ const MOTIVOS_SIN_REINTENTO = ['token_invalido', 'token_ya_usado', 'token_vencid
 
 // Donde el administrador de una Prestadora nueva elige su contraseña.
 //
-// Va afuera del Panel, al lado de la entrada y del segundo factor, porque quien llega acá
+// Va afuera del Panel, al lado de la entrada, porque quien llega acá
 // todavía no tiene con qué entrar: trae la llave que le llegó por correo, y esa llave es toda
 // su credencial. El backend la revisa en `/api/activar-cuenta/:prestadora`, que es la misma puerta que usan
 // las dos aplicaciones de teléfono: la llave no distingue rol, así que no hay una segunda.

@@ -296,22 +296,6 @@ a {
   text-align: center;
 }
 
-/* El token: el código QR para escanear y la clave para escribir a mano. La clave es larga y sin
-   espacios, así que se corta donde haga falta. */
-.token-qr {
-  display: block;
-  width: 200px;
-  height: 200px;
-  margin: 0.5rem auto 1rem;
-}
-
-.token-clave {
-  display: block;
-  font-family: monospace;
-  word-break: break-all;
-  margin-bottom: 1rem;
-}
-
 /* ---------- Layout general del panel ---------- */
 
 .panel-layout {

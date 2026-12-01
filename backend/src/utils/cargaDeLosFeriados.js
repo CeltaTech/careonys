@@ -1,6 +1,7 @@
 import { sinPrestadora } from '../db/connection.js';
 import { lasRegiones } from '../db/regiones.js';
 import { FERIADOS_DE_ARGENTINA } from '../config/feriadosDeArgentina.js';
+import { diaYHoraEnLaZona } from './relojDeLaPrestadora.js';
 
 /* La carga automática de los feriados de Argentina.
    ==========================================================================
@@ -56,10 +57,7 @@ function sumarDias(fecha, dias) {
 
 // El día de hoy en la zona horaria del país, como { anio, mes, dia }.
 export function hoyEnElPais(ahora = new Date(), zonaHoraria = CONFIGURACION.zonaHoraria) {
-  const texto = new Intl.DateTimeFormat('en-CA', {
-    timeZone: zonaHoraria, year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(ahora);
-  const [, anio, mes, dia] = texto.match(FECHA).map(Number);
+  const [, anio, mes, dia] = diaYHoraEnLaZona(ahora, zonaHoraria).dia.match(FECHA).map(Number);
   return { anio, mes, dia };
 }
 

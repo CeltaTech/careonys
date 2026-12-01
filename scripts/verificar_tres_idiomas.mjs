@@ -65,6 +65,7 @@ const esCajaFuerte = (nombre) => /^Exclusivo /i.test(nombre) || NO_SE_ABREN.has(
 const IGUALES_A_PROPOSITO = new Map([
   // Marcas de terceros: se escriben como el tercero las escribe, en todo idioma.
   ['WhatsApp', 'marca de un tercero'],
+  ['WhatsApp {telefono}', 'marca de un tercero seguida del teléfono'],
   ['Mercado Pago', 'marca de un tercero'],
   ['Stripe', 'marca de un tercero'],
   ['Modo', 'marca de un tercero'],

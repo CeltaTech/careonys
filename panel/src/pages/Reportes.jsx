@@ -7,6 +7,7 @@ import { Button } from '../components/ui/Button';
 import { Cabecera } from '../components/ui/Cabecera';
 import { mensajeDeError } from '../lib/errores';
 import { hoyISO, sumarDias } from '../lib/horarios';
+import { fechaVisible } from '../lib/fechaVisible';
 import {
   SIGNOS_VITALES,
   SIGNOS_VITALES_LEGADO,
@@ -26,8 +27,8 @@ import { AclaracionesDelReporte } from './reportes/AclaracionesDelReporte';
 const TOPE_FILAS = 300;
 
 
-export function Reportes() {
-  const { t } = useLocale();
+export function Reportes({ sinCabecera = false } = {}) {
+  const { t, locale } = useLocale();
   const prestadoraId = usePrestadoraActual();
   const [filas, setFilas] = useState([]);
   const [rangoDe, setRangoDe] = useState(() => () => null);
@@ -96,7 +97,7 @@ export function Reportes() {
 
   return (
     <div>
-      <Cabecera titulo={t.reportes.titulo} />
+      {!sinCabecera && <Cabecera titulo={t.reportes.titulo} />}
       <div className="molde-pila">
         <section className="panel-tarjeta tarjeta-desplazable">
           <div className="panel-tarjeta-titulo">
@@ -144,7 +145,7 @@ export function Reportes() {
                 <tbody>
                   {filasFiltradas.map((r) => (
                     <tr key={r.id} {...propsDeFilaQueAbre(() => setAbierto(abierto === r.id ? null : r.id))}>
-                      <td>{r.fecha}</td>
+                      <td>{fechaVisible(r.fecha, locale)}</td>
                       <td>
                         <b>{r.paciente_nombre}</b>
                       </td>
@@ -177,7 +178,7 @@ export function Reportes() {
 }
 
 function DetalleReporte({ reporte, rangoDe, onCerrar }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   if (!reporte) return null;
 
   const claves = SIGNOS_VITALES.filter((clave) => reporte.signos_vitales?.[clave]);
@@ -192,7 +193,7 @@ function DetalleReporte({ reporte, rangoDe, onCerrar }) {
         </Button>
       </div>
       <div className="panel-mini tarjeta-ficha-datos">
-        {reporte.fecha} · {reporte.paciente_nombre} · {reporte.asistente_nombre}
+        {fechaVisible(reporte.fecha, locale)} · {reporte.paciente_nombre} · {reporte.asistente_nombre}
       </div>
 
       <div className="panel-grilla panel-columnas-3">

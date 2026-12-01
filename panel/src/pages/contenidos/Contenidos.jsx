@@ -8,13 +8,13 @@ import { llamarApiContenidos } from '../../lib/apiContenidos';
 import { DESTINATARIOS_DE_CONTENIDOS } from '../../lib/destinatariosDeContenidos';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { Button } from '../../components/ui/Button';
-import { Alert } from '../../components/ui/Alert';
 import { Cabecera } from '../../components/ui/Cabecera';
 import { mensajeDeError } from '../../lib/errores';
 import { ContenidoDetalle } from './ContenidoDetalle';
 import '../../styles/molde-paginas.css';
 import '../tarjetas.css';
-import { propsDeFilaQueAbre } from '../../lib/filaQueAbre';
+import { Interruptor } from '../configuracion/Interruptor';
+import './contenidos.css';
 
 /* Contenidos.
    ==========================================================================
@@ -36,6 +36,7 @@ export function Contenidos() {
   const [error, setError] = useState(null);
   const [seleccionado, setSeleccionado] = useState(null);
   const [creandoNuevo, setCreandoNuevo] = useState(false);
+  const [idElegido, setIdElegido] = useState(null);
 
   const puedeEscribir = esAdminOSuperior(usuario?.rol) || puede('publicar_contenidos');
 
@@ -56,8 +57,21 @@ export function Contenidos() {
     recargar();
   }, [recargar]);
 
+  // La ficha de la derecha: la pieza que se tocó o, si todavía no se tocó ninguna, la primera.
+  const elegido = contenidos.find((c) => c.id === idElegido) ?? contenidos[0] ?? null;
+
+  // Guarda al tocar sólo lo que cambió; el backend completa el resto con lo guardado y vuelve a
+  // comprobar que una pieza publicada tenga destinatarios.
+  async function cambiar(contenido, cambio) {
+    const { contenido: guardado } = await llamarApiContenidos(`/${contenido.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(cambio),
+    });
+    setContenidos((actuales) => actuales.map((c) => (c.id === contenido.id ? { ...c, ...guardado } : c)));
+  }
+
   // Lo que el personal lee: lo publicado para él, en el orden de la lista. Quien no escribe recibe
-  // ya sólo esto; quien escribe recibe todo, y lo ve además en la tabla de abajo.
+  // ya sólo esto; quien escribe lo ve en el catálogo.
   const paraLeer = contenidos.filter((c) => c.publicado && c.destinatarios?.includes('personal'));
 
   // En el orden de la lista, que es el mismo en que el backend los guarda.
@@ -71,11 +85,10 @@ export function Contenidos() {
       <Cabecera titulo={t.contenidos.titulo}>
         {puedeEscribir && <Button onClick={() => setCreandoNuevo(true)}>{t.contenidos.nuevo}</Button>}
       </Cabecera>
-      {estado === 'error' && error && <Alert variant="error">{error}</Alert>}
 
       {/* El enlace lleva fuera del Panel: se abre aparte y sin dejarle a esa página ninguna vía de
           vuelta hacia acá. */}
-      {estado === 'listo' && paraLeer.length > 0 && (
+      {!puedeEscribir && estado === 'listo' && paraLeer.length > 0 && (
         <div className="molde-pila">
           {paraLeer.map((contenido) => (
             <article key={contenido.id} className="panel-tarjeta">
@@ -107,60 +120,94 @@ export function Contenidos() {
         </div>
       )}
 
+      {/* Quien escribe ve el catálogo entero a la izquierda y la ficha de la pieza elegida a la
+          derecha. Para quién es y si está publicada se guardan al tocarlos; el texto se cambia con
+          «Editar». */}
       {puedeEscribir && (
-      <section className="panel-tarjeta tarjeta-desplazable">
-        <div className="panel-tarjeta-titulo">
-          <h2>{t.contenidos.titulo}</h2>
-          {estado === 'listo' && <span className="panel-mini">{contenidos.length}</span>}
-        </div>
         <EstadoLista
           estado={estado}
           error={error}
           vacio={estado === 'listo' && contenidos.length === 0}
           recargar={recargar}
         >
-          <table className="panel-tabla">
-            <thead>
-              <tr>
-                <th>{t.contenidos.col_orden}</th>
-                <th>{t.contenidos.col_titulo}</th>
-                <th>{t.contenidos.col_destinatarios}</th>
-                <th>{t.contenidos.col_enlace}</th>
-                <th>{t.contenidos.col_publicado}</th>
-              </tr>
-            </thead>
-            <tbody>
+          <div className="contenidos-catalogo">
+            <ul className="contenidos-lista" aria-label={t.contenidos.titulo}>
               {contenidos.map((contenido) => (
-                <tr key={contenido.id} {...propsDeFilaQueAbre(() => setSeleccionado(contenido))}>
-                  <td>{contenido.orden}</td>
-                  <td>
-                    <b>{contenido.titulo}</b>
-                  </td>
-                  <td>{nombrarDestinatarios(contenido.destinatarios)}</td>
-                  <td className="tarjeta-enlace-del-contenido">
-                    {contenido.enlace_url ? (
-                      <a href={contenido.enlace_url} target="_blank" rel="noopener noreferrer">
-                        {contenido.enlace_url}
-                      </a>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td>
-                    <span className={claseBadge(contenido.publicado ? 'activo' : 'inactivo')}>
+                <li key={contenido.id}>
+                  <button
+                    type="button"
+                    className={`contenidos-item ${contenido.publicado ? 'contenidos-item-publicado' : ''} ${
+                      elegido?.id === contenido.id ? 'contenidos-item-elegido' : ''
+                    }`}
+                    aria-current={elegido?.id === contenido.id ? 'true' : undefined}
+                    onClick={() => setIdElegido(contenido.id)}
+                  >
+                    <span className="contenidos-item-titulo">{contenido.titulo}</span>
+                    <span className="contenidos-item-dato">{nombrarDestinatarios(contenido.destinatarios)}</span>
+                    <span className="contenidos-item-dato">
                       {contenido.publicado ? t.contenidos.publicado_si : t.contenidos.publicado_no}
                     </span>
-                  </td>
-                </tr>
+                  </button>
+                </li>
               ))}
-            </tbody>
-          </table>
+            </ul>
+
+            {elegido && (
+              <section className="config-tarjeta" aria-labelledby="contenidos-ficha-titulo">
+                <div className="contenidos-ficha-cabecera">
+                  <h2 id="contenidos-ficha-titulo">{elegido.titulo}</h2>
+                  <span className={claseBadge(elegido.publicado ? 'activo' : 'inactivo')}>
+                    {elegido.publicado ? t.contenidos.publicado_si : t.contenidos.publicado_no}
+                  </span>
+                </div>
+                <p className="contenidos-ficha-texto">{elegido.cuerpo}</p>
+                {elegido.enlace_url && (
+                  <p className="tarjeta-enlace-del-contenido">
+                    <a href={elegido.enlace_url} target="_blank" rel="noopener noreferrer">
+                      {elegido.enlace_url}
+                    </a>
+                  </p>
+                )}
+
+                <div className="contenidos-ficha-bloque">
+                  <h3>{t.contenidos.campo_destinatarios}</h3>
+                  {DESTINATARIOS_DE_CONTENIDOS.map((destinatario) => (
+                    <Interruptor
+                      key={destinatario}
+                      etiqueta={t.contenidos[`destinatario_${destinatario}`]}
+                      valor={elegido.destinatarios?.includes(destinatario)}
+                      guardar={(marcado) =>
+                        cambiar(elegido, {
+                          destinatarios: marcado
+                            ? [...(elegido.destinatarios || []), destinatario]
+                            : (elegido.destinatarios || []).filter((d) => d !== destinatario),
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+
+                <div className="contenidos-ficha-bloque">
+                  <Interruptor
+                    etiqueta={t.contenidos.campo_publicado}
+                    valor={elegido.publicado}
+                    guardar={(publicado) => cambiar(elegido, { publicado })}
+                  />
+                </div>
+
+                <div className="config-acciones">
+                  <Button variant="secondary" onClick={() => setSeleccionado(elegido)}>
+                    {t.comun.editar}
+                  </Button>
+                </div>
+              </section>
+            )}
+          </div>
         </EstadoLista>
-      </section>
       )}
 
-      {!puedeEscribir && estado !== 'listo' && (
-        <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar} />
+      {!puedeEscribir && (estado !== 'listo' || paraLeer.length === 0) && (
+        <EstadoLista estado={estado} error={error} vacio={estado === 'listo'} recargar={recargar} />
       )}
 
       {(seleccionado || creandoNuevo) && (

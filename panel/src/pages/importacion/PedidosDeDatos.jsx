@@ -5,6 +5,7 @@ import { mensajeDeError } from '../../lib/errores';
 import { con } from '../../lib/textos';
 import { mensajeDeModalidad } from '../../lib/modalidades';
 import { DIAS_SEMANA } from '../../lib/cronogramaDeGuardias';
+import { EstadoLista } from '../../components/layout/EstadoLista';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
@@ -34,7 +35,6 @@ export function PedidosDeDatos({ importacionId = null, soloSiHay = false }) {
   const [estado, setEstado] = useState('cargando');
   const [pedidos, setPedidos] = useState([]);
   const [error, setError] = useState(null);
-  const [guardado, setGuardado] = useState(false);
 
   const cargar = useCallback(async () => {
     setError(null);
@@ -56,7 +56,6 @@ export function PedidosDeDatos({ importacionId = null, soloSiHay = false }) {
   }, [cargar]);
 
   function alResponder() {
-    setGuardado(true);
     cargar();
   }
 
@@ -69,12 +68,13 @@ export function PedidosDeDatos({ importacionId = null, soloSiHay = false }) {
         {estado === 'listo' && pedidos.length > 0 && <span className="panel-mini">{pedidos.length}</span>}
       </div>
 
-      {estado === 'cargando' && <p>{textos.cargando}</p>}
-      {estado === 'error' && <Alert variant="error">{error}</Alert>}
-      {estado === 'listo' && pedidos.length === 0 && (
-        <Alert variant={guardado ? 'success' : 'info'}>{textos.vacio}</Alert>
-      )}
-      {estado === 'listo' && pedidos.length > 0 && (
+      <EstadoLista
+        estado={estado}
+        error={error}
+        recargar={cargar}
+        vacio={estado === 'listo' && pedidos.length === 0}
+        mensajeVacio={textos.vacio}
+      >
         <div className="molde-pila">
           {pedidos.map((pedido) => (
             PEDIDOS_CON_RESPUESTA_PROPIA.has(pedido.dato) ? (
@@ -87,7 +87,7 @@ export function PedidosDeDatos({ importacionId = null, soloSiHay = false }) {
             )
           ))}
         </div>
-      )}
+      </EstadoLista>
     </section>
   );
 }

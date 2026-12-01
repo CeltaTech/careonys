@@ -4,6 +4,7 @@ import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { fechaYHoraDelMomento } from '../../lib/horarios';
 import { traerAccesosDeEmergencia } from '../../lib/accesoDeEmergencia';
+import '../administracion.css';
 
 /* LOS ACCESOS DE EMERGENCIA QUE SE ABRIERON: quién, a qué Paciente, por qué y cuánto duró. La
    administración los revisa como se revisa el «break the glass» de Epic. Ver la lista queda
@@ -36,7 +37,7 @@ export function AccesosDeEmergencia() {
         {estado === 'listo' && <span className="panel-mini">{accesos.length}</span>}
       </div>
       <EstadoLista estado={estado} error={error} recargar={recargar} vacio={estado === 'listo' && accesos.length === 0}>
-        <table className="panel-tabla">
+        <table className="panel-tabla adm-tabla">
           <thead>
             <tr>
               <th>{t.clientes.accesos_salud.col_persona}</th>

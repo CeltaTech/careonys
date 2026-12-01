@@ -1,47 +1,206 @@
-/* Bandeja de Comunicación: filtros arriba de la lista, marcas de cada conversación y el cuadro
-   para escribir con el mismo casillero que el resto de los formularios. */
+/* Bandeja de Comunicación: filtros a la derecha del título, encabezado que ordena y una fila por
+   conversación que se abre en el lugar, con su hilo debajo. */
 
-.comunicacion-filtros {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 4px 4px 10px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--borde-card);
-  font-size: 12px;
-}
-
-.comunicacion-filtros select {
-  width: 100%;
-  border: 1px solid var(--borde-card);
-  border-radius: var(--radio-control);
-  padding: 8px;
-  font-family: inherit;
-  font-size: 12px;
-  background: var(--superficie);
-  color: var(--texto-principal);
-}
-
-.comunicacion-renglones {
-  max-height: 600px;
-  overflow-y: auto;
-}
-
-.comunicacion-insignias {
+.comunicacion-controles {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 6px;
+  align-items: center;
+  gap: 10px;
 }
 
-.panel-tarjeta-titulo .comunicacion-insignias {
-  margin-top: 0;
+.comunicacion-segmentos {
+  display: flex;
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-control);
+  overflow: hidden;
+  background: var(--superficie);
 }
 
-.molde-renglon .comunicacion-previa {
+.comunicacion-segmento {
+  border: 0;
+  background: none;
+  padding: 7px 13px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-secundario);
+  cursor: pointer;
+}
+
+.comunicacion-segmento + .comunicacion-segmento {
+  border-left: 1px solid var(--borde-card);
+}
+
+.comunicacion-segmento-activo {
+  background: var(--superficie-hundida);
+  color: var(--texto-titulo);
+}
+
+.comunicacion-canales {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.comunicacion-canal {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-control);
+  background: var(--superficie);
+  padding: 6px 11px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-secundario);
+  cursor: pointer;
+}
+
+.comunicacion-canal-activo {
+  border-color: var(--accion);
+  color: var(--texto-titulo);
+}
+
+.comunicacion-contador {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--superficie-hundida);
+  font-size: 11px;
+  text-align: center;
+}
+
+.comunicacion-canal-activo .comunicacion-contador {
+  background: var(--accion);
+  color: var(--superficie);
+}
+
+.comunicacion-bandeja {
+  padding: 0;
+  overflow: hidden;
+}
+
+.comunicacion-encabezado,
+.comunicacion-resumen {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px;
+  min-width: 0;
+}
+
+.comunicacion-encabezado {
+  background: var(--superficie-hundida);
+  border-bottom: 1px solid var(--borde-card);
+}
+
+.comunicacion-encabezado button {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--texto-secundario);
+  cursor: pointer;
+}
+
+.comunicacion-col-fecha {
+  width: 132px;
+  flex-shrink: 0;
+}
+
+.comunicacion-col-canal {
+  width: 112px;
+  flex-shrink: 0;
+}
+
+.comunicacion-col-titulo {
+  flex: 1;
+  min-width: 0;
+}
+
+.comunicacion-col-espera {
+  width: 150px;
+  flex-shrink: 0;
+}
+
+.comunicacion-fila {
+  border-bottom: 1px solid var(--borde-card);
+  border-left: 3px solid transparent;
+}
+
+.comunicacion-fila:last-child {
+  border-bottom: 0;
+}
+
+/* El estado va en una línea fina: la fila no se pinta entera. */
+.comunicacion-fila-atencion {
+  border-left-color: var(--naranja-alerta);
+}
+
+.comunicacion-fila-abierta {
+  background: var(--superficie-hover);
+}
+
+.comunicacion-resumen {
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-family: inherit;
+  color: var(--texto-principal);
+  cursor: pointer;
+}
+
+.comunicacion-resumen:hover {
+  background: var(--superficie-hover);
+}
+
+.comunicacion-resumen .comunicacion-col-fecha {
+  font-size: 11.5px;
+  color: var(--texto-secundario);
+}
+
+.comunicacion-resumen .comunicacion-col-titulo b {
+  display: block;
+  font-size: 12.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.comunicacion-sin-leer {
+  display: inline-block;
+  margin-left: 7px;
+  background: var(--accion);
+  color: var(--superficie);
+}
+
+.comunicacion-previa {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--texto-secundario);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comunicacion-resumen .comunicacion-col-espera {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--naranja-alerta);
+}
+
+.comunicacion-hilo {
+  padding: 0 14px 14px 270px;
+  min-width: 0;
 }
 
 .comunicacion-hilo .panel-chat-envio textarea {
@@ -52,4 +211,31 @@
   font-size: 12px;
   background: var(--superficie);
   color: var(--texto-principal);
+}
+
+/* En el teléfono la fila se apila: fecha y canal arriba, la conversación debajo. */
+@media (max-width: 720px) {
+  .comunicacion-encabezado {
+    display: none;
+  }
+
+  .comunicacion-resumen {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .comunicacion-resumen .comunicacion-col-fecha,
+  .comunicacion-resumen .comunicacion-col-canal,
+  .comunicacion-resumen .comunicacion-col-espera {
+    width: auto;
+  }
+
+  .comunicacion-resumen .comunicacion-col-titulo {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .comunicacion-hilo {
+    padding: 0 14px 14px;
+  }
 }

@@ -52,6 +52,8 @@ import {
 } from '../../lib/agendaTurnosGuardia';
 import { diaEnQueTermina, horaCorta, textoDeLaDuracion, textoDelDia, textoDelHorario } from '../../lib/horarioDeTurnoGuardia';
 import { con } from '../../lib/textos';
+import { coberturaPorDia, horasDeLaSemanaPorAsistente, horasParaMostrar } from './semanaDeGuardias';
+import './guardias.css';
 
 const HORAS_DEL_DIA = 24;
 const DIAS_DE_LA_SEMANA = 7;
@@ -274,6 +276,20 @@ export function GrillaTurnosGuardia({
 
   const huecosPorDia = useMemo(
     () => sinCubrirPorDia(visibles, diasVisibles),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visibles, claveDias],
+  );
+
+  // En la semana por Asistente, las horas de guardia de cada uno al lado del nombre.
+  const horasPorAsistente = useMemo(
+    () => (vistaActiva === 'asistente' && zoomActivo === 'semana' ? horasDeLaSemanaPorAsistente(visibles, diasVisibles) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visibles, vistaActiva, zoomActivo, claveDias],
+  );
+
+  // Al pie de cada día, cuántos turnos de guardia tienen a alguien sobre cuántos hay.
+  const coberturaDeCadaDia = useMemo(
+    () => coberturaPorDia(visibles, diasVisibles),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [visibles, claveDias],
   );
@@ -723,6 +739,11 @@ export function GrillaTurnosGuardia({
     return (
       <div className={`grilla-fila-titulo${fila.hueco ? ' grilla-fila-titulo-hueco' : ''}`} style={estilo}>
         <span>{fila.nombre}</span>
+        {horasPorAsistente && !fila.hueco && (
+          <span className="guardias-horas-semana" title={t.guardias_v2.horas_semana_titulo}>
+            {con(t.guardias_v2.horas_semana, { horas: horasParaMostrar(horasPorAsistente.get(fila.id)) })}
+          </span>
+        )}
         {fila.hueco && fila.cantidad > 0 && (
           <span className="grilla-cantidad" title={etiqueta} aria-label={etiqueta}>
             {fila.cantidad}
@@ -801,7 +822,7 @@ export function GrillaTurnosGuardia({
                     return (
                       <div
                         key={clave}
-                        className={`grilla-celda${celdaDestino === clave ? ' grilla-celda-destino' : ''}`}
+                        className={`grilla-celda${fila.hueco ? ' guardias-celda-sin-cubrir' : ''}${celdaDestino === clave ? ' grilla-celda-destino' : ''}`}
                         {...propiedadesDeDestino(fila, { fecha }, clave)}
                       >
                         {(porCelda.get(clave) ?? []).map(({ turno_guardia, tramo }) =>
@@ -816,6 +837,25 @@ export function GrillaTurnosGuardia({
                   })}
                 </Fragment>
               ))}
+
+          {zoomActivo !== 'linea' && (
+            <>
+              <div className="grilla-fila-titulo guardias-pie-titulo">{t.guardias_v2.cobertura_titulo}</div>
+              {diasVisibles.map((fecha) => {
+                const { cubiertos, total } = coberturaDeCadaDia[fecha] ?? { cubiertos: 0, total: 0 };
+                return (
+                  <div
+                    key={`cobertura__${fecha}`}
+                    className="guardias-pie-cobertura"
+                    data-completa={total > 0 && cubiertos === total ? 'si' : 'no'}
+                    title={con(t.guardias_v2.cobertura_dia_titulo, { cubiertos, total })}
+                  >
+                    {con(t.guardias_v2.cobertura_dia, { cubiertos, total })}
+                  </div>
+                );
+              })}
+            </>
+          )}
         </div>
       </div>
     </>

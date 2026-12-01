@@ -35,10 +35,11 @@ import { LotesImportados } from './importacion/LotesImportados';
 import { ListaDeAdvertencias } from './importacion/ListaDeAdvertencias';
 import '../styles/molde-paginas.css';
 import './importacion.css';
+import './administracion.css';
 
 export function Importacion() {
   const modal = useModalAccesible(() => setConfirmandoRechazo(false));
-  const modalCarga = useModalAccesible(() => setEligiendoCarga(false));
+  const modalCarga = useModalAccesible(() => { if (!abriendoLote) setEligiendoCarga(false); });
   const { t, locale } = useLocale();
   const { usuario } = useAuth();
   const { puede, cargado } = usePermisos();
@@ -59,6 +60,8 @@ export function Importacion() {
   const [intentado, setIntentado] = useState(false);
   const [paso, setPaso] = useState(1);
   const [cargando, setCargando] = useState(false);
+  // Qué operación de la revisión está corriendo: conformar o rechazar. Cada botón dice la suya.
+  const [operacion, setOperacion] = useState(null);
   const [error, setError] = useState(null);
 
   const [analisis, setAnalisis] = useState(null);
@@ -217,6 +220,7 @@ export function Importacion() {
 
   async function handleConformar() {
     setCargando(true);
+    setOperacion('conformar');
     setError(null);
     try {
       await llamarApi(`/conformar/${resultado.importacionId}`, { method: 'POST' });
@@ -225,12 +229,14 @@ export function Importacion() {
       setError(mensajeDeError(err, t));
     } finally {
       setCargando(false);
+      setOperacion(null);
     }
   }
 
   async function handleRechazar() {
     setConfirmandoRechazo(false);
     setCargando(true);
+    setOperacion('rechazar');
     setError(null);
     try {
       await llamarApi(`/rechazar/${resultado.importacionId}`, { method: 'POST' });
@@ -239,6 +245,7 @@ export function Importacion() {
       setError(mensajeDeError(err, t));
     } finally {
       setCargando(false);
+      setOperacion(null);
     }
   }
 
@@ -456,7 +463,7 @@ export function Importacion() {
 
           {!revisionFinal && (
             <div className="importacion-desplazable">
-              <table className="panel-tabla">
+              <table className="panel-tabla adm-tabla">
                 <thead>
                   <tr>
                     {revision.lote.tipo === 'asistente' ? (
@@ -509,10 +516,10 @@ export function Importacion() {
             {!revisionFinal && !loteDeServicios && (
               <>
                 <Button variant="secondary" onClick={() => setConfirmandoRechazo(true)} disabled={cargando}>
-                  {cargando ? t.importacion.rechazando : t.importacion.rechazar}
+                  {operacion === 'rechazar' ? t.importacion.rechazando : t.importacion.rechazar}
                 </Button>
                 <Button onClick={handleConformar} disabled={cargando}>
-                  {cargando ? t.importacion.conformando : t.importacion.conformar}
+                  {operacion === 'conformar' ? t.importacion.conformando : t.importacion.conformar}
                 </Button>
               </>
             )}
@@ -531,7 +538,7 @@ export function Importacion() {
                     {t.comun.cancelar}
                   </Button>
                   <Button onClick={handleRechazar} disabled={cargando}>
-                    {cargando ? t.importacion.rechazando : t.importacion.rechazar}
+                    {operacion === 'rechazar' ? t.importacion.rechazando : t.importacion.rechazar}
                   </Button>
                 </div>
               </div>
@@ -541,7 +548,7 @@ export function Importacion() {
       )}
 
       {eligiendoCarga && (
-        <div className="panel-modal-fondo" onClick={() => setEligiendoCarga(false)}>
+        <div className="panel-modal-fondo" onClick={() => { if (!abriendoLote) setEligiendoCarga(false); }}>
           <div className="panel-modal" onClick={(e) => e.stopPropagation()} {...modalCarga.props}>
             <h2 id={modalCarga.idTitulo}>{t.importacion.uno_por_uno.boton}</h2>
             <div className="panel-modal-acciones">

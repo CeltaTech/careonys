@@ -8,6 +8,7 @@ import { EstadoLista } from '../../components/layout/EstadoLista';
 import { Estrellas } from '../../components/ui/Estrellas';
 import { Button } from '../../components/ui/Button';
 import { Alert } from '../../components/ui/Alert';
+import { fechaVisible } from '../../lib/fechaVisible';
 import '../tarjetas.css';
 
 /* Lo que los Clientes dijeron de este Asistente.
@@ -118,7 +119,7 @@ export function EvaluacionesTab({ asistente, esAdmin = false }) {
           <tbody>
             {filas.map((c) => (
               <tr key={c.id}>
-                <td>{new Date(c.created_at).toLocaleDateString(locale)}</td>
+                <td>{fechaVisible(c.created_at, locale)}</td>
                 <td>
                   <Estrellas cantidad={c.estrellas} />
                 </td>

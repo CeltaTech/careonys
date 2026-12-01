@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useLocale } from '../i18n/LocaleContext';
+import { traducirValor } from '../i18n/valores';
 import { supabase } from '../lib/supabaseClient';
-import { useFiltros } from '../hooks/useFiltros';
+import { useVistaRecordada } from '../hooks/useVistaRecordada';
 import { useCatalogoDeLugares } from '../hooks/useCatalogoDeLugares';
 import { clientesConSuLocalidad, filtrarClientes, localidadesConClientes } from '../lib/clientesPorLocalidad';
 import { textoDePacientes } from '../lib/pacientesDeTurnoGuardia';
@@ -17,6 +18,8 @@ import { useModalidades } from '../context/ModalidadesContext';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { Cabecera } from '../components/ui/Cabecera';
 import { mensajeDeError } from '../lib/errores';
+import { fechaVisible } from '../lib/fechaVisible';
+import { FichaDelCliente } from './clientes/FichaDelCliente';
 import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
 import './listadosMaqueta.css';
 import { conSusFichas, fichaCon } from '../lib/fichaDelPaciente';
@@ -32,6 +35,8 @@ export function Clientes() {
   const { t, locale } = useLocale();
   const prestadoraId = usePrestadoraActual();
   const navigate = useNavigate();
+  // La dirección de un Cliente abre su ficha a la derecha de la lista.
+  const { id: idAbierto } = useParams();
   const { usuario } = useAuth();
   const { tieneModalidad } = useModalidades();
   const verServicios = tieneModalidad(MODALIDAD.DIRECTA);
@@ -41,7 +46,8 @@ export function Clientes() {
   const [accesos, setAccesos] = useState([]);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const { f, set, limpiar, hayFiltros } = useFiltros({ busqueda: '', lugar: '' });
+  // Lo que cada persona dejó filtrado vuelve la próxima vez que entra.
+  const { f, set, limpiar, hayFiltros } = useVistaRecordada('clientes', { busqueda: '', lugar: '' });
   // Los nombres de las localidades salen del catálogo y no del Paciente: lo guardado es cuál
   // lugar, y corregir una vez cómo se llama lo corrige en cada Paciente que lo nombra.
   const catalogo = useCatalogoDeLugares();
@@ -113,7 +119,7 @@ export function Clientes() {
   const tl = t.clientes.listado;
   const ti = t.intermediacion;
   const abrirFichaDelCliente = (fam) => navigate(`/clientes/${fam.id}`);
-  const fecha = (dia) => (dia ? new Date(`${dia}T00:00:00`).toLocaleDateString(locale) : '—');
+  const fecha = (dia) => (dia ? fechaVisible(dia, locale) : '—');
 
   const ESTADOS = {
     activo: { clase: claseBadge('vigente'), texto: tl.estado_activa },
@@ -128,7 +134,8 @@ export function Clientes() {
     <div className="listado-maqueta">
       <Cabecera titulo={t.clientes.titulo} />
 
-      <section className="panel-tarjeta">
+      <div className={`lista-ficha ${idAbierto ? 'lista-ficha-abierta' : ''}`}>
+      <section className="panel-tarjeta listado-maqueta lista-ficha-lista">
         <div className="panel-filtros">
           <input
             type="text"
@@ -161,11 +168,11 @@ export function Clientes() {
               <thead>
                 <tr>
                   <th>{tl.col_cliente}</th>
-                  <th>{tl.col_paciente}</th>
-                  {verServicios && <th>{tl.col_servicios}</th>}
-                  {verMatch && <th>{t.configuracion.modalidades_intermediacion}</th>}
-                  {verMatch && <th>{ti.col_monto}</th>}
-                  {verMatch && <th>{ti.col_proximo_cobro}</th>}
+                  <th className="lista-ficha-extra">{tl.col_paciente}</th>
+                  {verServicios && <th className="lista-ficha-extra">{tl.col_servicios}</th>}
+                  {verMatch && <th className="lista-ficha-extra">{t.configuracion.modalidades_intermediacion}</th>}
+                  {verMatch && <th className="lista-ficha-extra">{ti.col_monto}</th>}
+                  {verMatch && <th className="lista-ficha-extra">{ti.col_proximo_cobro}</th>}
                   <th>{tl.col_estado}</th>
                 </tr>
               </thead>
@@ -175,22 +182,33 @@ export function Clientes() {
                   const propios = serviciosPorCliente.get(fam.id) ?? [];
                   const deMatch = accesosPorCliente.get(fam.id) ?? [];
                   const estadoFam = ESTADOS[estadoDelCliente(propios, deMatch)];
+                  const textoPacientes = textoDePacientes(nombres, t.turnos_guardia.pacientes_y_mas);
+                  const abierto = fam.id === idAbierto;
+                  const fila = propsDeFilaQueAbre(() => abrirFichaDelCliente(fam));
                   return (
-                    <tr key={fam.id} {...propsDeFilaQueAbre(() => abrirFichaDelCliente(fam))}>
-                      <td><strong>{fam.personas?.nombre_visible || '—'}</strong></td>
-                      <td>{textoDePacientes(nombres, t.turnos_guardia.pacientes_y_mas)}</td>
-                      {verServicios && <td>{propios.length}</td>}
+                    <tr
+                      key={fam.id}
+                      {...fila}
+                      className={`${fila.className} ${abierto ? 'listado-fila-elegida' : ''}`}
+                      aria-current={abierto ? 'true' : undefined}
+                    >
+                      <td>
+                        <strong>{fam.personas?.nombre_visible || '—'}</strong>
+                        <div className="panel-mini lista-ficha-solo-angosta">{textoPacientes}</div>
+                      </td>
+                      <td className="lista-ficha-extra">{textoPacientes}</td>
+                      {verServicios && <td className="lista-ficha-extra">{propios.length}</td>}
                       {verMatch && (
-                        <td>
+                        <td className="lista-ficha-extra">
                           {renglones(deMatch, (acceso) => (
-                            <span className={claseBadge(acceso.estado)}>{ti[`estado_${acceso.estado}`] || acceso.estado}</span>
+                            <span className={claseBadge(acceso.estado)}>{traducirValor(ti, `estado_${acceso.estado}`)}</span>
                           ))}
                         </td>
                       )}
                       {verMatch && (
-                        <td>{renglones(deMatch, (acceso) => formatearImporte(acceso.importe, acceso.moneda, locale))}</td>
+                        <td className="lista-ficha-extra">{renglones(deMatch, (acceso) => formatearImporte(acceso.importe, acceso.moneda, locale))}</td>
                       )}
-                      {verMatch && <td>{renglones(deMatch, (acceso) => fecha(acceso.proximo_cobro))}</td>}
+                      {verMatch && <td className="lista-ficha-extra">{renglones(deMatch, (acceso) => fecha(acceso.proximo_cobro))}</td>}
                       <td>{estadoFam ? <span className={estadoFam.clase}>{estadoFam.texto}</span> : '—'}</td>
                     </tr>
                   );
@@ -200,6 +218,8 @@ export function Clientes() {
           </div>
         </EstadoLista>
       </section>
+      {idAbierto && <FichaDelCliente key={idAbierto} id={idAbierto} onCerrar={() => navigate('/clientes')} />}
+      </div>
     </div>
   );
 }

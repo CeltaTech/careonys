@@ -77,8 +77,8 @@ function tabla(solicitudes, enCurso = null) {
 describe('TablaDeSolicitudes', () => {
   it('marca la vencida con el tono de lo que está mal y la próxima con el de lo que falta mirar', () => {
     const html = tabla([vencida, porVencer]);
-    expect(html).toContain('badge badge-critico">Vencida');
-    expect(html).toContain('badge badge-atencion">Por vencer');
+    expect(html).toContain('adm-estado adm-estado-critico">Vencida');
+    expect(html).toContain('adm-estado adm-estado-atencion">Por vencer');
     expect(html).toContain('Ana Prueba');
   });
 

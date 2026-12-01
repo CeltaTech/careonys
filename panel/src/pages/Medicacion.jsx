@@ -12,6 +12,7 @@ import { Alert } from '../components/ui/Alert';
 import { Cabecera } from '../components/ui/Cabecera';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { mensajeDeError } from '../lib/errores';
+import { fechaVisible } from '../lib/fechaVisible';
 import '../styles/molde-paginas.css';
 
 const llamarApi = llamadorDe('/medicacion');
@@ -19,8 +20,8 @@ const llamarApi = llamadorDe('/medicacion');
 // La clave fija del único rechazo que no se escribe: la vía que nadie asignado puede dar.
 const MOTIVO_VIA = 'ningun_asignado_puede_dar_la_via';
 
-export function Medicacion() {
-  const { t } = useLocale();
+export function Medicacion({ sinCabecera = false } = {}) {
+  const { t, locale } = useLocale();
   const prestadoraId = usePrestadoraActual();
   const { verificarAntesDeActivar } = useAdvertenciaLegal();
   const [pendientes, setPendientes] = useState([]);
@@ -124,7 +125,7 @@ export function Medicacion() {
 
   return (
     <div>
-      <Cabecera titulo={t.medicacion.titulo} />
+      {!sinCabecera && <Cabecera titulo={t.medicacion.titulo} />}
       {estado === 'listo' && error && <Alert variant="error">{error}</Alert>}
       <input ref={elegirArchivo} type="file" accept="application/pdf,image/*" hidden onChange={documentoElegido} />
 
@@ -160,7 +161,8 @@ export function Medicacion() {
                     </span>
                   </div>
                   <span className="panel-mini">
-                    {t.medicacion.desde}: {fila.fecha_desde} {fila.fecha_hasta ? `— ${t.medicacion.hasta}: ${fila.fecha_hasta}` : ''}
+                    {t.medicacion.desde}: {fechaVisible(fila.fecha_desde, locale)}{' '}
+                    {fila.fecha_hasta ? `— ${t.medicacion.hasta}: ${fechaVisible(fila.fecha_hasta, locale)}` : ''}
                   </span>
                 </div>
                 {fila.bloqueada && <Alert variant="warning">{t.medicacion.ningun_asignado_puede_dar_la_via}</Alert>}
@@ -229,6 +231,7 @@ export function Medicacion() {
    lo demás va en el idioma en que él lo leyó, no en el de quien imprime. */
 function DocumentoParaFirmar({ documento, onCerrar }) {
   const { t } = useLocale();
+  const idioma = documento.idioma || 'es-AR';
   const modal = useModalAccesible(onCerrar);
   const delDocumento = (T[documento.idioma] || T['es-AR']).medicacion;
   const { indicacion } = documento;
@@ -252,15 +255,15 @@ function DocumentoParaFirmar({ documento, onCerrar }) {
             <dt>{delDocumento.campo_via}</dt>
             <dd>{delDocumento.vias[indicacion.via_clave]}</dd>
             <dt>{delDocumento.desde}</dt>
-            <dd>{indicacion.fecha_desde}</dd>
+            <dd>{fechaVisible(indicacion.fecha_desde, idioma)}</dd>
             {indicacion.fecha_hasta && (
               <>
                 <dt>{delDocumento.hasta}</dt>
-                <dd>{indicacion.fecha_hasta}</dd>
+                <dd>{fechaVisible(indicacion.fecha_hasta, idioma)}</dd>
               </>
             )}
           </dl>
-          <PieDeFirmas idioma={documento.idioma || 'es-AR'} />
+          <PieDeFirmas idioma={idioma} />
         </div>
 
         <div className="panel-modal-acciones no-imprimir">

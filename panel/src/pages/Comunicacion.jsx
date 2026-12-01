@@ -1,27 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useLocale } from '../i18n/LocaleContext';
 import { Cabecera } from '../components/ui/Cabecera';
 import { useAuth } from '../context/AuthContext';
 import { esAdminOSuperior } from '../lib/roles';
 import { supabase } from '../lib/supabaseClient';
-import { useFiltros } from '../hooks/useFiltros';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { Alert } from '../components/ui/Alert';
+import { Button } from '../components/ui/Button';
 import { HiloComunicacion } from '../components/comunicacion/HiloComunicacion';
 import { HiloWhatsapp } from '../components/comunicacion/HiloWhatsapp';
 import { mensajeDeError } from '../lib/errores';
+import { fechaYHoraDelMomento } from '../lib/horarios';
 import { RenglonesDeAlarmas } from '../components/alarmas/RenglonesDeAlarmas';
 import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
-import '../styles/molde-paginas.css';
+import { useMensajesSinLeer } from '../hooks/useMensajesSinLeer';
+import { CANALES, COLUMNAS, contarPorCanal, filtrar, ordenar, siguienteOrden } from './bandejaDeComunicacion';
 import './comunicacion.css';
 
 // Bandeja única: las conversaciones internas con cada Asistente y los WhatsApp que entran
-// al número de la Prestadora se ven en la misma lista. Antes el WhatsApp no se veía en
-// ninguna pantalla, así que cuando la inteligencia artificial no se animaba a contestar
-// sola, el mensaje quedaba esperando a alguien que no tenía dónde leerlo.
+// al número de la Prestadora se ven en la misma lista, y cada una se abre en su propia fila.
+// La dirección lleva ?conversacion=<clave> para que un aviso pueda abrirla directo.
 
 // Tope de mensajes que se traen para armar la vista previa de cada conversación. No es el
-// hilo completo: el hilo entero se carga recién cuando se elige una conversación.
+// hilo completo: el hilo entero se carga recién cuando se abre una conversación.
 const TOPE_MENSAJES_PREVIA = 500;
 
 function ultimoPorClave(filas, clave) {
@@ -33,17 +35,22 @@ function ultimoPorClave(filas, clave) {
 }
 
 export function Comunicacion() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const tc = t.comunicacion;
   const prestadoraId = usePrestadoraActual();
   const { usuario } = useAuth();
   const esAdmin = esAdminOSuperior(usuario?.rol);
+  const [parametros, setParametros] = useSearchParams();
+  const abierta = parametros.get('conversacion');
+  const { porConversacion, marcarLeido } = useMensajesSinLeer();
 
   const [conversaciones, setConversaciones] = useState([]);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
   const [mensajeWhatsapp, setMensajeWhatsapp] = useState(null);
-  const [seleccionada, setSeleccionada] = useState(null);
-  const { f, set, limpiar, hayFiltros } = useFiltros({ canal: 'todos', soloPendientes: false });
+  const [filtroEstado, setFiltroEstado] = useState('todas');
+  const [filtroCanal, setFiltroCanal] = useState('todos');
+  const [orden, setOrden] = useState(null);
 
   const recargar = useCallback(async () => {
     if (!prestadoraId) return;
@@ -92,7 +99,7 @@ export function Comunicacion() {
     const ultimoInterno = ultimoPorClave(mensajesInternos ?? [], 'asistente_id');
     const ultimoWhatsapp = ultimoPorClave(mensajesWhatsapp ?? [], 'conversacion_id');
 
-    const items = [
+    setConversaciones([
       ...(asistentesData ?? []).map((a) => {
         const ultimo = ultimoInterno.get(a.id) ?? null;
         return {
@@ -103,7 +110,6 @@ export function Comunicacion() {
           preview: ultimo ? ultimo.mensaje : null,
           fecha: ultimo?.created_at ?? null,
           atencion: false,
-          orden: a.nombre,
         };
       }),
       ...(conversacionesData ?? []).map((c) => {
@@ -115,23 +121,10 @@ export function Comunicacion() {
           titulo: c.asistentes?.nombre ?? c.telefono,
           preview: ultimo ? ultimo.texto : null,
           fecha: ultimo?.created_at ?? c.ultimo_mensaje_at,
-          atencion: c.requiere_atencion_coordinador,
-          orden: c.asistentes?.nombre ?? c.telefono,
+          atencion: c.requiere_atencion_coordinador === true,
         };
       }),
-    ];
-
-    // Primero lo que espera respuesta, después lo más reciente, y al final lo que nunca
-    // tuvo un mensaje, ordenado por nombre.
-    items.sort((a, b) => {
-      if (a.atencion !== b.atencion) return a.atencion ? -1 : 1;
-      if (!a.fecha && !b.fecha) return a.orden.localeCompare(b.orden);
-      if (!a.fecha) return 1;
-      if (!b.fecha) return -1;
-      return new Date(b.fecha) - new Date(a.fecha);
-    });
-
-    setConversaciones(items);
+    ]);
     setEstado('listo');
   }, [esAdmin, prestadoraId, t]);
 
@@ -139,95 +132,147 @@ export function Comunicacion() {
     recargar();
   }, [recargar]);
 
-  const visibles = useMemo(
-    () =>
-      conversaciones.filter(
-        (c) => (f.canal === 'todos' || c.canal === f.canal) && (!f.soloPendientes || c.atencion),
-      ),
-    [conversaciones, f],
-  );
+  // La conversación abierta queda leída: al tocarla en la lista y también cuando llega abierta
+  // desde un aviso, por la dirección.
+  const abiertaEnLista = estado === 'listo' ? conversaciones.find((c) => c.clave === abierta) : undefined;
+  useEffect(() => {
+    if (abiertaEnLista) marcarLeido(abiertaEnLista.canal, abiertaEnLista.id);
+  }, [abiertaEnLista, marcarLeido]);
 
-  const abierta = conversaciones.find((c) => c.clave === seleccionada) ?? null;
+  const cuentas = useMemo(() => contarPorCanal(conversaciones, filtroEstado), [conversaciones, filtroEstado]);
+  const visibles = useMemo(
+    () => ordenar(filtrar(conversaciones, { estado: filtroEstado, canal: filtroCanal }), orden),
+    [conversaciones, filtroEstado, filtroCanal, orden],
+  );
+  const hayFiltros = filtroEstado !== 'todas' || filtroCanal !== 'todos';
+
+  const abrir = (clave) => {
+    const siguientes = new URLSearchParams(parametros);
+    if (abierta === clave) siguientes.delete('conversacion');
+    else siguientes.set('conversacion', clave);
+    setParametros(siguientes, { replace: true });
+  };
+
+  const nombreDelCanal = (canal) => (canal === 'whatsapp' ? tc.canal_whatsapp : tc.canal_interno);
+  const tituloDeColumna = { fecha: tc.col_fecha, canal: tc.col_canal, titulo: tc.col_conversacion, espera: tc.col_estado };
 
   return (
     <div>
-      <Cabecera titulo={t.comunicacion.titulo} />
+      <Cabecera titulo={tc.titulo}>
+        <div className="comunicacion-controles">
+          <div className="comunicacion-segmentos" role="group" aria-label={tc.filtro_estado}>
+            {['pendientes', 'todas'].map((valor) => (
+              <button
+                key={valor}
+                type="button"
+                aria-pressed={filtroEstado === valor}
+                className={`comunicacion-segmento ${filtroEstado === valor ? 'comunicacion-segmento-activo' : ''}`}
+                onClick={() => setFiltroEstado(valor)}
+              >
+                {tc[`filtro_${valor}`]}
+              </button>
+            ))}
+          </div>
+          <div className="comunicacion-canales" role="group" aria-label={t.comun.filtro_canal}>
+            {['todos', ...CANALES].map((canal) => (
+              <button
+                key={canal}
+                type="button"
+                aria-pressed={filtroCanal === canal}
+                className={`comunicacion-canal ${filtroCanal === canal ? 'comunicacion-canal-activo' : ''}`}
+                onClick={() => setFiltroCanal(canal)}
+              >
+                <span>{canal === 'todos' ? tc.canal_todos : nombreDelCanal(canal)}</span>
+                <span className="comunicacion-contador">{estado === 'listo' ? cuentas[canal] : '·'}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </Cabecera>
 
       {mensajeWhatsapp && <Alert variant="error">{mensajeWhatsapp}</Alert>}
 
-      <div className="molde-detalle">
-        <section className="panel-tarjeta molde-lista">
-          <RenglonesDeAlarmas />
-          <div className="comunicacion-filtros">
-            <select value={f.canal} onChange={(e) => set('canal', e.target.value)} aria-label={t.comun.filtro_canal}>
-              <option value="todos">{t.comunicacion.filtro_todos_los_canales}</option>
-              <option value="interno">{t.comunicacion.canal_interno}</option>
-              <option value="whatsapp">{t.comunicacion.canal_whatsapp}</option>
-            </select>
-            <label>
-              <input
-                type="checkbox"
-                checked={f.soloPendientes}
-                onChange={(e) => set('soloPendientes', e.target.checked)}
-              />{' '}
-              {t.comunicacion.filtro_solo_pendientes}
-            </label>
-          </div>
+      <RenglonesDeAlarmas />
 
-          <EstadoLista
-            estado={estado}
-            error={error}
-            vacio={estado === 'listo' && visibles.length === 0}
-            recargar={recargar}
-            filtrado={hayFiltros}
-            onLimpiarFiltros={limpiar}
-            mensajeVacio={t.comunicacion.sin_conversaciones}
-          >
-            <div className="comunicacion-renglones">
-              {visibles.map((c) => (
+      <section className="panel-tarjeta comunicacion-bandeja">
+        <div className="comunicacion-encabezado" role="row">
+          {COLUMNAS.map((columna) => (
+            <button
+              key={columna}
+              type="button"
+              role="columnheader"
+              className={`comunicacion-col-${columna}`}
+              aria-sort={orden?.columna === columna ? (orden.ascendente ? 'ascending' : 'descending') : 'none'}
+              onClick={() => setOrden((actual) => siguienteOrden(actual, columna))}
+            >
+              {tituloDeColumna[columna]}
+              {orden?.columna === columna ? (orden.ascendente ? ' ↑' : ' ↓') : ''}
+            </button>
+          ))}
+        </div>
+
+        <EstadoLista
+          estado={estado}
+          error={error}
+          vacio={estado === 'listo' && visibles.length === 0}
+          recargar={recargar}
+          mensajeVacio={hayFiltros ? tc.sin_pendientes_con_filtro : tc.sin_conversaciones}
+          accionVacio={
+            hayFiltros && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setFiltroEstado('todas');
+                  setFiltroCanal('todos');
+                }}
+              >
+                {t.comun.limpiar_filtros}
+              </Button>
+            )
+          }
+        >
+          {visibles.map((c) => {
+            const estaAbierta = abierta === c.clave;
+            const sinLeer = estaAbierta ? 0 : porConversacion[c.clave] ?? 0;
+            return (
+              <div
+                key={c.clave}
+                className={`comunicacion-fila ${c.atencion ? 'comunicacion-fila-atencion' : ''} ${estaAbierta ? 'comunicacion-fila-abierta' : ''}`}
+              >
                 <button
-                  key={c.clave}
                   type="button"
-                  className={`molde-renglon ${seleccionada === c.clave ? 'molde-renglon-activo' : ''}`}
-                  onClick={() => setSeleccionada(c.clave)}
+                  className="comunicacion-resumen"
+                  aria-expanded={estaAbierta}
+                  onClick={() => abrir(c.clave)}
                 >
-                  <b>{c.titulo}</b>
-                  <span className="panel-mini comunicacion-previa">
-                    {c.preview ?? t.comunicacion.sin_mensaje_previo}
-                  </span>
-                  <span className="comunicacion-insignias">
-                    <span className="badge badge-info">
-                      {c.canal === 'whatsapp' ? t.comunicacion.canal_whatsapp : t.comunicacion.canal_interno}
+                  <span className="comunicacion-col-fecha">{c.fecha ? fechaYHoraDelMomento(c.fecha, locale) : '—'}</span>
+                  <span className="comunicacion-col-canal">
+                    <span className={`badge ${c.canal === 'whatsapp' ? 'badge-exito' : 'badge-info'}`}>
+                      {nombreDelCanal(c.canal)}
                     </span>
-                    {c.atencion && <span className="badge badge-atencion">{t.comunicacion.espera_respuesta}</span>}
                   </span>
+                  <span className="comunicacion-col-titulo">
+                    <b>
+                      {c.titulo}
+                      {sinLeer > 0 && <span className="comunicacion-contador comunicacion-sin-leer">{sinLeer}</span>}
+                    </b>
+                    <span className="comunicacion-previa">{c.preview ?? tc.sin_mensaje_previo}</span>
+                  </span>
+                  <span className="comunicacion-col-espera">{c.atencion ? tc.espera_respuesta : ''}</span>
                 </button>
-              ))}
-            </div>
-          </EstadoLista>
-        </section>
-
-        <section className="panel-tarjeta comunicacion-hilo">
-          {!abierta && <p className="molde-vacio">{t.comunicacion.seleccionar_conversacion}</p>}
-          {abierta && (
-            <div className="panel-tarjeta-titulo">
-              <h2>{abierta.titulo}</h2>
-              <span className="comunicacion-insignias">
-                {abierta.atencion && <span className="badge badge-atencion">{t.comunicacion.espera_respuesta}</span>}
-                <span className="badge badge-info">
-                  {abierta.canal === 'whatsapp' ? t.comunicacion.canal_whatsapp : t.comunicacion.canal_interno}
-                </span>
-              </span>
-            </div>
-          )}
-          {abierta?.canal === 'interno' && (
-            <HiloComunicacion asistenteId={abierta.id} mostrarEncabezado={false} onEnviado={recargar} />
-          )}
-          {abierta?.canal === 'whatsapp' && (
-            <HiloWhatsapp conversacionId={abierta.id} onCambio={recargar} />
-          )}
-        </section>
-      </div>
+                {estaAbierta && (
+                  <div className="comunicacion-hilo">
+                    {c.canal === 'interno' && (
+                      <HiloComunicacion asistenteId={c.id} mostrarEncabezado={false} onEnviado={recargar} />
+                    )}
+                    {c.canal === 'whatsapp' && <HiloWhatsapp conversacionId={c.id} onCambio={recargar} />}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </EstadoLista>
+      </section>
     </div>
   );
 }

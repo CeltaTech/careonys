@@ -1,0 +1,188 @@
+/* El Padrón de Asistentes: lista a la izquierda y, a la derecha, la ficha del elegido o la
+   documentación a regularizar. Todo con prefijo `padron-`. */
+
+.padron {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.padron-lista {
+  position: sticky;
+  top: 14px;
+  max-height: calc(100vh - 120px);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.padron-filtros {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 4px 4px 8px;
+}
+
+.padron-filtros input,
+.padron-filtros select {
+  width: 100%;
+  min-width: 0;
+}
+
+.padron-renglones {
+  display: grid;
+  gap: 2px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.padron-renglon:disabled {
+  cursor: default;
+}
+
+.molde-renglon.padron-renglon b {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.padron-renglon-carteles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+/* El estado de la documentación va en un punto, nunca en el renglón pintado. */
+.padron-punto {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tono-neutro-texto);
+}
+
+.padron-punto-vencido {
+  background: var(--tono-critico-texto);
+}
+
+.padron-punto-por_vencer {
+  background: var(--tono-atencion-texto);
+}
+
+/* La ficha: datos clave arriba, actividad al centro y lo relacionado al costado. */
+.padron-ficha {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.padron-ficha-cabeza {
+  display: grid;
+  gap: 8px;
+}
+
+.padron-ficha-titulo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.padron-ficha-titulo h2 {
+  margin: 0;
+}
+
+.padron-ficha-titulo .padron-ficha-volver {
+  margin-left: auto;
+}
+
+.padron-ficha-cabeza p {
+  margin: 0;
+}
+
+.padron-ficha-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 14px;
+  align-items: start;
+}
+
+.padron-ficha-actividad {
+  min-width: 0;
+}
+
+.padron-ficha-costado h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-secundario);
+}
+
+.padron-ficha-enlaces {
+  display: grid;
+  gap: 2px;
+}
+
+.padron-enlace {
+  display: block;
+  padding: 8px 10px;
+  border-left: 2px solid transparent;
+  border-radius: var(--radio-control);
+  color: var(--texto-principal);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.padron-enlace:hover {
+  background: var(--superficie-hover);
+}
+
+.padron-enlace .panel-mini {
+  display: block;
+  margin-top: 2px;
+}
+
+.padron-enlace-vencido {
+  border-left-color: var(--tono-critico-texto);
+}
+
+.padron-enlace-por_vencer {
+  border-left-color: var(--tono-atencion-texto);
+}
+
+.padron-ficha-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--borde-card);
+}
+
+@media (max-width: 1200px) {
+  .padron-ficha-cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* En una pantalla angosta va una cosa por vez: con un Asistente abierto se ve su ficha, y el
+   botón de volver devuelve a la lista. */
+@media (max-width: 760px) {
+  .padron {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .padron-lista {
+    position: static;
+    max-height: none;
+  }
+
+  .padron-con-ficha .padron-lista {
+    display: none;
+  }
+}

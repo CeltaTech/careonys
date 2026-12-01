@@ -8,6 +8,7 @@ import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { hoyISO } from '../../lib/horarios';
+import { fechaVisible } from '../../lib/fechaVisible';
 import '../../styles/molde-paginas.css';
 import '../tarjetas.css';
 
@@ -78,12 +79,12 @@ export function CertificadoTab({ asistente }) {
             <div className="panel-grilla panel-columnas-3">
               <div className="tarjeta-dato">
                 <div className="panel-mini">{t.asistentes.certificado.fecha_emision}</div>
-                <b>{new Date(certificado.fecha_emision).toLocaleDateString(locale)}</b>
+                <b>{fechaVisible(certificado.fecha_emision, locale)}</b>
               </div>
               {certificado.fecha_vencimiento && (
                 <div className="tarjeta-dato">
                   <div className="panel-mini">{t.asistentes.certificado.fecha_vencimiento}</div>
-                  <b>{new Date(certificado.fecha_vencimiento).toLocaleDateString(locale)}</b>
+                  <b>{fechaVisible(certificado.fecha_vencimiento, locale)}</b>
                 </div>
               )}
             </div>

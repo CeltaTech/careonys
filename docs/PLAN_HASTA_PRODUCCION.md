@@ -21,7 +21,8 @@ cambiarlo.
 
 **La obra empieza por la sección «Los pasos comenzados»**, que está a continuación: son los que
 ya tienen algo construido, y se terminan antes de abrir otro. Después siguen «Los cimientos».
-Mientras dure la obra **no sale ninguna pantalla nueva**.
+Mientras dure la obra **no sale ninguna pantalla nueva**. El rediseño del Panel no es una pantalla
+nueva: reacomoda lo que ya existe, y está aprobado entero.
 
 **El plan está aprobado en su ordenamiento y en sus dos decisiones de fondo**, que ya no se
 vuelven a preguntar: los datos viven en São Paulo, y el segundo nivel de aislamiento está
@@ -447,7 +448,8 @@ Entonces entra acá todo lo que obligaría a volver sobre código o datos ya esc
 final de esta lista todo lo que se agrega encima sin tocar nada.
 
 **Mientras dure no sale ninguna pantalla nueva.** Ese es el precio de hacerlo en este orden, y es
-el que evita el enredo.
+el que evita el enredo. El rediseño del Panel queda afuera de esta regla, porque reacomoda las
+pantallas que ya existen.
 
 **Cada paso termina con su comprobación, y no se empieza el siguiente sin que la del anterior pase.**
 
@@ -811,8 +813,8 @@ contratantes. Qué se delega en la aplicación del Contratante se evalúa en la 
     llegada tardía calculada y sin aviso ni salida— las enciende o apaga cada Prestadora, una por
     una. Agregar una alerta nueva es programarla, y queda para todas.
 - **Si el relevo no llega**, el Asistente se queda y el tiempo de más cuenta como horas extra. Al
-  abrirse la alarma el sistema busca en todo el Padrón y le muestra al Coordinador en Continuidad
-  la lista ordenada, con lo que cada uno tiene a favor y en contra, sin escribirle a nadie. Los
+  abrirse la alarma el sistema busca en todo el Padrón y le muestra al Coordinador en Guardias,
+  en la vista Continuidad, la lista ordenada, con lo que cada uno tiene a favor y en contra, sin escribirle a nadie. Los
   pedidos a los relevos los dispara el Coordinador, marcando a quiénes. A cada relevo se le
   pregunta si está disponible y cuánto tarda, también al personal de emergencia: escribe su tiempo
   y el GPS calcula otro, y el Coordinador los ve juntos, compara y elige. El turno se asigna
@@ -829,7 +831,8 @@ contratantes. Qué se delega en la aplicación del Contratante se evalúa en la 
   - **De a uno:** espera a cada persona el plazo que fija la Prestadora; si dice que no o no
     contesta, pasa al siguiente; si dice que sí, se detiene y le avisa al Coordinador, que decide,
     y si él la descarta sigue. Si se termina la lista sin nadie, le avisa al Coordinador.
-  - **Todos juntos:** las respuestas llegan juntas a Continuidad y el Coordinador elige.
+  - **Todos juntos:** las respuestas llegan juntas a Guardias, en la vista Continuidad, y el
+    Coordinador elige.
 - **El orden de llamado** es una lista de grupos —personal de emergencia, franquero, los demás del
   Padrón— que ordena la Prestadora. Adentro de cada grupo, el sistema ordena a las
   personas por su Ponderación en el momento de la alarma.
@@ -985,7 +988,7 @@ El Desarrollador está preparando una maqueta orientativa de cómo tienen que ve
 
 **48. Usted** — Rotación y retención de Asistentes: ¿cuál es la fórmula y cuál el umbral?
 
-**49.** Ponerlo en el tablero. Se calcula desde `asistentes`, sin tabla nueva.
+**49.** Ponerlo en el tablero de Inicio. Se calcula desde `asistentes`, sin tabla nueva.
 
 **156. Usted** — El teléfono del Asistente en el Legajo y en las postulaciones se muestra sin enlace
 a WhatsApp, y en la Ficha del cliente sí lo tiene (`linkWhatsapp`, `panel/src/lib/telefono.js:3`).
@@ -997,7 +1000,8 @@ a WhatsApp, y en la Ficha del cliente sí lo tiene (`linkWhatsapp`, `panel/src/l
 
 **Lo decidió el Desarrollador renglón por renglón.** Cada renglón es una tarjeta, una lista o un
 gráfico. Van ordenados de lo más grave a lo de rutina, un clic abre el detalle, y nada aparece dos
-veces.
+veces. El tablero vive en Inicio, debajo de los pendientes de la persona, y cada renglón se compara
+con el mes anterior. Inicio absorbe el Resumen del mes, que deja de ser una página aparte.
 
 Los renglones, en este orden:
 
@@ -1036,15 +1040,15 @@ tiene que mostrar: Egreso sin relevo y Relevo de emergencia.
 piden hacer nada. Y las cuentas esperando su contraseña, que desaparecen con la regla del número nuevo,
 en la sección «La entrada y el restablecimiento de la contraseña».
 
-**Lo que va al Resumen del mes, en gráficos:**
+**Lo que va a Inicio, en gráficos, debajo del tablero:**
 
 - **Servicios a lo largo del tiempo**, en una línea mes por mes.
 - **Prestaciones**, en una torta que las cuenta, y **Ventas**, en otra que las pondera por lo que
   se vende de cada una. Ventas la ve sólo la administración, igual que los pagos a los Asistentes.
 
-**141.** Construir el tablero con los once renglones, en ese orden, y el Resumen del mes con sus
-tres gráficos. Hoy `panel/src/pages/EstadoActual.jsx` muestra otros renglones —entre ellos los que
-salen del tablero— y `panel/src/pages/Dashboard.jsx` no tiene ningún gráfico.
+**141.** Construir en Inicio los tres gráficos: Servicios mes por mes, la torta de Prestaciones y
+la torta de Ventas. El tablero de Inicio ya tiene diez de los once renglones; el de Prospecto,
+Oportunidad o Cliente espera al paso 53, porque las etapas comerciales todavía no existen.
 
 **53.** Construir las tres etapas comerciales en Contactos, con la etapa calculada a partir de los
 presupuestos, que hoy no existen, y usando OctoCRM a través de su API. Antes, usted decide qué
@@ -1061,7 +1065,7 @@ muestra el tablero de los Clientes. Las etapas son:
 en Oportunidad; cerrar la negociación de forma positiva lo convierte en Cliente; si la negociación
 fracasa, vuelve a ser Prospecto con todo su historial. Es la misma persona de Contactos en
 las tres etapas, nunca una tabla aparte. Sin presupuesto aprobado no hay Cliente, y no hay alta manual de
-Cliente desde el Panel; la cartera que una Prestadora ya tenía se migra aparte, por Ajustes › Importación.
+Cliente desde el Panel; la cartera que una Prestadora ya tenía se migra aparte, por Configuración › Importación.
 
 Prospectos y Oportunidades son asunto de la comercialización, que es la administración. Los Clientes
 les importan a la administración y a la coordinación, y a los Asistentes involucrados en lo suyo.
@@ -1075,23 +1079,19 @@ muestra el tablero de los Clientes.
 
 ## Los cambios del diseño que se deshicieron
 
-**El diseño nuevo del Panel se publicó entero de una vez y se deshizo.** Lo que de ahí sigue
-pendiente se vuelve a hacer **de a un cambio por vez**: usted lo aprueba antes, se publica, y usted lo
-revisa antes del siguiente.
+**## Lo que la maqueta del Panel no trae
 
-**154. Usted** — Aprobar, uno por uno y en este orden, cada cambio:
+Dos cosas que hoy existen y que la maqueta no muestra. Quitarlas es un cambio aparte, que usted
+aprueba.
 
-1. **La pantalla de entrada en un molde único**, con el enlace para recuperar la contraseña más
-   arriba. La línea «con la tecnología de {{producto}}» se queda.
-2. **El menú reorganizado.**
-3. **Los nombres nuevos del menú**: Documentación a regularizar, Facturación y pagos, Plantillas.
-   Cada nombre lo aprueba usted.
-4. **La apariencia de las páginas**, que es el cambio de más riesgo.
-5. **Las cuatro secciones de Match**, que se deciden junto con el paso 22.
-6. **La columna Modalidad en el Directorio de Clientes** (`panel/src/pages/Clientes.jsx:161`):
-   primero, si se quiere.
+**154. Usted** — Se deciden una por una:
 
-**155.** Aplicar cada uno a medida que se apruebe.
+1. **Las cuatro secciones de Match en el menú.** ¿Se quitan del menú, o se conservan dentro del
+   menú nuevo?
+2. **La columna de Match en el Directorio de Clientes**, que hoy ve sólo la administración de una
+   Prestadora con Match habilitado. ¿Se quita, o se conserva?
+
+uanto se tome.
 
 ---
 
@@ -1116,7 +1116,7 @@ si después vuelve a Inactivo el certificado sigue figurando vigente en la aplic
 **La documentación que falta es del reclutamiento, y se trata acá.** Un Asistente no llega a Activo
 sin los documentos que su Prestadora le exige. Hoy el código lo deja pasar sin mirarlos, y lo
 único que frena es la asignación de guardias. Los vencidos son otra cosa —se tuvieron y hay que
-renovarlos— y los avisa el Estado actual. Cuando se haga, se resuelve también qué pasa con los
+renovarlos— y los avisan Inicio y Documentación a regularizar. Cuando se haga, se resuelve también qué pasa con los
 Asistentes que ya están activos y a quienes les falta un documento pedido después de su alta.
 
 **La ubicación se acepta en el reclutamiento, no en la aplicación.** Cada Prestadora elige en su
@@ -1514,8 +1514,9 @@ otra pregunta, qué es un selector, era de la fila 4, un cartel que ya no está 
 **56. Usted** — El cartel que quedó parado porque no ubicó la situación: la ficha 21 de
 `docs/CARTELES_DEL_PANEL.md`. Va con la pantalla delante.
 
-**57. Usted** — Los tres grupos que quedaron sin autorizar: los once textos que salen por ser una
-aclaración debajo de un casillero, los catorce que pasarían a formar parte de la etiqueta del
+**57. Usted** — Los tres grupos que quedaron sin autorizar. El primero, los once textos que salen
+por ser una aclaración debajo de un casillero, lo cumple la limpieza del rediseño del Panel, y sus
+textos pasan al documento de textos para el manual. Quedan los catorce que pasarían a formar parte de la etiqueta del
 casillero, y los nueve casilleros que están mal hechos y por eso necesitaban esa aclaración.
 
 **58. Usted** — Habilitar cambio de contraseña, que `docs/CARTELES_DEL_PANEL.md` deja afuera por

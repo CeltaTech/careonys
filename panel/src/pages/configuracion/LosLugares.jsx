@@ -10,6 +10,9 @@ import { useCatalogoDeLugares } from '../../hooks/useCatalogoDeLugares';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 import { mensajeDeError } from '../../lib/errores';
 import { con } from '../../lib/textos';
+import { avisar } from '../../lib/mensajeEmergente';
+import { InterruptorDeFila } from './Interruptor';
+import './configuracion.css';
 import '../../styles/molde-paginas.css';
 
 /* Dónde trabaja la Prestadora: su lista de localidades y barrios, y qué abarca cada zona.
@@ -25,34 +28,24 @@ import '../../styles/molde-paginas.css';
 export function TabLugares() {
   const { t } = useLocale();
   const { lugares, zonas, estado, error, recargar } = useCatalogoDeLugares();
-  const [errorAccion, setErrorAccion] = useState(null);
   const [agregando, setAgregando] = useState(false);
-  const [lugarEnCurso, setLugarEnCurso] = useState(null);
 
-  async function alternarActivo(lugar) {
-    setLugarEnCurso(lugar.id);
-    setErrorAccion(null);
-    try {
-      await llamarApi(`/lugares/${lugar.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ activo: !lugar.activo }),
-      });
-      await recargar();
-    } catch (err) {
-      setErrorAccion(mensajeDeError(err, t));
-    } finally {
-      setLugarEnCurso(null);
-    }
+  // El interruptor de cada lugar se guarda al tocarlo, con la misma dirección de siempre.
+  async function cambiarActivo(lugar, activo) {
+    await llamarApi(`/lugares/${lugar.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ activo }),
+    });
+    await recargar();
   }
 
   return (
     <>
-      <section className="panel-tarjeta">
-        <div className="panel-tarjeta-titulo">
+      <section className="config-tarjeta config-ancho">
+        <div className="config-titulo-con-accion">
           <h2>{t.configuracion.lugares_titulo}</h2>
           <Button onClick={() => setAgregando(true)}>{t.configuracion.lugares_agregar}</Button>
         </div>
-        {errorAccion && <Alert variant="error">{errorAccion}</Alert>}
 
         <EstadoLista
           estado={estado}
@@ -81,12 +74,10 @@ export function TabLugares() {
                       : t.configuracion.lugares_origen_propio}
                   </td>
                   <td>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(lugar.activo)}
-                      onChange={() => alternarActivo(lugar)}
-                      disabled={lugarEnCurso === lugar.id}
-                      aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.lugares_col_activo, nombre: lugar.nombre })}
+                    <InterruptorDeFila
+                      etiqueta={con(t.comun.campo_de_fila, { campo: t.configuracion.lugares_col_activo, nombre: lugar.nombre })}
+                      valor={lugar.activo}
+                      guardar={(activo) => cambiarActivo(lugar, activo)}
                     />
                   </td>
                 </tr>
@@ -104,9 +95,14 @@ export function TabLugares() {
         )}
       </section>
 
-      {zonas.map((zona) => (
-        <LugaresDeLaZona key={zona.id} zona={zona} lugares={lugares} onGuardado={recargar} />
-      ))}
+      {estado === 'listo' && zonas.length > 0 && (
+        <section className="config-tarjeta config-ancho">
+          <h2>{t.configuracion.lugares_zonas_titulo}</h2>
+          {zonas.map((zona) => (
+            <LugaresDeLaZona key={zona.id} zona={zona} lugares={lugares} />
+          ))}
+        </section>
+      )}
     </>
   );
 }
@@ -301,29 +297,31 @@ function AgregarLugar({ lugares, onClose, onAgregado }) {
 }
 
 /* Qué lugares abarca una zona. La lista entera para tildar, sin agrupar: acá no hay zonas con las
-   cuales ordenar, porque la zona es justamente la que se está armando. */
-function LugaresDeLaZona({ zona, lugares, onGuardado }) {
+   cuales ordenar, porque la zona es justamente la que se está armando. Cada tilde se guarda al
+   tocarla; si falla, la lista vuelve a como estaba y el error queda al pie. */
+function LugaresDeLaZona({ zona, lugares }) {
   const { t } = useLocale();
   const [elegidos, setElegidos] = useState(zona.lugares ?? []);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
-  const [guardado, setGuardado] = useState(false);
 
   useEffect(() => {
     setElegidos(zona.lugares ?? []);
   }, [zona.lugares]);
 
-  async function guardar() {
+  async function guardar(siguiente) {
+    const anteriores = elegidos;
+    setElegidos(siguiente);
     setGuardando(true);
     setError(null);
     try {
       await llamarApi(`/zonas/${zona.id}/lugares`, {
         method: 'PUT',
-        body: JSON.stringify({ lugares: elegidos }),
+        body: JSON.stringify({ lugares: siguiente }),
       });
-      setGuardado(true);
-      await onGuardado();
+      avisar(t.configuracion.interruptor_guardado);
     } catch (err) {
+      setElegidos(anteriores);
       setError(mensajeDeError(err, t));
     } finally {
       setGuardando(false);
@@ -331,26 +329,17 @@ function LugaresDeLaZona({ zona, lugares, onGuardado }) {
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{zona.nombre}</h2>
-        <span className="panel-mini">{t.configuracion.lugares_zonas_titulo}</span>
-      </div>
-      {error && <Alert variant="error">{error}</Alert>}
-      {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
+    <div className="config-zona-lugares">
+      <h3>{zona.nombre}</h3>
       <SelectorDeLugares
         lugares={lugares}
         zonas={[]}
         nombreSinZona={t.configuracion.lugares_titulo}
         valor={elegidos}
-        onChange={(siguiente) => { setElegidos(siguiente); setGuardado(false); }}
+        onChange={guardar}
         deshabilitado={guardando}
       />
-      <div className="molde-acciones">
-        <Button onClick={guardar} disabled={guardando}>
-          {guardando ? t.comun.guardando : t.comun.guardar}
-        </Button>
-      </div>
-    </section>
+      {error && <p className="config-fila-error" role="alert">{error}</p>}
+    </div>
   );
 }

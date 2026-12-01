@@ -7,6 +7,7 @@ import { Alert } from '../components/ui/Alert';
 import { errorDeLaRespuesta, mensajeDeError } from '../lib/errores';
 import { MINIMO_DE_CARACTERES, claveAceptable } from '../lib/reglaDeClave';
 import { avisar } from '../lib/mensajeEmergente';
+import { PantallaDeIngreso } from '../components/layout/PantallaDeIngreso';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -145,18 +146,18 @@ export function ActivarCuenta() {
 
   if (!token) {
     return (
-      <div className="login-pantalla">
+      <PantallaDeIngreso>
         <div className="login-card">
           <h1>{t.auth.activar_titulo}</h1>
           <Alert variant="error">{t.auth.activar_token_invalido}</Alert>
         </div>
-      </div>
+      </PantallaDeIngreso>
     );
   }
 
   if (activada) {
     return (
-      <div className="login-pantalla">
+      <PantallaDeIngreso>
         <div className="login-card">
           <h1>{t.auth.activar_titulo}</h1>
           <Alert variant="success">{t.auth.activar_exito}</Alert>
@@ -180,13 +181,13 @@ export function ActivarCuenta() {
 
           <Link to="/login">{t.auth.activar_ingresar}</Link>
         </div>
-      </div>
+      </PantallaDeIngreso>
     );
   }
 
   if (motivoSinReintento) {
     return (
-      <div className="login-pantalla">
+      <PantallaDeIngreso>
         <div className="login-card">
           <h1>{t.auth.activar_titulo}</h1>
           {/* Pedido el enlace nuevo, el cartel del enlace vencido ya no dice nada que sirva y sale
@@ -199,12 +200,12 @@ export function ActivarCuenta() {
             <Button onClick={pedirEnlaceNuevo} disabled={pidiendoEnlace}>{t.auth.activar_enlace_nuevo}</Button>
           )}
         </div>
-      </div>
+      </PantallaDeIngreso>
     );
   }
 
   return (
-    <div className="login-pantalla">
+    <PantallaDeIngreso>
       <form className="login-card" onSubmit={handleActivar}>
         <h1>{t.auth.activar_titulo}</h1>
 
@@ -245,6 +246,6 @@ export function ActivarCuenta() {
           {enviando ? t.auth.activar_enviando : t.auth.activar_confirmar}
         </Button>
       </form>
-    </div>
+    </PantallaDeIngreso>
   );
 }

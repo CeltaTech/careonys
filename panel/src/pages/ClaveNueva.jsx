@@ -7,6 +7,7 @@ import { Alert } from '../components/ui/Alert';
 import { errorDeLaRespuesta, mensajeDeError } from '../lib/errores';
 import { MINIMO_DE_CARACTERES, claveAceptable } from '../lib/reglaDeClave';
 import { fraseDeEspera } from '../lib/fraseDeEspera';
+import { PantallaDeIngreso } from '../components/layout/PantallaDeIngreso';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -118,31 +119,31 @@ export function ClaveNueva() {
 
   if (!token) {
     return (
-      <div className="login-pantalla">
+      <PantallaDeIngreso>
         <div className="login-card">
           <h1>{t.auth.clave_nueva_titulo}</h1>
           <Alert variant="error">{t.errores.motivos.token_invalido}</Alert>
           <Link to="/recuperar-clave">{t.auth.recuperar_titulo}</Link>
         </div>
-      </div>
+      </PantallaDeIngreso>
     );
   }
 
   if (cambiada) {
     return (
-      <div className="login-pantalla">
+      <PantallaDeIngreso>
         <div className="login-card">
           <h1>{t.auth.clave_nueva_titulo}</h1>
           <Alert variant="success">{t.auth.clave_nueva_exito}</Alert>
           <Link to="/login">{t.auth.activar_ingresar}</Link>
         </div>
-      </div>
+      </PantallaDeIngreso>
     );
   }
 
   if (motivoSinReintento) {
     return (
-      <div className="login-pantalla">
+      <PantallaDeIngreso>
         <div className="login-card">
           <h1>{t.auth.clave_nueva_titulo}</h1>
           <Alert variant="error">{error}</Alert>
@@ -152,12 +153,12 @@ export function ClaveNueva() {
             <Link to="/recuperar-clave">{t.auth.recuperar_titulo}</Link>
           )}
         </div>
-      </div>
+      </PantallaDeIngreso>
     );
   }
 
   return (
-    <div className="login-pantalla">
+    <PantallaDeIngreso>
       <form className="login-card" onSubmit={handleGuardar}>
         <h1>{t.auth.clave_nueva_titulo}</h1>
 
@@ -201,6 +202,6 @@ export function ClaveNueva() {
           {enviando ? t.auth.activar_enviando : t.auth.clave_nueva_confirmar}
         </Button>
       </form>
-    </div>
+    </PantallaDeIngreso>
   );
 }

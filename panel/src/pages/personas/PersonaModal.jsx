@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
+import { traducirValor } from '../../i18n/valores';
 import { supabase } from '../../lib/supabaseClient';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
@@ -288,7 +289,7 @@ export function PersonaModal({ persona, prestadoraId, tiposDeDocumento, onClose,
             >
               <option value="">{t.personas.selector_sin_elegir}</option>
               {generos.map((uno) => (
-                <option key={uno.codigo} value={uno.codigo}>{t.generos[uno.codigo] ?? uno.codigo}</option>
+                <option key={uno.codigo} value={uno.codigo}>{traducirValor(t.generos, uno.codigo)}</option>
               ))}
             </FormField>
           )}

@@ -4,6 +4,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { useConfirmarDestructivo } from '../../context/ConfirmacionContext';
 import { useEmpresa } from '../../context/EmpresaContext';
 import { llamarApiConfiguracion as llamarApi } from '../../lib/apiConfiguracion';
+import { avisar } from '../../lib/mensajeEmergente';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
@@ -19,20 +20,22 @@ import { ConsentimientoMedicacionTab } from './ConsentimientoMedicacionTab';
 import { TabLugares } from './LosLugares';
 import { LaMoneda } from './LaMoneda';
 import { InscripcionDeLasBasesDeDatos } from './InscripcionDeLasBasesDeDatos';
+import { Casillero, InterruptorDeFila } from './Interruptor';
 import '../../styles/molde-paginas.css';
 
 /* Quién es la Prestadora y cómo trabaja: su nombre y sus datos, en qué moneda
    trabaja, las zonas donde presta, a qué plazo le pagan los Clientes y, en los países que lo
-   piden, la inscripción de sus bases de datos personales. */
+   piden, la inscripción de sus bases de datos personales. Tarjetas en grilla, como la maqueta;
+   las que llevan una tabla ocupan el ancho entero. */
 export function ConfiguracionPrestadora() {
   return (
-    <div className="molde-pila">
+    <div className="config-grilla">
       <TabEmpresa />
       <LaMoneda />
+      <FacturarSinReporte />
       <TabZonas />
       <TabLugares />
       <FacturacionClientesTab />
-      <FacturarSinReporte />
       <EleccionesDeHoras />
       <IndicesDeActualizacion />
       <ConsentimientoPagadorTab />
@@ -42,21 +45,33 @@ export function ConfiguracionPrestadora() {
   );
 }
 
+/* Los datos de la Prestadora. Cada casillero se guarda al salir de él. El servidor recibe los
+   datos enteros, como siempre, con el que cambió: la última versión guardada vive en `ultimo`,
+   así dos casilleros guardados uno detrás del otro no se pisan. */
+const CAMPOS_DE_LA_EMPRESA = [
+  { campo: 'nombre', etiqueta: 'empresa_nombre', requerido: true },
+  { campo: 'telefono', etiqueta: 'empresa_telefono' },
+  { campo: 'telefono_emergencias', etiqueta: 'empresa_telefono_emergencias', type: 'tel' },
+  { campo: 'whatsapp_numero', etiqueta: 'empresa_whatsapp' },
+  { campo: 'email', etiqueta: 'empresa_email', type: 'email' },
+  { campo: 'dominio', etiqueta: 'empresa_dominio' },
+  { campo: 'zona_cobertura_texto', etiqueta: 'empresa_zona_texto' },
+];
+
 function TabEmpresa() {
   const { t } = useLocale();
   const { recargar: recargarEmpresa } = useEmpresa();
   const [form, setForm] = useState(null);
-  const [faltaNombre, setFaltaNombre] = useState(false);
+  const ultimo = useRef(null);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
     setError(null);
     try {
       const { empresa } = await llamarApi('/empresa');
+      ultimo.current = empresa;
       setForm(empresa);
       setEstado('listo');
     } catch (err) {
@@ -69,59 +84,44 @@ function TabEmpresa() {
     recargar();
   }, [recargar]);
 
-  function set(campo, valor) {
-    setForm((f) => ({ ...f, [campo]: valor }));
-    setGuardado(false);
+  function guardarCampo(campo) {
+    return async (valor) => {
+      const anterior = ultimo.current;
+      const nuevo = { ...anterior, [campo]: valor };
+      ultimo.current = nuevo;
+      try {
+        await llamarApi('/empresa', { method: 'PATCH', body: JSON.stringify(nuevo) });
+      } catch (err) {
+        ultimo.current = { ...ultimo.current, [campo]: anterior?.[campo] };
+        throw err;
+      }
+      setForm((f) => ({ ...f, [campo]: valor }));
+      recargarEmpresa();
+    };
   }
 
-  async function guardar() {
-    if (!form.nombre?.trim()) {
-      setFaltaNombre(true);
-      document.getElementById('field-nombre')?.focus();
-      return;
-    }
-    setGuardando(true);
-    setError(null);
-    try {
-      await llamarApi('/empresa', { method: 'PATCH', body: JSON.stringify(form) });
-      setGuardado(true);
-      recargarEmpresa();
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardando(false);
-    }
+  function cambiarLogo(clave, url) {
+    ultimo.current = { ...ultimo.current, [clave]: url };
+    setForm((f) => ({ ...f, [clave]: url }));
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.tab_empresa}</h2>
-      </div>
+    <section className="config-tarjeta">
+      <h2>{t.configuracion.tab_empresa}</h2>
       <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
         {form && (
           <>
-            {error && <Alert variant="error">{error}</Alert>}
-            {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
-            <div className="molde-formgrid">
-              <FormField
-                label={t.configuracion.empresa_nombre}
-                name="nombre"
-                required
-                value={form.nombre || ''}
-                error={faltaNombre && !form.nombre?.trim() ? t.formularios.falta_un_dato_obligatorio : null}
-                onChange={(e) => set('nombre', e.target.value)}
+            {CAMPOS_DE_LA_EMPRESA.map(({ campo, etiqueta, requerido, type }) => (
+              <Casillero
+                key={campo}
+                name={campo}
+                type={type}
+                etiqueta={t.configuracion[etiqueta]}
+                requerido={requerido}
+                valor={form[campo] ?? ''}
+                guardar={guardarCampo(campo)}
               />
-              <FormField label={t.configuracion.empresa_telefono} name="telefono" value={form.telefono || ''} onChange={(e) => set('telefono', e.target.value)} />
-              <FormField label={t.configuracion.empresa_telefono_emergencias} name="telefono_emergencias" type="tel" value={form.telefono_emergencias || ''} onChange={(e) => set('telefono_emergencias', e.target.value)} />
-              <FormField label={t.configuracion.empresa_whatsapp} name="whatsapp_numero" value={form.whatsapp_numero || ''} onChange={(e) => set('whatsapp_numero', e.target.value)} />
-              <FormField label={t.configuracion.empresa_email} name="email" type="email" value={form.email || ''} onChange={(e) => set('email', e.target.value)} />
-              <FormField label={t.configuracion.empresa_dominio} name="dominio" value={form.dominio || ''} onChange={(e) => set('dominio', e.target.value)} />
-              <FormField label={t.configuracion.empresa_zona_texto} name="zona_cobertura_texto" value={form.zona_cobertura_texto || ''} onChange={(e) => set('zona_cobertura_texto', e.target.value)} />
-            </div>
-            <div className="molde-acciones">
-              <Button onClick={guardar} disabled={guardando}>{guardando ? t.comun.guardando : t.comun.guardar}</Button>
-            </div>
+            ))}
             <ElLogo
               ruta="/empresa/logo"
               tipos="image/png,image/jpeg,image/webp"
@@ -130,7 +130,7 @@ function TabEmpresa() {
               logoUrl={form.logo_url}
               nombre={form.nombre}
               alCambiar={(logoUrl) => {
-                setForm((f) => ({ ...f, logo_url: logoUrl }));
+                cambiarLogo('logo_url', logoUrl);
                 recargarEmpresa();
               }}
             />
@@ -141,7 +141,7 @@ function TabEmpresa() {
               etiqueta={t.configuracion.empresa_logo_impresion}
               logoUrl={form.logo_impresion_url}
               nombre={form.nombre}
-              alCambiar={(logoUrl) => setForm((f) => ({ ...f, logo_impresion_url: logoUrl }))}
+              alCambiar={(logoUrl) => cambiarLogo('logo_impresion_url', logoUrl)}
             />
           </>
         )}
@@ -150,10 +150,9 @@ function TabEmpresa() {
   );
 }
 
-/* Un logo de la Prestadora. Son dos, con el mismo casillero: el de internet, que ven sus Clientes
+/* Un logo de la Prestadora. Son dos, con el mismo renglón: el de internet, que ven sus Clientes
    y sus Asistentes arriba de las dos aplicaciones, y el de impresión, que va en el membrete de los
-   documentos (`lib/membrete.js`). Se guarda apenas se elige el archivo, sin esperar al botón de
-   los datos, porque es un archivo y no un casillero. */
+   documentos (`lib/membrete.js`). Se guarda apenas se elige el archivo. */
 function ElLogo({ ruta, tipos, claveDeRespuesta, etiqueta, logoUrl, nombre, alCambiar }) {
   const { t } = useLocale();
   const elegir = useRef(null);
@@ -169,6 +168,7 @@ function ElLogo({ ruta, tipos, claveDeRespuesta, etiqueta, logoUrl, nombre, alCa
       cuerpo.append('logo', archivo);
       const respuesta = await llamarApi(ruta, { method: 'PUT', body: cuerpo });
       alCambiar(respuesta[claveDeRespuesta] ?? null);
+      avisar(t.configuracion.interruptor_guardado);
     } catch (err) {
       setError(mensajeDeError(err, t, 'subida del logo'));
     } finally {
@@ -183,6 +183,7 @@ function ElLogo({ ruta, tipos, claveDeRespuesta, etiqueta, logoUrl, nombre, alCa
     try {
       await llamarApi(ruta, { method: 'DELETE' });
       alCambiar(null);
+      avisar(t.configuracion.interruptor_guardado);
     } catch (err) {
       setError(mensajeDeError(err, t, 'quitar el logo'));
     } finally {
@@ -191,27 +192,19 @@ function ElLogo({ ruta, tipos, claveDeRespuesta, etiqueta, logoUrl, nombre, alCa
   }
 
   return (
-    <div className="molde-logo-prestadora">
-      <span className="molde-logo-prestadora-etiqueta">
-        {etiqueta}
-      </span>
-      {error && <Alert variant="error">{error}</Alert>}
-      {logoUrl && <img className="molde-logo-prestadora-imagen" src={logoUrl} alt={nombre || ''} />}
-      <input
-        ref={elegir}
-        type="file"
-        accept={tipos}
-        hidden
-        onChange={(e) => subir(e.target.files?.[0])}
-      />
-      <div className="molde-acciones">
+    <div className="config-fila">
+      <span className="config-fila-etiqueta">{etiqueta}</span>
+      <span className="config-acciones-en-fila">
         {logoUrl && (
           <Button variant="secondary" onClick={quitar} disabled={trabajando}>{t.configuracion.empresa_logo_quitar}</Button>
         )}
         <Button variant="secondary" onClick={() => elegir.current?.click()} disabled={trabajando}>
           {trabajando ? t.comun.guardando : logoUrl ? t.configuracion.empresa_logo_cambiar : t.configuracion.empresa_logo_subir}
         </Button>
-      </div>
+      </span>
+      <input ref={elegir} type="file" accept={tipos} hidden onChange={(e) => subir(e.target.files?.[0])} />
+      {logoUrl && <img className="molde-logo-prestadora-imagen config-fila-completa" src={logoUrl} alt={nombre || ''} />}
+      {error && <p className="config-fila-error" role="alert">{error}</p>}
     </div>
   );
 }
@@ -242,24 +235,19 @@ function TabZonas() {
     recargar();
   }, [recargar]);
 
-  async function toggleActiva(zona) {
-    setActualizandoZona(zona.id);
-    try {
-      await llamarApi(`/zonas/${zona.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ nombre: zona.nombre, categoria: zona.categoria, orden: zona.orden, activa: !zona.activa }),
-      });
-      recargar();
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setActualizandoZona(null);
-    }
+  // El interruptor de cada zona se guarda al tocarlo, con la misma dirección de siempre.
+  async function cambiarActiva(zona, activa) {
+    await llamarApi(`/zonas/${zona.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ nombre: zona.nombre, categoria: zona.categoria, orden: zona.orden, activa }),
+    });
+    setZonas((lista) => lista.map((z) => (z.id === zona.id ? { ...z, activa } : z)));
   }
 
   async function borrar(zona) {
     if (!(await confirmarDestructivo(t.configuracion.zonas_confirmar_borrar))) return;
     setActualizandoZona(zona.id);
+    setError(null);
     try {
       await llamarApi(`/zonas/${zona.id}`, { method: 'DELETE' });
       recargar();
@@ -271,8 +259,8 @@ function TabZonas() {
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
+    <section className="config-tarjeta config-ancho">
+      <div className="config-titulo-con-accion">
         <h2>{t.configuracion.tab_zonas}</h2>
         <Button onClick={() => setCreandoNueva(true)}>{t.configuracion.zonas_nueva}</Button>
       </div>
@@ -295,12 +283,11 @@ function TabZonas() {
                 <td><b>{z.nombre}</b></td>
                 <td>{z.categoria}</td>
                 <td>
-                  <input
-                    type="checkbox"
-                    checked={z.activa}
-                    onChange={() => toggleActiva(z)}
-                    disabled={actualizandoZona === z.id}
-                    aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.zonas_col_activa, nombre: z.nombre })}
+                  <InterruptorDeFila
+                    etiqueta={con(t.comun.campo_de_fila, { campo: t.configuracion.zonas_col_activa, nombre: z.nombre })}
+                    valor={z.activa}
+                    guardar={(activa) => cambiarActiva(z, activa)}
+                    deshabilitado={actualizandoZona === z.id}
                   />
                 </td>
                 <td>

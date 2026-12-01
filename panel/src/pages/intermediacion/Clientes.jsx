@@ -8,6 +8,8 @@ import { mensajeDeError } from '../../lib/errores';
 import { llamarApiIntermediacion as llamarApi } from '../../lib/apiIntermediacion';
 import { claseBadge } from '../../lib/tonos';
 import { formatearImporte } from '../../lib/dinero';
+import { fechaVisible } from '../../lib/fechaVisible';
+import { mesDeLaFecha } from '../../lib/ajustePorIndice';
 import { hoyISO } from '../../lib/horarios';
 import { armarArchivo } from '../../lib/intercambioDeFacturacion';
 import { bajarArchivo } from '../../lib/exportarCsv';
@@ -153,7 +155,7 @@ export function IntermediacionClientes() {
                     </td>
                     <td>
                       {s.ultimo_cobro
-                        ? `${s.ultimo_cobro.fecha_cobro || String(s.ultimo_cobro.periodo).slice(0, 7)} · ${formatearImporte(
+                        ? `${s.ultimo_cobro.fecha_cobro ? fechaVisible(s.ultimo_cobro.fecha_cobro, locale) : mesDeLaFecha(s.ultimo_cobro.periodo)} · ${formatearImporte(
                             s.ultimo_cobro.monto,
                             s.ultimo_cobro.moneda,
                             locale
@@ -200,7 +202,7 @@ export function IntermediacionClientes() {
                       <tbody>
                         {(cobrosPorAcceso[s.id] || []).map((c) => (
                           <tr key={c.id}>
-                            <td>{c.periodo}</td>
+                            <td>{mesDeLaFecha(c.periodo) || c.periodo}</td>
                             <td>{t.intermediacion[`medio_${c.medio}`] || c.medio}</td>
                             <td>{formatearImporte(c.monto, c.moneda, locale)}</td>
                             <td>
@@ -208,7 +210,7 @@ export function IntermediacionClientes() {
                                 {t.intermediacion[`cobro_${c.estado_cobro}`] || c.estado_cobro}
                               </span>
                             </td>
-                            <td>{c.fecha_cobro || '—'}</td>
+                            <td>{fechaVisible(c.fecha_cobro, locale)}</td>
                           </tr>
                         ))}
                       </tbody>

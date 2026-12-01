@@ -26,7 +26,7 @@ import { FormField } from '../../components/ui/FormField';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import '../../styles/molde-paginas.css';
 
-/* El valor acordado con cada Asistente del equipo para este Servicio. Lo muestra ServicioDetalle
+/* El valor acordado con cada Asistente del equipo para este Servicio. Lo muestra FichaDelServicio
    sólo a la administración con el permiso `ver_pagos_asistente`; la base aplica el mismo corte. */
 export function ValoresAcordadosDelServicio({ servicio }) {
   const { t, locale } = useLocale();

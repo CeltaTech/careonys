@@ -35,7 +35,7 @@ import './seguimientoDeTurnosGuardia.css';
    POR QUÉ NO ESTÁ ADENTRO DE ALERTAS. Aquélla muestra lo que dedujo la revisión automática de
    reportes. Esto lo apretó una persona que estaba adentro de una casa, y mezclarlos haría que se
    lean con el mismo peso. */
-export function EmergenciasEnTurnoGuardia() {
+export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
   const { t, locale } = useLocale();
   const [emergencias, setEmergencias] = useState([]);
   const [estado, setEstado] = useState('cargando');
@@ -75,22 +75,27 @@ export function EmergenciasEnTurnoGuardia() {
     recargar();
   }, [recargar]);
 
+  // Las dos maneras de filtrar: en la cabecera propia o, adentro de Guardias, en una barra sin título.
+  const filtros = (
+    <>
+      <Button variant={soloSinAtender ? 'primary' : 'secondary'} onClick={() => setSoloSinAtender(true)}>
+        {t.emergencias.filtro_sin_atender}
+      </Button>
+      <Button variant={soloSinAtender ? 'secondary' : 'primary'} onClick={() => setSoloSinAtender(false)}>
+        {t.emergencias.filtro_todas}
+      </Button>
+    </>
+  );
+
   return (
     <div>
-      <Cabecera titulo={t.emergencias.titulo}>
-        <Button
-          variant={soloSinAtender ? 'primary' : 'secondary'}
-          onClick={() => setSoloSinAtender(true)}
-        >
-          {t.emergencias.filtro_sin_atender}
-        </Button>
-        <Button
-          variant={soloSinAtender ? 'secondary' : 'primary'}
-          onClick={() => setSoloSinAtender(false)}
-        >
-          {t.emergencias.filtro_todas}
-        </Button>
-      </Cabecera>
+      {incrustada ? (
+        <div className="guardias-barra-vistas">
+          <div className="guardias-filtros">{filtros}</div>
+        </div>
+      ) : (
+        <Cabecera titulo={t.emergencias.titulo}>{filtros}</Cabecera>
+      )}
       {estado === 'error' && error && <Alert variant="error">{error}</Alert>}
 
       <section className="panel-tarjeta tarjeta-desplazable">

@@ -12,6 +12,7 @@ import {
   verReferenciasLaborales,
 } from '../../lib/referenciasGuardadasDeAsistente';
 import '../../styles/molde-paginas.css';
+import { fechaVisible } from '../../lib/fechaVisible';
 import './renglonDelAsistente.css';
 
 /* Las referencias laborales de un Asistente, una por una.
@@ -166,7 +167,7 @@ export function ReferenciasLaborales({ asistente }) {
               <span className="panel-mini">{t.comun.guardando}</span>
             ) : referencia.verificada_en && (
               <span className="panel-mini">
-                {tr.verificada_por} {new Date(referencia.verificada_en).toLocaleDateString(locale)}
+                {tr.verificada_por} {fechaVisible(referencia.verificada_en, locale)}
               </span>
             )}
           </article>

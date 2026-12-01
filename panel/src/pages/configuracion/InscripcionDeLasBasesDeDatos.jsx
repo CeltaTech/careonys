@@ -9,7 +9,9 @@ import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { fechaVisible } from '../../lib/fechaVisible';
+import { avisar } from '../../lib/mensajeEmergente';
 import '../../styles/molde-paginas.css';
+import './configuracion.css';
 
 /* La inscripción de las bases de datos personales ante el organismo de control del país.
    ==========================================================================
@@ -25,7 +27,7 @@ import '../../styles/molde-paginas.css';
 
    QUÉ VALIDA. Lo mismo que el backend, que es el que decide: cuáles son obligatorios y que la
    última modificación no sea anterior a la inscripción. Los textos al pie del campo aparecen al
-   apretar guardar y se van solos cuando el dato se completa. */
+   guardar y se van solos cuando el dato se completa. */
 
 const BASE_VACIA = { nombre: '', numero_de_inscripcion: '', inscripta_el: '', ultima_modificacion_el: '' };
 
@@ -67,8 +69,8 @@ export function InscripcionDeLasBasesDeDatos() {
   if (estado === 'listo' && datos?.aplica !== true) return null;
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
+    <section className="config-tarjeta config-ancho">
+      <div className="config-titulo-con-accion">
         <h2>{t.configuracion.inscripcion_titulo}</h2>
         {datos?.enlace_del_tramite && (
           <a className="panel-enlace" href={datos.enlace_del_tramite} target="_blank" rel="noopener noreferrer">
@@ -79,7 +81,7 @@ export function InscripcionDeLasBasesDeDatos() {
       <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
         {datos && (
           <>
-            <ElResponsable guardado={datos.responsable} alGuardar={refrescar} />
+            <ElResponsable guardado={datos.responsable} />
             <LasBases bases={datos.bases ?? []} alCambiar={refrescar} />
           </>
         )}
@@ -88,38 +90,47 @@ export function InscripcionDeLasBasesDeDatos() {
   );
 }
 
-/* El código de responsable y su fecha. Una sola fila por Prestadora: guardar la reemplaza. */
-function ElResponsable({ guardado, alGuardar }) {
+/* El código de responsable y su fecha. Una sola fila por Prestadora: guardar la reemplaza.
+   Van juntos y los dos son obligatorios, así que se guardan juntos al salir de cualquiera de los
+   dos casilleros, si alguno cambió. Si falta uno, el texto queda al pie de ese y no se guarda. */
+const CAMPOS_DEL_RESPONSABLE = [
+  { campo: 'codigo_de_responsable', etiqueta: 'inscripcion_codigo_de_responsable', type: 'text' },
+  { campo: 'inscripto_el', etiqueta: 'inscripcion_responsable_inscripto_el', type: 'date' },
+];
+
+function ElResponsable({ guardado }) {
   const { t } = useLocale();
-  const [form, setForm] = useState({
+  const inicial = {
     codigo_de_responsable: guardado?.codigo_de_responsable ?? '',
     inscripto_el: guardado?.inscripto_el ?? '',
-  });
-  const [intentado, setIntentado] = useState(false);
+  };
+  const [form, setForm] = useState(inicial);
+  const [ultimo, setUltimo] = useState(inicial);
+  const [faltan, setFaltan] = useState({});
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
-  const [listo, setListo] = useState(false);
-
-  const faltaCodigo = intentado && !form.codigo_de_responsable.trim();
-  const faltaFecha = intentado && !form.inscripto_el;
 
   function set(campo, valor) {
     setForm((f) => ({ ...f, [campo]: valor }));
-    setListo(false);
+    setFaltan((f) => ({ ...f, [campo]: false }));
+    setError(null);
   }
 
-  async function guardar() {
-    setIntentado(true);
-    if (!form.codigo_de_responsable.trim() || !form.inscripto_el) {
-      document.getElementById(!form.codigo_de_responsable.trim() ? 'field-codigo_de_responsable' : 'field-inscripto_el')?.focus();
-      return;
-    }
+  async function alSalir() {
+    const cambio = form.codigo_de_responsable !== ultimo.codigo_de_responsable || form.inscripto_el !== ultimo.inscripto_el;
+    if (!cambio) return;
+    const falta = {
+      codigo_de_responsable: !form.codigo_de_responsable.trim(),
+      inscripto_el: !form.inscripto_el,
+    };
+    setFaltan(falta);
+    if (falta.codigo_de_responsable || falta.inscripto_el) return;
     setGuardando(true);
     setError(null);
     try {
       await llamarApi(`${RUTA}/responsable`, { method: 'PUT', body: JSON.stringify(form) });
-      setListo(true);
-      alGuardar();
+      setUltimo(form);
+      avisar(t.configuracion.interruptor_guardado);
     } catch (err) {
       setError(mensajeDeError(err, t));
     } finally {
@@ -129,30 +140,27 @@ function ElResponsable({ guardado, alGuardar }) {
 
   return (
     <>
-      {error && <Alert variant="error">{error}</Alert>}
-      {listo && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
-      <div className="molde-formgrid">
-        <FormField
-          label={t.configuracion.inscripcion_codigo_de_responsable}
-          name="codigo_de_responsable"
-          required
-          value={form.codigo_de_responsable}
-          error={faltaCodigo ? t.formularios.falta_un_dato_obligatorio : null}
-          onChange={(e) => set('codigo_de_responsable', e.target.value)}
-        />
-        <FormField
-          label={t.configuracion.inscripcion_responsable_inscripto_el}
-          name="inscripto_el"
-          type="date"
-          required
-          value={form.inscripto_el}
-          error={faltaFecha ? t.formularios.falta_un_dato_obligatorio : null}
-          onChange={(e) => set('inscripto_el', e.target.value)}
-        />
-      </div>
-      <div className="molde-acciones">
-        <Button onClick={guardar} disabled={guardando}>{guardando ? t.comun.guardando : t.comun.guardar}</Button>
-      </div>
+      {CAMPOS_DEL_RESPONSABLE.map(({ campo, etiqueta, type }) => (
+        <div className="config-fila" key={campo}>
+          <label className="config-fila-etiqueta" htmlFor={`field-${campo}`}>
+            {t.configuracion[etiqueta]}
+            <span className="required">*</span>
+          </label>
+          <input
+            id={`field-${campo}`}
+            name={campo}
+            type={type}
+            className="config-campo"
+            value={form[campo]}
+            disabled={guardando}
+            aria-invalid={faltan[campo] ? 'true' : undefined}
+            onChange={(e) => set(campo, e.target.value)}
+            onBlur={alSalir}
+          />
+          {faltan[campo] && <p className="config-fila-error" role="alert">{t.formularios.falta_un_dato_obligatorio}</p>}
+        </div>
+      ))}
+      {error && <p className="config-fila-error" role="alert">{error}</p>}
     </>
   );
 }
@@ -187,7 +195,7 @@ function LasBases({ bases, alCambiar }) {
 
   return (
     <>
-      <div className="panel-tarjeta-titulo">
+      <div className="config-titulo-con-accion config-subtitulo">
         <h3>{t.configuracion.inscripcion_bases_titulo}</h3>
         {editando === null && (
           <Button onClick={() => setEditando('nueva')}>{t.configuracion.inscripcion_agregar_base}</Button>

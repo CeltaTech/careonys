@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { llamarApiConfiguracion as llamarApi } from '../../lib/apiConfiguracion';
 import { Button } from '../../components/ui/Button';
-import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
+import { avisar } from '../../lib/mensajeEmergente';
 import { AjustePorIndiceConfig } from '../../components/AjustePorIndiceConfig';
 import { ajusteDeLaRegla, ajusteDeLaReglaQueSePuedeGuardar } from '../../lib/ajustePorIndice';
 import { guardarConfiguracionDePago } from '../../lib/configuracionDePagoAsistentes';
@@ -14,6 +14,7 @@ import {
   FRECUENCIA_QUE_SE_PUEDE_TOCAR,
   usaDiaDeCorte,
 } from '../../lib/frecuenciaDePago';
+import { Desplegable, Interruptor, Numero } from './Interruptor';
 import '../../styles/molde-paginas.css';
 
 /* Cómo se le paga el período a quien cobra un monto fijo.
@@ -41,7 +42,11 @@ import '../../styles/molde-paginas.css';
    Y AL FINAL, EL AJUSTE POR ÍNDICE DEL VALOR DEL LEGAJO. Las mismas tres preguntas que el precio
    que se le cobra al Cliente —qué índice, cada cuántos meses, solo o con revisión previa—, con los
    mismos casilleros. Se guarda en la misma regla y en el mismo guardado, y cómo se arma vive en
-   `lib/configuracionDePagoAsistentes.js`. */
+   `lib/configuracionDePagoAsistentes.js`.
+
+   CADA OPCIÓN SE GUARDA AL TOCARLA, salvo el ajuste por índice. Como el backend guarda todo junto,
+   cada control manda la misma ruta de siempre con lo último guardado y su valor cambiado. El ajuste
+   conserva su botón: sus tres casilleros dependen entre sí y a medio cargar no son válidos. */
 
 /* Las opciones de sí o no de la regla de pago, en el orden en que se muestran: el prorrateo del
    monto fijo y las tres que dicen cómo se cuentan las horas de un turno de guardia contra las
@@ -56,24 +61,34 @@ const OPCIONES_DE_LA_REGLA = [
 export function PagoAsistentesTab() {
   const { t } = useLocale();
   const [regla, setRegla] = useState(null);
+  const [frecuencia, setFrecuencia] = useState(null);
   const [ajuste, setAjuste] = useState(ajusteDeLaRegla(null));
   const [ajusteMal, setAjusteMal] = useState(null);
   const [indices, setIndices] = useState([]);
   const [errorIndices, setErrorIndices] = useState(null);
-  const [frecuencia, setFrecuencia] = useState(null);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
+  const [errorAjuste, setErrorAjuste] = useState(null);
+  const [guardandoAjuste, setGuardandoAjuste] = useState(false);
+  // Lo último que quedó guardado, entero. Cada guardado parte de acá y cambia sólo lo suyo, así dos
+  // controles tocados seguidos no se pisan.
+  const guardadoRef = useRef(null);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
     setError(null);
     try {
       const { configuracion } = await llamarApi('/pago-asistentes');
+      const ajusteLeido = ajusteDeLaRegla(configuracion.corridos);
+      const ajusteRevisado = ajusteDeLaReglaQueSePuedeGuardar(ajusteLeido);
+      guardadoRef.current = {
+        regla: configuracion.regla,
+        frecuencia: configuracion.frecuencia,
+        ajuste: ajusteRevisado.ok ? ajusteRevisado.valor : undefined,
+      };
       setRegla(configuracion.regla);
       setFrecuencia(configuracion.frecuencia);
-      setAjuste(ajusteDeLaRegla(configuracion.corridos));
+      setAjuste(ajusteLeido);
       setAjusteMal(null);
       setEstado('listo');
     } catch (err) {
@@ -102,147 +117,119 @@ export function PagoAsistentesTab() {
     };
   }, [t]);
 
+  // Manda la configuración entera, con lo último guardado y el cambio pedido. Si falla, lanza el
+  // error: el control que lo llamó vuelve atrás y lo muestra al pie.
+  async function guardarCambio(cambios) {
+    const nueva = { ...guardadoRef.current, ...cambios };
+    await guardarConfiguracionDePago(nueva);
+    guardadoRef.current = nueva;
+    setRegla(nueva.regla);
+    setFrecuencia(nueva.frecuencia);
+  }
+
+  const guardarOpcion = (clave) => (valor) =>
+    guardarCambio({ regla: { ...guardadoRef.current.regla, [clave]: valor } });
+
+  const guardarFrecuencia = (clave) => (valor) =>
+    guardarCambio({ frecuencia: { ...guardadoRef.current.frecuencia, [clave]: valor } });
+
   function cambiarAjuste(clave, valor) {
-    setGuardado(false);
     if (clave === ajusteMal) setAjusteMal(null);
     setAjuste((previo) => ({ ...previo, [clave]: valor }));
   }
 
-  function cambiar(clave, valor) {
-    setGuardado(false);
-    setRegla((previa) => ({ ...previa, [clave]: valor }));
-  }
-
-  function cambiarFrecuencia(clave, valor) {
-    setGuardado(false);
-    setFrecuencia((previa) => ({ ...previa, [clave]: valor }));
-  }
-
-  // Un campo vacío no es un cero: se deja escribir mientras se borra, y lo que viaja al backend
-  // es el número. Si quedó vacío al guardar, vale lo de fábrica, que es lo que el backend hace
-  // con cualquier valor fuera de borde.
-  function cambiarDiasHastaElPago(texto) {
-    if (texto === '') return cambiarFrecuencia('dias_hasta_el_pago', '');
-    const numero = Number(texto);
-    if (Number.isInteger(numero)) cambiarFrecuencia('dias_hasta_el_pago', numero);
-  }
-
-  async function guardar() {
+  async function guardarAjuste() {
     const ajusteRevisado = ajusteDeLaReglaQueSePuedeGuardar(ajuste);
     if (!ajusteRevisado.ok) {
       setAjusteMal(ajusteRevisado.clave);
       document.getElementsByName(ajusteRevisado.clave)[0]?.focus();
       return;
     }
-    setGuardando(true);
-    setError(null);
-    setGuardado(false);
+    setGuardandoAjuste(true);
+    setErrorAjuste(null);
     try {
-      await guardarConfiguracionDePago({ regla, frecuencia, ajuste: ajusteRevisado.valor });
-      setGuardado(true);
+      await guardarCambio({ ajuste: ajusteRevisado.valor });
+      avisar(t.configuracion.interruptor_guardado);
     } catch (err) {
-      setError(mensajeDeError(err, t));
+      setErrorAjuste(mensajeDeError(err, t));
     } finally {
-      setGuardando(false);
+      setGuardandoAjuste(false);
     }
   }
 
+  const listo = estado === 'listo' && regla && frecuencia;
+  const diasHastaElPago = FRECUENCIA_QUE_SE_PUEDE_TOCAR.dias_hasta_el_pago;
+
   return (
     <>
-      <section className="panel-tarjeta">
-        <div className="panel-tarjeta-titulo">
-          <h2>{t.configuracion.pago_asistentes_titulo}</h2>
-        </div>
-        {error && <Alert variant="error">{error}</Alert>}
-        {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
+      <section className="config-tarjeta">
+        <h2>{t.configuracion.pago_asistentes_titulo}</h2>
         <EstadoLista estado={estado} error={error} recargar={recargar}>
-          {regla && frecuencia && (
-            <div className="molde-formgrid">
-              {OPCIONES_DE_LA_REGLA.map(({ clave, etiqueta }) => (
-                <div className="molde-ancho" key={clave}>
-                  <FormField
-                    label={t.configuracion[etiqueta]}
-                    name={clave}
-                    type="checkbox"
-                    checked={regla[clave]}
-                    onChange={(e) => cambiar(clave, e.target.checked)}
-                  />
-                </div>
-              ))}
-            </div>
-          )}
+          {listo &&
+            OPCIONES_DE_LA_REGLA.map(({ clave, etiqueta }) => (
+              <Interruptor
+                key={clave}
+                etiqueta={t.configuracion[etiqueta]}
+                valor={Boolean(regla[clave])}
+                guardar={guardarOpcion(clave)}
+              />
+            ))}
         </EstadoLista>
       </section>
 
-      {estado === 'listo' && regla && frecuencia && (
-        <section className="panel-tarjeta">
-          <div className="panel-tarjeta-titulo">
-            <h2>{t.configuracion.frecuencia_pago_titulo}</h2>
-          </div>
-          <div className="molde-formgrid">
-            <FormField
-              label={t.configuracion.frecuencia_pago_cada_cuanto}
-              name="frecuencia_cada_cuanto"
-              type="select"
-              value={frecuencia.cada_cuanto}
-              onChange={(e) => cambiarFrecuencia('cada_cuanto', e.target.value)}
-            >
-              {FRECUENCIAS_POSIBLES.map((cual) => (
-                <option key={cual} value={cual}>
-                  {t.configuracion.condiciones_cliente.valores.frecuencia_de_cobro[cual]}
-                </option>
-              ))}
-            </FormField>
+      {listo && (
+        <section className="config-tarjeta">
+          <h2>{t.configuracion.frecuencia_pago_titulo}</h2>
+          <Desplegable
+            etiqueta={t.configuracion.frecuencia_pago_cada_cuanto}
+            valor={frecuencia.cada_cuanto}
+            opciones={FRECUENCIAS_POSIBLES.map((cual) => ({
+              valor: cual,
+              texto: t.configuracion.condiciones_cliente.valores.frecuencia_de_cobro[cual],
+            }))}
+            guardar={guardarFrecuencia('cada_cuanto')}
+          />
 
-            {/* El día de corte sólo significa algo cuando se cierra por semana o por quincena:
-                mostrarlo siempre haría creer que el día y el mes también dependen de él. */}
-            {usaDiaDeCorte(frecuencia.cada_cuanto) && (
-              <FormField
-                label={t.configuracion.frecuencia_pago_dia_de_corte}
-                name="frecuencia_dia_de_corte"
-                type="select"
-                value={frecuencia.dia_de_corte}
-                onChange={(e) => cambiarFrecuencia('dia_de_corte', Number(e.target.value))}
-              >
-                {[1, 2, 3, 4, 5, 6, 7].map((dia) => (
-                  <option key={dia} value={dia}>
-                    {t.configuracion.frecuencia_pago_dias[dia]}
-                  </option>
-                ))}
-              </FormField>
-            )}
-
-            <FormField
-              label={t.configuracion.frecuencia_pago_dias_hasta_el_pago}
-              name="frecuencia_dias_hasta_el_pago"
-              type="number"
-              min={FRECUENCIA_QUE_SE_PUEDE_TOCAR.dias_hasta_el_pago.minimo}
-              max={FRECUENCIA_QUE_SE_PUEDE_TOCAR.dias_hasta_el_pago.maximo}
-              value={frecuencia.dias_hasta_el_pago}
-              onChange={(e) => cambiarDiasHastaElPago(e.target.value)}
+          {/* El día de corte sólo significa algo cuando se cierra por semana o por quincena:
+              mostrarlo siempre haría creer que el día y el mes también dependen de él. */}
+          {usaDiaDeCorte(frecuencia.cada_cuanto) && (
+            <Desplegable
+              etiqueta={t.configuracion.frecuencia_pago_dia_de_corte}
+              valor={String(frecuencia.dia_de_corte)}
+              opciones={[1, 2, 3, 4, 5, 6, 7].map((dia) => ({
+                valor: String(dia),
+                texto: t.configuracion.frecuencia_pago_dias[dia],
+              }))}
+              guardar={(dia) => guardarFrecuencia('dia_de_corte')(Number(dia))}
             />
-          </div>
+          )}
+
+          <Numero
+            etiqueta={t.configuracion.frecuencia_pago_dias_hasta_el_pago}
+            valor={frecuencia.dias_hasta_el_pago}
+            minimo={diasHastaElPago.minimo}
+            maximo={diasHastaElPago.maximo}
+            guardar={guardarFrecuencia('dias_hasta_el_pago')}
+          />
         </section>
       )}
 
-      {estado === 'listo' && regla && frecuencia && (
-        <section className="panel-tarjeta">
-          <div className="panel-tarjeta-titulo">
-            <h2>{t.configuracion.pago_asistentes_ajuste_titulo}</h2>
-          </div>
-          <div className="molde-formgrid">
-            <AjustePorIndiceConfig
-              t={t}
-              valores={ajuste}
-              indices={indices}
-              errorIndices={errorIndices}
-              claveMal={ajusteMal}
-              onCambiar={cambiarAjuste}
-            />
-          </div>
+      {listo && (
+        <section className="config-tarjeta">
+          <h2>{t.configuracion.pago_asistentes_ajuste_titulo}</h2>
+          {errorAjuste && <Alert variant="error">{errorAjuste}</Alert>}
+          <AjustePorIndiceConfig
+            t={t}
+            valores={ajuste}
+            indices={indices}
+            errorIndices={errorIndices}
+            claveMal={ajusteMal}
+            onCambiar={cambiarAjuste}
+            disabled={guardandoAjuste}
+          />
           <div className="molde-acciones">
-            <Button onClick={guardar} disabled={guardando}>
-              {guardando ? t.comun.guardando : t.comun.guardar}
+            <Button onClick={guardarAjuste} disabled={guardandoAjuste}>
+              {guardandoAjuste ? t.comun.guardando : t.comun.guardar}
             </Button>
           </div>
         </section>

@@ -6,10 +6,7 @@ import { mensajeDeError } from '../lib/errores';
 import { Button } from '../components/ui/Button';
 import { Alert } from '../components/ui/Alert';
 import { EstadoLista } from '../components/layout/EstadoLista';
-
-function soloLaFecha(momento, locale) {
-  return momento ? new Date(momento).toLocaleDateString(locale) : '—';
-}
+import { fechaVisible } from '../lib/fechaVisible';
 
 /* Los Servicios que se dieron de baja con el Cliente debiendo.
    ==========================================================================
@@ -84,7 +81,7 @@ export function AvisosBajaConDeuda() {
                 <td>{aviso.dias_de_atraso ?? '—'}</td>
                 <td>{(aviso.responsables_de_pagos_nombres ?? []).join(', ') || '—'}</td>
                 <td>{aviso.contratante_nombre || '—'}</td>
-                <td>{soloLaFecha(aviso.created_at, locale)}</td>
+                <td>{fechaVisible(aviso.created_at, locale)}</td>
                 <td>
                   <Button variant="secondary" onClick={() => marcarVisto(aviso)} disabled={marcandoId === aviso.id}>
                     {a.marcar_visto}

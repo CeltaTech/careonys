@@ -1,0 +1,247 @@
+/* Guardias: la semana, su pie de cobertura y el panel del turno a la derecha. Sólo tokens. */
+
+.guardias-barra-vistas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.guardias-vistas {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-control);
+  background: var(--superficie-hundida);
+}
+
+.guardias-vistas button {
+  border: 0;
+  background: transparent;
+  color: var(--texto-secundario);
+  font: inherit;
+  font-size: var(--densidad-fila-texto);
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radio-control);
+  cursor: pointer;
+}
+
+.guardias-vistas button[aria-pressed='true'] {
+  background: var(--superficie);
+  color: var(--texto-titulo);
+  box-shadow: var(--sombra-card);
+  font-weight: 600;
+}
+
+.guardias-cuerpo {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.guardias-cuerpo > .panel-tarjeta {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Fila de turnos sin cubrir: fondo suave, el rojo sólo en la línea fina de la izquierda. */
+.guardias-celda-sin-cubrir {
+  background: var(--turno-sin-cubrir-fondo);
+  box-shadow: inset 2px 0 0 var(--turno-sin-cubrir-borde);
+}
+
+.guardias-horas-semana {
+  margin-left: auto;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--contador-neutro-fondo);
+  color: var(--contador-neutro-texto);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.guardias-pie-titulo {
+  color: var(--texto-etiqueta);
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-top: 1px solid var(--borde-card);
+}
+
+.guardias-pie-cobertura {
+  padding: 0.4rem 0.5rem;
+  border-top: 1px solid var(--borde-card);
+  color: var(--texto-secundario);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.guardias-pie-cobertura[data-completa='si'] {
+  color: var(--tono-exito-texto);
+}
+
+/* Panel del turno de guardia. */
+.guardias-panel {
+  flex: 0 0 342px;
+  width: 342px;
+  max-height: calc(100vh - 6rem);
+  overflow-y: auto;
+  position: sticky;
+  top: 1rem;
+  background: var(--superficie);
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-card);
+  box-shadow: var(--sombra-card);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.guardias-panel-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.guardias-panel-cabecera h2 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--texto-titulo);
+}
+
+.guardias-panel-cerrar {
+  border: 0;
+  background: transparent;
+  color: var(--texto-secundario);
+  font-size: 1.25rem;
+  line-height: 1;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radio-control);
+  cursor: pointer;
+}
+
+.guardias-panel-cerrar:hover {
+  background: var(--superficie-hover);
+}
+
+.guardias-panel-seccion h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--texto-etiqueta);
+}
+
+.guardias-panel-acciones {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.guardias-fuera-de-sugerencia {
+  margin: 0;
+}
+
+.guardias-candidatas,
+.guardias-historial {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.guardias-candidata {
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-control);
+  padding: 0.6rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.guardias-candidata[data-grupo='1'] {
+  box-shadow: inset 2px 0 0 var(--naranja-alerta);
+}
+
+.guardias-candidata[data-grupo='2'] {
+  background: var(--superficie-hundida);
+}
+
+.guardias-candidata-cabecera {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.guardias-iniciales {
+  flex: 0 0 auto;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--avatar-fondo);
+  color: var(--avatar-texto);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.guardias-candidata-nombre {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--texto-principal);
+  font-size: var(--densidad-fila-texto);
+}
+
+.guardias-razones ul {
+  margin: 0.15rem 0 0;
+  padding-left: 1rem;
+  font-size: 0.75rem;
+  color: var(--tono-exito-texto);
+}
+
+.guardias-razones-en-contra ul {
+  color: var(--tono-atencion-texto);
+}
+
+.guardias-historial li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--texto-principal);
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--borde-suave);
+}
+
+.guardias-historial-momento {
+  width: 100%;
+}
+
+@media (max-width: 1100px) {
+  .guardias-cuerpo {
+    flex-direction: column;
+  }
+
+  .guardias-panel {
+    position: static;
+    width: 100%;
+    flex-basis: auto;
+    max-height: none;
+  }
+}
+
+.guardias-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

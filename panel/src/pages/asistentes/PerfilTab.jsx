@@ -689,7 +689,7 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
 
           <div className="tarjeta-dato">
             <div className="panel-mini">{t.asistentes.fecha_alta}</div>
-            <b>{new Date(asistente.fecha_alta).toLocaleDateString(locale)}</b>
+            <b>{fechaVisible(asistente.fecha_alta, locale)}</b>
           </div>
         </div>
       </section>

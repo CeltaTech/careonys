@@ -13,6 +13,7 @@ import { claseBadge } from '../lib/tonos';
 import { con } from '../lib/textos';
 import { mensajeDeError, errorDeLaRespuesta } from '../lib/errores';
 import { hoyISO } from '../lib/horarios';
+import { fechaVisible } from '../lib/fechaVisible';
 import { avisar } from '../lib/mensajeEmergente';
 import { useModalAccesible } from '../hooks/useModalAccesible';
 import '../styles/molde-paginas.css';
@@ -49,6 +50,7 @@ function ultimoDiaDelMes(fechaISO) {
 }
 
 function ContenidoInforme({ contenido, t }) {
+  const { locale } = useLocale();
   const modalidades = Object.entries(contenido.totales_por_modalidad || {});
   // Los informes ya validados guardan una foto del contenido de ese momento. Las fotos
   // anteriores al reparto de horas no traen estos dos datos, y se siguen mostrando igual:
@@ -64,7 +66,7 @@ function ContenidoInforme({ contenido, t }) {
         {t.informesObraSocial.paciente_numero_afiliado}: {contenido.paciente.numero_afiliado || '—'}
       </p>
       <p>
-        {t.informesObraSocial.col_periodo}: {contenido.periodo_desde} — {contenido.periodo_hasta}
+        {t.informesObraSocial.col_periodo}: {fechaVisible(contenido.periodo_desde, locale)} — {fechaVisible(contenido.periodo_hasta, locale)}
       </p>
 
       <h4>{t.informesObraSocial.totales_titulo}</h4>
@@ -110,7 +112,7 @@ function ContenidoInforme({ contenido, t }) {
               const enElTurnoGuardia = g.pacientes_en_el_turno_guardia || 1;
               return (
                 <tr key={i}>
-                  <td>{g.fecha}</td>
+                  <td>{fechaVisible(g.fecha, locale)}</td>
                   <td>{g.hora_inicio}</td>
                   <td>{g.hora_fin}</td>
                   <td>{g.modalidad}</td>
@@ -209,7 +211,7 @@ function VistaImpresion({ informe, onCerrar, t }) {
 }
 
 export function InformesObraSocial() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const prestadoraId = usePrestadoraActual();
   const { puede, cargado } = usePermisos();
   const confirmarDestructivo = useConfirmarDestructivo();
@@ -408,7 +410,7 @@ export function InformesObraSocial() {
                     <td>
                       <b>{t.informesObraSocial[`tipo_${informe.tipo}`]}</b>
                     </td>
-                    <td>{informe.periodo_desde} — {informe.periodo_hasta}</td>
+                    <td>{fechaVisible(informe.periodo_desde, locale)} — {fechaVisible(informe.periodo_hasta, locale)}</td>
                     <td>
                       <span className={claseBadge(informe.estado)}>
                         {t.informesObraSocial[`estado_${informe.estado}`]}

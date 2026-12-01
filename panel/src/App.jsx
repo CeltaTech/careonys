@@ -26,7 +26,6 @@ import { Seguridad } from './pages/Seguridad';
 import { HabilitarClave } from './pages/HabilitarClave';
 import { Muestra } from './pages/Muestra';
 import { MuestraEstadoActual } from './pages/MuestraEstadoActual';
-import { Dashboard } from './pages/Dashboard';
 import { EstadoActual } from './pages/EstadoActual';
 import { Postulaciones } from './pages/Postulaciones';
 import { Asistentes } from './pages/Asistentes';
@@ -38,16 +37,12 @@ import { Servicios } from './pages/Servicios';
 import { ServicioDetalle } from './pages/servicios/ServicioDetalle';
 import { DecisionesVetadas } from './pages/DecisionesVetadas';
 import { TurnosGuardia } from './pages/TurnosGuardia';
-import { Reportes } from './pages/Reportes';
-import { Alertas } from './pages/Alertas';
-import { EmergenciasEnTurnoGuardia } from './pages/EmergenciasEnTurnoGuardia';
+import { SaludDelPaciente } from './pages/SaludDelPaciente';
 import { PaginaNoEncontrada } from './pages/PaginaNoEncontrada';
 import { Comunicacion } from './pages/Comunicacion';
-import { Evv } from './pages/Evv';
 import { Facturacion } from './pages/Facturacion';
 import { PagosAsistentes } from './pages/PagosAsistentes';
 import { Documentacion } from './pages/Documentacion';
-import { Continuidad } from './pages/Continuidad';
 import { ListaPrecios } from './pages/ListaPrecios';
 import { AjustesPorIndice } from './pages/AjustesPorIndice';
 import { UsuariosPanel } from './pages/UsuariosPanel';
@@ -62,7 +57,6 @@ import { ConfiguracionAvisos } from './pages/configuracion/Avisos';
 import { ConfiguracionAplicaciones } from './pages/configuracion/LasAplicaciones';
 import { ConfiguracionAccesos } from './pages/configuracion/Accesos';
 import { ConfiguracionPuestaEnMarcha } from './pages/configuracion/PuestaEnMarcha';
-import { Medicacion } from './pages/Medicacion';
 import { CargasPendientes } from './pages/CargasPendientes';
 import { Importacion } from './pages/Importacion';
 import { InformesObraSocial } from './pages/InformesObraSocial';
@@ -137,12 +131,10 @@ function App() {
                       </ProtectedRoute>
                     }
                   >
-                    {/* La pantalla de entrada es el Estado actual: lo primero que se ve al abrir el
-                        Panel es lo que hay que resolver hoy, no el resumen del mes. El resumen
-                        no se borró —sigue entero en su propia dirección—, solo dejó de ser lo
-                        primero, porque nadie empieza el día leyendo un promedio. */}
+                    {/* La pantalla de entrada es el Panel de control: lo primero que se ve al abrir el
+                        Panel es lo que hay que resolver hoy. */}
                     <Route index element={<EstadoActual />} />
-                    <Route path="resumen-del-mes" element={<Dashboard />} />
+                    <Route path="resumen-del-mes" element={<Navigate to="/" replace />} />
                     <Route path="postulaciones" element={<Postulaciones />} />
                     <Route path="asistentes" element={<Asistentes />} />
                     <Route path="asistentes/:id" element={<AsistenteDetalle />} />
@@ -162,17 +154,17 @@ function App() {
                     <Route path="contenidos" element={<Contenidos />} />
                     <Route path="servicios/:id" element={<ServicioDetalle />} />
                     <Route path="decisiones-vetadas" element={<ProtectedRoute roles={['coordinador']}><DecisionesVetadas /></ProtectedRoute>} />
-                    <Route path="medicacion" element={<Medicacion />} />
+                    <Route path="medicacion" element={<Navigate to="/salud-del-paciente?vista=medicacion" replace />} />
                     <Route path="cargas-pendientes" element={<CargasPendientes />} />
                     <Route path="turnos-guardia" element={<TurnosGuardia />} />
-                    <Route path="reportes" element={<Reportes />} />
-                    <Route path="alertas" element={<Alertas />} />
-                    {/* Lo que un Asistente avisó apretando el botón de emergencia de su turno de guardia.
-                        Sin candado propio, igual que sus vecinas de Cumplimiento: quien está de
-                        turno cuando entra una es el Coordinador, y el backend pide lo mismo. */}
-                    <Route path="emergencias" element={<EmergenciasEnTurnoGuardia />} />
+                    {/* Reportes, Medicación y el Estado del Paciente son vistas de una sola página. */}
+                    <Route path="salud-del-paciente" element={<SaludDelPaciente />} />
+                    <Route path="reportes" element={<Navigate to="/salud-del-paciente?vista=reportes" replace />} />
+                    <Route path="alertas" element={<Navigate to="/salud-del-paciente?vista=estado" replace />} />
+                    {/* Continuidad, Emergencias y Verificación son vistas de Guardias. */}
+                    <Route path="emergencias" element={<Navigate to="/turnos-guardia?vista=emergencias" replace />} />
                     <Route path="comunicacion" element={<Comunicacion />} />
-                    <Route path="verificacion-turnos-guardia" element={<Evv />} />
+                    <Route path="verificacion-turnos-guardia" element={<Navigate to="/turnos-guardia?vista=verificacion" replace />} />
                     {/* La facturación es de la administración o de quien tenga el permiso de verla;
                         la página muestra además el estado de cuenta, con su propio permiso. */}
                     <Route
@@ -187,7 +179,7 @@ function App() {
                       element={<ProtectedRoute permiso="ver_pagos_asistente"><PagosAsistentes /></ProtectedRoute>}
                     />
                     <Route path="documentacion" element={<Documentacion />} />
-                    <Route path="continuidad" element={<Continuidad />} />
+                    <Route path="continuidad" element={<Navigate to="/turnos-guardia?vista=continuidad" replace />} />
                     <Route path="lista-precios" element={<ProtectedRoute permiso="ver_facturacion_cliente"><ListaPrecios /></ProtectedRoute>} />
                     <Route path="revisar-precios" element={<ProtectedRoute roles={ROLES_ADMINISTRACION}><AjustesPorIndice /></ProtectedRoute>} />
                     <Route path="importacion" element={<Importacion />} />

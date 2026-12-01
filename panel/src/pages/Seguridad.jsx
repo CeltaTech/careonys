@@ -15,6 +15,7 @@ import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { FormField } from '../components/ui/FormField';
 import '../styles/molde-paginas.css';
+import './administracion.css';
 import { fechaYHoraDelMomento } from '../lib/horarios';
 
 /* LA SEGURIDAD DE LA PROPIA CUENTA, en una sola página y tres bloques: Contraseña, Verificación
@@ -193,11 +194,13 @@ function DispositivosYSesiones({ datos, locale }) {
   return (
     <section className="panel-tarjeta">
       <div className="panel-tarjeta-titulo">
-        <h2>{t.cuenta_segura.equipos_titulo}</h2>
-        <span className="panel-mini">{datos.equipos.length}</span>
+        <div className="adm-titulo-con-cuenta">
+          <h2>{t.cuenta_segura.equipos_titulo}</h2>
+          <span className="panel-mini">{datos.equipos.length}</span>
+        </div>
       </div>
       <EstadoLista estado="listo" vacio={datos.equipos.length === 0} mensajeVacio={t.cuenta_segura.equipos_vacio}>
-        <table className="panel-tabla">
+        <table className="panel-tabla adm-tabla">
           <thead>
             <tr>
               <th>{t.cuenta_segura.equipo_desde}</th>
@@ -230,7 +233,7 @@ function DispositivosYSesiones({ datos, locale }) {
         </div>
         <div className="molde-acciones">
           <Button type="submit" disabled={enviando || !claveActual}>
-            {enviando ? t.comun.guardando : t.cuenta_segura.cerrar_sesiones}
+            {enviando ? t.cuenta_segura.cerrando_sesiones : t.cuenta_segura.cerrar_sesiones}
           </Button>
         </div>
       </form>

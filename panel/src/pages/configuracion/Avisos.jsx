@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useConfirmarDestructivo } from '../../context/ConfirmacionContext';
 import { useAuth } from '../../context/AuthContext';
@@ -14,21 +14,26 @@ import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
+import { avisar } from '../../lib/mensajeEmergente';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { con } from '../../lib/textos';
 import { REGLA_QUE_SE_PUEDE_TOCAR } from '../../lib/alarmasTomadas';
-import '../../styles/molde-paginas.css';
-import './avisos.css';
-import { MINUTOS_REPETIR_EMERGENCIA, minutosRepetirEmergenciaAjustados } from '../../lib/minutosRepetirEmergencia';
+import { MINUTOS_REPETIR_EMERGENCIA } from '../../lib/minutosRepetirEmergencia';
+import { Casillero, Desplegable, errorConTexto, Interruptor, Paso, textoDelError } from './Interruptor';
 import { ConfiguracionDelRelevo } from './ConfiguracionDelRelevo';
+import '../../styles/molde-paginas.css';
+import './configuracion.css';
 
 /* A quién se le avisa y por dónde: los correos de cada evento, la casilla desde la
    que salen, el aviso del cierre del servicio, la revisión con inteligencia artificial y todo lo de
-   WhatsApp. */
+   WhatsApp.
+
+   Todo se guarda al tocarlo: los interruptores y los números con «−» y «+» en el momento, y los
+   casilleros de texto al salir de ellos. No hay botón «Guardar». */
 export function ConfiguracionAvisos() {
   return (
-    <div className="molde-pila">
+    <div className="config-grilla">
       <TabNotificaciones />
       <TabAlertasIA />
       <TabWhatsapp />
@@ -46,6 +51,49 @@ const BADGE_DEL_ESTADO_DE_PLANTILLA = {
   rechazada: 'badge-critico',
 };
 
+/* Los controles que se guardan al tocar son los de `Interruptor.jsx`, los mismos de toda
+   Configuración. Lo único propio de acá es el registro que se manda entero. */
+
+/* Un registro que se guarda entero cada vez que cambia una parte. La ruta del servidor recibe el
+   registro completo, así que cada control manda lo que hay más su cambio. El registro vive también
+   en una referencia: dos cambios seguidos, antes de que vuelva la respuesta del primero, se
+   suman en vez de pisarse. Si el guardado falla, vuelven atrás sólo los campos de ese cambio. */
+function useRegistroAlTocar(enviar, inicial = null) {
+  const [registro, setRegistro] = useState(inicial);
+  const actual = useRef(inicial);
+  const enviarActual = useRef(enviar);
+  enviarActual.current = enviar;
+
+  const poner = useCallback((nuevo) => {
+    actual.current = nuevo;
+    setRegistro(nuevo);
+  }, []);
+
+  const guardarCampo = useCallback(async (cambios, extra) => {
+    const anterior = actual.current;
+    actual.current = { ...anterior, ...cambios };
+    setRegistro(actual.current);
+    try {
+      const devuelto = await enviarActual.current(actual.current, extra);
+      if (devuelto && typeof devuelto === 'object') {
+        actual.current = { ...actual.current, ...devuelto };
+        setRegistro(actual.current);
+      }
+    } catch (err) {
+      const revertido = { ...actual.current };
+      for (const campo of Object.keys(cambios)) revertido[campo] = anterior?.[campo];
+      actual.current = revertido;
+      setRegistro(revertido);
+      throw err;
+    }
+  }, []);
+
+  return { registro, poner, guardarCampo };
+}
+
+/* Los correos se escriben separados por coma y se guardan como lista. */
+const enListaDeCorreos = (texto) => texto.split(',').map((s) => s.trim()).filter(Boolean);
+
 /* La lista de mensajes que se pueden prender y apagar.
    ==========================================================================
 
@@ -54,20 +102,17 @@ const BADGE_DEL_ESTADO_DE_PLANTILLA = {
    fila era invisible: existía, salía igual y no había forma de apagarlo desde acá.
 
    El nombre de cada aviso sale de las traducciones, nunca de la columna `descripcion` de la
-   base, que está escrita en español y sola (CLAUDE.md §7 regla 1). Y no hay respaldo en español
-   acá: la frase que falte la avisa `i18n/faltaLaFrase.js`, que es el mecanismo del producto para
-   eso y el mismo en toda pantalla. Un respaldo propio le mostraría castellano a quien está
-   leyendo en inglés o en portugués, y encima taparía la falta en vez de mostrarla.
+   base, que está escrita en español y sola. Y no hay respaldo en español acá: la frase que falte
+   la avisa `i18n/faltaLaFrase.js`, que es el mecanismo del producto para eso.
 
-   Y las dos casillas —avisar por WhatsApp, avisar también al Cliente— se dibujan según lo
-   que el propio aviso dice de sí mismo (`admite_whatsapp`, `admite_cliente`), no según una
-   comparación con un nombre de aviso escrita acá adentro. */
+   Y los controles —avisar por WhatsApp, por mensaje de texto, avisar también al Cliente— se
+   dibujan según lo que el propio aviso dice de sí mismo (`admite_whatsapp`, `admite_cliente`,
+   `admite_mensaje_de_texto`), no según una comparación con un nombre de aviso escrita acá. */
 function TabNotificaciones() {
   const { t } = useLocale();
   const [notificaciones, setNotificaciones] = useState([]);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardandoEvento, setGuardandoEvento] = useState(null);
   const [plantillas, setPlantillas] = useState([]);
 
   const recargar = useCallback(async () => {
@@ -75,7 +120,7 @@ function TabNotificaciones() {
     setError(null);
     try {
       const { notificaciones: filas } = await llamarApi('/notificaciones');
-      setNotificaciones(filas);
+      setNotificaciones(filas ?? []);
       /* Las plantillas aprobadas son las que se pueden elegir. Un mensaje que la Prestadora empieza
          Meta lo entrega solamente con una de ellas, así que ofrecerle las demás sería ofrecerle
          mensajes que no van a salir. Si la consulta falla, la pantalla igual sirve para todo lo
@@ -93,153 +138,17 @@ function TabNotificaciones() {
     recargar();
   }, [recargar]);
 
-  function set(evento, campo, valor) {
-    setNotificaciones((filas) => filas.map((f) => (f.evento === evento ? { ...f, [campo]: valor } : f)));
-  }
-
-  async function guardar(fila) {
-    setGuardandoEvento(fila.evento);
-    setError(null);
-    try {
-      await llamarApi(`/notificaciones/${fila.evento}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          emails: fila.emails,
-          activo: fila.activo,
-          whatsapp_activo: fila.whatsapp_activo,
-          mensaje_de_texto_activo: fila.mensaje_de_texto_activo,
-          notificar_cliente: fila.notificar_cliente,
-          plantilla_whatsapp_id: fila.plantilla_whatsapp_id || null,
-        }),
-      });
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardandoEvento(null);
-    }
-  }
-
   return (
     <>
-      <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
+      <section className="config-tarjeta config-ancho">
         <h2>{t.configuracion.tab_notificaciones}</h2>
-      </div>
-      {estado === 'listo' && error && <Alert variant="error">{error}</Alert>}
-      <EstadoLista estado={estado} error={error} vacio={estado === 'listo' && notificaciones.length === 0} recargar={recargar}>
-        <div className="avisos-desborde">
-        <table className="panel-tabla">
-          <thead>
-            <tr>
-              <th>{t.configuracion.notificaciones_col_evento}</th>
-              <th>{t.configuracion.notificaciones_col_emails}</th>
-              <th>{t.configuracion.notificaciones_col_activo}</th>
-              <th>{t.configuracion.notificaciones_col_whatsapp_activo}</th>
-              <th>{t.configuracion.notificaciones_col_plantilla_whatsapp}</th>
-              <th>{t.configuracion.notificaciones_col_mensaje_de_texto}</th>
-              <th>{t.configuracion.notificaciones_col_notificar_cliente}</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {notificaciones.map((fila) => {
-              /* El nombre del evento se resuelve una sola vez: además de la primera celda, lo
-                 llevan los tres controles de la fila, que sueltos dirían solo "Activo". */
-              const nombreEvento = t.configuracion[`notificaciones_evento_${fila.evento}`];
-              return (
-                <tr key={fila.evento}>
-                  <td><b>{nombreEvento}</b></td>
-                  <td>
-                    <input
-                      type="text"
-                      placeholder={t.configuracion.notificaciones_emails_placeholder}
-                      value={(fila.emails || []).join(', ')}
-                      onChange={(e) => set(fila.evento, 'emails', e.target.value.split(',').map((s) => s.trim()).filter(Boolean))}
-                      aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.notificaciones_col_emails, nombre: nombreEvento })}
-                    />
-                  </td>
-                  <td>
-                    {/* Un mensaje que la persona está esperando para poder seguir no se apaga, así
-                        que no se le dibuja la casilla: ofrecerla sería ofrecer algo que no ocurre. */}
-                    {fila.se_puede_apagar === false
-                      ? <span className="panel-dato-vacio">—</span>
-                      : (
-                        <input
-                          type="checkbox"
-                          checked={fila.activo}
-                          onChange={(e) => set(fila.evento, 'activo', e.target.checked)}
-                          aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.notificaciones_col_activo, nombre: nombreEvento })}
-                        />
-                      )}
-                  </td>
-                  <td>
-                    {fila.admite_whatsapp
-                      ? (
-                        <input
-                          type="checkbox"
-                          checked={fila.whatsapp_activo || false}
-                          onChange={(e) => set(fila.evento, 'whatsapp_activo', e.target.checked)}
-                          aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.notificaciones_col_whatsapp_activo, nombre: nombreEvento })}
-                        />
-                      )
-                      : <span className="panel-dato-vacio">—</span>}
-                  </td>
-                  <td>
-                    {fila.admite_whatsapp
-                      ? (
-                        <select
-                          value={fila.plantilla_whatsapp_id || ''}
-                          onChange={(e) => set(fila.evento, 'plantilla_whatsapp_id', e.target.value || null)}
-                          aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.notificaciones_col_plantilla_whatsapp, nombre: nombreEvento })}
-                        >
-                          <option value="">{t.configuracion.notificaciones_plantilla_sin_elegir}</option>
-                          {plantillas.map((p) => (
-                            <option key={p.id} value={p.id}>{p.nombre_interno}</option>
-                          ))}
-                        </select>
-                      )
-                      : <span className="panel-dato-vacio">—</span>}
-                  </td>
-                  <td>
-                    {/* La vía existe y sale en la lista aunque no haya proveedor cargado, y entonces
-                        la casilla se muestra sin dejar elegirla. Por qué no se puede está dicho más
-                        abajo, en su propia sección: la casilla lleva su etiqueta y nada más. */}
-                    {fila.admite_mensaje_de_texto
-                      ? (
-                        <input
-                          type="checkbox"
-                          checked={fila.mensaje_de_texto_activo || false}
-                          disabled={!fila.mensaje_de_texto_disponible}
-                          onChange={(e) => set(fila.evento, 'mensaje_de_texto_activo', e.target.checked)}
-                          aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.notificaciones_col_mensaje_de_texto, nombre: nombreEvento })}
-                        />
-                      )
-                      : <span className="panel-dato-vacio">—</span>}
-                  </td>
-                  <td>
-                    {fila.admite_cliente
-                      ? (
-                        <input
-                          type="checkbox"
-                          checked={fila.notificar_cliente || false}
-                          onChange={(e) => set(fila.evento, 'notificar_cliente', e.target.checked)}
-                          aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.notificaciones_col_notificar_cliente, nombre: nombreEvento })}
-                        />
-                      )
-                      : <span className="panel-dato-vacio">—</span>}
-                  </td>
-                  <td>
-                    <button onClick={() => guardar(fila)} disabled={guardandoEvento === fila.evento}>
-                      {guardandoEvento === fila.evento ? t.comun.guardando : t.comun.guardar}
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        </div>
-      </EstadoLista>
+        <EstadoLista estado={estado} error={error} vacio={estado === 'listo' && notificaciones.length === 0} recargar={recargar}>
+          <div className="avisos-eventos">
+            {notificaciones.map((fila) => (
+              <AvisoDeUnEvento key={fila.evento} fila={fila} plantillas={plantillas} />
+            ))}
+          </div>
+        </EstadoLista>
       </section>
       <TabAvisoDelCierreDelServicio />
       <TabMensajeTurnoGuardiaSinCubrir />
@@ -262,10 +171,94 @@ function TabNotificaciones() {
         unidad="aviso_unidad_horas"
         titulo="insistencia_reporte_titulo"
         etiqueta="insistencia_reporte_horas"
+        conPaso={{ minimo: 1, maximo: 24 }}
       />
       <TabCorreoDeLaPrestadora />
       <TabMensajeDeTexto />
     </>
+  );
+}
+
+/* Un aviso: sus vías y sus destinatarios. Cada control manda el aviso entero con su cambio, que
+   es lo que la ruta del servidor recibe. */
+function AvisoDeUnEvento({ fila, plantillas }) {
+  const { t } = useLocale();
+  const idTitulo = useId();
+  const { registro, poner, guardarCampo } = useRegistroAlTocar(async (aviso) => {
+    await llamarApi(`/notificaciones/${aviso.evento}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        emails: aviso.emails ?? [],
+        activo: aviso.activo,
+        whatsapp_activo: aviso.whatsapp_activo,
+        mensaje_de_texto_activo: aviso.mensaje_de_texto_activo,
+        notificar_cliente: aviso.notificar_cliente,
+        plantilla_whatsapp_id: aviso.plantilla_whatsapp_id || null,
+      }),
+    });
+  }, fila);
+
+  useEffect(() => {
+    poner(fila);
+  }, [fila, poner]);
+
+  const aviso = registro ?? fila;
+
+  return (
+    <div className="avisos-evento" role="group" aria-labelledby={idTitulo}>
+      <h3 id={idTitulo}>{t.configuracion[`notificaciones_evento_${aviso.evento}`]}</h3>
+      {/* Un mensaje que la persona está esperando para poder seguir no se apaga, así que no se
+          le dibuja el interruptor: ofrecerlo sería ofrecer algo que no ocurre. */}
+      {aviso.se_puede_apagar !== false && (
+        <Interruptor
+          etiqueta={t.configuracion.notificaciones_col_activo}
+          valor={aviso.activo}
+          guardar={(valor) => guardarCampo({ activo: valor })}
+        />
+      )}
+      {aviso.admite_whatsapp && (
+        <>
+          <Interruptor
+            etiqueta={t.configuracion.notificaciones_col_whatsapp_activo}
+            valor={aviso.whatsapp_activo}
+            guardar={(valor) => guardarCampo({ whatsapp_activo: valor })}
+          />
+          <Desplegable
+            etiqueta={t.configuracion.notificaciones_col_plantilla_whatsapp}
+            valor={aviso.plantilla_whatsapp_id || ''}
+            guardar={(valor) => guardarCampo({ plantilla_whatsapp_id: valor || null })}
+          >
+            <option value="">{t.configuracion.notificaciones_plantilla_sin_elegir}</option>
+            {plantillas.map((p) => (
+              <option key={p.id} value={p.id}>{p.nombre_interno}</option>
+            ))}
+          </Desplegable>
+        </>
+      )}
+      {/* La vía existe y sale aunque no haya proveedor cargado, y entonces el interruptor se
+          muestra sin dejar elegirlo. Por qué no se puede está dicho en su propia tarjeta. */}
+      {aviso.admite_mensaje_de_texto && (
+        <Interruptor
+          etiqueta={t.configuracion.notificaciones_col_mensaje_de_texto}
+          valor={aviso.mensaje_de_texto_activo}
+          deshabilitado={!aviso.mensaje_de_texto_disponible}
+          guardar={(valor) => guardarCampo({ mensaje_de_texto_activo: valor })}
+        />
+      )}
+      {aviso.admite_cliente && (
+        <Interruptor
+          etiqueta={t.configuracion.notificaciones_col_notificar_cliente}
+          valor={aviso.notificar_cliente}
+          guardar={(valor) => guardarCampo({ notificar_cliente: valor })}
+        />
+      )}
+      <Casillero
+        etiqueta={t.configuracion.notificaciones_col_emails}
+        info={t.configuracion.notificaciones_emails_placeholder}
+        valor={(aviso.emails || []).join(', ')}
+        guardar={(texto) => guardarCampo({ emails: enListaDeCorreos(texto) })}
+      />
+    </div>
   );
 }
 
@@ -276,21 +269,21 @@ function TabNotificaciones() {
 
    Cada Prestadora elige su número, porque una cantidad fija no le sirve a todas: quien trabaja
    con guardias de doce horas quiere avisar la noche anterior. La misma tarjeta sirve para los
-   tres números; cambia sólo de dónde lee, dónde guarda y con qué nombre manda el número. */
-function TabMinutosDeAnticipacion({ ruta, campo, titulo, etiqueta, clave = 'minutos', unidad = 'aviso_unidad_minutos' }) {
+   tres números; cambia sólo de dónde lee, dónde guarda y con qué nombre manda el número. Las
+   horas entre avisos van de 1 a 24 y se tocan con «−» y «+»; los minutos de preaviso son un
+   número libre. */
+function TabMinutosDeAnticipacion({ ruta, campo, titulo, etiqueta, clave = 'minutos', unidad = 'aviso_unidad_minutos', conPaso }) {
   const { t } = useLocale();
-  const [minutos, setMinutos] = useState('');
+  const [numero, setNumero] = useState('');
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
     setError(null);
     try {
       const respuesta = await llamarApi(ruta);
-      setMinutos(respuesta[campo]);
+      setNumero(respuesta[campo]);
       setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
@@ -302,45 +295,36 @@ function TabMinutosDeAnticipacion({ ruta, campo, titulo, etiqueta, clave = 'minu
     recargar();
   }, [recargar]);
 
-  async function guardar() {
-    setGuardando(true);
-    setError(null);
-    try {
-      await llamarApi(ruta, {
-        method: 'PATCH',
-        body: JSON.stringify({ [clave]: Number(minutos) }),
-      });
-      setGuardado(true);
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardando(false);
-    }
+  async function guardar(valor) {
+    await llamarApi(ruta, {
+      method: 'PATCH',
+      body: JSON.stringify({ [clave]: Number(valor) }),
+    });
+    setNumero(Number(valor));
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion[titulo]}</h2>
-      </div>
+    <section className="config-tarjeta">
+      <h2>{t.configuracion[titulo]}</h2>
       <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
-        <>
-          {error && <Alert variant="error">{error}</Alert>}
-          {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
-          <div className="molde-formgrid">
-            <FormField
-              label={t.configuracion[etiqueta]}
-              unidad={t.configuracion[unidad]}
-              name={campo}
-              type="number"
-              value={minutos}
-              onChange={(e) => { setMinutos(e.target.value); setGuardado(false); }}
-            />
-          </div>
-          <div className="molde-acciones">
-            <Button onClick={guardar} disabled={guardando}>{guardando ? t.comun.guardando : t.comun.guardar}</Button>
-          </div>
-        </>
+        {conPaso ? (
+          <Paso
+            etiqueta={t.configuracion[etiqueta]}
+            valor={numero}
+            minimo={conPaso.minimo}
+            maximo={conPaso.maximo}
+            unidad={t.configuracion[unidad]}
+            guardar={guardar}
+          />
+        ) : (
+          <Casillero
+            etiqueta={t.configuracion[etiqueta]}
+            type="number"
+            unidad={t.configuracion[unidad]}
+            valor={numero}
+            guardar={guardar}
+          />
+        )}
       </EstadoLista>
     </section>
   );
@@ -349,117 +333,78 @@ function TabMinutosDeAnticipacion({ ruta, campo, titulo, etiqueta, clave = 'minu
 /* La revisión de los reportes con inteligencia artificial.
    ==========================================================================
 
-   Todo esto estaba escrito fijo adentro del programa: cuántos reportes se miraban, y a quién
-   le llegaba cada nivel de alerta. Las palabras clave existían en la base pero no tenían
-   pantalla, así que la única forma de cambiarlas era entrar a la base a mano.
-
-   Lo único que no se elige: una alerta roja siempre le llega al Coordinador. Si la revisión
-   encontró algo urgente sobre un Paciente, alguien de la Prestadora tiene que enterarse. */
+   Cuántos reportes se miran, las palabras que disparan la revisión en el momento y a quién le
+   llega cada nivel de alerta. Lo único que no se elige: una alerta roja siempre le llega al
+   Coordinador. Si la revisión encontró algo urgente sobre un Paciente, alguien de la Prestadora
+   tiene que enterarse. */
 function TabAlertasIA() {
   const { t } = useLocale();
-  const [form, setForm] = useState(null);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
+  const { registro: form, poner, guardarCampo } = useRegistroAlTocar(async (configuracion) => {
+    await llamarApi('/alertas-ia', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        palabras_clave: configuracion.palabras_clave ?? [],
+        reportes_a_analizar: Number(configuracion.reportes_a_analizar),
+        roja_avisa_cliente: configuracion.roja_avisa_cliente,
+        amarilla_avisa_cliente: configuracion.amarilla_avisa_cliente,
+        amarilla_avisa_coordinador: configuracion.amarilla_avisa_coordinador,
+      }),
+    });
+  });
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
     setError(null);
     try {
       const { configuracion } = await llamarApi('/alertas-ia');
-      setForm(configuracion);
+      poner(configuracion);
       setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
       setEstado('error');
     }
-  }, [t]);
+  }, [t, poner]);
 
   useEffect(() => {
     recargar();
   }, [recargar]);
 
-  function set(campo, valor) {
-    setForm((f) => ({ ...f, [campo]: valor }));
-    setGuardado(false);
-  }
-
-  async function guardar() {
-    setGuardando(true);
-    setError(null);
-    try {
-      await llamarApi('/alertas-ia', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          palabras_clave: form.palabras_clave ?? [],
-          reportes_a_analizar: Number(form.reportes_a_analizar),
-          roja_avisa_cliente: form.roja_avisa_cliente,
-          amarilla_avisa_cliente: form.amarilla_avisa_cliente,
-          amarilla_avisa_coordinador: form.amarilla_avisa_coordinador,
-        }),
-      });
-      setGuardado(true);
-      recargar();
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardando(false);
-    }
-  }
-
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.alertas_ia_titulo}</h2>
-      </div>
+    <section className="config-tarjeta">
+      <h2>{t.configuracion.alertas_ia_titulo}</h2>
       <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
         {form && (
           <>
-            {error && <Alert variant="error">{error}</Alert>}
-            {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
-            <div className="molde-formgrid">
-            <div className="molde-ancho">
-              <FormField
-                label={t.configuracion.alertas_ia_palabras_clave}
-                name="palabras_clave"
-                value={(form.palabras_clave ?? []).join(', ')}
-                placeholder={t.configuracion.alertas_ia_palabras_clave_placeholder}
-                onChange={(e) => set('palabras_clave', e.target.value.split(',').map((p) => p.trim()).filter(Boolean))}
-              />
-            </div>
-            <FormField
-              label={t.configuracion.alertas_ia_reportes_a_analizar}
-              name="reportes_a_analizar"
-              type="number"
-              value={form.reportes_a_analizar ?? ''}
-              onChange={(e) => set('reportes_a_analizar', e.target.value)}
+            <Casillero
+              etiqueta={t.configuracion.alertas_ia_palabras_clave}
+              placeholder={t.configuracion.alertas_ia_palabras_clave_placeholder}
+              valor={(form.palabras_clave ?? []).join(', ')}
+              guardar={(texto) => guardarCampo({ palabras_clave: texto.split(',').map((p) => p.trim()).filter(Boolean) })}
             />
-            <FormField
-              label={t.configuracion.alertas_ia_roja_avisa_cliente}
-              name="roja_avisa_cliente"
-              type="checkbox"
-              checked={form.roja_avisa_cliente || false}
-              onChange={(e) => set('roja_avisa_cliente', e.target.checked)}
+            <Paso
+              etiqueta={t.configuracion.alertas_ia_reportes_a_analizar}
+              valor={form.reportes_a_analizar}
+              minimo={1}
+              maximo={30}
+              guardar={(valor) => guardarCampo({ reportes_a_analizar: valor })}
             />
-            <FormField
-              label={t.configuracion.alertas_ia_amarilla_avisa_coordinador}
-              name="amarilla_avisa_coordinador"
-              type="checkbox"
-              checked={form.amarilla_avisa_coordinador || false}
-              onChange={(e) => set('amarilla_avisa_coordinador', e.target.checked)}
+            <Interruptor
+              etiqueta={t.configuracion.alertas_ia_roja_avisa_cliente}
+              valor={form.roja_avisa_cliente}
+              guardar={(valor) => guardarCampo({ roja_avisa_cliente: valor })}
             />
-            <FormField
-              label={t.configuracion.alertas_ia_amarilla_avisa_cliente}
-              name="amarilla_avisa_cliente"
-              type="checkbox"
-              checked={form.amarilla_avisa_cliente || false}
-              onChange={(e) => set('amarilla_avisa_cliente', e.target.checked)}
+            <Interruptor
+              etiqueta={t.configuracion.alertas_ia_amarilla_avisa_coordinador}
+              valor={form.amarilla_avisa_coordinador}
+              guardar={(valor) => guardarCampo({ amarilla_avisa_coordinador: valor })}
             />
-            </div>
-            <div className="molde-acciones">
-              <Button onClick={guardar} disabled={guardando}>{guardando ? t.comun.guardando : t.comun.guardar}</Button>
-            </div>
+            <Interruptor
+              etiqueta={t.configuracion.alertas_ia_amarilla_avisa_cliente}
+              valor={form.amarilla_avisa_cliente}
+              guardar={(valor) => guardarCampo({ amarilla_avisa_cliente: valor })}
+            />
           </>
         )}
       </EstadoLista>
@@ -475,8 +420,9 @@ function TabAlertasIA() {
    que le queda fijada cuando se la da de alta.
 
    Esa dirección **sólo manda**. Quien conteste un aviso le estaría escribiendo a un buzón que no
-   existe, así que lo que entra ahí se reenvía a la casilla que se elige en este formulario, y es
-   lo único que hay para elegir.
+   existe, así que lo que entra ahí se reenvía a la casilla que se elige acá, y es lo único que
+   hay para elegir. Se guarda al salir del casillero; la casilla vacía o mal escrita la rechaza el
+   servidor, y el motivo queda al pie.
 
    Las dos cosas que pueden haber salido mal se dicen acá y nunca por correo, porque lo que falló
    es justamente el correo: que esta Prestadora no tenga dirección propia —y entonces manda desde
@@ -485,75 +431,48 @@ function TabAlertasIA() {
    el que su dueño confirma que acepta recibir ahí. */
 function TabCorreoDeLaPrestadora() {
   const { t } = useLocale();
-  const [correo, setCorreo] = useState(null);
-  const [casilla, setCasilla] = useState('');
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
+  // El backend contesta el estado nuevo, así que no hace falta volver a preguntárselo: guardar la
+  // casilla mueve el reenvío, y lo que hay que mostrar después es cómo quedó ese movimiento.
+  const { registro: correo, poner, guardarCampo } = useRegistroAlTocar(async (comoVa) => {
+    const { correo: comoQuedo } = await llamarApi('/correo', {
+      method: 'PATCH',
+      body: JSON.stringify({ email_respuestas: (comoVa.email_respuestas ?? '').trim() }),
+    });
+    return comoQuedo;
+  });
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
     setError(null);
     try {
       const { correo: leido } = await llamarApi('/correo');
-      setCorreo(leido);
-      setCasilla(leido?.email_respuestas || '');
+      poner(leido);
       setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
       setEstado('error');
     }
-  }, [t]);
+  }, [t, poner]);
 
   useEffect(() => {
     recargar();
   }, [recargar]);
 
-  // El backend contesta el estado nuevo, así que no hace falta volver a preguntárselo: guardar la
-  // casilla mueve el reenvío, y lo que hay que mostrar después es cómo quedó ese movimiento.
-  async function guardar() {
-    setGuardando(true);
-    setError(null);
-    setGuardado(false);
-    try {
-      const { correo: comoQuedo } = await llamarApi('/correo', {
-        method: 'PATCH',
-        body: JSON.stringify({ email_respuestas: casilla.trim() }),
-      });
-      setCorreo(comoQuedo);
-      setCasilla(comoQuedo?.email_respuestas || '');
-      setGuardado(true);
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardando(false);
-    }
-  }
-
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.correo_titulo}</h2>
-      </div>
+    <section className="config-tarjeta">
+      <h2>{t.configuracion.correo_titulo}</h2>
       <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
         {correo && (
           <>
-            {error && <Alert variant="error">{error}</Alert>}
-
-            <div className="molde-formgrid">
-              <FormField
-                label={t.configuracion.correo_respuestas}
-                name="email_respuestas"
-                type="email"
-                value={casilla}
-                onChange={(e) => {
-                  setCasilla(e.target.value);
-                  setGuardado(false);
-                }}
-              />
-            </div>
-
+            <Casillero
+              etiqueta={t.configuracion.correo_respuestas}
+              type="email"
+              autoComplete="email"
+              valor={correo.email_respuestas || ''}
+              guardar={(texto) => guardarCampo({ email_respuestas: texto.trim() })}
+            />
             {!correo.servicio_configurado && (
               <Alert variant="warning">{t.configuracion.correo_servicio_sin_configurar}</Alert>
             )}
@@ -566,13 +485,6 @@ function TabCorreoDeLaPrestadora() {
             {correo.servicio_configurado && correo.reenvio_abierto && correo.respuestas_confirmadas && (
               <Alert variant="info">{t.configuracion.correo_respuestas_llegan}</Alert>
             )}
-
-            {guardado && <Alert variant="info">{t.configuracion.correo_guardado}</Alert>}
-            <div className="molde-acciones">
-              <Button onClick={guardar} disabled={guardando || !casilla.trim()}>
-                {guardando ? t.comun.guardando : t.comun.guardar}
-              </Button>
-            </div>
           </>
         )}
       </EstadoLista>
@@ -606,10 +518,8 @@ function TabMensajeDeTexto() {
   }, [recargar]);
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.mensaje_de_texto_titulo}</h2>
-      </div>
+    <section className="config-tarjeta">
+      <h2>{t.configuracion.mensaje_de_texto_titulo}</h2>
       <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
         {via && (
           via.hay_proveedor
@@ -621,20 +531,25 @@ function TabMensajeDeTexto() {
   );
 }
 
-function TabAvisoDelCierreDelServicio() {
+/* Lee la fila de configuración de esta Prestadora en una tabla que el navegador escribe directo,
+   con RLS decidiendo si puede. Sin fila todavía, se muestran los mismos valores de arranque que la
+   base le pone a una fila nueva; el que manda sigue siendo el de la base. */
+function useFilaDeLaPrestadora(tabla, columnas, porDefecto) {
   const { t } = useLocale();
   const prestadoraId = usePrestadoraActual();
-  const [config, setConfig] = useState(null);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
+  const { registro, poner, guardarCampo } = useRegistroAlTocar(async (fila) => {
+    const { error: errorUpsert } = await supabase.from(tabla).upsert({ ...fila, prestadora_id: prestadoraId });
+    if (errorUpsert) throw errorUpsert;
+  });
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
     setError(null);
     const { data, error: errorConsulta } = await supabase
-      .from('configuracion_aviso_cierre_del_servicio')
-      .select('*')
+      .from(tabla)
+      .select(columnas)
       .eq('prestadora_id', prestadoraId)
       .maybeSingle();
     if (errorConsulta) {
@@ -642,58 +557,52 @@ function TabAvisoDelCierreDelServicio() {
       setEstado('error');
       return;
     }
-    setConfig(data ?? { activo: true, horas_plazo_aviso_verbal: 24 });
+    const leida = { ...porDefecto };
+    for (const columna of Object.keys(porDefecto)) {
+      if (data && data[columna] !== undefined && data[columna] !== null) leida[columna] = data[columna];
+    }
+    poner(leida);
     setEstado('listo');
-  }, [prestadoraId, t]);
+    // porDefecto es un objeto escrito en quien llama: se compara por su contenido.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabla, columnas, prestadoraId, t, poner, JSON.stringify(porDefecto)]);
 
   useEffect(() => {
     recargar();
   }, [recargar]);
 
-  async function guardar() {
-    setGuardando(true);
-    setError(null);
-    const { error: errorUpsert } = await supabase.from('configuracion_aviso_cierre_del_servicio').upsert({
-      prestadora_id: prestadoraId,
-      activo: config.activo,
-      horas_plazo_aviso_verbal: Number(config.horas_plazo_aviso_verbal),
-    });
-    setGuardando(false);
-    if (errorUpsert) {
-      setError(mensajeDeError(errorUpsert, t));
-      return;
-    }
-    recargar();
-  }
+  return { estado, error, recargar, fila: registro, guardarCampo };
+}
+
+const ARRANQUE_CIERRE_DEL_SERVICIO = { activo: true, horas_plazo_aviso_verbal: 24 };
+
+function TabAvisoDelCierreDelServicio() {
+  const { t } = useLocale();
+  const { estado, error, recargar, fila, guardarCampo } = useFilaDeLaPrestadora(
+    'configuracion_aviso_cierre_del_servicio',
+    'activo, horas_plazo_aviso_verbal',
+    ARRANQUE_CIERRE_DEL_SERVICIO,
+  );
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.aviso_cierre_del_servicio_titulo}</h2>
-      </div>
+    <section className="config-tarjeta">
+      <h2>{t.configuracion.aviso_cierre_del_servicio_titulo}</h2>
       <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
-        {config && (
+        {fila && (
           <>
-            {error && <Alert variant="error">{error}</Alert>}
-            <div className="molde-formgrid">
-            <FormField
-              label={t.configuracion.aviso_cierre_del_servicio_activo}
-              name="aviso_cierre_del_servicio_activo"
-              type="checkbox"
-              checked={config.activo}
-              onChange={(e) => setConfig((c) => ({ ...c, activo: e.target.checked }))}
+            <Interruptor
+              etiqueta={t.configuracion.aviso_cierre_del_servicio_activo}
+              valor={fila.activo}
+              guardar={(valor) => guardarCampo({ activo: valor })}
             />
-            <FormField
-              label={t.configuracion.aviso_cierre_del_servicio_horas_plazo}
-              name="aviso_cierre_del_servicio_horas_plazo"
+            <Casillero
+              etiqueta={t.configuracion.aviso_cierre_del_servicio_horas_plazo}
               type="number"
-              value={config.horas_plazo_aviso_verbal}
-              onChange={(e) => setConfig((c) => ({ ...c, horas_plazo_aviso_verbal: e.target.value }))}
+              min={1}
+              unidad={t.configuracion.aviso_unidad_horas}
+              valor={fila.horas_plazo_aviso_verbal}
+              guardar={(texto) => guardarCampo({ horas_plazo_aviso_verbal: Number(texto) })}
             />
-            </div>
-            <div className="molde-acciones">
-              <Button onClick={guardar} disabled={guardando}>{guardando ? t.comun.guardando : t.comun.guardar}</Button>
-            </div>
           </>
         )}
       </EstadoLista>
@@ -701,93 +610,47 @@ function TabAvisoDelCierreDelServicio() {
   );
 }
 
-// Los dos números del mensaje de guardia sin cubrir (pendiente #106). Mismo camino que
-// TabAvisoDelCierreDelServicio —el navegador escribe directo en la tabla y RLS decide si puede— en vez de
-// una ruta nueva del backend: es la misma clase de dato y no hay motivo para dos caminos.
+// Los dos números del mensaje de turno de guardia sin cubrir. Mismo camino que el aviso del
+// cierre del servicio: es la misma clase de dato y no hay motivo para dos caminos.
+const ARRANQUE_TURNO_GUARDIA_SIN_CUBRIR = { activo: true, horas_antes: 48, horas_entre_avisos: 12 };
+
 function TabMensajeTurnoGuardiaSinCubrir() {
   const { t } = useLocale();
-  const prestadoraId = usePrestadoraActual();
-  const [config, setConfig] = useState(null);
-  const [estado, setEstado] = useState('cargando');
-  const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-
-  const recargar = useCallback(async () => {
-    setEstado('cargando');
-    setError(null);
-    const { data, error: errorConsulta } = await supabase
-      .from('configuracion_aviso_turno_guardia_sin_cubrir')
-      .select('*')
-      .eq('prestadora_id', prestadoraId)
-      .maybeSingle();
-    if (errorConsulta) {
-      setError(mensajeDeError(errorConsulta, t));
-      setEstado('error');
-      return;
-    }
-    // Sin fila todavía, el formulario muestra los mismos valores de arranque que la base le
-    // pone a una fila nueva. No es un número escrito acá: es lo que se va a guardar apenas
-    // el usuario toque "Guardar", y el que manda sigue siendo el de la base.
-    setConfig(data ?? { activo: true, horas_antes: 48, horas_entre_avisos: 12 });
-    setEstado('listo');
-  }, [prestadoraId, t]);
-
-  useEffect(() => {
-    recargar();
-  }, [recargar]);
-
-  async function guardar() {
-    setGuardando(true);
-    setError(null);
-    const { error: errorUpsert } = await supabase.from('configuracion_aviso_turno_guardia_sin_cubrir').upsert({
-      prestadora_id: prestadoraId,
-      activo: config.activo,
-      horas_antes: Number(config.horas_antes),
-      horas_entre_avisos: Number(config.horas_entre_avisos),
-    });
-    setGuardando(false);
-    if (errorUpsert) {
-      setError(mensajeDeError(errorUpsert, t));
-      return;
-    }
-    recargar();
-  }
+  const { estado, error, recargar, fila, guardarCampo } = useFilaDeLaPrestadora(
+    'configuracion_aviso_turno_guardia_sin_cubrir',
+    'activo, horas_antes, horas_entre_avisos',
+    ARRANQUE_TURNO_GUARDIA_SIN_CUBRIR,
+  );
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.aviso_turno_guardia_sin_cubrir_titulo}</h2>
-      </div>
+    <section className="config-tarjeta">
+      <h2>{t.configuracion.aviso_turno_guardia_sin_cubrir_titulo}</h2>
       <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
-        {config && (
+        {fila && (
           <>
-            {error && <Alert variant="error">{error}</Alert>}
-            <div className="molde-formgrid">
-            <FormField
-              label={t.configuracion.aviso_turno_guardia_sin_cubrir_activo}
-              name="aviso_turno_guardia_sin_cubrir_activo"
-              type="checkbox"
-              checked={config.activo}
-              onChange={(e) => setConfig((c) => ({ ...c, activo: e.target.checked }))}
+            <Interruptor
+              etiqueta={t.configuracion.aviso_turno_guardia_sin_cubrir_activo}
+              valor={fila.activo}
+              guardar={(valor) => guardarCampo({ activo: valor })}
             />
-            <FormField
-              label={t.configuracion.aviso_turno_guardia_sin_cubrir_horas_antes}
-              name="aviso_turno_guardia_sin_cubrir_horas_antes"
+            <Casillero
+              etiqueta={t.configuracion.aviso_turno_guardia_sin_cubrir_horas_antes}
               type="number"
-              value={config.horas_antes}
-              onChange={(e) => setConfig((c) => ({ ...c, horas_antes: e.target.value }))}
+              min={1}
+              max={720}
+              unidad={t.configuracion.aviso_unidad_horas}
+              valor={fila.horas_antes}
+              guardar={(texto) => guardarCampo({ horas_antes: Number(texto) })}
             />
-            <FormField
-              label={t.configuracion.aviso_turno_guardia_sin_cubrir_horas_entre_avisos}
-              name="aviso_turno_guardia_sin_cubrir_horas_entre_avisos"
+            <Casillero
+              etiqueta={t.configuracion.aviso_turno_guardia_sin_cubrir_horas_entre_avisos}
               type="number"
-              value={config.horas_entre_avisos}
-              onChange={(e) => setConfig((c) => ({ ...c, horas_entre_avisos: e.target.value }))}
+              min={1}
+              max={720}
+              unidad={t.configuracion.aviso_unidad_horas}
+              valor={fila.horas_entre_avisos}
+              guardar={(texto) => guardarCampo({ horas_entre_avisos: Number(texto) })}
             />
-            </div>
-            <div className="molde-acciones">
-              <Button onClick={guardar} disabled={guardando}>{guardando ? t.comun.guardando : t.comun.guardar}</Button>
-            </div>
           </>
         )}
       </EstadoLista>
@@ -799,29 +662,25 @@ function TabMensajeTurnoGuardiaSinCubrir() {
    ==========================================================================
 
    Las plantillas y la escalada al Coordinador son configuración: quien administra la
-   Prestadora las toca, y Superadmin también, porque es quien da soporte. Las credenciales no:
-   son las claves con las que esta Prestadora habla con Meta, y Superadmin es un rol técnico de
-   CeltaTech. El permiso de acceso tampoco lo habilita.
+   Prestadora las toca, y Superadmin también, porque es quien da soporte. Los datos de la conexión
+   no: son las claves con las que esta Prestadora habla con Meta, y Superadmin es un rol técnico
+   de CeltaTech. El permiso de acceso tampoco lo habilita.
 
-   Quien decide de verdad es el backend (`backend/src/routes/panelConfiguracion.js`, las dos rutas
-   `/whatsapp`): escribiendo la dirección a mano se llega igual, y ahí se niega. Esto de acá es
-   para que no se le muestre a Superadmin un formulario que no va a poder guardar, y para que
-   entienda por qué no lo ve — una pantalla que esconde algo sin decirlo se lee como una falla
-   del sistema. */
+   Quien decide de verdad es el backend (las dos rutas `/whatsapp`): escribiendo la dirección a
+   mano se llega igual, y ahí se niega. Esto de acá es para que no se le muestre a Superadmin un
+   formulario que no va a poder guardar, y para que entienda por qué no lo ve. */
 function TabWhatsapp() {
   const { t } = useLocale();
   const { usuario } = useAuth();
-  const puedeVerLasCredenciales = esAdminDePrestadora(usuario?.rol);
+  const puedeVerLaConexion = esAdminDePrestadora(usuario?.rol);
 
   return (
     <>
-      {puedeVerLasCredenciales ? (
-        <TabWhatsappCredenciales />
+      {puedeVerLaConexion ? (
+        <TabWhatsappConexion />
       ) : (
-        <section className="panel-tarjeta">
-          <div className="panel-tarjeta-titulo">
-            <h2>{t.configuracion.whatsapp_credenciales_titulo}</h2>
-          </div>
+        <section className="config-tarjeta">
+          <h2>{t.configuracion.whatsapp_credenciales_titulo}</h2>
           <Alert variant="info">{t.configuracion.whatsapp_credenciales_solo_admin}</Alert>
         </section>
       )}
@@ -833,15 +692,14 @@ function TabWhatsapp() {
 }
 
 // Cuántas horas sin mensajes dan por terminada una conversación que contestó una persona; pasadas,
-// el bot vuelve a contestar. Mismo camino que TabMensajeTurnoGuardiaSinCubrir: el navegador escribe
-// directo en la tabla y RLS decide si puede. El valor de arranque lo pone la base, no esta pantalla.
+// el bot vuelve a contestar. El valor de arranque lo pone la base, no esta pantalla: si todavía
+// no hay fila, el casillero sale vacío y lo que se escriba crea la fila.
 function TabWhatsappRespuestaAutomatica() {
   const { t } = useLocale();
   const prestadoraId = usePrestadoraActual();
   const [horas, setHoras] = useState('');
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -864,190 +722,175 @@ function TabWhatsappRespuestaAutomatica() {
     recargar();
   }, [recargar]);
 
-  async function guardar() {
-    setGuardando(true);
-    setError(null);
-    const { error: errorUpsert } = await supabase.from('configuracion_respuesta_automatica_whatsapp').upsert({
-      prestadora_id: prestadoraId,
-      // Vacío no se manda: la base completa su valor de arranque.
-      ...(horas === '' ? {} : { horas_sin_mensajes_para_terminar: Number(horas) }),
-    });
-    setGuardando(false);
-    if (errorUpsert) {
-      setError(mensajeDeError(errorUpsert, t));
-      return;
-    }
-    recargar();
+  async function guardar(texto) {
+    const { data, error: errorUpsert } = await supabase
+      .from('configuracion_respuesta_automatica_whatsapp')
+      .upsert({
+        prestadora_id: prestadoraId,
+        // Vacío no se manda: la base completa su valor de arranque.
+        ...(texto === '' ? {} : { horas_sin_mensajes_para_terminar: Number(texto) }),
+      })
+      .select('horas_sin_mensajes_para_terminar')
+      .maybeSingle();
+    if (errorUpsert) throw errorUpsert;
+    setHoras(data?.horas_sin_mensajes_para_terminar ?? texto);
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.whatsapp_respuesta_automatica_titulo}</h2>
-      </div>
+    <section className="config-tarjeta">
+      <h2>{t.configuracion.whatsapp_respuesta_automatica_titulo}</h2>
       <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
-        {error && <Alert variant="error">{error}</Alert>}
-        <div className="molde-formgrid">
-          <FormField
-            label={t.configuracion.whatsapp_respuesta_automatica_horas}
-            name="whatsapp_respuesta_automatica_horas"
-            type="number"
-            value={horas}
-            onChange={(e) => setHoras(e.target.value)}
-          />
-        </div>
-        <div className="molde-acciones">
-          <Button onClick={guardar} disabled={guardando}>{guardando ? t.comun.guardando : t.comun.guardar}</Button>
-        </div>
+        <Casillero
+          etiqueta={t.configuracion.whatsapp_respuesta_automatica_horas}
+          type="number"
+          min={1}
+          max={720}
+          valor={horas}
+          guardar={guardar}
+        />
       </EstadoLista>
     </section>
   );
 }
 
-/* Las credenciales de la cuenta de Meta de esta Prestadora.
+/* Los datos con los que esta Prestadora se conecta a su cuenta de Meta.
    ==========================================================================
 
-   Son cinco datos y no tres (pendiente #165). A los que identifican la cuenta —número, WABA,
-   identificador del número— y al token con el que el backend manda mensajes, se les suman los dos
-   con los que el backend **le cree a un mensaje que entra**: el secreto de la aplicación, con el
-   que Meta firma cada aviso, y el token de verificación del saludo inicial. Ese último era
-   antes una sola variable de entorno para todo el producto: el mismo texto para todas las
-   Prestadoras, así que quien lo supiera de una lo sabía de todas. Ahora es de cada una y se
-   carga acá.
+   Son cinco datos y no tres. A los que identifican la cuenta —número, WABA, identificador del
+   número— y al token con el que el backend manda mensajes, se les suman los dos con los que el
+   backend **le cree a un mensaje que entra**: el secreto de la aplicación, con el que Meta firma
+   cada aviso, y el token de verificación del saludo inicial. Son de cada Prestadora y se cargan
+   acá.
 
    Los tres secretos se guardan cifrados y no vuelven a mostrarse: de cada uno la pantalla sabe
-   solamente si está cargado o no, y el campo dice si va a crearlo o a reemplazarlo. */
-function TabWhatsappCredenciales() {
+   solamente si está cargado o no, y la etiqueta dice si va a crearlo o a reemplazarlo. El
+   casillero de un secreto se guarda al salir sólo si se escribió algo, y después queda vacío. */
+function TabWhatsappConexion() {
   const { t } = useLocale();
-  const [form, setForm] = useState(null);
-  const [token, setToken] = useState('');
-  const [appSecret, setAppSecret] = useState('');
-  const [verifyToken, setVerifyToken] = useState('');
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
+  const { registro: form, poner, guardarCampo } = useRegistroAlTocar(async (conexion, secretos) => {
+    await llamarApi('/whatsapp', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        activo: conexion.activo,
+        numero_telefono: conexion.numero_telefono,
+        waba_id: conexion.waba_id,
+        phone_number_id: conexion.phone_number_id,
+        ...(secretos ?? {}),
+      }),
+    });
+  });
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
     setError(null);
     try {
       const { whatsapp } = await llamarApi('/whatsapp');
-      setForm(whatsapp);
+      poner(whatsapp);
       setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
       setEstado('error');
     }
-  }, [t]);
+  }, [t, poner]);
 
   useEffect(() => {
     recargar();
   }, [recargar]);
 
-  function set(campo, valor) {
-    setForm((f) => ({ ...f, [campo]: valor }));
-    setGuardado(false);
-  }
-
-  async function guardar() {
-    setGuardando(true);
-    setError(null);
-    try {
-      await llamarApi('/whatsapp', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          activo: form.activo,
-          numero_telefono: form.numero_telefono,
-          waba_id: form.waba_id,
-          phone_number_id: form.phone_number_id,
-          token: token || undefined,
-          app_secret: appSecret || undefined,
-          verify_token: verifyToken || undefined,
-        }),
-      });
-      setToken('');
-      setAppSecret('');
-      setVerifyToken('');
-      setGuardado(true);
-      recargar();
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardando(false);
-    }
+  /* Un secreto vacío no se manda: dejar el casillero sin tocar no borra el que ya está. */
+  function guardarSecreto(clave, marcaDeCargado) {
+    return async (texto) => {
+      if (!texto) return;
+      await guardarCampo({ [marcaDeCargado]: true }, { [clave]: texto });
+    };
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.whatsapp_credenciales_titulo}</h2>
-      </div>
+    <section className="config-tarjeta">
+      <h2>{t.configuracion.whatsapp_credenciales_titulo}</h2>
       <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
         {form && (
           <>
-            {error && <Alert variant="error">{error}</Alert>}
-            {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
-            <div className="molde-formgrid">
-            <div className="molde-ancho">
-              <FormField
-                label={t.configuracion.whatsapp_activo}
-                name="activo"
-                type="checkbox"
-                checked={form.activo || false}
-                onChange={(e) => set('activo', e.target.checked)}
-              />
-            </div>
-            <FormField label={t.configuracion.whatsapp_numero} name="numero_telefono" value={form.numero_telefono || ''} onChange={(e) => set('numero_telefono', e.target.value)} />
-            <FormField label={t.configuracion.whatsapp_waba_id} name="waba_id" value={form.waba_id || ''} onChange={(e) => set('waba_id', e.target.value)} />
-            <FormField label={t.configuracion.whatsapp_phone_number_id} name="phone_number_id" value={form.phone_number_id || ''} onChange={(e) => set('phone_number_id', e.target.value)} />
-            <FormField
-              label={form.token_cargado ? t.configuracion.whatsapp_token_reemplazar : t.configuracion.whatsapp_token_cargar}
-              name="token"
-              type="password"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
+            <Interruptor
+              etiqueta={t.configuracion.whatsapp_activo}
+              valor={form.activo}
+              guardar={(valor) => guardarCampo({ activo: valor })}
             />
-            <FormField
-              label={form.app_secret_cargado ? t.configuracion.whatsapp_app_secret_reemplazar : t.configuracion.whatsapp_app_secret_cargar}
-              name="app_secret"
-              type="password"
-              value={appSecret}
-              onChange={(e) => setAppSecret(e.target.value)}
+            <Casillero
+              etiqueta={t.configuracion.whatsapp_numero}
+              type="tel"
+              valor={form.numero_telefono || ''}
+              guardar={(texto) => guardarCampo({ numero_telefono: texto })}
             />
-            <FormField
-              label={form.verify_token_cargado ? t.configuracion.whatsapp_verify_token_reemplazar : t.configuracion.whatsapp_verify_token_cargar}
-              name="verify_token"
+            <Casillero
+              etiqueta={t.configuracion.whatsapp_waba_id}
+              valor={form.waba_id || ''}
+              guardar={(texto) => guardarCampo({ waba_id: texto })}
+            />
+            <Casillero
+              etiqueta={t.configuracion.whatsapp_phone_number_id}
+              valor={form.phone_number_id || ''}
+              guardar={(texto) => guardarCampo({ phone_number_id: texto })}
+            />
+            <Casillero
+              etiqueta={form.token_cargado ? t.configuracion.whatsapp_token_reemplazar : t.configuracion.whatsapp_token_cargar}
               type="password"
-              value={verifyToken}
-              onChange={(e) => setVerifyToken(e.target.value)}
+              autoComplete="new-password"
+              valor=""
+              vaciarAlGuardar
+              guardar={guardarSecreto('token', 'token_cargado')}
+            />
+            <Casillero
+              etiqueta={form.app_secret_cargado ? t.configuracion.whatsapp_app_secret_reemplazar : t.configuracion.whatsapp_app_secret_cargar}
+              type="password"
+              autoComplete="new-password"
+              valor=""
+              vaciarAlGuardar
+              guardar={guardarSecreto('app_secret', 'app_secret_cargado')}
+            />
+            <Casillero
+              etiqueta={form.verify_token_cargado ? t.configuracion.whatsapp_verify_token_reemplazar : t.configuracion.whatsapp_verify_token_cargar}
+              type="password"
+              autoComplete="new-password"
+              valor=""
+              vaciarAlGuardar
+              guardar={guardarSecreto('verify_token', 'verify_token_cargado')}
             />
             {/* La dirección que hay que pegar en el panel de Meta. Es distinta para cada
                 Prestadora —el identificador va adentro—, y esa es justamente la razón por la
-                que un aviso de una no puede entrar por la puerta de otra. Se muestra sola, sin
-                poder editarse: no es un dato que se cargue, es uno que se copia. */}
-            <div className="molde-ancho">
-              <FormField
-                label={t.configuracion.whatsapp_direccion_webhook}
-                name="direccion_webhook"
-                value={`${DIRECCION_DEL_BACKEND}/api/whatsapp-webhook/${form.prestadora_id}`}
-                readOnly
-              />
-            </div>
-            </div>
+                que un aviso de una no puede entrar por la puerta de otra. No es un dato que se
+                cargue, es uno que se copia. */}
+            <DireccionParaMeta prestadoraId={form.prestadora_id} />
             {/* Sin los dos secretos cargados, el backend rechaza todo lo que entre por esa
                 dirección. Es el comportamiento correcto, pero desde afuera se ve como que
                 WhatsApp no anda, así que se dice acá antes de que alguien lo averigüe. */}
             {form.activo && !(form.app_secret_cargado && form.verify_token_cargado) && (
               <Alert variant="error">{t.configuracion.whatsapp_entrada_sin_secretos}</Alert>
             )}
-            <div className="molde-acciones">
-              <Button onClick={guardar} disabled={guardando}>{guardando ? t.comun.guardando : t.comun.guardar}</Button>
-            </div>
           </>
         )}
       </EstadoLista>
     </section>
+  );
+}
+
+function DireccionParaMeta({ prestadoraId }) {
+  const { t } = useLocale();
+  const id = useId();
+  return (
+    <div className="config-fila">
+      <label className="config-fila-etiqueta" htmlFor={id}>{t.configuracion.whatsapp_direccion_webhook}</label>
+      <input
+        id={id}
+        type="text"
+        className="config-campo"
+        readOnly
+        value={`${DIRECCION_DEL_BACKEND}/api/whatsapp-webhook/${prestadoraId}`}
+        onFocus={(e) => e.currentTarget.select()}
+      />
+    </div>
   );
 }
 
@@ -1068,7 +911,7 @@ function TabWhatsappPlantillas() {
     setError(null);
     try {
       const { plantillas: filas } = await llamarApi('/whatsapp/plantillas');
-      setPlantillas(filas);
+      setPlantillas(filas ?? []);
       setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
@@ -1145,6 +988,7 @@ function TabWhatsappPlantillas() {
   async function borrar(fila) {
     if (!(await confirmarDestructivo(t.configuracion.whatsapp_plantillas_confirmar_borrar))) return;
     setActualizandoId(fila.id);
+    setError(null);
     try {
       await llamarApi(`/whatsapp/plantillas/${fila.id}`, { method: 'DELETE' });
       recargar();
@@ -1156,10 +1000,10 @@ function TabWhatsappPlantillas() {
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
+    <section className="config-tarjeta config-ancho">
+      <div className="config-tarjeta-cabecera">
         <h2>{t.configuracion.whatsapp_plantillas_titulo}</h2>
-        <div className="avisos-acciones-fila">
+        <div className="config-acciones-en-fila">
           <Button variant="secondary" onClick={consultarAMeta} disabled={consultando}>
             {t.configuracion.whatsapp_plantillas_consultar_meta}
           </Button>
@@ -1175,53 +1019,55 @@ function TabWhatsappPlantillas() {
         mensajeVacio={t.configuracion.whatsapp_plantillas_vacio}
       >
         <div className="avisos-desborde">
-        <table className="panel-tabla">
-          <thead>
-            <tr>
-              <th>{t.configuracion.whatsapp_plantillas_col_nombre}</th>
-              <th>{t.configuracion.whatsapp_plantillas_col_categoria}</th>
-              <th>{t.configuracion.whatsapp_plantillas_col_estado}</th>
-              <th>{t.configuracion.whatsapp_plantillas_col_cuerpo}</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {plantillas.map((p) => (
-              <tr key={p.id}>
-                <td><b>{p.nombre_interno}</b></td>
-                <td>{traducirValor(t.configuracion, `whatsapp_plantillas_categoria_${p.categoria}`)}</td>
-                <td>
-                  <span className={`badge ${BADGE_DEL_ESTADO_DE_PLANTILLA[p.estado] ?? 'badge-neutro'}`}>
-                    {traducirValor(t.configuracion, `whatsapp_plantillas_estado_${p.estado}`)}
-                  </span>
-                  {/* Lo que objetó Meta, tal como lo dijo. Sin esto, «rechazada» no dice qué
-                      corregir y la plantilla se vuelve a mandar igual. */}
-                  {p.motivo_rechazo && (
-                    <div className="panel-mini">
-                      {t.configuracion.whatsapp_plantillas_motivo_rechazo}: {p.motivo_rechazo}
-                    </div>
-                  )}
-                </td>
-                <td>{p.cuerpo_texto}</td>
-                <td>
-                  <div className="avisos-acciones-fila">
-                  {p.estado === 'borrador' && (
-                    <button onClick={() => enviarAMeta(p)} disabled={actualizandoId === p.id}>
-                      {t.configuracion.whatsapp_plantillas_enviar_meta}
-                    </button>
-                  )}
-                  {p.motivo_rechazo && (
-                    <button onClick={() => corregirConIA(p)} disabled={actualizandoId === p.id}>
-                      {t.configuracion.whatsapp_plantillas_corregir_ia}
-                    </button>
-                  )}
-                  <button onClick={() => borrar(p)} disabled={actualizandoId === p.id}>{t.comun.borrar}</button>
-                  </div>
-                </td>
+          <table className="panel-tabla">
+            <thead>
+              <tr>
+                <th>{t.configuracion.whatsapp_plantillas_col_nombre}</th>
+                <th>{t.configuracion.whatsapp_plantillas_col_categoria}</th>
+                <th>{t.configuracion.whatsapp_plantillas_col_estado}</th>
+                <th>{t.configuracion.whatsapp_plantillas_col_cuerpo}</th>
+                <th></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {plantillas.map((p) => (
+                <tr key={p.id}>
+                  <td><b>{p.nombre_interno}</b></td>
+                  <td>{traducirValor(t.configuracion, `whatsapp_plantillas_categoria_${p.categoria}`)}</td>
+                  <td>
+                    <span className={`badge ${BADGE_DEL_ESTADO_DE_PLANTILLA[p.estado] ?? 'badge-neutro'}`}>
+                      {traducirValor(t.configuracion, `whatsapp_plantillas_estado_${p.estado}`)}
+                    </span>
+                    {/* Lo que objetó Meta, tal como lo dijo. Sin esto, «rechazada» no dice qué
+                        corregir y la plantilla se vuelve a mandar igual. */}
+                    {p.motivo_rechazo && (
+                      <div className="panel-mini">
+                        {t.configuracion.whatsapp_plantillas_motivo_rechazo}: {p.motivo_rechazo}
+                      </div>
+                    )}
+                  </td>
+                  <td>{p.cuerpo_texto}</td>
+                  <td>
+                    <div className="config-acciones-en-fila">
+                      <Button variant="secondary" onClick={() => borrar(p)} disabled={actualizandoId === p.id}>
+                        {t.comun.borrar}
+                      </Button>
+                      {p.motivo_rechazo && (
+                        <Button variant="secondary" onClick={() => corregirConIA(p)} disabled={actualizandoId === p.id}>
+                          {t.configuracion.whatsapp_plantillas_corregir_ia}
+                        </Button>
+                      )}
+                      {p.estado === 'borrador' && (
+                        <Button onClick={() => enviarAMeta(p)} disabled={actualizandoId === p.id}>
+                          {t.configuracion.whatsapp_plantillas_enviar_meta}
+                        </Button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </EstadoLista>
 
@@ -1347,33 +1193,33 @@ function NuevaPlantillaWhatsapp({ onClose, onCreada }) {
         <h2 id={modal.idTitulo}>{t.configuracion.whatsapp_plantillas_nueva}</h2>
         {error && <Alert variant="error">{error}</Alert>}
         <div className="molde-formgrid">
-        <FormField label={t.configuracion.whatsapp_plantillas_col_nombre} name="nombre_interno" value={nombreInterno} onChange={(e) => setNombreInterno(e.target.value)} required />
-        <FormField label={t.configuracion.whatsapp_plantillas_col_categoria} name="categoria" type="select" value={categoria} onChange={(e) => setCategoria(e.target.value)}>
-          {CATEGORIAS_PLANTILLA.map((c) => (
-            <option key={c} value={c}>{traducirValor(t.configuracion, `whatsapp_plantillas_categoria_${c}`)}</option>
-          ))}
-        </FormField>
-        {/* La IA escribe el texto a partir de para qué es el mensaje. Lo que devuelve entra en el
-            cuadro de abajo, que se sigue pudiendo editar: la plantilla sale hacia Meta cuando la
-            aprueba quien coordina, nunca sola. */}
-        <div className="molde-ancho">
-          <FormField
-            label={t.configuracion.whatsapp_plantillas_proposito}
-            name="proposito"
-            type="textarea"
-            value={proposito}
-            onChange={(e) => setProposito(e.target.value)}
-            placeholder={t.configuracion.whatsapp_plantillas_proposito_ejemplo}
-          />
-        </div>
-        <div className="molde-ancho">
-          <Button variant="secondary" onClick={redactarConIA} disabled={redactando || !proposito.trim()}>
-            {redactando ? t.configuracion.whatsapp_plantillas_redactando : t.configuracion.whatsapp_plantillas_redactar_ia}
-          </Button>
-        </div>
-        <div className="molde-ancho">
-          <FormField label={t.configuracion.whatsapp_plantillas_col_cuerpo} name="cuerpo_texto" type="textarea" value={cuerpoTexto} onChange={(e) => setCuerpoTexto(e.target.value)} required />
-        </div>
+          <FormField label={t.configuracion.whatsapp_plantillas_col_nombre} name="nombre_interno" value={nombreInterno} onChange={(e) => setNombreInterno(e.target.value)} required />
+          <FormField label={t.configuracion.whatsapp_plantillas_col_categoria} name="categoria" type="select" value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+            {CATEGORIAS_PLANTILLA.map((c) => (
+              <option key={c} value={c}>{traducirValor(t.configuracion, `whatsapp_plantillas_categoria_${c}`)}</option>
+            ))}
+          </FormField>
+          {/* La IA escribe el texto a partir de para qué es el mensaje. Lo que devuelve entra en el
+              cuadro de abajo, que se sigue pudiendo editar: la plantilla sale hacia Meta cuando la
+              aprueba quien coordina, nunca sola. */}
+          <div className="molde-ancho">
+            <FormField
+              label={t.configuracion.whatsapp_plantillas_proposito}
+              name="proposito"
+              type="textarea"
+              value={proposito}
+              onChange={(e) => setProposito(e.target.value)}
+              placeholder={t.configuracion.whatsapp_plantillas_proposito_ejemplo}
+            />
+          </div>
+          <div className="molde-ancho">
+            <Button variant="secondary" onClick={redactarConIA} disabled={redactando || !proposito.trim()}>
+              {redactando ? t.configuracion.whatsapp_plantillas_redactando : t.configuracion.whatsapp_plantillas_redactar_ia}
+            </Button>
+          </div>
+          <div className="molde-ancho">
+            <FormField label={t.configuracion.whatsapp_plantillas_col_cuerpo} name="cuerpo_texto" type="textarea" value={cuerpoTexto} onChange={(e) => setCuerpoTexto(e.target.value)} required />
+          </div>
         </div>
         <QueDijoLaIA propuesta={propuesta} />
         <div className="panel-modal-acciones">
@@ -1387,31 +1233,24 @@ function NuevaPlantillaWhatsapp({ onClose, onCreada }) {
   );
 }
 
-/* El tope de la espera del mensaje de guardia sin cerrar: un día entero, escrito como lo que es.
-   Más allá de un día el aviso deja de avisar —el turno de guardia ya lleva una jornada abierta y nadie
-   se enteró—, y la base rechaza igual cualquier número que se pase. Se comprueba también acá
-   para que quien administra la Prestadora lea qué se esperaba en vez de una falla del sistema.
-   El valor con el que arranca la espera no está escrito en ninguna parte del Panel: llega de
-   la base con el resto de la configuración (`CLAUDE.md` §7, regla 1). */
+/* El tope de la espera del mensaje de turno de guardia sin cerrar: un día entero, escrito como lo
+   que es. Más allá de un día el aviso deja de avisar —el turno de guardia ya lleva una jornada
+   abierto y nadie se enteró—, y la base rechaza igual cualquier número que se pase. Se comprueba
+   también acá para que quien administra la Prestadora lea qué se esperaba en vez de una falla del
+   sistema. El valor con el que arranca la espera llega de la base con el resto de la
+   configuración. */
 const MINUTOS_DE_UN_DIA = 24 * 60;
 
 const esperaTurnoGuardiaSinCerrarValida = (valor) => {
   const minutos = Number(valor);
-  return Number.isInteger(minutos) && minutos > 0 && minutos <= MINUTOS_DE_UN_DIA;
+  return valor !== '' && Number.isInteger(minutos) && minutos > 0 && minutos <= MINUTOS_DE_UN_DIA;
 };
 
 /* El tope de la espera antes de que ese mismo mensaje escale: tres días enteros. Más allá de
-   ahí ya no hay nada que escalar, porque un turno de guardia que lleva tres días abierta significa
-   un Cliente que hace tres días no sabe si a su Paciente lo cuidaron. La base rechaza igual
-   cualquier número que se pase; se comprueba también acá por el mismo motivo que la espera de
-   arriba, para que se lea qué se esperaba en vez de una falla del sistema. El valor con el
-   que arranca llega de la base con el resto de la configuración (`CLAUDE.md` §7, regla 1). */
+   ahí ya no hay nada que escalar, porque un turno de guardia que lleva tres días abierto significa
+   un Cliente que hace tres días no sabe si a su Paciente lo cuidaron. Se toca con «−» y «+», así
+   que no puede salir de sus bordes. */
 const HORAS_DE_TRES_DIAS = 72;
-
-const escaladaGraveSinCerrarValida = (valor) => {
-  const horas = Number(valor);
-  return Number.isInteger(horas) && horas > 0 && horas <= HORAS_DE_TRES_DIAS;
-};
 
 /* El campo vacío apaga el aviso a todos los Coordinadores, y apagarlo es una decisión válida: no
    hay un interruptor aparte. Por eso vacío pasa la revisión y sale como nulo hacia el backend. */
@@ -1422,17 +1261,15 @@ const minutosDeTodosLosCoordinadoresValidos = (valor) => {
   return Number.isInteger(minutos) && minutos >= minimo && minutos <= maximo;
 };
 
-
 const enNumeroOApagado = (valor) =>
   valor === null || valor === undefined || valor === '' ? null : Number(valor);
 
 /* Lo que se acaba de configurar, dicho en orden.
 
    La insistencia y el aviso a la administración van siempre desde el inicio. Los demás escalones
-   no se ordenan eligiendo un orden: se ordenan solos, según el minuto que lleve cada uno, que es lo
-   que pedía el PRD: que dependa de la premura y no sea igual para todas las Prestadoras. El
-   problema es que así quien lo configura carga números sueltos y no ve lo que armó. Esto se lo
-   muestra, y se recalcula mientras escribe. */
+   no se ordenan eligiendo un orden: se ordenan solos, según el minuto que lleve cada uno. Así
+   quien lo configura carga números sueltos y no ve lo que armó: esto se lo muestra, y se
+   recalcula mientras escribe. */
 function EscaladaEnOrden({ form }) {
   const { t } = useLocale();
 
@@ -1452,7 +1289,7 @@ function EscaladaEnOrden({ form }) {
   };
 
   return (
-    <div>
+    <div className="avisos-bloque">
       <h3 className="avisos-subtitulo">{t.configuracion.escalada_orden_titulo}</h3>
       {pasos.map((paso) => (
         <div className="panel-fila-alerta" key={paso.clave}>
@@ -1468,177 +1305,135 @@ function EscaladaEnOrden({ form }) {
 
 function TabWhatsappEscaladaCoordinador() {
   const { t } = useLocale();
-  const [form, setForm] = useState(null);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
-  const emergenciaAnterior = useRef(null);
+  // Lo que se está escribiendo y todavía no se guardó: el orden de la escalada lo muestra en vivo.
+  const [enEscritura, setEnEscritura] = useState({});
+  const { registro: form, poner, guardarCampo } = useRegistroAlTocar(async (escalada) => {
+    // Se ordenan antes de mandarlos: el backend lee la lista de arriba hacia abajo y se queda con
+    // el primer tramo que le sirve, así que un tramo fuera de orden no se alcanza nunca. Y el
+    // servidor además la rechaza si llega desordenada.
+    const ordenados = ordenarTramosPremura(escalada.umbrales_premura ?? []);
+    await llamarApi('/escalada-coordinador', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        minutos_antes_backup: Number(escalada.minutos_antes_backup),
+        umbrales_premura: ordenados,
+        minutos_gracia_cierre_turno_guardia: Number(escalada.minutos_gracia_cierre_turno_guardia),
+        horas_antes_aviso_grave_sin_cerrar: Number(escalada.horas_antes_aviso_grave_sin_cerrar),
+        minutos_antes_todos_los_coordinadores: enNumeroOApagado(escalada.minutos_antes_todos_los_coordinadores),
+        minutos_insistencia_emergencia: Number(escalada.minutos_insistencia_emergencia),
+      }),
+    });
+    // La pantalla se queda con la lista tal como quedó guardada, no como se tipeó.
+    return { umbrales_premura: ordenados };
+  });
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
     setError(null);
     try {
       const { escalada } = await llamarApi('/escalada-coordinador');
-      setForm(escalada);
+      poner(escalada);
+      setEnEscritura({});
       setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
       setEstado('error');
     }
-  }, [t]);
+  }, [t, poner]);
 
   useEffect(() => {
     recargar();
   }, [recargar]);
 
-  function set(campo, valor) {
-    setForm((f) => ({ ...f, [campo]: valor }));
-    setGuardado(false);
+  const escribiendo = (campo) => (valor) => setEnEscritura((e) => ({ ...e, [campo]: valor }));
+
+  async function guardarMinutosGracia(texto) {
+    // Nada se manda con una espera imposible: sin ella el mensaje de turno de guardia sin cerrar
+    // no llegaría nunca, que es justo lo que no puede pasar.
+    if (!esperaTurnoGuardiaSinCerrarValida(texto)) {
+      throw errorConTexto(con(t.configuracion.whatsapp_escalada_minutos_turno_guardia_sin_cerrar_invalido, { maximo: MINUTOS_DE_UN_DIA }));
+    }
+    await guardarCampo({ minutos_gracia_cierre_turno_guardia: texto });
   }
 
-  async function guardar() {
-    // Nada se manda con una espera imposible: sin ella el mensaje de guardia sin cerrar no
-    // llegaría nunca, que es justo lo que no puede pasar.
-    if (!esperaTurnoGuardiaSinCerrarValida(form.minutos_gracia_cierre_turno_guardia)) {
-      setGuardado(false);
-      setError(con(t.configuracion.whatsapp_escalada_minutos_turno_guardia_sin_cerrar_invalido, { maximo: MINUTOS_DE_UN_DIA }));
-      return;
-    }
-    // Ni con una escalada imposible: pasado ese plazo el mensaje sale una vez más, por el evento
-    // `turno_guardia_sin_cerrar_grave`, hacia quien la Prestadora haya puesto en su propia lista de
-    // destinatarios — la gente con autoridad para resolverlo. Si el plazo no llega nunca, esa
-    // segunda salida tampoco.
-    if (!escaladaGraveSinCerrarValida(form.horas_antes_aviso_grave_sin_cerrar)) {
-      setGuardado(false);
-      setError(con(t.configuracion.whatsapp_escalada_horas_turno_guardia_sin_cerrar_grave_invalido, { maximo: HORAS_DE_TRES_DIAS }));
-      return;
-    }
+  async function guardarMinutosTodosLosCoordinadores(texto) {
     // El aviso a todos los Coordinadores se apaga dejando el campo vacío. Vacío está bien; lo que
     // no se manda es un número fuera de los bordes, que la base rechazaría con un error suyo.
-    if (!minutosDeTodosLosCoordinadoresValidos(form.minutos_antes_todos_los_coordinadores)) {
-      setGuardado(false);
-      setError(con(
+    if (!minutosDeTodosLosCoordinadoresValidos(texto)) {
+      throw errorConTexto(con(
         t.configuracion.whatsapp_escalada_minutos_escalon_invalido,
-        MINUTOS_QUE_SE_PUEDEN_TOCAR.minutos_antes_todos_los_coordinadores
+        MINUTOS_QUE_SE_PUEDEN_TOCAR.minutos_antes_todos_los_coordinadores,
       ));
-      return;
     }
-    setGuardando(true);
-    setError(null);
-    // Se ordenan antes de mandarlos: el backend lee la lista de arriba hacia abajo y se
-    // queda con el primer tramo que le sirve, así que un tramo fuera de orden no se
-    // alcanza nunca. Y el servidor además la rechaza si llega desordenada.
-    const ordenados = ordenarTramosPremura(form.umbrales_premura);
-    try {
-      await llamarApi('/escalada-coordinador', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          minutos_antes_backup: Number(form.minutos_antes_backup),
-          umbrales_premura: ordenados,
-          minutos_gracia_cierre_turno_guardia: Number(form.minutos_gracia_cierre_turno_guardia),
-          horas_antes_aviso_grave_sin_cerrar: Number(form.horas_antes_aviso_grave_sin_cerrar),
-          minutos_antes_todos_los_coordinadores: enNumeroOApagado(form.minutos_antes_todos_los_coordinadores),
-          minutos_insistencia_emergencia: Number(form.minutos_insistencia_emergencia),
-        }),
-      });
-      // La pantalla se queda con la lista tal como quedó guardada, no como se tipeó: si
-      // alguien puso un tramo fuera de lugar, lo ve en su sitio sin tener que recargar.
-      setForm((f) => ({ ...f, umbrales_premura: ordenados }));
-      setGuardado(true);
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardando(false);
-    }
+    await guardarCampo({ minutos_antes_todos_los_coordinadores: texto });
   }
 
   return (
     <>
-    {/* El Coordinador de respaldo y la convocatoria automática se configuran en el relevo. La
-        escalada los sigue mostrando en su resumen, así que se vuelve a leer al guardarlos. */}
-    <ConfiguracionDelRelevo onGuardado={recargar} />
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
+      {/* El Coordinador de respaldo y la convocatoria automática se configuran en el relevo. La
+          escalada los sigue mostrando en su resumen, así que se vuelve a leer al guardarlos. */}
+      <ConfiguracionDelRelevo onGuardado={recargar} />
+      <section className="config-tarjeta config-ancho">
         <h2>{t.configuracion.whatsapp_escalada_titulo}</h2>
-      </div>
-      <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
-        {form && (
-          <>
-            {error && <Alert variant="error">{error}</Alert>}
-            {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
-            <div className="molde-formgrid">
-            <div className="molde-ancho">
-              <FormField
-                label={t.configuracion.escalada_repetir_emergencia}
+        <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
+          {form && (
+            <>
+              <Paso
+                etiqueta={t.configuracion.escalada_repetir_emergencia}
                 unidad={t.configuracion.escalada_repetir_emergencia_unidad}
-                name="minutos_insistencia_emergencia"
-                type="number"
-                min={MINUTOS_REPETIR_EMERGENCIA.minimo}
-                max={MINUTOS_REPETIR_EMERGENCIA.maximo}
-                value={form.minutos_insistencia_emergencia ?? ''}
-                onChange={(e) => {
-                  // Vacío se deja mientras se escribe; al salir vuelve el número que había.
-                  if (e.target.value === '') {
-                    if (form.minutos_insistencia_emergencia !== '') emergenciaAnterior.current = form.minutos_insistencia_emergencia;
-                    set('minutos_insistencia_emergencia', '');
-                    return;
-                  }
-                  set(
-                    'minutos_insistencia_emergencia',
-                    minutosRepetirEmergenciaAjustados(e.target.value, form.minutos_insistencia_emergencia)
-                  );
-                }}
-                onBlur={() => {
-                  if (form.minutos_insistencia_emergencia === '') {
-                    set('minutos_insistencia_emergencia', emergenciaAnterior.current ?? MINUTOS_REPETIR_EMERGENCIA.minimo);
-                  }
-                }}
+                valor={form.minutos_insistencia_emergencia}
+                minimo={MINUTOS_REPETIR_EMERGENCIA.minimo}
+                maximo={MINUTOS_REPETIR_EMERGENCIA.maximo}
+                guardar={(valor) => guardarCampo({ minutos_insistencia_emergencia: valor })}
               />
-            </div>
-            <FormField
-              label={t.configuracion.whatsapp_escalada_minutos_backup}
-              name="minutos_antes_backup"
-              type="number"
-              value={form.minutos_antes_backup ?? ''}
-              onChange={(e) => set('minutos_antes_backup', e.target.value)}
-            />
-            <div className="molde-ancho">
-              <EditorTramosPremura tramos={form.umbrales_premura ?? []} onCambiar={(tramos) => set('umbrales_premura', tramos)} />
-            </div>
-            <FormField
-              label={t.configuracion.whatsapp_escalada_minutos_todos_los_coordinadores}
-              name="minutos_antes_todos_los_coordinadores"
-              type="number"
-              value={form.minutos_antes_todos_los_coordinadores ?? ''}
-              onChange={(e) => set('minutos_antes_todos_los_coordinadores', e.target.value)}
-            />
-            <div className="molde-ancho">
-              <EscaladaEnOrden form={form} />
-            </div>
-            <FormField
-              label={t.configuracion.whatsapp_escalada_minutos_turno_guardia_sin_cerrar}
-              name="minutos_gracia_cierre_turno_guardia"
-              type="number"
-              value={form.minutos_gracia_cierre_turno_guardia ?? ''}
-              onChange={(e) => set('minutos_gracia_cierre_turno_guardia', e.target.value)}
-            />
-            <FormField
-              label={t.configuracion.whatsapp_escalada_horas_turno_guardia_sin_cerrar_grave}
-              name="horas_antes_aviso_grave_sin_cerrar"
-              type="number"
-              value={form.horas_antes_aviso_grave_sin_cerrar ?? ''}
-              onChange={(e) => set('horas_antes_aviso_grave_sin_cerrar', e.target.value)}
-            />
-            </div>
-            <div className="molde-acciones">
-              <Button onClick={guardar} disabled={guardando}>{guardando ? t.comun.guardando : t.comun.guardar}</Button>
-            </div>
-          </>
-        )}
-      </EstadoLista>
-    </section>
-    <CuantoDuraTomarUnaAlarma />
+              <Casillero
+                etiqueta={t.configuracion.whatsapp_escalada_minutos_backup}
+                type="number"
+                min={0}
+                valor={form.minutos_antes_backup}
+                alEscribir={escribiendo('minutos_antes_backup')}
+                guardar={(texto) => guardarCampo({ minutos_antes_backup: texto })}
+              />
+              <Casillero
+                etiqueta={t.configuracion.whatsapp_escalada_minutos_todos_los_coordinadores}
+                type="number"
+                min={MINUTOS_QUE_SE_PUEDEN_TOCAR.minutos_antes_todos_los_coordinadores.minimo}
+                max={MINUTOS_QUE_SE_PUEDEN_TOCAR.minutos_antes_todos_los_coordinadores.maximo}
+                valor={form.minutos_antes_todos_los_coordinadores}
+                alEscribir={escribiendo('minutos_antes_todos_los_coordinadores')}
+                guardar={guardarMinutosTodosLosCoordinadores}
+              />
+              <Casillero
+                etiqueta={t.configuracion.whatsapp_escalada_minutos_turno_guardia_sin_cerrar}
+                type="number"
+                min={1}
+                max={MINUTOS_DE_UN_DIA}
+                valor={form.minutos_gracia_cierre_turno_guardia}
+                guardar={guardarMinutosGracia}
+              />
+              {/* Pasado este plazo el mensaje sale una vez más, por el evento del turno de guardia
+                  sin cerrar grave, hacia quien la Prestadora haya puesto en su propia lista de
+                  destinatarios: la gente con autoridad para resolverlo. */}
+              <Paso
+                etiqueta={t.configuracion.whatsapp_escalada_horas_turno_guardia_sin_cerrar_grave}
+                unidad={t.configuracion.aviso_unidad_horas}
+                valor={form.horas_antes_aviso_grave_sin_cerrar}
+                minimo={1}
+                maximo={HORAS_DE_TRES_DIAS}
+                guardar={(valor) => guardarCampo({ horas_antes_aviso_grave_sin_cerrar: valor })}
+              />
+              <EditorTramosPremura
+                tramos={form.umbrales_premura ?? []}
+                guardar={(tramos) => guardarCampo({ umbrales_premura: tramos })}
+              />
+              <EscaladaEnOrden form={{ ...form, ...enEscritura }} />
+            </>
+          )}
+        </EstadoLista>
+      </section>
+      <CuantoDuraTomarUnaAlarma />
     </>
   );
 }
@@ -1646,9 +1441,8 @@ function TabWhatsappEscaladaCoordinador() {
 /* CUÁNTO DURA HACERSE CARGO DE UNA ALARMA.
    ==========================================================================
 
-   Va acá abajo y no en una pantalla propia porque es el otro lado de lo de arriba: arriba se
-   decide cada cuánto se insiste, acá cuánto se deja de insistir cuando alguien dijo que la está
-   atendiendo. Son un solo tema leído desde los dos lados.
+   Va junto a la escalada porque es el otro lado: la escalada decide cada cuánto se insiste, esto
+   cuánto se deja de insistir cuando alguien dijo que la está atendiendo.
 
    ES UN SOLO NÚMERO Y NO APAGA NADA. Cuando el rato se cumple, la alarma vuelve como si nadie la
    hubiera tomado. Por eso el número tiene borde por arriba y por abajo, y los dos están escritos
@@ -1658,8 +1452,6 @@ function CuantoDuraTomarUnaAlarma() {
   const [minutos, setMinutos] = useState('');
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -1678,52 +1470,29 @@ function CuantoDuraTomarUnaAlarma() {
     recargar();
   }, [recargar]);
 
-  async function guardar() {
-    setGuardando(true);
-    setError(null);
-    try {
-      await llamarApi('/alarmas-tomadas', {
-        method: 'PUT',
-        body: JSON.stringify({ regla: { minutos_que_dura_hacerse_cargo: Number(minutos) } }),
-      });
-      setGuardado(true);
-    } catch (err) {
-      setGuardado(false);
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardando(false);
-    }
+  async function guardar(texto) {
+    await llamarApi('/alarmas-tomadas', {
+      method: 'PUT',
+      body: JSON.stringify({ regla: { minutos_que_dura_hacerse_cargo: Number(texto) } }),
+    });
+    setMinutos(texto);
   }
 
   const borde = REGLA_QUE_SE_PUEDE_TOCAR.minutos_que_dura_hacerse_cargo;
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.tomar_alarma_titulo}</h2>
-      </div>
+    <section className="config-tarjeta">
+      <h2>{t.configuracion.tomar_alarma_titulo}</h2>
       <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
-        <>
-          {error && <Alert variant="error">{error}</Alert>}
-          {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
-          <div className="molde-formgrid">
-          <FormField
-            label={t.configuracion.tomar_alarma_minutos}
-            name="minutos_que_dura_hacerse_cargo"
-            type="number"
-            min={borde.minimo}
-            max={borde.maximo}
-            value={minutos}
-            onChange={(e) => {
-              setMinutos(e.target.value);
-              setGuardado(false);
-            }}
-          />
-          </div>
-          <div className="molde-acciones">
-            <Button onClick={guardar} disabled={guardando}>{guardando ? t.comun.guardando : t.comun.guardar}</Button>
-          </div>
-        </>
+        <Casillero
+          etiqueta={t.configuracion.tomar_alarma_minutos}
+          type="number"
+          min={borde.minimo}
+          max={borde.maximo}
+          unidad={t.configuracion.aviso_unidad_minutos}
+          valor={minutos}
+          guardar={guardar}
+        />
       </EstadoLista>
     </section>
   );
@@ -1733,39 +1502,68 @@ function CuantoDuraTomarUnaAlarma() {
    ==========================================================================
 
    Cada tramo dice una frase: "mientras no pasen más de X minutos desde que se detectó el
-   problema, volvé a avisarle cada Y minutos". El último no lleva un "hasta": vale de ahí en
+   problema, volver a avisarle cada Y minutos". El último no lleva un "hasta": vale de ahí en
    adelante, y es el que evita que un incidente viejo se quede sin ningún intervalo.
 
-   Estos números ya se guardaban, pero no había forma de escribirlos desde el Panel: llegaban
-   del servidor, viajaban de vuelta sin que nadie los mirara y solo se podían cambiar entrando
-   a la base a mano.
-
    El renglón de abajo es siempre el abierto. Agregar un tramo lo mete arriba de ese; quitar
-   el último convierte en abierto al que queda de última. */
-function EditorTramosPremura({ tramos, onCambiar }) {
+   el último convierte en abierto al que queda de última.
+
+   Se guarda solo: al salir de un casillero que cambió, al agregar un tramo y al quitarlo. Si el
+   guardado falla, la lista vuelve a la guardada y el motivo queda al pie. */
+function EditorTramosPremura({ tramos, guardar }) {
   const { t } = useLocale();
-  const lista = tramos.length > 0 ? tramos : [{ maximo_minutos: null, intervalo_minutos: 60 }];
+  const guardados = tramos.length > 0 ? tramos : [{ maximo_minutos: null, intervalo_minutos: 60 }];
+  const [lista, setLista] = useState(guardados);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    setLista(tramos.length > 0 ? tramos : [{ maximo_minutos: null, intervalo_minutos: 60 }]);
+  }, [tramos]);
+
+  async function mandar(nueva) {
+    setLista(nueva);
+    setGuardando(true);
+    setError(null);
+    try {
+      await guardar(nueva.map((tramo) => ({
+        ...tramo,
+        maximo_minutos: tramo.maximo_minutos === null || tramo.maximo_minutos === '' ? null : Number(tramo.maximo_minutos),
+        intervalo_minutos: Number(tramo.intervalo_minutos),
+      })));
+      avisar(t.configuracion.interruptor_guardado);
+    } catch (err) {
+      setLista(guardados);
+      setError(textoDelError(err, t));
+    } finally {
+      setGuardando(false);
+    }
+  }
 
   function cambiar(indice, campo, valor) {
-    onCambiar(lista.map((tramo, i) => (i === indice ? { ...tramo, [campo]: valor } : tramo)));
+    setLista((l) => l.map((tramo, i) => (i === indice ? { ...tramo, [campo]: valor } : tramo)));
+  }
+
+  function alSalir() {
+    if (JSON.stringify(lista) !== JSON.stringify(guardados)) mandar(lista);
   }
 
   function agregar() {
     const anteUltimo = lista.length >= 2 ? lista[lista.length - 2] : null;
     const nuevoMaximo = Number(anteUltimo?.maximo_minutos ?? 0) + 60;
     const nuevo = { maximo_minutos: nuevoMaximo, intervalo_minutos: 30 };
-    onCambiar([...lista.slice(0, -1), nuevo, lista[lista.length - 1]]);
+    mandar([...lista.slice(0, -1), nuevo, lista[lista.length - 1]]);
   }
 
   function quitar(indice) {
     const quedan = lista.filter((_, i) => i !== indice);
     if (quedan.length === 0) return;
     // El de abajo siempre es el abierto: si se fue el que estaba abierto, se abre el nuevo último.
-    return onCambiar(quedan.map((tramo, i) => (i === quedan.length - 1 ? { ...tramo, maximo_minutos: null } : tramo)));
+    mandar(quedan.map((tramo, i) => (i === quedan.length - 1 ? { ...tramo, maximo_minutos: null } : tramo)));
   }
 
   return (
-    <div>
+    <div className="avisos-bloque">
       <h3 className="avisos-subtitulo">{t.configuracion.premura_titulo}</h3>
       <div className="panel-tramos">
         {lista.map((tramo, indice) => {
@@ -1781,7 +1579,9 @@ function EditorTramosPremura({ tramos, onCambiar }) {
                       type="number"
                       aria-label={t.configuracion.premura_hasta}
                       value={tramo.maximo_minutos ?? ''}
+                      disabled={guardando}
                       onChange={(e) => cambiar(indice, 'maximo_minutos', e.target.value)}
+                      onBlur={alSalir}
                     />
                     <span>{t.configuracion.premura_minutos}</span>
                   </>
@@ -1791,17 +1591,20 @@ function EditorTramosPremura({ tramos, onCambiar }) {
                 type="number"
                 aria-label={t.configuracion.premura_avisar_cada}
                 value={tramo.intervalo_minutos ?? ''}
+                disabled={guardando}
                 onChange={(e) => cambiar(indice, 'intervalo_minutos', e.target.value)}
+                onBlur={alSalir}
               />
               <span>{t.configuracion.premura_minutos}</span>
               {lista.length > 1 && (
-                <Button variant="secondary" onClick={() => quitar(indice)}>{t.comun.borrar}</Button>
+                <Button variant="secondary" onClick={() => quitar(indice)} disabled={guardando}>{t.comun.borrar}</Button>
               )}
             </div>
           );
         })}
       </div>
-      <Button variant="secondary" onClick={agregar}>{t.configuracion.premura_agregar_tramo}</Button>
+      <Button variant="secondary" onClick={agregar} disabled={guardando}>{t.configuracion.premura_agregar_tramo}</Button>
+      {error && <p className="config-fila-error" role="alert">{error}</p>}
     </div>
   );
 }

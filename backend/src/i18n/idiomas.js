@@ -29,6 +29,14 @@ export const IDIOMA_POR_DEFECTO = 'es-AR';
 
 export const IDIOMAS_SOPORTADOS = ['es-AR', 'en', 'pt-BR'];
 
+/* Cómo se llama cada idioma en el selector: en su propio idioma, para que lo reconozca quien lo
+   habla aunque la pantalla esté en otro. */
+export const NOMBRE_DEL_IDIOMA = {
+  'es-AR': 'Español',
+  en: 'English',
+  'pt-BR': 'Português',
+};
+
 /* Qué se habla en cada país donde el producto puede estar. Sólo los que no hablan castellano
    hacen falta nombrarlos: todo lo demás cae en el idioma de por defecto, que es el del resto de
    la región. Un país que no está en esta lista no es un error, es un país hispanohablante o uno

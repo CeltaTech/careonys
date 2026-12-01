@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { llamarApiConfiguracion as llamarApi } from '../../lib/apiConfiguracion';
-import { Button } from '../../components/ui/Button';
-import { FormField } from '../../components/ui/FormField';
-import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { REGLA_QUE_SE_PUEDE_TOCAR } from '../../lib/avisoDeAusencia';
-import '../../styles/molde-paginas.css';
+import { Numero } from './Interruptor';
 
 /* Con cuánta anticipación una falta se considera avisada con tiempo.
    ==========================================================================
@@ -20,14 +17,15 @@ import '../../styles/molde-paginas.css';
    NO SE GUARDA LO QUE NO SE TOCÓ. Lo que viaja al backend es solamente lo que difiere de fábrica, y
    el backend lo vuelve a filtrar. Así, el día que cambie un valor de fábrica, alcanza a todas las
    Prestadoras salvo en lo que cada una decidió. La cuenta y los bordes viven en
-   `lib/avisoDeAusencia.js`, que es el mismo archivo que usa el backend. */
+   `lib/avisoDeAusencia.js`, que es el mismo archivo que usa el backend.
+
+   CADA NÚMERO SE GUARDA AL SALIR DEL CASILLERO. Viaja la misma regla entera de siempre, con el
+   número cambiado y los demás como estaban. */
 export function AusenciasTab() {
   const { t } = useLocale();
   const [regla, setRegla] = useState(null);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -46,64 +44,32 @@ export function AusenciasTab() {
     recargar();
   }, [recargar]);
 
-  // El campo vacío no se manda como cero: cero horas dejaría a todas las faltas fuera de la alarma,
-  // y el backend lo rechazaría. Mientras el campo está vacío no se puede guardar.
-  function cambiar(clave, texto) {
-    setGuardado(false);
-    setRegla((previa) => ({ ...previa, [clave]: texto === '' ? '' : Number(texto) }));
-  }
-
-  const completos = regla && Object.values(regla).every((valor) => valor !== '' && Number.isFinite(valor));
-
-  async function guardar() {
-    setGuardando(true);
-    setError(null);
-    setGuardado(false);
-    try {
-      await llamarApi('/ausencias', { method: 'PUT', body: JSON.stringify({ regla }) });
-      setGuardado(true);
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardando(false);
-    }
+  async function guardarRegla(clave, valor) {
+    const nueva = { ...regla, [clave]: valor };
+    await llamarApi('/ausencias', { method: 'PUT', body: JSON.stringify({ regla: nueva }) });
+    setRegla(nueva);
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.ausencias_titulo}</h2>
-      </div>
-      {error && <Alert variant="error">{error}</Alert>}
-      {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
+    <section className="config-tarjeta">
+      <h2>{t.configuracion.ausencias_titulo}</h2>
       <EstadoLista estado={estado} error={error} recargar={recargar}>
         {regla && (
           <>
-            <div className="molde-formgrid">
-            <FormField
-              label={t.configuracion.ausencias_horas_con_tiempo}
-              name="horas_para_considerarla_con_tiempo"
-              type="number"
-              min={REGLA_QUE_SE_PUEDE_TOCAR.horas_para_considerarla_con_tiempo.minimo}
-              max={REGLA_QUE_SE_PUEDE_TOCAR.horas_para_considerarla_con_tiempo.maximo}
-              value={regla.horas_para_considerarla_con_tiempo}
-              onChange={(e) => cambiar('horas_para_considerarla_con_tiempo', e.target.value)}
-            />
-            <FormField
-              label={t.configuracion.ausencias_horas_entre_avisos}
-              name="horas_entre_avisos"
-              type="number"
-              min={REGLA_QUE_SE_PUEDE_TOCAR.horas_entre_avisos.minimo}
-              max={REGLA_QUE_SE_PUEDE_TOCAR.horas_entre_avisos.maximo}
-              value={regla.horas_entre_avisos}
-              onChange={(e) => cambiar('horas_entre_avisos', e.target.value)}
-            />
-            </div>
-            <div className="molde-acciones">
-              <Button onClick={guardar} disabled={guardando || !completos}>
-                {guardando ? t.comun.guardando : t.comun.guardar}
-              </Button>
-            </div>
+          <Numero
+            etiqueta={t.configuracion.ausencias_horas_con_tiempo}
+            valor={regla.horas_para_considerarla_con_tiempo}
+            minimo={REGLA_QUE_SE_PUEDE_TOCAR.horas_para_considerarla_con_tiempo.minimo}
+            maximo={REGLA_QUE_SE_PUEDE_TOCAR.horas_para_considerarla_con_tiempo.maximo}
+            guardar={(v) => guardarRegla('horas_para_considerarla_con_tiempo', v)}
+          />
+          <Numero
+            etiqueta={t.configuracion.ausencias_horas_entre_avisos}
+            valor={regla.horas_entre_avisos}
+            minimo={REGLA_QUE_SE_PUEDE_TOCAR.horas_entre_avisos.minimo}
+            maximo={REGLA_QUE_SE_PUEDE_TOCAR.horas_entre_avisos.maximo}
+            guardar={(v) => guardarRegla('horas_entre_avisos', v)}
+          />
           </>
         )}
       </EstadoLista>

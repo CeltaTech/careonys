@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale } from '../i18n/LocaleContext';
-import { Cabecera } from '../components/ui/Cabecera';
+import { CabeceraDeFacturacionYPagos } from './CabeceraDeFacturacionYPagos';
+import { fechaVisible } from '../lib/fechaVisible';
 import { traducirValor } from '../i18n/valores';
 import { useConfirmarDestructivo } from '../context/ConfirmacionContext';
 import { usePermisos } from '../context/PermisosContext';
@@ -135,10 +136,6 @@ function textoDeComprobante(saldo) {
   return saldo.comprobante_numero ? `${saldo.comprobante_tipo} ${saldo.comprobante_numero}` : saldo.comprobante_tipo;
 }
 
-/** Un momento guardado, mostrado como fecha nada más: la hora no agrega nada acá. */
-function soloLaFecha(momento) {
-  return momento ? String(momento).slice(0, 10) : '—';
-}
 
 /* Deja un texto en la carpeta de descargas de quien está mirando. Se hace acá y no en
    `intercambioDeFacturacion.js` porque ese archivo también corre en el backend, donde no hay
@@ -335,13 +332,13 @@ export function Facturacion() {
 
   return (
     <div className="panel-grilla">
-      <Cabecera titulo={t.facturacion.titulo}>
+      <CabeceraDeFacturacionYPagos>
         {sigue && veLaFacturacion && (
           <Button onClick={handleGenerar} disabled={generando || !esTramoValido(tramo)}>
             {generando ? t.facturacion.generando : t.facturacion.generar}
           </Button>
         )}
-      </Cabecera>
+      </CabeceraDeFacturacionYPagos>
 
       {error && estado !== 'error' && <Alert variant="error">{error}</Alert>}
       {mensajeGeneracion && <Alert variant="info">{mensajeGeneracion}</Alert>}
@@ -382,9 +379,9 @@ export function Facturacion() {
                     <td>{e.atrasado ? t.facturacion.atrasado_si : t.facturacion.atrasado_no}</td>
                     {/* Lo que no se informó queda vacío: no se deduce de ninguna otra fecha. */}
                     <td>{e.dias_de_atraso ?? '—'}</td>
-                    <td>{e.vencimiento_mas_antiguo || '—'}</td>
-                    <td>{e.fecha_del_estado || '—'}</td>
-                    <td>{soloLaFecha(e.informado_at)}</td>
+                    <td>{fechaVisible(e.vencimiento_mas_antiguo, locale)}</td>
+                    <td>{fechaVisible(e.fecha_del_estado, locale)}</td>
+                    <td>{fechaVisible(e.informado_at, locale)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -416,7 +413,7 @@ export function Facturacion() {
                   <tr key={r.id}>
                     <td>{r.cliente_nombre || '—'}</td>
                     <td>{r.motivo || '—'}</td>
-                    <td>{soloLaFecha(r.created_at)}</td>
+                    <td>{fechaVisible(r.created_at, locale)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -525,10 +522,10 @@ export function Facturacion() {
                 <td>
                   <span className={claseBadge(s.estado)}>{traducirValor(t.facturacion, `estado_${s.estado}`)}</span>
                 </td>
-                <td>{s.fecha_emision || '—'}</td>
-                <td>{s.fecha_vencimiento || '—'}</td>
+                <td>{fechaVisible(s.fecha_emision, locale)}</td>
+                <td>{fechaVisible(s.fecha_vencimiento, locale)}</td>
                 <td>{textoDeOrigenes(s.origenes, t)}</td>
-                <td>{soloLaFecha(s.actualizado_en)}</td>
+                <td>{fechaVisible(s.actualizado_en, locale)}</td>
               </tr>
             ))}
           </tbody>
@@ -911,11 +908,11 @@ function DetalleDeSaldo({ facturaId, onCerrar, onCambio }) {
                   </span>
                 </dd>
                 <dt>{t.facturacion.col_vencimiento}</dt>
-                <dd>{detalle.fecha_vencimiento || '—'}</dd>
+                <dd>{fechaVisible(detalle.fecha_vencimiento, locale)}</dd>
                 <dt>{t.facturacion.col_origen}</dt>
                 <dd>
                   {detalle.ultimo_cobro_fecha
-                    ? t.facturacion.ultimo_cobro.replace('{fecha}', detalle.ultimo_cobro_fecha)
+                    ? t.facturacion.ultimo_cobro.replace('{fecha}', fechaVisible(detalle.ultimo_cobro_fecha, locale))
                     : t.facturacion.nunca_cobrado}
                 </dd>
               </dl>
@@ -956,7 +953,7 @@ function DetalleDeSaldo({ facturaId, onCerrar, onCambio }) {
                   <tbody>
                     {detalle.cobros.map((c) => (
                       <tr key={c.id}>
-                        <td>{c.fecha_cobro}</td>
+                        <td>{fechaVisible(c.fecha_cobro, locale)}</td>
                         <td>{formatearImporte(c.monto, c.moneda, locale)}</td>
                         <td>{mediosDePago.textos[c.medio] ?? c.medio}</td>
                         <td>{c.referencia_externa || '—'}</td>
@@ -1015,7 +1012,7 @@ function DetalleDeSaldo({ facturaId, onCerrar, onCambio }) {
                   <tbody>
                     {detalle.correcciones.map((c) => (
                       <tr key={c.id}>
-                        <td>{c.fecha}</td>
+                        <td>{fechaVisible(c.fecha, locale)}</td>
                         <td>
                           {c.sentido === 'resta' ? t.facturacion.sentido_resta : t.facturacion.sentido_suma}
                         </td>
@@ -1069,7 +1066,7 @@ function DetalleDeSaldo({ facturaId, onCerrar, onCambio }) {
                   <h3>{t.facturacion.anular_titulo}</h3>
                   <dl className="panel-detalle-lista">
                     <dt>{t.facturacion.col_fecha_cobro}</dt>
-                    <dd>{aAnular.fecha_cobro}</dd>
+                    <dd>{fechaVisible(aAnular.fecha_cobro, locale)}</dd>
                     <dt>{t.facturacion.col_importe}</dt>
                     <dd>{formatearImporte(aAnular.monto, aAnular.moneda, locale)}</dd>
                   </dl>
@@ -1087,9 +1084,6 @@ function DetalleDeSaldo({ facturaId, onCerrar, onCambio }) {
                     }}
                   />
                   <div className="panel-modal-acciones">
-                    <Button onClick={anularCobro} disabled={procesando || motivo.trim() === ''}>
-                      {procesando ? t.comun.guardando : t.facturacion.anular}
-                    </Button>
                     <Button
                       variant="secondary"
                       onClick={() => {
@@ -1099,6 +1093,9 @@ function DetalleDeSaldo({ facturaId, onCerrar, onCambio }) {
                       disabled={procesando}
                     >
                       {t.comun.cancelar}
+                    </Button>
+                    <Button onClick={anularCobro} disabled={procesando || motivo.trim() === ''}>
+                      {procesando ? t.comun.guardando : t.facturacion.anular}
                     </Button>
                   </div>
                 </>
@@ -1141,11 +1138,11 @@ function DetalleDeSaldo({ facturaId, onCerrar, onCambio }) {
                     onChange={(e) => setFacturado({ ...facturado, fecha_vencimiento: e.target.value })}
                   />
                   <div className="panel-modal-acciones">
-                    <Button onClick={anotarLoFacturado} disabled={procesando || loQueFaltaEnLoFacturado !== null}>
-                      {procesando ? t.comun.guardando : t.facturacion.guardar_facturado}
-                    </Button>
                     <Button variant="secondary" onClick={() => setFormulario('cobro')} disabled={procesando}>
                       {t.comun.cancelar}
+                    </Button>
+                    <Button onClick={anotarLoFacturado} disabled={procesando || loQueFaltaEnLoFacturado !== null}>
+                      {procesando ? t.comun.guardando : t.facturacion.guardar_facturado}
                     </Button>
                   </div>
                 </>
@@ -1204,11 +1201,11 @@ function DetalleDeSaldo({ facturaId, onCerrar, onCambio }) {
                     onChange={(e) => setCorreccion({ ...correccion, motivo: e.target.value })}
                   />
                   <div className="panel-modal-acciones">
-                    <Button onClick={anotarLaCorreccion} disabled={procesando || loQueFaltaEnLaCorreccion !== null}>
-                      {procesando ? t.comun.guardando : t.facturacion.guardar_correccion}
-                    </Button>
                     <Button variant="secondary" onClick={() => setFormulario('cobro')} disabled={procesando}>
                       {t.comun.cancelar}
+                    </Button>
+                    <Button onClick={anotarLaCorreccion} disabled={procesando || loQueFaltaEnLaCorreccion !== null}>
+                      {procesando ? t.comun.guardando : t.facturacion.guardar_correccion}
                     </Button>
                   </div>
                 </>
@@ -1264,11 +1261,11 @@ function DetalleDeSaldo({ facturaId, onCerrar, onCambio }) {
                     onChange={(e) => setCobro({ ...cobro, observaciones: e.target.value })}
                   />
                   <div className="panel-modal-acciones">
-                    <Button onClick={registrarCobro} disabled={procesando || loQueFalta !== null}>
-                      {procesando ? t.comun.guardando : t.facturacion.guardar_cobro}
-                    </Button>
                     <Button variant="secondary" onClick={onCerrar} disabled={procesando}>
                       {t.comun.cerrar}
+                    </Button>
+                    <Button onClick={registrarCobro} disabled={procesando || loQueFalta !== null}>
+                      {procesando ? t.comun.guardando : t.facturacion.guardar_cobro}
                     </Button>
                   </div>
                 </>

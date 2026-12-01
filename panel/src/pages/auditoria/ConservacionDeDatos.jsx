@@ -3,6 +3,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
+import { EstadoLista } from '../../components/layout/EstadoLista';
 import { useConfirmarDestructivo } from '../../context/ConfirmacionContext';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { mensajeDeError } from '../../lib/errores';
@@ -18,6 +19,7 @@ import {
   traerCongelamientos,
   traerHistoriasVencidas,
 } from '../../lib/apiConservacion';
+import { claseDelEstado } from './estadoConPunto';
 
 /* LA CONSERVACIÓN DE LAS HISTORIAS CLÍNICAS. Arriba, las historias con el plazo cumplido, cada una
    con la regla del país que lo fija; se borran de a una, desde la fila. Abajo, los congelamientos
@@ -38,6 +40,7 @@ export function ConservacionDeDatos() {
   const recargar = useCallback(() => {
     let vigente = true;
     setEstado('cargando');
+    setError(null);
     Promise.all([traerHistoriasVencidas(), traerCongelamientos()])
       .then(([listaVencidas, listaCongelamientos]) => {
         if (!vigente) return;
@@ -111,17 +114,15 @@ export function ConservacionDeDatos() {
           <h2>{textos.titulo_vencidas}</h2>
         </div>
         {errorDeAccion && <Alert variant="error">{errorDeAccion}</Alert>}
-        {estado === 'cargando' && <p className="molde-vacio">{t.comun.cargando}</p>}
-        {estado === 'error' && (
-          <p className="molde-vacio">
-            {error || t.comun.error_generico}{' '}
-            <Button variant="secondary" onClick={recargar}>{t.comun.reintentar}</Button>
-          </p>
-        )}
-        {estado === 'listo' && !vencidas.length && <p className="molde-vacio">{textos.vencidas_vacio}</p>}
-        {estado === 'listo' && vencidas.length > 0 && (
+        <EstadoLista
+          estado={estado}
+          error={error}
+          recargar={recargar}
+          vacio={!vencidas.length}
+          mensajeVacio={textos.vencidas_vacio}
+        >
           <TablaDeVencidas t={t} locale={locale} vencidas={vencidas} enCurso={enCurso} alBorrar={alBorrar} />
-        )}
+        </EstadoLista>
       </section>
 
       <section className="panel-tarjeta tarjeta-desplazable">
@@ -137,10 +138,13 @@ export function ConservacionDeDatos() {
             alGuardar={alCongelar}
           />
         )}
-        {estado === 'cargando' && <p className="molde-vacio">{t.comun.cargando}</p>}
-        {estado === 'error' && <p className="molde-vacio">{error || t.comun.error_generico}</p>}
-        {estado === 'listo' && !congelamientos.length && <p className="molde-vacio">{textos.congelamientos_vacio}</p>}
-        {estado === 'listo' && congelamientos.length > 0 && (
+        <EstadoLista
+          estado={estado}
+          error={error}
+          recargar={recargar}
+          vacio={!congelamientos.length}
+          mensajeVacio={textos.congelamientos_vacio}
+        >
           <TablaDeCongelamientos
             t={t}
             locale={locale}
@@ -148,7 +152,7 @@ export function ConservacionDeDatos() {
             enCurso={enCurso}
             alLevantar={alLevantar}
           />
-        )}
+        </EstadoLista>
       </section>
     </>
   );
@@ -164,7 +168,7 @@ function plazoVisible(textos, meses) {
 export function TablaDeVencidas({ t, locale, vencidas, enCurso, alBorrar }) {
   const textos = t.conservacion;
   return (
-    <table className="panel-tabla">
+    <table className="panel-tabla adm-tabla">
       <thead>
         <tr>
           <th>{textos.col_paciente}</th>
@@ -186,11 +190,11 @@ export function TablaDeVencidas({ t, locale, vencidas, enCurso, alBorrar }) {
             <td>{fechaVisible(historia.vence_el, locale)}</td>
             <td>{[historia.fuente, plazoVisible(textos, historia.plazo_meses)].filter(Boolean).join(' · ')}</td>
             <td>
-              <span className={`badge ${historia.congelada ? 'badge-atencion' : 'badge-critico'}`}>
+              <span className={claseDelEstado(historia.congelada ? 'atencion' : 'critico')}>
                 {historia.congelada ? textos.situacion_congelada : textos.situacion_vencida}
               </span>
             </td>
-            <td>
+            <td className="adm-accion">
               <div className="panel-fila-acciones">
                 <Button
                   variant="secondary"
@@ -296,7 +300,7 @@ export function FormularioDeCongelamiento({ t, pacientes, guardando, deshabilita
 export function TablaDeCongelamientos({ t, locale, congelamientos, enCurso, alLevantar }) {
   const textos = t.conservacion;
   return (
-    <table className="panel-tabla">
+    <table className="panel-tabla adm-tabla">
       <thead>
         <tr>
           <th>{textos.col_paciente}</th>
@@ -313,7 +317,7 @@ export function TablaDeCongelamientos({ t, locale, congelamientos, enCurso, alLe
             <td>{congelamiento.motivo}</td>
             <td>{fechaVisible(congelamiento.desde, locale)}</td>
             <td>{fechaVisible(congelamiento.hasta, locale)}</td>
-            <td>
+            <td className="adm-accion">
               <div className="panel-fila-acciones">
                 <Button
                   variant="secondary"

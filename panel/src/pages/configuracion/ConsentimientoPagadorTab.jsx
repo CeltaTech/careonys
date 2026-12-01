@@ -11,7 +11,10 @@ import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
+import { avisar } from '../../lib/mensajeEmergente';
+import { Casillero, InterruptorDeFila } from './Interruptor';
 import '../../styles/molde-paginas.css';
+import './configuracion.css';
 
 /* Lo que el Pagador firma, y los documentos que se le piden.
    ==========================================================================
@@ -35,20 +38,17 @@ export function ConsentimientoPagadorTab() {
 
 function ElTextoQueFirma() {
   const { t } = useLocale();
+  const confirmarDestructivo = useConfirmarDestructivo();
   const [datos, setDatos] = useState(null);
-  const [cuerpo, setCuerpo] = useState('');
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
+  const [restableciendo, setRestableciendo] = useState(false);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
     setError(null);
     try {
-      const vigente = await llamarApi('/consentimiento-pagador');
-      setDatos(vigente);
-      setCuerpo(vigente.cuerpo ?? '');
+      setDatos(await llamarApi('/consentimiento-pagador'));
       setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
@@ -60,84 +60,69 @@ function ElTextoQueFirma() {
     recargar();
   }, [recargar]);
 
-  async function guardar() {
-    setGuardando(true);
+  // Se guarda al salir del campo. Después se vuelve a leer sin el estado de carga, para que el
+  // aviso de si rige el modelo o el texto propio quede al día: vaciarlo vuelve a poner el modelo.
+  async function guardar(cuerpo) {
+    await llamarApi('/consentimiento-pagador', { method: 'PUT', body: JSON.stringify({ cuerpo }) });
+    setDatos(await llamarApi('/consentimiento-pagador'));
+  }
+
+  async function restablecer() {
+    if (!(await confirmarDestructivo(t.configuracion.consentimiento_pagador_confirmar_restablecer))) return;
+    setRestableciendo(true);
     setError(null);
     try {
-      await llamarApi('/consentimiento-pagador', {
-        method: 'PUT',
-        body: JSON.stringify({ cuerpo }),
-      });
-      setGuardado(true);
-      await recargar();
+      await guardar('');
+      avisar(t.configuracion.consentimiento_pagador_guardado);
     } catch (err) {
       setError(mensajeDeError(err, t));
     } finally {
-      setGuardando(false);
+      setRestableciendo(false);
     }
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
+    <section className="config-tarjeta config-ancho">
+      <div className="config-titulo-con-accion">
         <h2>{t.configuracion.consentimiento_pagador_titulo}</h2>
+        {datos && !datos.esDelProducto && (
+          <Button variant="secondary" onClick={restablecer} disabled={restableciendo}>
+            {t.comun.restablecer_predeterminado}
+          </Button>
+        )}
       </div>
       <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
         {datos && (
           <>
-            {error && <Alert variant="error">{error}</Alert>}
-            {guardado && <Alert variant="info">{t.configuracion.consentimiento_pagador_guardado}</Alert>}
+            {error && <p className="config-fila-error" role="alert">{error}</p>}
 
             {/* De dónde salió el texto que se está viendo. Sin esto, quien lo lee no puede saber si
-                está mirando algo que decidió su Prestadora o algo que vino de fábrica. */}
+                está mirando algo que decidió su Prestadora o algo que vino de fábrica. Es lo que dice
+                que el texto del producto es un modelo, y no se quita. */}
             <Alert variant="info">
               {datos.esDelProducto
                 ? t.configuracion.consentimiento_pagador_es_modelo
                 : t.configuracion.consentimiento_pagador_es_propio}
             </Alert>
 
-            <div className="molde-formgrid">
-              <div className="molde-ancho">
-                <FormField
-                  label={t.configuracion.consentimiento_pagador_cuerpo}
-                  name="consentimiento_pagador_cuerpo"
-                  type="textarea"
-                  rows={20}
-                  value={cuerpo}
-                  onChange={(e) => {
-                    setCuerpo(e.target.value);
-                    setGuardado(false);
-                  }}
-                />
-              </div>
+            <Casillero
+              etiqueta={t.configuracion.consentimiento_pagador_cuerpo}
+              name="consentimiento_pagador_cuerpo"
+              type="textarea"
+              rows={20}
+              valor={datos.cuerpo ?? ''}
+              guardar={guardar}
+              deshabilitado={restableciendo}
+            />
 
-              {/* Los marcadores los manda el backend, del mismo archivo que después los reemplaza: la
-                  lista no se puede despegar de lo que de verdad anda. */}
-              <div className="molde-ancho">
-                {datos.marcadores.map((marcador) => (
-                  <Fragment key={marcador}>
-                    <span className="badge badge-neutro">{marcador}</span>{' '}
-                  </Fragment>
-                ))}
-              </div>
-            </div>
-
-            <div className="molde-acciones">
-              {!datos.esDelProducto && (
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setCuerpo('');
-                    setGuardado(false);
-                  }}
-                  disabled={guardando}
-                >
-                  {t.comun.restablecer_predeterminado}
-                </Button>
-              )}
-              <Button onClick={guardar} disabled={guardando}>
-                {guardando ? t.comun.guardando : t.comun.guardar}
-              </Button>
+            {/* Los marcadores los manda el backend, del mismo archivo que después los reemplaza: la
+                lista no se puede despegar de lo que de verdad anda. */}
+            <div className="config-fila-completa">
+              {datos.marcadores.map((marcador) => (
+                <Fragment key={marcador}>
+                  <span className="badge badge-neutro">{marcador}</span>{' '}
+                </Fragment>
+              ))}
             </div>
           </>
         )}
@@ -158,7 +143,6 @@ function LosDocumentosQueSePiden() {
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
   const [creandoNuevo, setCreandoNuevo] = useState(false);
-  const [enCurso, setEnCurso] = useState(null);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -177,45 +161,24 @@ function LosDocumentosQueSePiden() {
     recargar();
   }, [recargar]);
 
-  async function toggleActivo(tipo) {
-    setEnCurso(tipo.id);
-    setError(null);
-    try {
-      await llamarApi(`/documentos-pagador/${tipo.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ activo: !tipo.activo }),
-      });
-      await recargar();
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setEnCurso(null);
-    }
-  }
-
-  // No se borra: se apaga. Un tipo borrado se llevaría puestos los documentos ya cargados con él, y
-  // lo que se quiso decir es «esto ya no se pide más», no «esto nunca se pidió».
-  async function dejarDePedir(tipo) {
-    if (!(await confirmarDestructivo(t.configuracion.documentos_pagador_confirmar_apagar))) return;
-    setEnCurso(tipo.id);
-    setError(null);
-    try {
-      await llamarApi(`/documentos-pagador/${tipo.id}`, { method: 'DELETE' });
-      await recargar();
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setEnCurso(null);
-    }
+  // Encender vuelve a pedirlo. Apagar es «dejar de pedirlo»: no se borra, se apaga, porque un tipo
+  // borrado se llevaría puestos los documentos ya cargados con él. Por eso apagar se confirma.
+  async function cambiarActivo(tipo, activo) {
+    if (!activo && !(await confirmarDestructivo(t.configuracion.documentos_pagador_confirmar_apagar))) return false;
+    await llamarApi(`/documentos-pagador/${tipo.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ activo }),
+    });
+    setTipos((filas) => filas.map((f) => (f.id === tipo.id ? { ...f, activo } : f)));
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
+    <section className="config-tarjeta config-ancho">
+      <div className="config-titulo-con-accion">
         <h2>{t.configuracion.documentos_pagador_titulo}</h2>
         <Button onClick={() => setCreandoNuevo(true)}>{t.configuracion.documentos_pagador_nuevo}</Button>
       </div>
-      {estado === 'listo' && error && <Alert variant="error">{error}</Alert>}
+      {estado === 'listo' && error && <p className="config-fila-error" role="alert">{error}</p>}
 
       <EstadoLista
         estado={estado}
@@ -230,7 +193,6 @@ function LosDocumentosQueSePiden() {
               <th>{t.configuracion.documentos_pagador_col_pagador}</th>
               <th>{t.configuracion.documentos_pagador_col_vencimiento}</th>
               <th>{t.configuracion.documentos_pagador_col_activo}</th>
-              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -244,23 +206,14 @@ function LosDocumentosQueSePiden() {
                 </td>
                 <td>{tipo.requiere_vencimiento ? t.comun.si : t.comun.no}</td>
                 <td>
-                  <input
-                    type="checkbox"
-                    checked={tipo.activo}
-                    onChange={() => toggleActivo(tipo)}
-                    disabled={enCurso === tipo.id}
-                    aria-label={con(t.comun.campo_de_fila, {
+                  <InterruptorDeFila
+                    etiqueta={con(t.comun.campo_de_fila, {
                       campo: t.configuracion.documentos_pagador_col_activo,
                       nombre: tipo.nombre,
                     })}
+                    valor={tipo.activo}
+                    guardar={(activo) => cambiarActivo(tipo, activo)}
                   />
-                </td>
-                <td>
-                  {tipo.activo && (
-                    <Button variant="secondary" onClick={() => dejarDePedir(tipo)} disabled={enCurso === tipo.id}>
-                      {t.configuracion.documentos_pagador_dejar_de_pedir}
-                    </Button>
-                  )}
                 </td>
               </tr>
             ))}

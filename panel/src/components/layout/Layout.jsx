@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../context/AuthContext';
@@ -16,24 +16,19 @@ import { SelectoresPreferencias } from './SelectoresPreferencias';
 import { EquipoNuevo } from './EquipoNuevo';
 import { AvisoDeInactividad } from './AvisoDeInactividad';
 import { SonidoDeAlarmas } from './SonidoDeAlarmas';
+import { BarraSuperior } from './BarraSuperior';
 import { useAlarmasQueSuenan } from '../../context/AlarmasQueSuenanContext';
 import { TIPOS_DE_ALARMA } from '../../lib/alarmasTomadas';
+import { enlaceActual, seccionesDelMenu } from './menuDelPanel';
 
 /* Los dibujos del menú, de trazo, en el color del texto que los rodea. Son los de la maqueta
-   de la interfaz (carpeta `celtatech/maquetas`); Facturación no tiene entrada allá y conserva
-   el suyo. */
+   de la interfaz (carpeta `celtatech/maquetas`). */
 const PERSONAS = (
   <>
     <circle cx="9" cy="8" r="3" />
     <circle cx="17" cy="9" r="2.5" />
     <path d="M3.5 20c.5-4 2.3-6 5.5-6s5 2 5.5 6" />
     <path d="M14 15c2.8-.3 4.9 1.3 5.4 5" />
-  </>
-);
-const SOBRE = (
-  <>
-    <rect x="3" y="5" width="18" height="14" rx="2" />
-    <path d="m4 7 8 6 8-6" />
   </>
 );
 const ICONOS = {
@@ -44,20 +39,39 @@ const ICONOS = {
       <path d="M9 20v-6h6v6" />
     </>
   ),
+  comunicacion: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m4 7 8 6 8-6" />
+    </>
+  ),
   servicios: (
     <>
       <rect x="4" y="3" width="16" height="18" rx="2" />
       <path d="M8 7h8M8 11h8M8 15h5" />
     </>
   ),
-  asistentes: PERSONAS,
   turnos_guardia: (
     <>
       <rect x="4" y="5" width="16" height="15" rx="2" />
       <path d="M8 3v4M16 3v4M4 10h16M8 14h3M8 17h5" />
     </>
   ),
+  asistentes: PERSONAS,
   clientes: PERSONAS,
+  tareas: (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="2" />
+      <path d="m8 12 3 3 5-6" />
+    </>
+  ),
+  reclutamiento: (
+    <>
+      <circle cx="10" cy="8" r="3.5" />
+      <path d="M3.5 20c.6-4 2.8-6 6.5-6 1.4 0 2.6.3 3.6.9" />
+      <path d="M18 14v6M15 17h6" />
+    </>
+  ),
   facturacion: (
     <>
       <path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z" />
@@ -70,7 +84,6 @@ const ICONOS = {
       <path d="M7 16v-5M12 16V6M17 16v-8" />
     </>
   ),
-  comunicacion: SOBRE,
   configuracion: (
     <>
       <circle cx="12" cy="12" r="3" />
@@ -83,13 +96,7 @@ const ICONOS = {
       <path d="m20 20-4-4" />
     </>
   ),
-  campana: (
-    <>
-      <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-      <path d="M10 21h4" />
-    </>
-  ),
-  mensajes: SOBRE,
+  flecha: <path d="m9 6 6 6-6 6" />,
   menu: <path d="M5 8h14M5 12h14M5 16h14" />,
 };
 
@@ -101,11 +108,13 @@ function Icono({ nombre }) {
   );
 }
 
-function Contador({ cantidad, clase = 'panel-nav-contador' }) {
+// El contador del menú es neutro: dice cuántas cosas esperan, no las pinta de alarma. Lo que
+// suena se avisa en la barra de arriba.
+function Contador({ cantidad }) {
   const { t } = useLocale();
   if (!(cantidad > 0)) return null;
   return (
-    <span className={clase} aria-label={t.nav.esperando_cantidad.replace('{cantidad}', cantidad)}>
+    <span className="panel-nav-contador" aria-label={t.nav.esperando_cantidad.replace('{cantidad}', cantidad)}>
       {cantidad}
     </span>
   );
@@ -121,12 +130,6 @@ function iniciales(nombre) {
     .slice(0, 2)
     .map((parte) => parte[0].toUpperCase())
     .join('');
-}
-
-// La ruta pertenece a la sección si es la misma o cuelga de ella (`/asistentes/123`).
-function coincide(ruta, enlace) {
-  if (enlace.end) return ruta === enlace.a;
-  return ruta === enlace.a || ruta.startsWith(`${enlace.a}/`);
 }
 
 export function Layout() {
@@ -150,13 +153,14 @@ export function Layout() {
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [barraOculta, setBarraOculta] = useState(false);
   const [perfilAbierto, setPerfilAbierto] = useState(false);
-  const [avisosAbiertos, setAvisosAbiertos] = useState(false);
+  // Las secciones que la persona plegó o desplegó a mano. La sección donde está parada se ve
+  // siempre abierta.
+  const [desplegadas, setDesplegadas] = useState({});
   const [busqueda, setBusqueda] = useState('');
   const [asistentesEncontrados, setAsistentesEncontrados] = useState([]);
   const [estadoBusqueda, setEstadoBusqueda] = useState('listo');
   const [busquedaAbierta, setBusquedaAbierta] = useState(false);
   const perfilRef = useRef(null);
-  const avisosRef = useRef(null);
   const buscadorRef = useRef(null);
 
   const esAdmin = esAdminOSuperior(usuario?.rol);
@@ -188,155 +192,37 @@ export function Layout() {
   const verDirecta = directa && enVista(MODALIDAD.DIRECTA);
   const verMatch = intermediacion && enVista(MODALIDAD.INTERMEDIACION);
 
-  /* El menú, como lista de datos. El candado de cada enlace (`ver`) está escrito una sola vez,
-     al lado del enlace, y es el mismo que aplica la dirección en App.jsx. */
-  const secciones = [
-    {
-      clave: 'inicio',
-      texto: t.nav.sec_inicio,
-      enlaces: [
-        { a: '/', texto: t.nav.estado_actual, ver: true, end: true },
-        { a: '/resumen-del-mes', texto: t.nav.resumen_del_mes, ver: true },
-      ],
-    },
-    {
-      clave: 'servicios',
-      texto: t.nav.sec_servicios,
-      enlaces: [
-        { a: '/servicios', texto: t.nav.servicios, ver: verDirecta, modalidad: MODALIDAD.DIRECTA },
-        // Sólo para el Coordinador, y sólo mientras tenga alguna sin ver o esté en la página.
-        {
-          a: '/decisiones-vetadas',
-          texto: t.nav.decisiones_vetadas,
-          ver: verDirecta && usuario?.rol === 'coordinador' && (vetadas.length > 0 || ubicacion.pathname === '/decisiones-vetadas'),
-          contador: vetadas.length,
-          modalidad: MODALIDAD.DIRECTA,
-        },
-      ],
-    },
-    {
-      clave: 'asistentes',
-      texto: t.nav.sec_asistentes,
-      enlaces: [
-        { a: '/asistentes', texto: t.nav.asistentes, ver: hayPadron },
-        { a: '/documentacion', texto: t.nav.documentacion, ver: hayPadron },
-        { a: '/postulaciones', texto: t.nav.postulaciones, ver: hayPadron },
-        // Una remuneración es dato sensible: el Admin la ve siempre, el Coordinador sólo si su
-        // Prestadora se lo habilitó.
-        { a: '/pagos-asistentes', texto: t.nav.pagos_asistentes, ver: hayPadron && (esAdmin || puede('ver_pagos_asistente')) },
-      ],
-    },
-    {
-      clave: 'turnos_guardia',
-      texto: t.nav.sec_turnos_guardia,
-      enlaces: [
-        { a: '/turnos-guardia', texto: t.nav.turnos_guardia, ver: verDirecta, modalidad: MODALIDAD.DIRECTA },
-        { a: '/emergencias', texto: t.nav.emergencias, ver: hayPadron, contador: emergenciasSinAtender.length, critico: true },
-        { a: '/continuidad', texto: t.nav.continuidad, ver: hayPadron, contador: suenanEnContinuidad, critico: true },
-        { a: '/verificacion-turnos-guardia', texto: t.nav.verificacion_turnos_guardia, ver: hayPadron },
-        { a: '/reportes', texto: t.nav.reportes, ver: verDirecta, modalidad: MODALIDAD.DIRECTA },
-        { a: '/medicacion', texto: t.nav.medicacion, ver: verDirecta, modalidad: MODALIDAD.DIRECTA },
-        { a: '/alertas', texto: t.nav.alertas, ver: directa },
-      ],
-    },
-    {
-      clave: 'clientes',
-      texto: t.nav.sec_clientes,
-      enlaces: [
-        { a: '/personas', texto: t.nav.personas, ver: esAdmin || puede('ver_personas') },
-        // Una sola sección de Clientes para las dos modalidades: el Cliente es uno solo en la base,
-        // y la pantalla muestra lo que cada uno tiene de cada modalidad (pages/Clientes.jsx).
-        { a: '/clientes', texto: t.nav.clientes, ver: hayPadron },
-        { a: '/cargas-pendientes', texto: t.nav.cargas_pendientes, ver: verDirecta, modalidad: MODALIDAD.DIRECTA },
-        // La plata de Match es de la administración: el mismo candado que la ruta (App.jsx).
-        { a: '/intermediacion/clientes', texto: t.nav.intermediacion_clientes, ver: verMatch && esAdmin, modalidad: MODALIDAD.INTERMEDIACION },
-      ],
-    },
-    {
-      clave: 'facturacion',
-      grupo: 'gestion',
-      texto: t.nav.sec_facturacion,
-      enlaces: [
-        // La facturación y la lista de precios son de la administración o de quien tenga el
-        // permiso de ver la facturación; el estado de cuenta, que vive en la misma página, también
-        // lo abre su propio permiso. Los mismos candados que las direcciones (App.jsx).
-        {
-          a: '/facturacion',
-          texto: t.nav.facturacion,
-          ver: verDirecta && (esAdmin || puede('ver_facturacion_cliente') || puede('ver_estado_de_cuenta_cliente')),
-          modalidad: MODALIDAD.DIRECTA,
-        },
-        { a: '/lista-precios', texto: t.nav.lista_precios, ver: verDirecta && (esAdmin || puede('ver_facturacion_cliente')), modalidad: MODALIDAD.DIRECTA },
-        { a: '/intermediacion/formas-de-cobro', texto: t.nav.intermediacion_formas_de_cobro, ver: verMatch && esAdmin, modalidad: MODALIDAD.INTERMEDIACION },
-      ],
-    },
-    {
-      clave: 'informes',
-      grupo: 'gestion',
-      texto: t.nav.sec_informes,
-      enlaces: [
-        { a: '/informes-obra-social', texto: t.nav.informes_obra_social, ver: verDirecta, modalidad: MODALIDAD.DIRECTA },
-        { a: '/auditoria', texto: t.nav.auditoria, ver: esAdmin },
-        { a: '/intermediacion/auditoria-legal', texto: t.nav.intermediacion_auditoria_legal, ver: verMatch && esAdmin, modalidad: MODALIDAD.INTERMEDIACION },
-      ],
-    },
-    {
-      clave: 'comunicacion',
-      grupo: 'gestion',
-      texto: t.nav.sec_comunicacion,
-      enlaces: [
-        { a: '/comunicacion', texto: t.nav.comunicacion, ver: true },
-        { a: '/respuestas-preparadas', texto: t.nav.respuestas_preparadas, ver: esAdmin },
-        { a: '/contenidos', texto: t.nav.contenidos, ver: puedePublicarContenidos || hayContenidos },
-      ],
-    },
-    {
-      clave: 'configuracion',
-      grupo: 'gestion',
-      texto: t.nav.sec_configuracion,
-      enlaces: [
-        { a: '/configuracion', texto: t.nav.configuracion, ver: esAdmin },
-        { a: '/usuarios-panel', texto: t.nav.usuarios_panel, ver: esAdmin },
-        { a: '/importacion', texto: t.nav.importacion, ver: esAdmin || puede('importar_datos_masivos') },
-        { a: '/habilitar-clave', texto: t.nav.habilitar_clave, ver: esAdmin || puede('habilitar_cambio_de_clave') },
-        { a: '/intermediacion/funciones-con-riesgo-legal', texto: t.nav.intermediacion_funciones_riesgo, ver: verMatch, modalidad: MODALIDAD.INTERMEDIACION },
-      ],
-    },
-  ]
-    .map((seccion) => {
-      const visibles = seccion.enlaces.filter((enlace) => enlace.ver);
-      return {
-        ...seccion,
-        visibles,
-        contador: visibles.reduce((suma, enlace) => suma + (enlace.contador ?? 0), 0),
-      };
-    })
-    .filter((seccion) => seccion.visibles.length > 0);
-
   const ruta = ubicacion.pathname;
-  const seccionActual = secciones.find((seccion) => seccion.visibles.some((enlace) => coincide(ruta, enlace)));
-
-  const avisos = secciones
-    .flatMap((seccion) => seccion.visibles)
-    .filter((enlace) => enlace.contador > 0)
-    .sort((a, b) => Number(Boolean(b.critico)) - Number(Boolean(a.critico)));
-  const totalAvisos = avisos.reduce((suma, enlace) => suma + enlace.contador, 0);
-  // Mientras haya una emergencia sin atender, Notificaciones se ve en rojo desde cualquier página.
-  const hayAvisoCritico = avisos.some((aviso) => aviso.critico);
+  const secciones = seccionesDelMenu({
+    t,
+    rol: usuario?.rol,
+    esAdmin,
+    puede,
+    directa,
+    hayPadron,
+    verDirecta,
+    verMatch,
+    vetadas: vetadas.length,
+    rutaActual: ruta,
+    emergencias: emergenciasSinAtender.length,
+    suenanEnContinuidad,
+    puedePublicarContenidos,
+    hayContenidos,
+  });
+  const actual = enlaceActual(secciones, ruta, ubicacion.search);
+  const seccionActual = secciones.find((seccion) => seccion.visibles.includes(actual));
 
   // Al cambiar de dirección se cierra todo lo desplegado.
   useEffect(() => {
     setMenuAbierto(false);
     setPerfilAbierto(false);
-    setAvisosAbiertos(false);
     setBusquedaAbierta(false);
-  }, [ruta]);
+  }, [ruta, ubicacion.search]);
 
   // Un clic afuera cierra el desplegable abierto.
   useEffect(() => {
     function alHacerClic(evento) {
       if (perfilRef.current && !perfilRef.current.contains(evento.target)) setPerfilAbierto(false);
-      if (avisosRef.current && !avisosRef.current.contains(evento.target)) setAvisosAbiertos(false);
       if (buscadorRef.current && !buscadorRef.current.contains(evento.target)) setBusquedaAbierta(false);
     }
     document.addEventListener('mousedown', alHacerClic);
@@ -421,11 +307,20 @@ export function Layout() {
   }
   const rotuloDeGrupo = { gestion: t.nav.grupo_gestion };
 
+  const estaDesplegada = (seccion) => desplegadas[seccion.clave] ?? seccion === seccionActual;
+  function alternarSeccion(seccion) {
+    setDesplegadas((antes) => ({ ...antes, [seccion.clave]: !estaDesplegada(seccion) }));
+  }
+
   // En el teléfono la hamburguesa abre la barra encima del contenido; en pantalla ancha la oculta
   // o la vuelve a mostrar.
   function alTocarHamburguesa() {
     if (window.matchMedia?.(TELEFONO).matches) setMenuAbierto((abierto) => !abierto);
     else setBarraOculta((oculta) => !oculta);
+  }
+
+  function claseDeEnlace(enlace, base) {
+    return `${base}${enlace === actual ? ' active' : ''}`;
   }
 
   return (
@@ -435,6 +330,44 @@ export function Layout() {
       </a>
       <aside className="panel-sidebar">
         <div className="panel-logo">{empresa?.nombre ?? ''}</div>
+        <form className="panel-buscador" role="search" ref={buscadorRef} onSubmit={alBuscar}>
+          <Icono nombre="buscar" />
+          <input
+            type="search"
+            value={busqueda}
+            placeholder={t.nav.buscar}
+            aria-label={t.nav.buscar}
+            onChange={(evento) => {
+              setBusqueda(evento.target.value);
+              setBusquedaAbierta(true);
+            }}
+            onFocus={() => setBusquedaAbierta(true)}
+            onKeyDown={(evento) => {
+              if (evento.key === 'Escape') setBusquedaAbierta(false);
+            }}
+          />
+          {busquedaAbierta && texto.length >= 2 && (
+            <ul className="panel-desplegable">
+              {estadoBusqueda === 'error' && (
+                <li className="panel-desplegable-nada" role="alert">{t.comun.error_generico}</li>
+              )}
+              {estadoBusqueda === 'cargando' && resultados.length === 0 && (
+                <li className="panel-desplegable-nada" role="status">{t.comun.cargando}</li>
+              )}
+              {estadoBusqueda === 'listo' && resultados.length === 0 && (
+                <li className="panel-desplegable-nada">{t.nav.sin_resultados}</li>
+              )}
+              {resultados.map((resultado) => (
+                <li key={resultado.a}>
+                  <Link to={resultado.a} onClick={() => setBusqueda('')}>
+                    {resultado.texto}
+                    <small>{resultado.detalle}</small>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </form>
         {ambas && (
           <div className="panel-modalidad" role="group" aria-label={t.nav.modalidad_en_vista}>
             {[
@@ -453,24 +386,59 @@ export function Layout() {
             ))}
           </div>
         )}
-        <nav aria-label={t.nav.menu_principal}>
-          {secciones.map((seccion) => (
-            <Fragment key={seccion.clave}>
-              {primeraDeGrupo.has(seccion.clave) && (
-                <div className="panel-nav-grupo">{rotuloDeGrupo[seccion.grupo]}</div>
-              )}
-              <NavLink
-                to={seccion.visibles[0].a}
-                end={seccion.visibles[0].end}
-                className={seccion === seccionActual ? 'active' : undefined}
-                aria-current={seccion === seccionActual ? 'page' : undefined}
-              >
-                <Icono nombre={seccion.clave} />
-                <span className="panel-nav-etiqueta">{seccion.texto}</span>
-                <Contador cantidad={seccion.contador} />
-              </NavLink>
-            </Fragment>
-          ))}
+        <nav className="panel-nav" aria-label={t.nav.menu_principal}>
+          {secciones.map((seccion) => {
+            const unica = seccion.visibles.length === 1;
+            const abierta = !unica && estaDesplegada(seccion);
+            const idLista = `panel-nav-${seccion.clave}`;
+            const principal = seccion.visibles[0];
+            return (
+              <Fragment key={seccion.clave}>
+                {primeraDeGrupo.has(seccion.clave) && (
+                  <div className="panel-nav-grupo">{rotuloDeGrupo[seccion.grupo]}</div>
+                )}
+                <div className={`panel-nav-seccion${seccion === seccionActual ? ' actual' : ''}`}>
+                  <Link
+                    to={principal.a}
+                    className={unica ? claseDeEnlace(principal, 'panel-nav-titulo') : 'panel-nav-titulo'}
+                    aria-current={unica && principal === actual ? 'page' : undefined}
+                  >
+                    <Icono nombre={seccion.clave} />
+                    <span className="panel-nav-etiqueta">{seccion.texto}</span>
+                    {!abierta && <Contador cantidad={seccion.contador} />}
+                  </Link>
+                  {!unica && (
+                    <button
+                      type="button"
+                      className={`panel-nav-plegar${abierta ? ' abierta' : ''}`}
+                      aria-expanded={abierta}
+                      aria-controls={idLista}
+                      aria-label={(abierta ? t.nav.ocultar_opciones : t.nav.mostrar_opciones).replace('{seccion}', seccion.texto)}
+                      onClick={() => alternarSeccion(seccion)}
+                    >
+                      <Icono nombre="flecha" />
+                    </button>
+                  )}
+                </div>
+                {!unica && (
+                  <ul className="panel-nav-lista" id={idLista} hidden={!abierta}>
+                    {seccion.visibles.map((enlace) => (
+                      <li key={enlace.a}>
+                        <Link
+                          to={enlace.a}
+                          className={claseDeEnlace(enlace, 'panel-nav-enlace')}
+                          aria-current={enlace === actual ? 'page' : undefined}
+                        >
+                          <span className="panel-nav-etiqueta">{enlace.texto}</span>
+                          <Contador cantidad={enlace.contador} />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Fragment>
+            );
+          })}
         </nav>
         <div className="panel-perfil" ref={perfilRef}>
           {perfilAbierto && (
@@ -492,7 +460,6 @@ export function Layout() {
             <span className="panel-perfil-datos">
               <span className="panel-perfil-nombre">{usuario?.nombre}</span>
               <span className="panel-perfil-detalle">{rolTexto}</span>
-              <span className="panel-perfil-organizacion">{empresa?.nombre ?? ''}</span>
             </span>
             <span className="panel-perfil-flecha" aria-hidden="true">⌄</span>
           </button>
@@ -511,92 +478,13 @@ export function Layout() {
           >
             <Icono nombre="menu" />
           </button>
-          <form className="panel-buscador" role="search" ref={buscadorRef} onSubmit={alBuscar}>
-            <Icono nombre="buscar" />
-            <input
-              type="search"
-              value={busqueda}
-              placeholder={t.nav.buscar}
-              aria-label={t.nav.buscar}
-              onChange={(evento) => {
-                setBusqueda(evento.target.value);
-                setBusquedaAbierta(true);
-              }}
-              onFocus={() => setBusquedaAbierta(true)}
-            />
-            {busquedaAbierta && texto.length >= 2 && (
-              <ul className="panel-desplegable">
-                {estadoBusqueda === 'error' && (
-                  <li className="panel-desplegable-nada" role="alert">{t.comun.error_generico}</li>
-                )}
-                {estadoBusqueda === 'cargando' && resultados.length === 0 && (
-                  <li className="panel-desplegable-nada" role="status">{t.comun.cargando}</li>
-                )}
-                {estadoBusqueda === 'listo' && resultados.length === 0 && (
-                  <li className="panel-desplegable-nada">{t.nav.sin_resultados}</li>
-                )}
-                {resultados.map((resultado) => (
-                  <li key={resultado.a}>
-                    <NavLink to={resultado.a} onClick={() => setBusqueda('')}>
-                      {resultado.texto}
-                      <small>{resultado.detalle}</small>
-                    </NavLink>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </form>
-          <div className="panel-header-acciones">
-            <div className="panel-notificaciones" ref={avisosRef}>
-              <button
-                type="button"
-                className={`panel-header-enlace${hayAvisoCritico ? ' panel-notificaciones-critico' : ''}`}
-                aria-expanded={avisosAbiertos}
-                onClick={() => setAvisosAbiertos((abierto) => !abierto)}
-              >
-                <Icono nombre="campana" />
-                {t.nav.notificaciones}
-                <Contador cantidad={totalAvisos} clase="panel-header-contador" />
-              </button>
-              {avisosAbiertos && (
-                <ul className="panel-desplegable">
-                  {avisos.length === 0 ? (
-                    <li className="panel-desplegable-nada">{t.nav.sin_notificaciones}</li>
-                  ) : (
-                    avisos.map((aviso) => (
-                      <li key={aviso.a} className={aviso.critico ? 'panel-desplegable-critico' : undefined}>
-                        <NavLink to={aviso.a}>
-                          {aviso.texto}
-                          <Contador cantidad={aviso.contador} />
-                        </NavLink>
-                      </li>
-                    ))
-                  )}
-                </ul>
-              )}
-            </div>
-            {/* Sin contador: el Panel no lleva cuenta de mensajes sin leer. */}
-            <NavLink to="/comunicacion" className="panel-header-enlace">
-              <Icono nombre="mensajes" />
-              {t.nav.mensajes}
-            </NavLink>
-          </div>
+          <BarraSuperior />
         </header>
         <AvisoDeInactividad />
         {alarmas.sonidoActivo && (
           <SonidoDeAlarmas suenan={alarmas.suenan} tiempos={alarmas.tiempos} ahora={alarmas.ahora} />
         )}
         <main className="panel-content" id="contenido-principal" tabIndex={-1}>
-          {seccionActual && seccionActual.visibles.length > 1 && (
-            <nav className="panel-subnav" aria-label={seccionActual.texto}>
-              {seccionActual.visibles.map((enlace) => (
-                <NavLink key={enlace.a} to={enlace.a} end={enlace.end}>
-                  {enlace.texto}
-                  <Contador cantidad={enlace.contador} />
-                </NavLink>
-              ))}
-            </nav>
-          )}
           <Outlet />
         </main>
       </div>

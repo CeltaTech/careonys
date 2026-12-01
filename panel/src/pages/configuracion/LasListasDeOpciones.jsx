@@ -14,6 +14,8 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { EstadoLista } from '../../components/layout/EstadoLista';
+import { con } from '../../lib/textos';
+import { InterruptorDeFila } from './Interruptor';
 import '../../styles/molde-paginas.css';
 
 /* Una sola pantalla para todas las listas de opciones.
@@ -29,7 +31,8 @@ import '../../styles/molde-paginas.css';
  * hace es no ofrecer un botón que iba a volver rechazado—.
  *
  * Y NINGUNA OPCIÓN SE BORRA: SE APAGA. Borrarla dejaría sin nombre a todo lo que ya se eligió con
- * ella. Apagada deja de ofrecerse y sigue nombrando lo viejo. */
+ * ella. Apagada deja de ofrecerse y sigue nombrando lo viejo. Se apaga y se enciende con el
+ * interruptor de la fila, que se guarda al tocarlo; apagar pide confirmación antes. */
 export function LasListasDeOpciones() {
   const { t, locale } = useLocale();
 
@@ -44,11 +47,10 @@ export function LasListasDeOpciones() {
     lasListas.filas.find((lista) => lista.clave === claveElegida) ?? lasListas.filas[0] ?? null;
 
   return (
-    <div className="molde-detalle">
-      <section className="panel-tarjeta molde-lista">
-        <div className="panel-tarjeta-titulo">
-          <h2>{t.configuracion.listas_titulo}</h2>
-        </div>
+    <div className="config-grilla">
+    <div className="molde-detalle config-ancho">
+      <section className="config-tarjeta molde-lista">
+        <h2>{t.configuracion.listas_titulo}</h2>
         <EstadoLista
           estado={lasListas.estado}
           error={lasListas.error}
@@ -77,6 +79,7 @@ export function LasListasDeOpciones() {
       {listaElegida && (
         <OpcionesDeLaLista key={listaElegida.id} lista={listaElegida} />
       )}
+    </div>
     </div>
   );
 }
@@ -122,22 +125,18 @@ function OpcionesDeLaLista({ lista }) {
     lasOpciones.recargar();
   }
 
-  async function alternar(opcion) {
-    if (opcion.activa && !(await confirmarDestructivo(t.configuracion.listas_confirmar_apagar))) {
-      return;
+  // Lo llama el interruptor de la fila. Devuelve false si se canceló la confirmación de apagar,
+  // y lanza el error si la base lo rechaza: el interruptor vuelve atrás y lo muestra al pie.
+  async function guardarActiva(opcion, activa) {
+    if (!activa && !(await confirmarDestructivo(t.configuracion.listas_confirmar_apagar))) {
+      return false;
     }
-    setOcupadaId(opcion.id);
-    setError(null);
     const { error: errorUpdate } = await supabase
       .from('opciones_de_lista')
-      .update({ activa: !opcion.activa })
+      .update({ activa })
       .eq('id', opcion.id);
-    setOcupadaId(null);
-    if (errorUpdate) {
-      setError(mensajeDeError(errorUpdate, t, 'opciones_de_lista'));
-      return;
-    }
-    lasOpciones.recargar();
+    if (errorUpdate) throw errorUpdate;
+    return true;
   }
 
   async function corregir(opcion, nuevoTexto) {
@@ -151,17 +150,16 @@ function OpcionesDeLaLista({ lista }) {
     setOcupadaId(null);
     if (errorUpdate) {
       setError(mensajeDeError(errorUpdate, t, 'opciones_de_lista'));
-      return;
+      return false;
     }
     lasOpciones.recargar();
+    return true;
   }
 
   return (
     <div className="molde-pila">
-      <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{textoDeLaOpcion(lista.i18n, locale) || lista.clave}</h2>
-      </div>
+      <section className="config-tarjeta">
+      <h2>{textoDeLaOpcion(lista.i18n, locale) || lista.clave}</h2>
       {error && <Alert variant="error">{error}</Alert>}
 
       <EstadoLista
@@ -186,7 +184,7 @@ function OpcionesDeLaLista({ lista }) {
                 opcion={opcion}
                 idioma={locale}
                 ocupada={ocupadaId === opcion.id}
-                onAlternar={() => alternar(opcion)}
+                guardarActiva={(activa) => guardarActiva(opcion, activa)}
                 onCorregir={(nuevoTexto) => corregir(opcion, nuevoTexto)}
               />
             ))}
@@ -196,10 +194,8 @@ function OpcionesDeLaLista({ lista }) {
       </section>
 
       {lista.admite_opciones_propias && (
-        <section className="panel-tarjeta">
-          <div className="panel-tarjeta-titulo">
-            <h2>{t.configuracion.listas_agregar_titulo}</h2>
-          </div>
+        <section className="config-tarjeta">
+          <h2>{t.configuracion.listas_agregar_titulo}</h2>
           <div className="molde-formgrid">
             <div className="molde-ancho">
               <FormField
@@ -221,7 +217,7 @@ function OpcionesDeLaLista({ lista }) {
   );
 }
 
-function RenglonDeOpcion({ opcion, idioma, ocupada, onAlternar, onCorregir }) {
+function RenglonDeOpcion({ opcion, idioma, ocupada, guardarActiva, onCorregir }) {
   const { t } = useLocale();
   const esPropia = Boolean(opcion.prestadora_id);
   const [corrigiendo, setCorrigiendo] = useState(false);
@@ -249,24 +245,19 @@ function RenglonDeOpcion({ opcion, idioma, ocupada, onAlternar, onCorregir }) {
         </span>
       </td>
       <td>
-        <span className={`badge ${opcion.activa ? 'badge-exito' : 'badge-neutro'}`}>
-          {opcion.activa ? t.comun.si : t.comun.no}
-        </span>
+        {/* Lo que trae el producto no se toca: el interruptor se ve, apagado para tocar. */}
+        <InterruptorDeFila
+          etiqueta={con(t.comun.campo_de_fila, { campo: t.configuracion.listas_col_activa, nombre: textoDeLaOpcion(opcion.i18n, idioma) || opcion.clave })}
+          valor={opcion.activa}
+          guardar={guardarActiva}
+          deshabilitado={!esPropia || ocupada}
+        />
       </td>
       <td>
         {esPropia && (
           <>
             {corrigiendo ? (
               <>
-                <Button
-                  onClick={async () => {
-                    await onCorregir(texto);
-                    setCorrigiendo(false);
-                  }}
-                  disabled={ocupada || !texto.trim()}
-                >
-                  {ocupada ? t.comun.guardando : t.comun.guardar}
-                </Button>{' '}
                 <Button
                   variant="secondary"
                   onClick={() => {
@@ -276,19 +267,20 @@ function RenglonDeOpcion({ opcion, idioma, ocupada, onAlternar, onCorregir }) {
                   disabled={ocupada}
                 >
                   {t.comun.cancelar}
+                </Button>{' '}
+                <Button
+                  onClick={async () => {
+                    if (await onCorregir(texto)) setCorrigiendo(false);
+                  }}
+                  disabled={ocupada || !texto.trim()}
+                >
+                  {ocupada ? t.comun.guardando : t.comun.guardar}
                 </Button>
               </>
             ) : (
-              <>
-                <Button variant="secondary" onClick={() => setCorrigiendo(true)} disabled={ocupada}>
-                  {t.comun.editar}
-                </Button>{' '}
-                <Button variant="secondary" onClick={onAlternar} disabled={ocupada}>
-                  {opcion.activa
-                    ? t.configuracion.listas_apagar
-                    : t.configuracion.listas_encender}
-                </Button>
-              </>
+              <Button variant="secondary" onClick={() => setCorrigiendo(true)} disabled={ocupada}>
+                {t.comun.editar}
+              </Button>
             )}
           </>
         )}

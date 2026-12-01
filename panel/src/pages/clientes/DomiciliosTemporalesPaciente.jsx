@@ -5,6 +5,7 @@ import { useConfirmarDestructivo } from '../../context/ConfirmacionContext';
 import { supabase } from '../../lib/supabaseClient';
 import { con } from '../../lib/textos';
 import { hoyISO } from '../../lib/horarios';
+import { fechaVisible } from '../../lib/fechaVisible';
 import { conMotivoDeDomicilioTemporal } from '../../lib/domiciliosTemporales';
 import { TONO, claseBadgeTono } from '../../lib/tonos';
 import { Button } from '../../components/ui/Button';
@@ -35,7 +36,7 @@ import '../tarjetas.css';
 // domicilio temporal, se agrega uno nuevo.
 export function DomiciliosTemporalesPaciente({ paciente, puedeEditar, onClose }) {
   const modal = useModalAccesible(onClose);
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { usuario } = useAuth();
   const confirmarDestructivo = useConfirmarDestructivo();
   const catalogoDeLugares = useCatalogoDeLugares();
@@ -337,8 +338,8 @@ export function DomiciliosTemporalesPaciente({ paciente, puedeEditar, onClose })
                   <div className="tarjeta-dato"><div className="panel-mini">{t.domicilios_temporales.col_domicilio}</div><b>{domicilioEscrito(dondeHoy, palabrasDelDomicilio(t)) || '—'}</b></div>                  {dondeHoy.es_temporal && (
                     <>
                       <div className="tarjeta-dato"><div className="panel-mini">{t.domicilios_temporales.col_motivo}</div><b>{dondeHoy.motivo || '—'}</b></div>
-                      <div className="tarjeta-dato"><div className="panel-mini">{t.domicilios_temporales.col_desde}</div><b>{dondeHoy.desde || '—'}</b></div>
-                      <div className="tarjeta-dato"><div className="panel-mini">{t.domicilios_temporales.col_hasta}</div><b>{dondeHoy.hasta || t.domicilios_temporales.sin_fecha_fin}</b></div>
+                      <div className="tarjeta-dato"><div className="panel-mini">{t.domicilios_temporales.col_desde}</div><b>{fechaVisible(dondeHoy.desde, locale)}</b></div>
+                      <div className="tarjeta-dato"><div className="panel-mini">{t.domicilios_temporales.col_hasta}</div><b>{dondeHoy.hasta ? fechaVisible(dondeHoy.hasta, locale) : t.domicilios_temporales.sin_fecha_fin}</b></div>
                     </>
                   )}
                 </div>
@@ -373,7 +374,7 @@ export function DomiciliosTemporalesPaciente({ paciente, puedeEditar, onClose })
                   <div className="panel-fila-alerta">
                     <div className="panel-mini">
                       {con(t.domicilios_temporales.hospitalizacion_activa_desde, {
-                        fecha: hospitalizacionActiva.fecha_inicio,
+                        fecha: fechaVisible(hospitalizacionActiva.fecha_inicio, locale),
                         institucion: hospitalizacionActiva.institucion,
                       })}
                     </div>
@@ -496,8 +497,8 @@ export function DomiciliosTemporalesPaciente({ paciente, puedeEditar, onClose })
                     {periodos.map((p) => (
                       <Fragment key={p.id}>
                         <tr>
-                          <td>{p.fecha_inicio}</td>
-                          <td>{p.fecha_fin || t.domicilios_temporales.sin_fecha_fin}</td>
+                          <td>{fechaVisible(p.fecha_inicio, locale)}</td>
+                          <td>{p.fecha_fin ? fechaVisible(p.fecha_fin, locale) : t.domicilios_temporales.sin_fecha_fin}</td>
                           <td>
                             <b>{p.domicilio}</b>
                             {p.id === dondeHoy?.domicilio_temporal_id && (

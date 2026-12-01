@@ -5,6 +5,7 @@ import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
 import { useFiltros } from '../hooks/useFiltros';
 import { useZonasCobertura } from '../hooks/useZonasCobertura';
 import { useListaDeOpciones } from '../hooks/useListaDeOpciones';
+import { useOpcionesPostulacion } from '../hooks/useOpcionesPostulacion';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { Cabecera } from '../components/ui/Cabecera';
 import { MapaDelPadron } from '../components/mapa/MapaDelPadron';
@@ -15,12 +16,13 @@ import { traducirCodigos } from '../lib/postulacionCodigos';
 import { totalesDePostulaciones } from '../lib/totalesDePostulaciones';
 import { filtrarPostulaciones } from '../lib/filtrarPostulaciones';
 import { formatearImporte } from '../lib/dinero';
-import { claseBadge } from '../lib/tonos';
+import { tonoDeEstado } from '../lib/tonos';
+import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
 import '../styles/molde-paginas.css';
 import './tarjetas.css';
 import './postulaciones.css';
-import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
 
+// Las columnas del tablero son los estados de la postulación, en el orden en que avanza.
 const ESTADOS = ['pendiente', 'en_revision', 'aprobado', 'rechazado'];
 const TIPOS_DE_SERVICIO = ['con_retiro', 'sin_retiro'];
 
@@ -37,6 +39,15 @@ const FILTROS_INICIALES = {
   distancia_desde: '',
 };
 
+function iniciales(nombre) {
+  return (nombre || '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((palabra) => palabra[0].toUpperCase())
+    .join('');
+}
+
 export function Postulaciones() {
   const { t, locale } = useLocale();
   const prestadoraId = usePrestadoraActual();
@@ -48,28 +59,30 @@ export function Postulaciones() {
   // distinguir «todavía no llegó» de «falló» de «esta Prestadora no tiene ninguna».
   const zonasDeCobertura = useZonasCobertura(prestadoraId);
   const zonas = zonasDeCobertura.filas;
-  const zonasLabels = useMemo(
-    () => Object.fromEntries(zonas.map((z) => [z.codigo, z.nombre])),
-    [zonas],
-  );
-  // La disponibilidad y la situación fiscal salían del archivo de traducciones, recorridas con un
-  // bucle. Ahora son dos listas del registro de opciones, así que cada Prestadora puede agregar
-  // sus turnos sin que haga falta publicar una versión nueva del Panel.
   const laDisponibilidad = useListaDeOpciones('disponibilidad');
   const laSituacionFiscal = useListaDeOpciones('situacion_fiscal');
+  // Las especialidades son las que cargó esta Prestadora: lo guardado es el código.
+  const { labels: especialidadesLabels } = useOpcionesPostulacion(prestadoraId, 'especialidad');
   const { f, set, limpiar, hayFiltros } = useFiltros(FILTROS_INICIALES);
   const [seleccionada, setSeleccionada] = useState(null);
-  // El Padrón que hay en este momento, para el mapa. Se arma cada vez que se abre la pantalla:
-  // no hay ninguna foto guardada que pueda quedar vieja.
   const elMapa = usePadronEnElMapa();
 
   const filasFiltradas = useMemo(() => filtrarPostulaciones(filas, f), [filas, f]);
 
-  // Los números son de todas las postulaciones traídas y no de las que quedaron después de los
-  // filtros: contados sobre lo filtrado, elegir una situación dejaría las otras cuatro en cero.
+  // El total de cada columna se cuenta sobre todas las postulaciones traídas, para que con un
+  // filtro puesto se vea cuántas quedaron afuera.
   const totales = useMemo(() => totalesDePostulaciones(filas, ESTADOS), [filas]);
 
-  // La Postulación abierta ocupa la página entera en lugar de la lista.
+  const columnas = useMemo(
+    () =>
+      ESTADOS.filter((clave) => !f.estado || f.estado === clave).map((clave) => ({
+        clave,
+        filas: filasFiltradas.filter((p) => p.estado === clave),
+      })),
+    [filasFiltradas, f.estado],
+  );
+
+  // La Postulación abierta ocupa la página entera en lugar del tablero.
   if (seleccionada) {
     return (
       <PostulacionDetalle
@@ -83,11 +96,150 @@ export function Postulaciones() {
     );
   }
 
+  function abrir(p) {
+    setSeleccionada(p);
+    window.scrollTo(0, 0);
+  }
+
   return (
     <div>
-      <Cabecera titulo={t.postulaciones.titulo} />
+      <Cabecera titulo={t.postulaciones.titulo_reclutamiento} />
 
       <div className="molde-pila">
+        <div className="panel-filtros postulaciones-filtros">
+          <input
+            type="text"
+            placeholder={t.comun.buscar}
+            aria-label={t.comun.buscar}
+            value={f.busqueda}
+            onChange={(e) => set('busqueda', e.target.value)}
+          />
+          <select value={f.estado} onChange={(e) => set('estado', e.target.value)} aria-label={t.comun.filtro_estado}>
+            <option value="">{t.comun.todos}</option>
+            {ESTADOS.map((e) => (
+              <option key={e} value={e}>
+                {t.postulaciones[`estado_${e}`]}
+              </option>
+            ))}
+          </select>
+          <FiltroDeCatalogo
+            etiqueta={t.postulaciones.filtro_zona}
+            valor={f.zona}
+            onCambiar={(v) => set('zona', v)}
+            opciones={zonas.map((z) => ({ valor: z.codigo, texto: z.nombre }))}
+            estado={zonasDeCobertura.estado}
+            error={zonasDeCobertura.error}
+            recargar={zonasDeCobertura.recargar}
+          />
+          <FiltroDeCatalogo
+            etiqueta={t.postulaciones.filtro_disponibilidad}
+            valor={f.disponibilidad}
+            onCambiar={(v) => set('disponibilidad', v)}
+            opciones={laDisponibilidad.opciones.map((o) => ({ valor: o.clave, texto: o.texto }))}
+            estado={laDisponibilidad.estado}
+            error={laDisponibilidad.error}
+            recargar={laDisponibilidad.recargar}
+          />
+          <FiltroDeCatalogo
+            etiqueta={t.postulaciones.filtro_situacion_fiscal}
+            valor={f.situacion_fiscal}
+            onCambiar={(v) => set('situacion_fiscal', v)}
+            opciones={laSituacionFiscal.opciones.map((o) => ({ valor: o.clave, texto: o.texto }))}
+            estado={laSituacionFiscal.estado}
+            error={laSituacionFiscal.error}
+            recargar={laSituacionFiscal.recargar}
+          />
+          <select value={f.urgencias} onChange={(e) => set('urgencias', e.target.value)} aria-label={t.postulaciones.filtro_urgencias}>
+            <option value="">{t.postulaciones.filtro_urgencias}</option>
+            <option value="si">{t.postulaciones.filtro_urgencias_si}</option>
+          </select>
+          <select value={f.tipo_servicio} onChange={(e) => set('tipo_servicio', e.target.value)} aria-label={t.postulaciones.filtro_tipo_servicio}>
+            <option value="">{t.postulaciones.filtro_tipo_servicio}</option>
+            {TIPOS_DE_SERVICIO.map((clave) => (
+              <option key={clave} value={clave}>{t.postulaciones[`tipo_servicio_${clave}`]}</option>
+            ))}
+          </select>
+          {/* El honorario y la distancia se escriben, no se eligen: son números que dependen de cada
+              Prestadora y de cada zona. */}
+          <input
+            type="number"
+            min="0"
+            placeholder={t.postulaciones.filtro_honorario_desde}
+            aria-label={t.postulaciones.filtro_honorario_desde}
+            value={f.honorario_desde}
+            onChange={(e) => set('honorario_desde', e.target.value)}
+          />
+          <input
+            type="number"
+            min="0"
+            placeholder={t.postulaciones.filtro_honorario_hasta}
+            aria-label={t.postulaciones.filtro_honorario_hasta}
+            value={f.honorario_hasta}
+            onChange={(e) => set('honorario_hasta', e.target.value)}
+          />
+          <input
+            type="number"
+            min="0"
+            placeholder={t.postulaciones.filtro_distancia_desde}
+            aria-label={t.postulaciones.filtro_distancia_desde}
+            value={f.distancia_desde}
+            onChange={(e) => set('distancia_desde', e.target.value)}
+          />
+        </div>
+
+        <EstadoLista
+          estado={estado}
+          error={error}
+          vacio={estado === 'listo' && filasFiltradas.length === 0}
+          recargar={recargar}
+          filtrado={hayFiltros}
+          onLimpiarFiltros={limpiar}
+        >
+          <div className="postulaciones-tablero">
+            {columnas.map((columna) => (
+              <section
+                key={columna.clave}
+                className="postulaciones-columna"
+                aria-label={t.postulaciones[`estado_${columna.clave}`]}
+              >
+                <div className="postulaciones-columna-cabeza">
+                  <span className={`postulaciones-punto postulaciones-tono-${tonoDeEstado(columna.clave)}`} aria-hidden="true" />
+                  <h2>{t.postulaciones[`estado_${columna.clave}`]}</h2>
+                  <span className="postulaciones-cuenta">
+                    {columna.filas.length}
+                    {hayFiltros && columna.filas.length !== totales.porEstado[columna.clave] && (
+                      <span className="postulaciones-cuenta-total"> / {totales.porEstado[columna.clave]}</span>
+                    )}
+                  </span>
+                </div>
+                <div className="postulaciones-tarjetas">
+                  {columna.filas.map((p) => {
+                    const fila = propsDeFilaQueAbre(() => abrir(p));
+                    const especialidades = traducirCodigos(p.especialidades, especialidadesLabels);
+                    return (
+                      <div key={p.id} {...fila} className={`${fila.className} postulaciones-tarjeta`}>
+                        <div className="postulaciones-tarjeta-persona">
+                          <span className="postulaciones-iniciales" aria-hidden="true">{iniciales(p.nombre)}</span>
+                          <div className="postulaciones-tarjeta-texto">
+                            <b>{p.nombre}</b>
+                            {especialidades && <span className="panel-mini">{especialidades}</span>}
+                          </div>
+                        </div>
+                        <div className="postulaciones-tarjeta-pie panel-mini">
+                          <span>{new Date(p.creado_en).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                          {p.honorario_pretendido != null && (
+                            <span>{formatearImporte(p.honorario_pretendido, p.moneda, locale)}</span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+        </EstadoLista>
+
         {/* Dónde está repartida hoy la gente que ya trabaja en la Prestadora. */}
         <MapaDelPadron
           datos={elMapa.datos}
@@ -95,164 +247,6 @@ export function Postulaciones() {
           error={elMapa.error}
           recargar={elMapa.recargar}
         />
-
-        {/* Cuántas hay y en qué situación está cada una. Cada número filtra por esa situación, y el
-            primero saca el filtro: es la pregunta que se hace después de mirar el número. */}
-        {estado === 'listo' && (
-          <div className="panel-grilla panel-kpis">
-            <button
-              type="button"
-              className="panel-tarjeta panel-kpi postulaciones-kpi"
-              onClick={() => set('estado', '')}
-              aria-pressed={f.estado === ''}
-            >
-              <div className="panel-kpi-etiqueta">{t.postulaciones.titulo}</div>
-              <div className="panel-kpi-numero">{totales.total}</div>
-            </button>
-            {ESTADOS.map((clave) => (
-              <button
-                key={clave}
-                type="button"
-                className="panel-tarjeta panel-kpi postulaciones-kpi"
-                onClick={() => set('estado', clave)}
-                aria-pressed={f.estado === clave}
-              >
-                <div className="panel-kpi-etiqueta">{t.postulaciones[`estado_${clave}`]}</div>
-                <div className="panel-kpi-numero">{totales.porEstado[clave]}</div>
-              </button>
-            ))}
-          </div>
-        )}
-
-        <section className="panel-tarjeta tarjeta-desplazable">
-          <div className="panel-tarjeta-titulo">
-            <h2>{t.postulaciones.titulo}</h2>
-            {estado === 'listo' && <span className="panel-mini">{filasFiltradas.length}</span>}
-          </div>
-          <div className="panel-filtros">
-            <input
-              type="text"
-              placeholder={t.comun.buscar}
-              aria-label={t.comun.buscar}
-              value={f.busqueda}
-              onChange={(e) => set('busqueda', e.target.value)}
-            />
-            <select value={f.estado} onChange={(e) => set('estado', e.target.value)} aria-label={t.comun.filtro_estado}>
-              <option value="">{t.comun.todos}</option>
-              {ESTADOS.map((e) => (
-                <option key={e} value={e}>
-                  {t.postulaciones[`estado_${e}`]}
-                </option>
-              ))}
-            </select>
-            <FiltroDeCatalogo
-              etiqueta={t.postulaciones.filtro_zona}
-              valor={f.zona}
-              onCambiar={(v) => set('zona', v)}
-              opciones={zonas.map((z) => ({ valor: z.codigo, texto: z.nombre }))}
-              estado={zonasDeCobertura.estado}
-              error={zonasDeCobertura.error}
-              recargar={zonasDeCobertura.recargar}
-            />
-            <FiltroDeCatalogo
-              etiqueta={t.postulaciones.filtro_disponibilidad}
-              valor={f.disponibilidad}
-              onCambiar={(v) => set('disponibilidad', v)}
-              opciones={laDisponibilidad.opciones.map((o) => ({ valor: o.clave, texto: o.texto }))}
-              estado={laDisponibilidad.estado}
-              error={laDisponibilidad.error}
-              recargar={laDisponibilidad.recargar}
-            />
-            <FiltroDeCatalogo
-              etiqueta={t.postulaciones.filtro_situacion_fiscal}
-              valor={f.situacion_fiscal}
-              onCambiar={(v) => set('situacion_fiscal', v)}
-              opciones={laSituacionFiscal.opciones.map((o) => ({ valor: o.clave, texto: o.texto }))}
-              estado={laSituacionFiscal.estado}
-              error={laSituacionFiscal.error}
-              recargar={laSituacionFiscal.recargar}
-            />
-            <select value={f.urgencias} onChange={(e) => set('urgencias', e.target.value)} aria-label={t.postulaciones.filtro_urgencias}>
-              <option value="">{t.postulaciones.filtro_urgencias}</option>
-              <option value="si">{t.postulaciones.filtro_urgencias_si}</option>
-            </select>
-            <select value={f.tipo_servicio} onChange={(e) => set('tipo_servicio', e.target.value)} aria-label={t.postulaciones.filtro_tipo_servicio}>
-              <option value="">{t.postulaciones.filtro_tipo_servicio}</option>
-              {TIPOS_DE_SERVICIO.map((clave) => (
-                <option key={clave} value={clave}>{t.postulaciones[`tipo_servicio_${clave}`]}</option>
-              ))}
-            </select>
-            {/* El honorario y la distancia se escriben, no se eligen: son números que dependen de cada
-                Prestadora y de cada zona, y una lista de rangos armada de antemano sería un valor
-                operativo escrito en el código. */}
-            <input
-              type="number"
-              min="0"
-              placeholder={t.postulaciones.filtro_honorario_desde}
-              aria-label={t.postulaciones.filtro_honorario_desde}
-              value={f.honorario_desde}
-              onChange={(e) => set('honorario_desde', e.target.value)}
-            />
-            <input
-              type="number"
-              min="0"
-              placeholder={t.postulaciones.filtro_honorario_hasta}
-              aria-label={t.postulaciones.filtro_honorario_hasta}
-              value={f.honorario_hasta}
-              onChange={(e) => set('honorario_hasta', e.target.value)}
-            />
-            <input
-              type="number"
-              min="0"
-              placeholder={t.postulaciones.filtro_distancia_desde}
-              aria-label={t.postulaciones.filtro_distancia_desde}
-              value={f.distancia_desde}
-              onChange={(e) => set('distancia_desde', e.target.value)}
-            />
-          </div>
-
-          <EstadoLista estado={estado} error={error} vacio={estado === 'listo' && filasFiltradas.length === 0} recargar={recargar} filtrado={hayFiltros} onLimpiarFiltros={limpiar}>
-            <table className="panel-tabla">
-              <thead>
-                <tr>
-                  <th>{t.postulaciones.col_nombre}</th>
-                  <th>{t.postulaciones.col_zonas}</th>
-                  <th>{t.postulaciones.col_fecha}</th>
-                  <th>{t.postulaciones.col_honorario_pretendido}</th>
-                  <th>{t.postulaciones.anios_experiencia}</th>
-                  <th>{t.postulaciones.col_situacion_fiscal}</th>
-                  <th>{t.postulaciones.col_urgencias}</th>
-                  <th>{t.postulaciones.como_conocio}</th>
-                  <th>{t.postulaciones.col_estado}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filasFiltradas.map((p) => (
-                  <tr key={p.id} {...propsDeFilaQueAbre(() => { setSeleccionada(p); window.scrollTo(0, 0); })}>
-                    <td>
-                      <b>{p.nombre}</b>
-                    </td>
-                    <td>{traducirCodigos(p.zonas, zonasLabels)}</td>
-                    <td>{new Date(p.creado_en).toLocaleDateString(locale)}</td>
-                    {/* La moneda sale de la fila, no de la Prestadora de quien mira: el importe está
-                        guardado con la suya. Sin dato, `formatearImporte` escribe un guión. */}
-                    <td>{formatearImporte(p.honorario_pretendido, p.moneda, locale)}</td>
-                    <td>{p.anios_experiencia ?? '—'}</td>
-                    {/* Lo guardado es la clave; el texto sale del catálogo. Una clave sin opción
-                        cargada se muestra tal cual: lo que ya se escribió no depende de que el
-                        catálogo de hoy la siga teniendo. */}
-                    <td>{laSituacionFiscal.textos[p.situacion_fiscal] ?? p.situacion_fiscal}</td>
-                    <td>{p.disponible_urgencias ? t.comun.si : '—'}</td>
-                    <td>{p.como_conocio || '—'}</td>
-                    <td>
-                      <span className={claseBadge(p.estado)}>{t.postulaciones[`estado_${p.estado}`]}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </EstadoLista>
-        </section>
       </div>
     </div>
   );

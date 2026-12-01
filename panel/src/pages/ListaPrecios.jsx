@@ -8,7 +8,7 @@ import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
 import { useFiltros } from '../hooks/useFiltros';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { Button } from '../components/ui/Button';
-import { Cabecera } from '../components/ui/Cabecera';
+import { CabeceraDeFacturacionYPagos } from './CabeceraDeFacturacionYPagos';
 import { formatearImporte } from '../lib/dinero';
 import { ListaPrecioDetalle } from './ListaPrecioDetalle';
 import { ImportarListaDePrecios } from '../components/ImportarListaDePrecios';
@@ -50,9 +50,9 @@ export function ListaPrecios() {
 
   return (
     <div>
-      <Cabecera titulo={t.lista_precios.titulo}>
+      <CabeceraDeFacturacionYPagos>
         {esAdmin && <Button onClick={() => setCreandoNuevo(true)}>{t.lista_precios.nuevo}</Button>}
-      </Cabecera>
+      </CabeceraDeFacturacionYPagos>
       {esAdmin && <ImportarListaDePrecios onImportada={recargar} />}
       <section className="panel-tarjeta">
         <div className="panel-tarjeta-titulo">

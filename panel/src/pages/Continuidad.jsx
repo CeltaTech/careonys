@@ -8,9 +8,9 @@ import { supabase } from '../lib/supabaseClient';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { Button } from '../components/ui/Button';
 import { FormField } from '../components/ui/FormField';
+import { ElegirAsistente } from '../components/turnos_guardia/ElegirAsistente';
 import { Alert } from '../components/ui/Alert';
 import { cargarPacientesDeTurnosGuardia, conPacientes, pacientesDeTurnoGuardia, textoDePacientes } from '../lib/pacientesDeTurnoGuardia';
-import { estaEnElPadron } from '../lib/candidatos';
 import { reasignarTurnoGuardia } from '../lib/reasignarTurnoGuardia';
 import { esAdminOSuperior } from '../lib/roles';
 import { usePermisos } from '../context/PermisosContext';
@@ -103,7 +103,7 @@ const TABLA_EXCEPCIONES = 'excepciones_de_relevo';
    falla, queda lo que ya se veía. */
 const CADA_CUANTO_SE_ACTUALIZA_MS = 30 * 1000;
 
-export function Continuidad() {
+export function Continuidad({ incrustada = false }) {
   const { t, locale } = useLocale();
   const prestadoraId = usePrestadoraActual();
   const { usuario } = useAuth();
@@ -117,7 +117,6 @@ export function Continuidad() {
   const [error, setError] = useState(null);
   const [incidenteResolviendo, setIncidenteResolviendo] = useState(null);
   const [actualizandoId, setActualizandoId] = useState(null);
-  const [asistentesDisponibles, setAsistentesDisponibles] = useState([]);
   const [serviciosQueCoordino, setServiciosQueCoordino] = useState([]);
   const tomas = useAlarmasTomadas();
   const [latido, setLatido] = useState(0);
@@ -253,7 +252,6 @@ export function Continuidad() {
       setAlertas(filasAlertas);
       setNotificacionesCierre(filasNotificaciones);
       setExcepciones(filasExcepciones);
-      setAsistentesDisponibles(asistentesData ?? []);
       setServiciosQueCoordino(coordinados ?? []);
       setEstado('listo');
     } catch (err) {
@@ -347,7 +345,7 @@ export function Continuidad() {
 
   return (
     <div>
-      <Cabecera titulo={t.continuidad.titulo} />
+      {!incrustada && <Cabecera titulo={t.continuidad.titulo} />}
       {estado === 'listo' && error && <Alert variant="error">{error}</Alert>}
 
       <div className="molde-pila">
@@ -555,7 +553,6 @@ export function Continuidad() {
       {incidenteResolviendo && (
         <ResolverIncidente
           incidente={incidenteResolviendo}
-          asistentes={asistentesDisponibles}
           onClose={() => setIncidenteResolviendo(null)}
           onResuelto={() => { setIncidenteResolviendo(null); recargar(); }}
         />
@@ -571,7 +568,7 @@ export function Continuidad() {
    La lista es la misma del turno vacante en Guardias —el Padrón, sin quien ya se fue—, y la
    reasignación es la misma función: `lib/reasignarTurnoGuardia.js`. A quien ya está en otro turno a esa
    hora lo rechaza la base. */
-function ResolverIncidente({ incidente, asistentes, onClose, onResuelto }) {
+function ResolverIncidente({ incidente, onClose, onResuelto }) {
   const modal = useModalAccesible(onClose);
   const { t } = useLocale();
   const { usuario } = useAuth();
@@ -586,10 +583,9 @@ function ResolverIncidente({ incidente, asistentes, onClose, onResuelto }) {
   const [asignandoIgual, setAsignandoIgual] = useState(false);
 
   const turno_guardia = incidente.turno_guardia;
-  const asistentesAsignables = useMemo(
-    () => (asistentes ?? []).filter((a) => estaEnElPadron(a) && a.id !== turno_guardia?.asistente_id),
-    [asistentes, turno_guardia?.asistente_id]
-  );
+  // El mismo elegidor de Asistentes de toda la página de Guardias, con sus sugerencias.
+  const idsHuecos = useMemo(() => (turno_guardia?.id ? [turno_guardia.id] : []), [turno_guardia?.id]);
+  const excluir = useMemo(() => (turno_guardia?.asistente_id ? [turno_guardia.asistente_id] : []), [turno_guardia?.asistente_id]);
 
   const reasignar = (motivoExcepcion = null) =>
     reasignarTurnoGuardia(turno_guardia, asistenteId, turno_guardia.fecha, t, motivo.trim(), motivoExcepcion);
@@ -695,19 +691,17 @@ function ResolverIncidente({ incidente, asistentes, onClose, onResuelto }) {
         <h2 id={modal.idTitulo}>{t.continuidad.resolver}</h2>
         <p className="panel-mini">{incidente.paciente_nombre}</p>
 
-        <FormField
+        <ElegirAsistente
+          idsHuecos={idsHuecos}
+          servicioId={turno_guardia?.servicio_id ?? null}
+          turnoGuardiaId={turno_guardia?.id ?? null}
+          excluir={excluir}
           label={t.continuidad.resolver_asistente}
           name="asistente_id"
-          type="select"
-          required
           value={asistenteId}
-          onChange={(e) => setAsistenteId(e.target.value)}
-        >
-          <option value="">{t.turnos_guardia.nuevo_turno_guardia.elegir}</option>
-          {asistentesAsignables.map((a) => (
-            <option key={a.id} value={a.id}>{a.nombre}</option>
-          ))}
-        </FormField>
+          onChange={(id) => setAsistenteId(id)}
+          disabled={guardando}
+        />
         <FormField
           label={t.comun.motivo}
           name="motivo"

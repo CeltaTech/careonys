@@ -14,6 +14,7 @@ import { turnosGuardiaAfectados, turnosGuardiaSinCubrir, sumarLasYaCubiertas } f
 import { diasComputados } from '../../lib/diasDeAusencia';
 import { mensajeDeError } from '../../lib/errores';
 import { con } from '../../lib/textos';
+import { fechaVisible as fechaDeLaBase } from '../../lib/fechaVisible';
 import { llamadorDe } from '../../lib/apiPanel';
 import { useMotivosSustitucionTurnoGuardia } from '../../hooks/useMotivosSustitucionTurnoGuardia';
 import { nombreMotivoSustitucion, valorGuardado } from '../../lib/motivoDeSustitucion';
@@ -297,9 +298,7 @@ export function AusenciasCoberturaTab({ asistente }) {
     return ta.turno_guardia_cubierto_por;
   }
 
-  function fechaVisible(fecha) {
-    return new Date(`${fecha}T00:00:00`).toLocaleDateString(locale);
-  }
+  const fechaVisible = (fecha) => fechaDeLaBase(fecha, locale);
 
   async function descargarConstancia(ausencia) {
     setArmandoConstancia(ausencia.id);
@@ -479,7 +478,7 @@ export function AusenciasCoberturaTab({ asistente }) {
                         {con(t.asistentes.ausencias.cambio_de_fecha, {
                           antes: fechaVisible(c.fecha_anterior),
                           despues: fechaVisible(c.fecha_nueva),
-                          cuando: new Date(c.cambiado_at).toLocaleDateString(locale),
+                          cuando: fechaVisible(c.cambiado_at),
                         })}
                       </span>
                     ))}

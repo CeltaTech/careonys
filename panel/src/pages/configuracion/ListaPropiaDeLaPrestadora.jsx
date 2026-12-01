@@ -9,6 +9,8 @@ import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { con } from '../../lib/textos';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
+import { InterruptorDeFila } from './Interruptor';
+import './configuracion.css';
 
 /* Una lista que arma la Prestadora desde cero: renglones con nombre, encendidos o apagados, y —si
    la lista lo admite— la marca de que el renglón pide escribir un detalle. La usan la Lista de
@@ -20,7 +22,7 @@ import { useModalAccesible } from '../../hooks/useModalAccesible';
    @param {boolean} conDetalle  Si cada renglón puede pedir un detalle.
    @param {object} textos       titulo, agregar, vacio, confirmar_borrar, col_nombre. */
 export function ListaPropiaDeLaPrestadora({ ruta, conDetalle = false, textos }) {
-  const modal = useModalAccesible(() => setCreandoNuevo(false));
+  const modal = useModalAccesible(() => cerrarAlta());
   const { t } = useLocale();
   const confirmarDestructivo = useConfirmarDestructivo();
   const [filas, setFilas] = useState([]);
@@ -50,17 +52,11 @@ export function ListaPropiaDeLaPrestadora({ ruta, conDetalle = false, textos }) 
     recargar();
   }, [recargar]);
 
+  // Cada interruptor de la tabla guarda al tocarlo, con la misma ruta de siempre, y la fila se
+  // corrige en el lugar: recargar toda la tabla la haría parpadear.
   async function cambiar(fila, cambios) {
-    setActualizandoId(fila.id);
-    setError(null);
-    try {
-      await llamarApi(`${ruta}/${fila.id}`, { method: 'PATCH', body: JSON.stringify(cambios) });
-      recargar();
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setActualizandoId(null);
-    }
+    await llamarApi(`${ruta}/${fila.id}`, { method: 'PATCH', body: JSON.stringify(cambios) });
+    setFilas((previas) => previas.map((f) => (f.id === fila.id ? { ...f, ...cambios } : f)));
   }
 
   async function borrar(fila) {
@@ -107,8 +103,8 @@ export function ListaPropiaDeLaPrestadora({ ruta, conDetalle = false, textos }) 
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
+    <section className="config-tarjeta config-ancho">
+      <div className="config-tarjeta-cabecera">
         <h2>{textos.titulo}</h2>
         <Button onClick={() => setCreandoNuevo(true)}>{textos.agregar}</Button>
       </div>
@@ -135,26 +131,24 @@ export function ListaPropiaDeLaPrestadora({ ruta, conDetalle = false, textos }) 
                 <td>{fila.nombre}</td>
                 {conDetalle && (
                   <td>
-                    <input
-                      type="checkbox"
-                      checked={fila.pide_detalle}
-                      onChange={() => cambiar(fila, { pide_detalle: !fila.pide_detalle })}
-                      disabled={actualizandoId === fila.id}
-                      aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.motivos_cierre_col_pide_detalle, nombre: fila.nombre })}
+                    <InterruptorDeFila
+                      etiqueta={con(t.comun.campo_de_fila, { campo: t.configuracion.motivos_cierre_col_pide_detalle, nombre: fila.nombre })}
+                      valor={fila.pide_detalle}
+                      guardar={(pide_detalle) => cambiar(fila, { pide_detalle })}
+                      deshabilitado={actualizandoId === fila.id}
                     />
                   </td>
                 )}
                 <td>
-                  <input
-                    type="checkbox"
-                    checked={fila.activo}
-                    onChange={() => cambiar(fila, { activo: !fila.activo })}
-                    disabled={actualizandoId === fila.id}
-                    aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.documentos_tipos_col_activo, nombre: fila.nombre })}
+                  <InterruptorDeFila
+                    etiqueta={con(t.comun.campo_de_fila, { campo: t.configuracion.documentos_tipos_col_activo, nombre: fila.nombre })}
+                    valor={fila.activo}
+                    guardar={(activo) => cambiar(fila, { activo })}
+                    deshabilitado={actualizandoId === fila.id}
                   />
                 </td>
                 <td>
-                  <div className="cuidado-acciones-fila">
+                  <div className="config-acciones-en-fila">
                     <Button variant="secondary" onClick={() => borrar(fila)} disabled={actualizandoId === fila.id}>
                       {t.comun.borrar}
                     </Button>

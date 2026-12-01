@@ -9,6 +9,7 @@ import { TiposAsistenteTab } from './TiposAsistenteTab';
 import { AusenciasTab } from './AusenciasTab';
 import { PagoAsistentesTab } from './PagoAsistentesTab';
 import { ListaPropiaDeLaPrestadora } from './ListaPropiaDeLaPrestadora';
+import { InterruptorDeFila, Numero } from './Interruptor';
 import { mensajeDeError } from '../../lib/errores';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 import { useTiposAsistente } from '../../hooks/useTiposAsistente';
@@ -24,7 +25,7 @@ export function ConfiguracionAsistentes() {
   const { t } = useLocale();
   const tr = t.configuracion.relaciones_laborales;
   return (
-    <div className="molde-pila">
+    <div className="config-grilla">
       <TiposAsistenteTab />
       <TabDocumentos />
       <AusenciasTab />
@@ -53,12 +54,8 @@ function TabDocumentos() {
   const [diasDePreaviso, setDiasDePreaviso] = useState('');
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [errorDeAccion, setErrorDeAccion] = useState(null);
   // `null`: ningún modal. `{}`: uno nuevo. Una fila: editarla.
   const [editando, setEditando] = useState(null);
-  const [actualizandoId, setActualizandoId] = useState(null);
-  const [guardandoPlazo, setGuardandoPlazo] = useState(false);
-  const [plazoGuardado, setPlazoGuardado] = useState(false);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -67,7 +64,7 @@ function TabDocumentos() {
       const respuesta = await llamarApi('/documentos-tipo');
       setTipos(respuesta?.tipos ?? []);
       const dias = respuesta?.dias_aviso_vencimiento_documentos;
-      setDiasDePreaviso(dias == null ? '' : String(dias));
+      setDiasDePreaviso(dias ?? '');
       setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
@@ -79,69 +76,42 @@ function TabDocumentos() {
     recargar();
   }, [recargar]);
 
-  async function toggleActivo(fila) {
-    setActualizandoId(fila.id);
-    setErrorDeAccion(null);
-    try {
-      await llamarApi(`/documentos-tipo/${fila.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ activo: !fila.activo }),
-      });
-      recargar();
-    } catch (err) {
-      setErrorDeAccion(mensajeDeError(err, t));
-    } finally {
-      setActualizandoId(null);
-    }
+  // Los interruptores y el plazo se guardan al tocarlos, con las mismas rutas de siempre.
+  async function guardarActivo(fila, activo) {
+    await llamarApi(`/documentos-tipo/${fila.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ activo }),
+    });
+    setTipos((previos) => previos.map((x) => (x.id === fila.id ? { ...x, activo } : x)));
   }
 
-  async function guardarPlazo() {
-    setGuardandoPlazo(true);
-    setErrorDeAccion(null);
-    setPlazoGuardado(false);
-    try {
-      await llamarApi('/documentos-tipo/plazo-aviso', {
-        method: 'PATCH',
-        body: JSON.stringify({ dias: Number(diasDePreaviso) }),
-      });
-      setPlazoGuardado(true);
-    } catch (err) {
-      setErrorDeAccion(mensajeDeError(err, t));
-    } finally {
-      setGuardandoPlazo(false);
-    }
+  async function guardarPlazo(dias) {
+    await llamarApi('/documentos-tipo/plazo-aviso', {
+      method: 'PATCH',
+      body: JSON.stringify({ dias }),
+    });
+    setDiasDePreaviso(dias);
   }
 
   return (
     <>
-      <section className="panel-tarjeta">
-        <div className="panel-tarjeta-titulo">
-          <h2>{tc.documentos_plazo_titulo}</h2>
-        </div>
-        {plazoGuardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
-        <div className="molde-formgrid">
-          <FormField
-            label={tc.documentos_plazo_dias}
-            name="dias_aviso"
-            type="number"
-            min="1"
-            value={diasDePreaviso}
-            onChange={(e) => { setDiasDePreaviso(e.target.value); setPlazoGuardado(false); }}
+      <section className="config-tarjeta">
+        <h2>{tc.documentos_plazo_titulo}</h2>
+        <EstadoLista estado={estado} error={error} recargar={recargar}>
+          <Numero
+            etiqueta={tc.documentos_plazo_dias}
+            valor={diasDePreaviso}
+            minimo={1}
+            guardar={guardarPlazo}
           />
-        </div>
-        <div className="molde-acciones">
-          <Button onClick={guardarPlazo} disabled={guardandoPlazo || !diasDePreaviso}>
-            {guardandoPlazo ? t.comun.guardando : t.comun.guardar}
-          </Button>
-        </div>
+        </EstadoLista>
       </section>
 
-      <section className="panel-tarjeta">
-        <div className="panel-tarjeta-titulo">
+      <section className="config-tarjeta config-ancho">
+        <div className="config-tarjeta-cabecera">
           <h2>{tc.documentos_tipos_titulo}</h2>
           <Button onClick={() => setEditando({})}>{tc.documentos_tipos_nuevo}</Button>
         </div>
-        {errorDeAccion && <Alert variant="error">{errorDeAccion}</Alert>}
         <EstadoLista
           estado={estado}
           error={error}
@@ -164,12 +134,10 @@ function TabDocumentos() {
                   <td><b>{tipo.nombre}</b></td>
                   <td>{tc[`documentos_tipos_vencimiento_${tipo.vencimiento}`] ?? '—'}</td>
                   <td>
-                    <input
-                      type="checkbox"
-                      checked={tipo.activo}
-                      onChange={() => toggleActivo(tipo)}
-                      disabled={actualizandoId === tipo.id}
-                      aria-label={con(t.comun.campo_de_fila, { campo: tc.documentos_tipos_col_activo, nombre: tipo.nombre })}
+                    <InterruptorDeFila
+                      etiqueta={con(t.comun.campo_de_fila, { campo: tc.documentos_tipos_col_activo, nombre: tipo.nombre })}
+                      valor={tipo.activo}
+                      guardar={(activo) => guardarActivo(tipo, activo)}
                     />
                   </td>
                   <td>

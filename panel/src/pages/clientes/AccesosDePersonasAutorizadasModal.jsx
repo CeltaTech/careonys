@@ -6,6 +6,7 @@ import { PieDeFirmas } from '../../components/ui/PieDeFirmas';
 import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { mensajeDeError } from '../../lib/errores';
+import { fechaVisible } from '../../lib/fechaVisible';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 
 /* Qué ve cada Persona autorizada.
@@ -196,7 +197,7 @@ export function DocumentoDeLaInstruccion({ texto, fecha, idioma, onCerrar }) {
           {fecha && (
             <dl className="panel-detalle-lista">
               <dt>{t.clientes.personas_autorizadas.documento_fecha}</dt>
-              <dd>{new Date(fecha).toLocaleDateString(locale)}</dd>
+              <dd>{fechaVisible(fecha, locale)}</dd>
             </dl>
           )}
         </div>

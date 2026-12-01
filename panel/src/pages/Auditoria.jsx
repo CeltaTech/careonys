@@ -17,9 +17,13 @@ import { IncidentesDeSeguridad } from './auditoria/IncidentesDeSeguridad';
 import { ConservacionDeDatos } from './auditoria/ConservacionDeDatos';
 import '../styles/molde-paginas.css';
 import './tarjetas.css';
+import './administracion.css';
 import { fechaYHoraDelMomento } from '../lib/horarios';
 
 const API_URL = import.meta.env.VITE_API_URL;
+
+// La operación guardada en el registro, dicha como alta, cambio o baja.
+const CLASE_DEL_CAMBIO = { INSERT: 'alta', POST: 'alta', UPDATE: 'cambio', PUT: 'cambio', PATCH: 'cambio', DELETE: 'baja' };
 
 async function llamarApi(path) {
   const { data } = await supabase.auth.getSession();
@@ -195,14 +199,10 @@ function RegistroDeAuditoria() {
       if (motivo === 'inactividad_5min') return t.auditoria.evento_logout_inactividad;
       return t.auditoria.evento_logout_manual;
     }
-    // mutacion
-    if (evento.tabla_afectada) {
-      return `${t.auditoria.evento_mutacion} — ${evento.tabla_afectada} (${evento.operacion})`;
-    }
-    if (evento.detalle?.ruta) {
-      return `${t.auditoria.evento_mutacion} — ${evento.detalle.metodo} ${evento.detalle.ruta}`;
-    }
-    return t.auditoria.evento_mutacion;
+    // Un cambio de datos se dice por la clase de cambio. El nombre interno de la tabla o de la
+    // dirección no se muestra: no es texto para quien lee el registro.
+    const clase = CLASE_DEL_CAMBIO[String(evento.operacion ?? evento.detalle?.metodo ?? '').toUpperCase()];
+    return clase ? `${t.auditoria.evento_mutacion} · ${t.decisiones[`operacion_${clase}`]}` : t.auditoria.evento_mutacion;
   }
 
   return (
@@ -219,7 +219,7 @@ function RegistroDeAuditoria() {
           vacio={estado === 'listo' && eventos.length === 0}
           recargar={recargar}
         >
-          <table className="panel-tabla">
+          <table className="panel-tabla adm-tabla">
             <thead>
               <tr>
                 <th>{t.auditoria.col_fecha}</th>
@@ -253,7 +253,7 @@ function RegistroDeAuditoria() {
           vacio={estadoActividad === 'listo' && actividad.length === 0}
           recargar={recargarActividad}
         >
-          <table className="panel-tabla">
+          <table className="panel-tabla adm-tabla">
             <thead>
               <tr>
                 <th>{t.auditoria.col_fecha}</th>

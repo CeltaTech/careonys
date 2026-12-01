@@ -239,11 +239,16 @@ function responderRechazo(req, res, error) {
 }
 
 /* El motivo para asignar igual con documentos pendientes viaja sólo cuando la persona eligió
-   hacerlo. La base decide si tiene permiso y deja la excepción anotada. */
+   hacerlo. La base decide si tiene permiso y deja la excepción anotada. La marca de haber elegido
+   a alguien fuera de la sugerencia viaja sólo cuando es así. */
 panelTurnosGuardiaRouter.post('/:id/asignar', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
   const asistenteId = req.body?.asistente_id ?? null;
   if (asistenteId !== null && typeof asistenteId !== 'string') {
     return res.status(400).json({ error: 'Asistente no reconocido' });
+  }
+  const fueraDeLaSugerencia = req.body?.fuera_de_la_sugerencia;
+  if (fueraDeLaSugerencia !== undefined && typeof fueraDeLaSugerencia !== 'boolean') {
+    return res.status(400).json({ error: 'Dato no reconocido' });
   }
   const motivoExcepcion = req.body?.motivo_excepcion;
   if (motivoExcepcion !== undefined && motivoExcepcion !== null
@@ -262,6 +267,8 @@ panelTurnosGuardiaRouter.post('/:id/asignar', requiereRolPanel, exigirOrganizaci
 
   const parametros = { p_turno_guardia_id: req.params.id, p_asistente_id: asistenteId };
   if (typeof motivoExcepcion === 'string') parametros.p_motivo_excepcion = motivoExcepcion.trim();
+  // Elegir a quien el sistema no sugirió queda anotado en la asignación.
+  if (fueraDeLaSugerencia === true) parametros.p_fuera_de_la_sugerencia = true;
   const { data: resultado, error } = await db.rpc('asignar_turno_guardia', parametros);
 
   if (error) return responderRechazo(req, res, error);

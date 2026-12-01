@@ -30,10 +30,10 @@ body {
 h1 {
   font-family: var(--font-display);
   color: var(--texto-titulo);
-  font-size: 25px;
+  font-size: 24px;
   font-weight: 700;
-  letter-spacing: -0.01em;
-  margin: 0 0 1.25rem;
+  letter-spacing: -0.017em;
+  margin: 0 0 18px;
 }
 
 .panel-cabecera {
@@ -71,6 +71,11 @@ h3 {
 
 a {
   color: var(--azul-medio-texto);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
 }
 
 /* ---------- Botones (mismo patrón que sitio-web) ---------- */
@@ -81,11 +86,11 @@ a {
   justify-content: center;
   gap: 0.4rem;
   min-height: 36px;
-  padding: 0.5rem 0.95rem;
+  padding: 9px 16px;
   border-radius: var(--radio-control);
   font-family: var(--font-body);
-  font-weight: 600;
-  font-size: 12px;
+  font-weight: 700;
+  font-size: 12.5px;
   border: 1px solid var(--borde-card);
   background: var(--superficie);
   color: var(--texto-principal);
@@ -96,6 +101,7 @@ a {
 
 .btn:hover:not(:disabled) {
   background: var(--superficie-hover);
+  text-decoration: none;
 }
 
 .btn:disabled {
@@ -117,7 +123,7 @@ a {
 .btn-secondary {
   background: var(--superficie);
   border-color: var(--borde-card);
-  color: var(--texto-principal) !important;
+  color: var(--texto-etiqueta) !important;
 }
 
 /* ---------- Formularios ---------- */
@@ -130,9 +136,9 @@ a {
 }
 
 .form-field label {
-  font-weight: 600;
-  font-size: 12px;
-  color: var(--texto-principal);
+  font-weight: 700;
+  font-size: 11.5px;
+  color: var(--texto-etiqueta);
 }
 
 .required {
@@ -246,14 +252,101 @@ a {
   border-radius: 0;
 }
 
-/* ---------- Login ---------- */
+/* ---------- Pantallas de entrada ----------
+   Entrar, activar la cuenta y recuperar el acceso comparten el molde `PantallaDeIngreso`: la
+   franja oscura a la izquierda y el formulario a la derecha. En el teléfono la franja queda arriba
+   y angosta. */
 
+.ingreso {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
+  background: var(--fondo-app);
+}
+
+.ingreso-lado {
+  display: flex;
+  align-items: flex-end;
+  min-height: 190px;
+  padding: 32px 40px 34px;
+  background: var(--ingreso-fondo);
+  color: var(--ingreso-texto);
+  min-width: 0;
+}
+
+.ingreso-credito {
+  margin: 0;
+  color: var(--ingreso-texto-tenue);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.ingreso-contenido {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 44px 30px;
+  min-width: 0;
+}
+
+.ingreso-columna {
+  width: 100%;
+  max-width: 372px;
+}
+
+.ingreso .login-card {
+  max-width: none;
+  padding: 22px 22px 24px;
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-card);
+}
+
+.ingreso .login-card h1 {
+  font-size: 21px;
+  letter-spacing: -0.02em;
+}
+
+.ingreso .form-field input {
+  height: 42px;
+  border-radius: 9px;
+}
+
+.ingreso .login-card .btn {
+  min-height: 44px;
+  margin-top: 6px;
+  border-radius: 9px;
+  font-size: 13.5px;
+}
+
+/* El enlace para recuperar el acceso, arriba del botón y alineado a la derecha. */
+.ingreso-recuperar {
+  display: block;
+  margin: -4px 0 14px;
+  text-align: right;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+@media (max-width: 760px) {
+  .ingreso-lado {
+    min-height: 0;
+    padding: 18px 16px;
+  }
+
+  .ingreso-contenido {
+    align-items: flex-start;
+    padding: 24px 16px;
+  }
+}
+
+/* La entrevista pública usa la tarjeta centrada sobre el fondo oscuro. */
 .login-pantalla {
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--barra-fondo);
+  padding: 16px;
+  background: var(--ingreso-fondo);
 }
 
 .login-card {
@@ -287,15 +380,6 @@ a {
   margin-bottom: 1rem;
 }
 
-/* La línea al pie de la pantalla de ingreso: el crédito de quién hizo el software. Va siempre, y
-   discreta, porque la marca principal de esa pantalla es la de la Prestadora. */
-.login-pie {
-  margin-top: 1.5rem;
-  color: var(--texto-secundario);
-  font-size: 0.8rem;
-  text-align: center;
-}
-
 /* ---------- Layout general del panel ---------- */
 
 .panel-layout {
@@ -304,16 +388,16 @@ a {
   background: var(--fondo-app);
 }
 
-/* Copia de `.side` de la maqueta (celtatech/maquetas/Careonys_Mockup_UX_UI_Reformado_ESTETICA.html). */
+/* La barra lateral clara de la maqueta Careonys v2. */
 .panel-sidebar {
-  width: 242px;
+  width: 232px;
   position: fixed;
   inset: 0 auto 0 0;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, var(--barra-fondo) 0%, var(--barra-fondo-abajo) 100%);
-  color: var(--barra-texto-activo);
-  box-shadow: 2px 0 10px color-mix(in oklch, var(--barra-fondo) 6%, transparent);
+  background: var(--barra-fondo);
+  color: var(--barra-texto);
+  border-right: 1px solid var(--barra-borde);
   z-index: 20;
 }
 
@@ -321,45 +405,124 @@ a {
   display: none;
 }
 
-/* La zona de marca (`.brand`): lleva el nombre de la Prestadora. */
+/* La zona de marca: lleva el nombre de la Prestadora. */
 .panel-logo {
-  display: flex;
-  align-items: center;
-  height: 88px;
-  padding: 14px 17px 10px;
-  border-bottom: 1px solid color-mix(in oklch, var(--barra-borde) 50%, transparent);
-  color: var(--barra-texto-activo);
+  padding: 18px 16px 14px;
+  color: var(--barra-marca);
   font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: 750;
-  letter-spacing: -0.01em;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   flex-shrink: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
+/* El buscador de todo el sistema, arriba del menú. */
+.panel-buscador {
+  position: relative;
+  margin: 0 12px 12px;
+  flex-shrink: 0;
+}
+
+.panel-buscador input {
+  width: 100%;
+  height: 34px;
+  padding: 0 11px 0 32px;
+  border: 1px solid var(--barra-borde);
+  border-radius: 8px;
+  background: var(--barra-campo);
+  color: var(--texto-principal);
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+
+.panel-buscador input:focus {
+  outline: 2px solid var(--azul-medio);
+  outline-offset: 0;
+  background: var(--superficie);
+}
+
+.panel-buscador > svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 15px;
+  color: var(--texto-secundario);
+  pointer-events: none;
+}
+
+.panel-desplegable {
+  position: absolute;
+  top: calc(100% + 6px);
+  margin: 0;
+  padding: 0.35rem;
+  list-style: none;
+  background: var(--superficie);
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-card);
+  box-shadow: var(--sombra-ventana);
+  max-height: 360px;
+  overflow-y: auto;
+  z-index: 30;
+}
+
+.panel-buscador .panel-desplegable {
+  left: 0;
+  width: 320px;
+  max-width: calc(100vw - 24px);
+}
+
+.panel-desplegable a,
+.panel-desplegable-nada {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 7px;
+  color: var(--texto-principal);
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.panel-desplegable a:hover,
+.panel-desplegable a:focus {
+  background: var(--superficie-hover);
+  outline: none;
+  text-decoration: none;
+}
+
+.panel-desplegable small,
+.panel-desplegable-nada {
+  color: var(--texto-secundario);
+}
+
 /* Qué modalidad se está mirando, cuando la Prestadora tiene las dos. */
 .panel-modalidad {
   display: flex;
   gap: 4px;
-  margin: 10px 12px 2px;
+  margin: 0 12px 8px;
   padding: 3px;
-  border: 1px solid color-mix(in oklch, var(--barra-borde) 60%, transparent);
+  border: 1px solid var(--barra-borde);
   border-radius: 8px;
+  background: var(--barra-campo);
   flex-shrink: 0;
 }
 
 .panel-modalidad button {
   flex: 1;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 5px 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--barra-texto);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -371,85 +534,169 @@ a {
 }
 
 .panel-modalidad button.activa {
-  background: var(--barra-activo);
+  background: var(--superficie);
   color: var(--barra-texto-activo);
-  font-weight: 600;
+  font-weight: 700;
+  box-shadow: var(--sombra-card);
 }
 
-.panel-sidebar nav {
+/* El menú: cada sección es un renglón con su dibujo y, si tiene más de un enlace, la flecha que
+   la despliega. Los enlaces de la sección van debajo, con sangría. */
+.panel-nav {
   flex: 1;
   overflow: auto;
-  padding: 9px 10px;
+  padding: 0 8px 10px;
 }
 
-.panel-sidebar nav a {
-  width: 100%;
-  height: 42px;
+.panel-sidebar .panel-nav-grupo {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--barra-texto-tenue);
+  font-weight: 700;
+  padding: 15px 12px 6px;
+}
+
+.panel-nav-seccion {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin: 2px 0;
-  padding: 0 13px;
-  border-radius: 9px;
-  color: var(--barra-texto);
-  font-size: 13px;
-  font-weight: 500;
-  text-align: left;
-  text-decoration: none;
+  border-radius: 8px;
+  margin: 1px 0;
 }
 
-.panel-sidebar nav a svg {
-  width: 21px;
-  height: 21px;
-  flex: 0 0 21px;
-}
-
-.panel-sidebar nav a:hover {
+.panel-nav-seccion:hover {
   background: var(--barra-hover);
 }
 
-.panel-sidebar nav a.active {
-  background: linear-gradient(90deg, var(--barra-activo), color-mix(in oklch, var(--barra-activo) 94%, var(--barra-fondo)));
-  color: var(--barra-texto-activo);
-  font-weight: 650;
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--barra-borde) 28%, transparent);
+.panel-nav-titulo {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 4px 0 12px;
+  border-radius: 8px;
+  color: var(--barra-texto);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
 }
 
-/* El rótulo de grupo (`.nav .section`), como el «Gestión» de la maqueta. */
-.panel-sidebar .panel-nav-grupo {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  opacity: 0.42;
-  padding: 15px 13px 5px;
+.panel-nav-titulo svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+}
+
+.panel-nav-seccion.actual .panel-nav-titulo {
+  color: var(--barra-texto-activo);
+  font-weight: 700;
+}
+
+.panel-nav-titulo.active {
+  background: var(--barra-activo);
+}
+
+.panel-nav-titulo:hover,
+.panel-nav-enlace:hover {
+  text-decoration: none;
+  color: var(--barra-texto-activo);
+}
+
+.panel-nav-plegar {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  margin-right: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--barra-texto-tenue);
+  cursor: pointer;
+}
+
+.panel-nav-plegar:hover {
+  color: var(--barra-texto-activo);
+}
+
+.panel-nav-plegar svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.15s ease;
+}
+
+.panel-nav-plegar.abierta svg {
+  transform: rotate(90deg);
+}
+
+.panel-nav-lista {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0 0 0 26px;
+}
+
+.panel-nav-lista[hidden] {
+  display: none;
+}
+
+.panel-nav-enlace {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 1px 0;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--barra-texto);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.panel-nav-enlace:hover {
+  background: var(--barra-hover);
+}
+
+.panel-nav-enlace.active {
+  background: var(--barra-activo);
+  color: var(--barra-texto-activo);
+  font-weight: 700;
 }
 
 .panel-nav-etiqueta {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+/* El contador del menú es neutro: dice cuántas cosas esperan, no que algo falló. */
 .panel-nav-contador {
-  min-width: 20px;
-  height: 20px;
+  min-width: 18px;
+  height: 18px;
   padding: 0 6px;
-  border-radius: 10px;
-  background: var(--rojo-peligro);
-  color: var(--texto-sobre-color);
-  font-size: 11px;
+  border-radius: 9px;
+  background: var(--contador-neutro-fondo);
+  color: var(--contador-neutro-texto);
+  font-size: 10px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
-/* El bloque de la persona, al pie de la barra. */
-/* El bloque de la persona (`.profile`): avatar, nombre, rol, Organización y la flechita. */
+/* El bloque de la persona, al pie de la barra: iniciales, nombre y rol. */
 .panel-perfil {
   position: relative;
   margin-top: auto;
-  border-top: 1px solid var(--barra-borde);
-  background: color-mix(in oklch, var(--barra-hover) 44%, transparent);
+  border-top: 1px solid var(--borde-suave);
   flex-shrink: 0;
 }
 
@@ -458,7 +705,7 @@ a {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 11px 13px 12px;
+  padding: 12px 14px;
   border: 0;
   background: transparent;
   color: var(--barra-texto-activo);
@@ -474,17 +721,17 @@ a {
 }
 
 .panel-avatar {
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  flex: 0 0 44px;
+  flex: 0 0 36px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--barra-texto-activo);
-  color: var(--barra-fondo);
-  font-weight: 600;
-  font-size: 15px;
+  background: var(--avatar-fondo);
+  color: var(--avatar-texto);
+  font-weight: 700;
+  font-size: 13px;
 }
 
 .panel-perfil-datos {
@@ -497,31 +744,22 @@ a {
   display: block;
   font-size: 12px;
   font-weight: 700;
-  margin-bottom: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.panel-perfil-detalle,
-.panel-perfil-organizacion {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .panel-perfil-detalle {
-  opacity: 0.9;
-}
-
-.panel-perfil-organizacion {
-  opacity: 0.72;
+  color: var(--texto-secundario);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .panel-perfil-flecha {
   margin-left: auto;
-  font-size: 20px;
-  opacity: 0.8;
+  font-size: 18px;
+  color: var(--texto-secundario);
 }
 
 .panel-perfil-menu {
@@ -533,7 +771,7 @@ a {
   color: var(--texto-principal);
   border: 1px solid var(--borde-card);
   border-radius: var(--radio-card);
-  box-shadow: 0 10px 30px oklch(0.2 0.05 255 / 0.25);
+  box-shadow: var(--sombra-ventana);
   padding: 0.4rem;
   display: flex;
   flex-direction: column;
@@ -579,25 +817,30 @@ a {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  margin-left: 242px;
+  margin-left: 232px;
 }
 
 .panel-layout.barra-oculta .panel-main {
   margin-left: 0;
 }
 
-/* Copia de `.top` de la maqueta: hamburguesa, buscador y los enlaces con texto a la derecha. */
+/* El encabezado: la hamburguesa y la barra de arriba. */
 .panel-header {
   position: sticky;
   top: 0;
   z-index: 15;
   display: flex;
   align-items: center;
-  gap: 19px;
-  height: 68px;
+  gap: 16px;
+  min-height: 56px;
   padding: 0 26px;
   background: var(--superficie);
   border-bottom: 1px solid var(--borde-card);
+}
+
+.panel-header > :last-child {
+  flex: 1;
+  min-width: 0;
 }
 
 .panel-header-hamburguesa {
@@ -615,195 +858,47 @@ a {
 }
 
 .panel-header-hamburguesa svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
 }
 
-.panel-buscador {
-  position: relative;
-  flex: 1;
-  max-width: 470px;
-}
-
-.panel-buscador input {
-  width: 100%;
-  height: 38px;
-  padding: 0 13px 0 40px;
-  border: 1px solid var(--borde-card);
-  border-radius: 8px;
-  background: var(--superficie);
-  color: var(--texto-principal);
-  font-family: var(--font-body);
-  font-size: 13px;
-}
-
-.panel-buscador input:focus {
-  outline: 2px solid var(--azul-medio);
-  outline-offset: 0;
-}
-
-.panel-buscador > svg {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 18px;
-  height: 18px;
-  color: var(--texto-secundario);
-  pointer-events: none;
-}
-
-.panel-desplegable {
-  position: absolute;
-  top: calc(100% + 6px);
-  margin: 0;
-  padding: 0.35rem;
-  list-style: none;
-  background: var(--superficie);
-  border: 1px solid var(--borde-card);
-  border-radius: var(--radio-card);
-  box-shadow: 0 10px 30px oklch(0.2 0.05 255 / 0.15);
-  max-height: 360px;
-  overflow-y: auto;
-  z-index: 30;
-}
-
-.panel-buscador .panel-desplegable {
-  left: 0;
-  right: 0;
-}
-
-.panel-desplegable a,
-.panel-desplegable-nada {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.55rem 0.7rem;
-  border-radius: 7px;
-  color: var(--texto-principal);
-  text-decoration: none;
-  font-size: 13px;
-}
-
-.panel-desplegable a:hover,
-.panel-desplegable a:focus {
-  background: var(--superficie-hover);
-  outline: none;
-}
-
-.panel-desplegable small,
-.panel-desplegable-nada {
-  color: var(--texto-secundario);
-}
-
-/* `.toplinks`: cada enlace es dibujo, texto y, si hay, el contador redondo. */
-.panel-header-acciones {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 25px;
-  color: var(--texto-principal);
-  font-size: 12px;
-}
-
-.panel-header-enlace {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font-family: var(--font-body);
-  font-size: 12px;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.panel-header-enlace:hover,
-.panel-header-enlace[aria-expanded='true'],
-.panel-header-enlace.active {
-  color: var(--texto-titulo);
-}
-
-.panel-header-enlace svg {
-  width: 21px;
-  height: 21px;
-  stroke-width: 1.6;
-  color: var(--texto-titulo);
-}
-
-.panel-header-contador {
-  min-width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--contador);
-  color: var(--texto-sobre-color);
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.panel-notificaciones {
-  position: relative;
-}
-
-.panel-notificaciones .panel-desplegable {
-  right: 0;
-  width: 320px;
-}
-
-/* Una emergencia sin atender pone Notificaciones en rojo en cualquier página, y encabeza la lista. */
-.panel-header-enlace.panel-notificaciones-critico,
-.panel-header-enlace.panel-notificaciones-critico:hover,
-.panel-header-enlace.panel-notificaciones-critico[aria-expanded='true'],
-.panel-header-enlace.panel-notificaciones-critico svg {
-  color: var(--rojo-peligro);
-  font-weight: 700;
-}
-
-.panel-notificaciones-critico .panel-header-contador {
-  background: var(--rojo-peligro);
-}
-
-.panel-desplegable .panel-desplegable-critico a {
-  background: var(--tono-critico-fondo);
-  color: var(--tono-critico-texto);
-  font-weight: 700;
-}
-
-/* Las pestañas de la sección abierta, arriba del contenido, con el estilo de `.tabs`. */
+/* Las pestañas de una página, arriba del contenido: la activa lleva la línea azul debajo. */
 .panel-subnav {
   display: flex;
-  gap: 4px;
+  gap: 2px;
   overflow-x: auto;
   border-bottom: 1px solid var(--borde-card);
-  margin-bottom: 17px;
+  margin-bottom: 18px;
 }
 
-.panel-subnav a {
-  padding: 10px 13px;
+.panel-subnav a,
+.panel-subnav button {
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
   color: var(--texto-secundario);
-  font-size: 12px;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  border-bottom: 2px solid transparent;
+  cursor: pointer;
 }
 
-.panel-subnav a:hover {
+.panel-subnav a:hover,
+.panel-subnav button:hover {
   color: var(--texto-titulo);
+  text-decoration: none;
 }
 
-.panel-subnav a.active {
-  color: var(--verde-exito-texto);
-  border-bottom-color: var(--verde-exito);
+.panel-subnav a.active,
+.panel-subnav button[aria-selected='true'] {
+  color: var(--azul-medio-texto);
+  border-bottom-color: var(--azul-medio);
   font-weight: 700;
 }
 
@@ -866,7 +961,7 @@ a {
 }
 
 .panel-content {
-  padding: 27px 26px 36px;
+  padding: 22px 26px 40px;
   flex: 1;
   width: 100%;
   max-width: 1540px;
@@ -878,8 +973,7 @@ a {
   display: none;
 }
 
-/* Las dos medidas de la maqueta: a 1100 la barra se angosta; a 760 se oculta (la hamburguesa
-   la abre encima) y los enlaces de arriba desaparecen. */
+/* A 1100 la barra se angosta; a 760 se oculta y la hamburguesa la abre encima. */
 @media (max-width: 1100px) {
   .panel-sidebar {
     width: 210px;
@@ -899,7 +993,7 @@ a {
   .panel-sidebar,
   .panel-layout.barra-oculta .panel-sidebar {
     display: flex;
-    width: 242px;
+    width: 232px;
     transform: translateX(-100%);
     transition: transform 0.2s ease;
   }
@@ -924,12 +1018,8 @@ a {
     padding: 0 16px;
   }
 
-  .panel-header-acciones {
-    display: none;
-  }
-
   .panel-content {
-    padding: 18px;
+    padding: 16px;
   }
 }
 
@@ -1287,8 +1377,8 @@ a {
    en el encabezado. Ver `src/context/PreferenciasVistaContext.jsx`. */
 .panel-tabla th,
 .panel-tabla td {
-  padding: var(--densidad-fila-y) 10px;
-  border-bottom: 1px solid var(--borde-card);
+  padding: var(--densidad-fila-y) 12px;
+  border-bottom: 1px solid var(--borde-suave);
   text-align: left;
   font-size: var(--densidad-fila-texto);
 }
@@ -1298,12 +1388,13 @@ a {
 }
 
 .panel-tabla th {
-  background: var(--superficie-hundida);
+  background: var(--superficie);
   color: var(--texto-secundario);
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.07em;
+  border-bottom-color: var(--borde-card);
 }
 
 /* Los números se leen mucho peor cuando cada dígito tiene un ancho distinto: las columnas
@@ -1484,84 +1575,6 @@ a {
 .panel-chat-envio textarea {
   flex: 1;
   resize: vertical;
-}
-
-/* ---------- Comunicación: bandeja global (inbox) ---------- */
-
-.panel-comunicacion-layout {
-  display: grid;
-  grid-template-columns: 300px 1fr;
-  gap: 1.5rem;
-  align-items: start;
-}
-
-.panel-comunicacion-lista-wrap {
-  border: 1px solid var(--borde-card);
-  border-radius: var(--radio-card);
-  overflow: hidden;
-}
-
-.panel-comunicacion-lista {
-  display: flex;
-  flex-direction: column;
-  max-height: 600px;
-  overflow-y: auto;
-}
-
-.panel-comunicacion-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: none;
-  border: none;
-  border-bottom: 1px solid var(--borde-card);
-  padding: 0.75rem 1rem;
-  cursor: pointer;
-  font-family: var(--font-body);
-}
-
-.panel-comunicacion-item:hover {
-  background: var(--fondo-alt);
-}
-
-.panel-comunicacion-item-activo {
-  background: var(--tono-info-fondo);
-}
-
-.panel-comunicacion-item-nombre {
-  font-family: var(--font-display);
-  color: var(--texto-principal);
-  margin-bottom: 0.2rem;
-}
-
-.panel-comunicacion-item-cabecera {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.15rem;
-}
-
-.panel-comunicacion-filtros {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-
-.panel-comunicacion-item-preview {
-  font-size: 0.85rem;
-  color: var(--texto-secundario);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.panel-comunicacion-hilo {
-  background: var(--superficie);
-  border: 1px solid var(--borde-card);
-  border-radius: var(--radio-card);
-  padding: 1rem 1.25rem;
 }
 
 /* ---------- Panel Admin_plataforma: KPIs ---------- */

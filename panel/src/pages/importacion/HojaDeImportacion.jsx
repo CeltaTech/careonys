@@ -3,6 +3,7 @@ import { ListaDeAdvertencias } from './ListaDeAdvertencias';
 import { con } from '../../lib/textos';
 import '../../styles/molde-paginas.css';
 import '../importacion.css';
+import '../administracion.css';
 
 /* Una hoja del archivo, con su asignación de columnas.
    ==========================================================================
@@ -59,7 +60,7 @@ export function HojaDeImportacion({
       )}
 
       <div className="importacion-desplazable">
-        <table className="panel-tabla">
+        <table className="panel-tabla adm-tabla">
           <thead>
             <tr>
               <th>{textos.col_archivo}</th>
@@ -94,7 +95,7 @@ export function HojaDeImportacion({
         <>
           <h3>{textos.vista_previa_titulo}</h3>
           <div className="importacion-desplazable">
-            <table className="panel-tabla">
+            <table className="panel-tabla adm-tabla">
               <thead>
                 <tr>
                   {columnas.map((columna) => (

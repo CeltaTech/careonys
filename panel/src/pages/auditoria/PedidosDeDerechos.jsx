@@ -3,6 +3,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
+import { EstadoLista } from '../../components/layout/EstadoLista';
 import { SelectorDePersona } from '../../components/personas/SelectorDePersona';
 import { mensajeDeError } from '../../lib/errores';
 import { fechaVisible } from '../../lib/fechaVisible';
@@ -18,6 +19,7 @@ import {
   traerSolicitudes,
   traerTiposDeDerecho,
 } from '../../lib/pedidosDeDerechos';
+import { claseDelEstado } from './estadoConPunto';
 
 /* LO QUE LAS PERSONAS PIDEN SOBRE SUS DATOS: acceso, corrección, supresión y los demás derechos.
    Se carga en una fila, se ve con su vencimiento —la que vence primero arriba— y desde la misma
@@ -35,6 +37,7 @@ export function PedidosDeDerechos() {
   const recargar = useCallback(() => {
     let vigente = true;
     setEstado('cargando');
+    setError(null);
     Promise.all([traerSolicitudes(), traerTiposDeDerecho(locale)])
       .then(([lista, catalogo]) => {
         if (!vigente) return;
@@ -92,15 +95,7 @@ export function PedidosDeDerechos() {
       )}
       {errorDeAccion && <Alert variant="error">{errorDeAccion}</Alert>}
 
-      {estado === 'cargando' && <p className="molde-vacio">{t.comun.cargando}</p>}
-      {estado === 'error' && (
-        <p className="molde-vacio">
-          {error || t.comun.error_generico}{' '}
-          <Button variant="secondary" onClick={recargar}>{t.comun.reintentar}</Button>
-        </p>
-      )}
-      {estado === 'vacio' && <p className="molde-vacio">{textos.vacio}</p>}
-      {estado === 'listo' && (
+      <EstadoLista estado={estado} error={error} recargar={recargar} mensajeVacio={textos.vacio}>
         <TablaDeSolicitudes
           t={t}
           locale={locale}
@@ -110,7 +105,7 @@ export function PedidosDeDerechos() {
           alResponder={alResponder}
           alBajar={alBajar}
         />
-      )}
+      </EstadoLista>
     </section>
   );
 }
@@ -196,7 +191,7 @@ export function FormularioDeSolicitud({ t, tipos, guardando, alGuardar }) {
 export function TablaDeSolicitudes({ t, locale, solicitudes, nombreDelTipo, enCurso, alResponder, alBajar, ahora = new Date() }) {
   const textos = t.derechos_de_la_persona;
   return (
-    <table className="panel-tabla">
+    <table className="panel-tabla adm-tabla">
       <thead>
         <tr>
           <th>{textos.col_persona}</th>
@@ -218,11 +213,11 @@ export function TablaDeSolicitudes({ t, locale, solicitudes, nombreDelTipo, enCu
               <td>{fechaVisible(solicitud.recibida_en, locale)}</td>
               <td>{solicitud.vence_en ? fechaVisible(solicitud.vence_en, locale) : textos.sin_vencimiento}</td>
               <td>
-                <span className={`badge ${TONO_DE_LA_SITUACION[situacion]}`}>
+                <span className={claseDelEstado(TONO_DE_LA_SITUACION[situacion])}>
                   {textos[`situacion_${situacion}`]}
                 </span>
               </td>
-              <td>
+              <td className="adm-accion">
                 <div className="panel-fila-acciones">
                   {!respondida && (
                     <Button

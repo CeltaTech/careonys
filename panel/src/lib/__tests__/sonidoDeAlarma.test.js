@@ -3,11 +3,13 @@ import { TIPOS_DE_ALARMA } from '../alarmasTomadas';
 import {
   ALARMA_DE_PRESENCIA,
   ALARMAS_QUE_SUENAN,
+  alarmasEnPie,
   alarmasQueSuenan,
   crearReproductor,
   EGRESO_SIN_RELEVO,
   intervaloDeInsistencia,
   minutosDeLaMasVieja,
+  PERSONA_EN_LA_PUERTA,
   tiemposDelSonido,
 } from '../sonidoDeAlarma';
 
@@ -87,7 +89,17 @@ describe('qué alarmas suenan', () => {
 
   it('la alarma de presencia es una de las que suenan', () => {
     expect(ALARMAS_QUE_SUENAN).toContain(ALARMA_DE_PRESENCIA);
-    expect(ALARMAS_QUE_SUENAN).toHaveLength(5);
+    expect(ALARMAS_QUE_SUENAN).toHaveLength(6);
+  });
+
+  it('el Asistente que espera en la puerta suena hasta que alguien autoriza su pedido, y no se toma', () => {
+    expect(ALARMAS_QUE_SUENAN).toContain(PERSONA_EN_LA_PUERTA);
+    const todoTomado = () => ({ tomada_por: 'x' });
+    const pedidos = [{ id: 'q1', pedidoEn: '2026-11-29T10:40:00Z', turnoGuardiaId: 't9' }];
+    expect(alarmasQueSuenan({ pedidos }, todoTomado)).toEqual([
+      { tipo: PERSONA_EN_LA_PUERTA, id: 'q1', desde: '2026-11-29T10:40:00Z', turno: 't9' },
+    ]);
+    expect(alarmasQueSuenan({ pedidos: [] }, nadieLaTomo)).toEqual([]);
   });
 
   it('sin alarmas abiertas no suena nada', () => {
@@ -180,5 +192,32 @@ describe('el reproductor', () => {
     expect(r.sonar()).toBe(false);
     r.despertar();
     expect(resume).toHaveBeenCalled();
+  });
+});
+
+describe('las alarmas en pie', () => {
+  it('trae también las tomadas y las emergencias que no suenan, con el turno de guardia de cada una', () => {
+    const enPie = alarmasEnPie({
+      ...abiertas,
+      incidentesRelevo: [{ id: 'r1', iniciado_at: '2026-11-29T10:00:00Z', turno_guardia_entrante_id: 't1', turno_guardia_saliente_id: 't0' }],
+    });
+    expect(enPie.map((a) => [a.id, a.turno, a.suena, a.seToma])).toEqual([
+      ['r1', 't1', true, true],
+      ['s1', undefined, true, true],
+      ['e1', undefined, true, true],
+      ['e2', undefined, false, true],
+    ]);
+  });
+
+  it('el Egreso sin relevo y la persona en la puerta no se toman', () => {
+    const enPie = alarmasEnPie({
+      egresosSinRelevo: [{ id: 'g1', detectado_at: '2026-11-29T10:20:00Z', origen: 'boton_del_cliente' }],
+      pedidos: [{ id: 'q1', pedidoEn: '2026-11-29T10:40:00Z', turnoGuardiaId: 't9' }],
+    });
+    expect(enPie.map((a) => [a.tipo, a.seToma])).toEqual([
+      [EGRESO_SIN_RELEVO, false],
+      [PERSONA_EN_LA_PUERTA, false],
+    ]);
+    expect(enPie[1].pedido).toEqual({ id: 'q1', pedidoEn: '2026-11-29T10:40:00Z', turnoGuardiaId: 't9' });
   });
 });

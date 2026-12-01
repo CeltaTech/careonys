@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabaseClient';
 import { Button } from '../components/ui/Button';
 import { FormField } from '../components/ui/FormField';
 import { Alert } from '../components/ui/Alert';
+import { avisar } from '../lib/mensajeEmergente';
 import { Cabecera } from '../components/ui/Cabecera';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { mensajeDeError, errorDeLaRespuesta } from '../lib/errores';
@@ -20,6 +21,8 @@ import { TurnosGuardiaQueTraban } from '../components/cuenta/TurnosGuardiaQueTra
 import '../styles/molde-paginas.css';
 import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
 import { fechaYHoraDelMomento } from '../lib/horarios';
+import { claseDelEstado } from './auditoria/estadoConPunto';
+import './administracion.css';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -38,9 +41,6 @@ async function llamarApi(path, opciones = {}) {
   return resultado;
 }
 
-/* Cuánto queda a la vista el aviso de que algo salió bien. */
-const DURACION_DEL_AVISO = 4000;
-
 export function UsuariosPanel() {
   const { t } = useLocale();
   const { usuario } = useAuth();
@@ -48,13 +48,6 @@ export function UsuariosPanel() {
      que se abre la lista, se abre en las activas. */
   const veDesactivadas = esAdminDePrestadora(usuario?.rol);
   const [vista, setVista] = useState('activas');
-  const [aviso, setAviso] = useState(null);
-
-  useEffect(() => {
-    if (!aviso) return undefined;
-    const reloj = setTimeout(() => setAviso(null), DURACION_DEL_AVISO);
-    return () => clearTimeout(reloj);
-  }, [aviso]);
 
   const filtro = veDesactivadas ? (
     <div className="panel-filtros">
@@ -66,11 +59,11 @@ export function UsuariosPanel() {
   ) : null;
 
   return veDesactivadas && vista === 'desactivadas'
-    ? <CuentasDesactivadas filtro={filtro} aviso={aviso} onReactivada={() => setAviso(t.usuarios_panel.reactivada)} />
-    : <CuentasActivas filtro={filtro} aviso={aviso} />;
+    ? <CuentasDesactivadas filtro={filtro} onReactivada={() => avisar(t.usuarios_panel.reactivada)} />
+    : <CuentasActivas filtro={filtro} />;
 }
 
-function CuentasActivas({ filtro, aviso }) {
+function CuentasActivas({ filtro }) {
   const { t } = useLocale();
   const [usuarios, setUsuarios] = useState([]);
   const [sufijo, setSufijo] = useState('');
@@ -103,42 +96,47 @@ function CuentasActivas({ filtro, aviso }) {
 
   return (
     <div>
-      <Cabecera titulo={t.usuarios_panel.titulo}>
-        <Button onClick={() => setCreandoNuevo(true)}>
-          {t.usuarios_panel.nuevo_coordinador}
-        </Button>
-      </Cabecera>
-      {aviso && <Alert variant="success">{aviso}</Alert>}
+      <Cabecera titulo={t.usuarios_panel.titulo} />
 
       <section className="panel-tarjeta">
         {filtro}
         <div className="panel-tarjeta-titulo">
-          <h2>{t.usuarios_panel.titulo}</h2>
-          {estado === 'listo' && <span className="panel-mini">{usuarios.length}</span>}
+          <div className="adm-titulo-con-cuenta">
+            <h2>{t.usuarios_panel.titulo}</h2>
+            {estado === 'listo' && <span className="panel-mini">{usuarios.length}</span>}
+          </div>
+          <Button onClick={() => setCreandoNuevo(true)}>
+            {t.usuarios_panel.nuevo_coordinador}
+          </Button>
         </div>
         <EstadoLista estado={estado} error={error} vacio={estado === 'listo' && usuarios.length === 0} recargar={recargar}>
-          <table className="panel-tabla">
+          <table className="panel-tabla adm-tabla">
             <thead>
               <tr>
-                <th>{t.usuarios_panel.col_nombre}</th>
+                <th>{t.usuarios_panel.col_usuario}</th>
                 <th>{t.usuarios_panel.col_rol}</th>
                 <th>{t.usuarios_panel.col_telefono}</th>
                 <th>{t.configuracion.lugares_alcance_titulo}</th>
+                <th>{t.usuarios_panel.col_estado}</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
               {usuarios.map((u) => (
                 <tr key={u.id}>
-                  <td><b>{u.nombre}</b></td>
-                  <td><span className="badge badge-neutro">{t.usuarios_panel[`rol_${u.rol}`]}</span></td>
+                  <td>
+                    <b>{u.nombre}</b>
+                    {u.nombre_de_usuario && <span className="adm-segunda-linea">{u.nombre_de_usuario}</span>}
+                  </td>
+                  <td>{t.usuarios_panel[`rol_${u.rol}`] || '—'}</td>
                   <td>{u.telefono || '—'}</td>
                   {/* Quien administra alcanza a toda la Organización, así que el alcance por lugares
                       no le dice nada: es la coordinación la que se acota. */}
                   <td>{u.rol === 'coordinador' ? (u.lugares === 1 ? t.configuracion.lugares_elegidos_uno : con(t.configuracion.lugares_elegidos, { cantidad: u.lugares ?? 0 })) : '—'}</td>
-                  <td>
+                  <td><span className={claseDelEstado('exito')}>{t.usuarios_panel.estado_activa}</span></td>
+                  <td className="adm-accion">
                     {puedeEditar(u) && (
-                      <button type="button" className="panel-enlace" onClick={() => setEditando(u)}>{t.comun.editar}</button>
+                      <Button variant="secondary" onClick={() => setEditando(u)}>{t.comun.editar}</Button>
                     )}
                   </td>
                 </tr>
@@ -176,7 +174,9 @@ function CuentasActivas({ filtro, aviso }) {
 /* El nombre de usuario se escribe en dos partes: la primera la elige quien da el alta, y la segunda
    es el código de la Prestadora, que va pegado al casillero y no se escribe. */
 function NuevoUsuarioPanel({ sufijo, onClose, onCreado }) {
-  const modal = useModalAccesible(onClose);
+  const [guardando, setGuardando] = useState(false);
+  const cerrar = guardando ? () => {} : onClose;
+  const modal = useModalAccesible(cerrar);
   const modalCreada = useModalAccesible(onClose);
   const { t } = useLocale();
   const [email, setEmail] = useState('');
@@ -188,7 +188,6 @@ function NuevoUsuarioPanel({ sufijo, onClose, onCreado }) {
      escritos a mano, una letra distinta en uno de los dos no encontraba a nadie y nadie se
      enteraba. */
   const [lugares, setLugares] = useState([]);
-  const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
   const [creado, setCreado] = useState(null);
 
@@ -229,13 +228,19 @@ function NuevoUsuarioPanel({ sufijo, onClose, onCreado }) {
   }
 
   return (
-    <div className="panel-modal-fondo" onClick={onClose}>
+    <div className="panel-modal-fondo" onClick={cerrar}>
       <div className="panel-modal" onClick={(e) => e.stopPropagation()} {...modal.props}>
         <h2 id={modal.idTitulo}>{t.usuarios_panel.nuevo_coordinador}</h2>
         {error && <Alert variant="error">{error}</Alert>}
         <div className="molde-formgrid">
           <FormField label={t.usuarios_panel.col_nombre} name="nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} required />
-          <FormField label={t.usuarios_panel.col_usuario} name="usuario" autoComplete="off" unidad={sufijo} ayuda={t.usuarios_panel.usuario_formato} value={usuario} onChange={(e) => setUsuario(e.target.value)} required />
+          <FormField
+            label={t.usuarios_panel.col_usuario}
+            name="usuario"
+            autoComplete="off"
+            unidad={sufijo}
+            ayuda={t.usuarios_panel.usuario_formato}
+            value={usuario} onChange={(e) => setUsuario(e.target.value)} required />
           <FormField label={t.usuarios_panel.col_email} name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           <FormField label={t.usuarios_panel.col_telefono} name="telefono" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
           <div className="molde-ancho">
@@ -255,13 +260,14 @@ function NuevoUsuarioPanel({ sufijo, onClose, onCreado }) {
 }
 
 function EditarUsuarioPanel({ usuario, otrosCoordinadores, onClose, onActualizado }) {
-  const modal = useModalAccesible(onClose);
+  const [guardando, setGuardando] = useState(false);
+  const [borrando, setBorrando] = useState(false);
+  const cerrar = guardando || borrando ? () => {} : onClose;
+  const modal = useModalAccesible(cerrar);
   const { t } = useLocale();
   const confirmarDestructivo = useConfirmarDestructivo();
   const [nombre, setNombre] = useState(usuario.nombre);
   const [telefono, setTelefono] = useState(usuario.telefono || '');
-  const [guardando, setGuardando] = useState(false);
-  const [borrando, setBorrando] = useState(false);
   const [error, setError] = useState(null);
   // Los turnos que no dejaron desactivar la cuenta, con qué hacer con cada uno.
   const [traban, setTraban] = useState(null);
@@ -336,7 +342,7 @@ function EditarUsuarioPanel({ usuario, otrosCoordinadores, onClose, onActualizad
   }
 
   return (
-    <div className="panel-modal-fondo" onClick={onClose}>
+    <div className="panel-modal-fondo" onClick={cerrar}>
       <div className="panel-modal" onClick={(e) => e.stopPropagation()} {...modal.props}>
         <h2 id={modal.idTitulo}>{usuario.nombre}</h2>
         {error && <Alert variant="error">{error}</Alert>}
@@ -357,9 +363,11 @@ function EditarUsuarioPanel({ usuario, otrosCoordinadores, onClose, onActualizad
           <AusenciasDelCoordinador usuario={usuario} otrosCoordinadores={otrosCoordinadores} />
         )}
         <div className="panel-modal-acciones">
-          <Button variant="secondary" onClick={handleDarDeBaja} disabled={guardando || borrando}>
-            {borrando ? t.comun.guardando : t.usuarios_panel.dar_de_baja}
-          </Button>
+          <div className="panel-modal-acciones-aparte">
+            <Button variant="secondary" onClick={handleDarDeBaja} disabled={guardando || borrando}>
+              {borrando ? t.usuarios_panel.dando_de_baja : t.usuarios_panel.dar_de_baja}
+            </Button>
+          </div>
           <Button variant="secondary" onClick={onClose} disabled={guardando || borrando}>{t.comun.cancelar}</Button>
           <Button onClick={handleGuardar} disabled={guardando || borrando}>
             {guardando ? t.comun.guardando : t.comun.guardar}
@@ -373,7 +381,7 @@ function EditarUsuarioPanel({ usuario, otrosCoordinadores, onClose, onActualizad
 /* LAS CUENTAS DESACTIVADAS. Sólo para leer, y con una única acción: reactivar. Quién las ve lo
    decide la base, no esta pantalla; el filtro que lleva hasta acá sólo se le muestra a quien la
    base se las va a mostrar. */
-function CuentasDesactivadas({ filtro, aviso, onReactivada }) {
+function CuentasDesactivadas({ filtro, onReactivada }) {
   const { t, locale } = useLocale();
   const [cuentas, setCuentas] = useState([]);
   const [estado, setEstado] = useState('cargando');
@@ -400,13 +408,14 @@ function CuentasDesactivadas({ filtro, aviso, onReactivada }) {
   return (
     <div>
       <Cabecera titulo={t.usuarios_panel.titulo} />
-      {aviso && <Alert variant="success">{aviso}</Alert>}
 
       <section className="panel-tarjeta">
         {filtro}
         <div className="panel-tarjeta-titulo">
-          <h2>{t.usuarios_panel.filtro_desactivadas}</h2>
-          {estado === 'listo' && <span className="panel-mini">{cuentas.length}</span>}
+          <div className="adm-titulo-con-cuenta">
+            <h2>{t.usuarios_panel.filtro_desactivadas}</h2>
+            {estado === 'listo' && <span className="panel-mini">{cuentas.length}</span>}
+          </div>
         </div>
         <EstadoLista
           estado={estado}
@@ -415,20 +424,22 @@ function CuentasDesactivadas({ filtro, aviso, onReactivada }) {
           mensajeVacio={t.usuarios_panel.sin_desactivadas}
           recargar={recargar}
         >
-          <table className="panel-tabla">
+          <table className="panel-tabla adm-tabla">
             <thead>
               <tr>
                 <th>{t.usuarios_panel.col_nombre}</th>
                 <th>{t.usuarios_panel.col_rol}</th>
                 <th>{t.usuarios_panel.col_desactivada_en}</th>
+                <th>{t.usuarios_panel.col_estado}</th>
               </tr>
             </thead>
             <tbody>
               {cuentas.map((c) => (
                 <tr key={c.id} {...propsDeFilaQueAbre(() => setAbierta(c))}>
                   <td><b>{c.nombre}</b></td>
-                  <td><span className="badge badge-neutro">{t.usuarios_panel[`rol_${c.rol}`]}</span></td>
+                  <td>{t.usuarios_panel[`rol_${c.rol}`] || '—'}</td>
                   <td className="panel-mini">{fechaYHoraDelMomento(c.desactivada_en, locale)}</td>
+                  <td><span className={claseDelEstado('neutro')}>{t.usuarios_panel.estado_desactivada}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -525,7 +536,7 @@ export function VerCuentaDesactivada({ cuenta, rol = null, onClose, onReactivada
                 vacio={historial.length === 0}
                 mensajeVacio={t.usuarios_panel.sin_historial}
               >
-                <table className="panel-tabla">
+                <table className="panel-tabla adm-tabla">
                   <thead>
                     <tr>
                       <th>{t.auditoria.col_fecha}</th>

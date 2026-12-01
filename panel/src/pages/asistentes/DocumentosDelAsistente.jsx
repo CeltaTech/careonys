@@ -8,6 +8,7 @@ import { llamarApiDocumentos } from '../../hooks/useDocumentosDelAsistente';
 import { TONO_DEL_ESTADO, TIPOS_ACEPTADOS, TAMANO_MAXIMO } from '../../lib/documentos';
 import { claseBadgeTono } from '../../lib/tonos';
 import { hoyISO } from '../../lib/horarios';
+import { fechaVisible } from '../../lib/fechaVisible';
 import { avisar } from '../../lib/mensajeEmergente';
 import { mensajeDeError } from '../../lib/errores';
 import { con } from '../../lib/textos';
@@ -24,9 +25,7 @@ import { EstadoLista } from '../../components/layout/EstadoLista';
    prorrogar es de la administración; mirar el archivo y cargar uno nuevo, también de quien coordina
    si la Prestadora se lo habilitó. El backend y la base lo vuelven a exigir. */
 
-function fechaLegible(fecha, locale) {
-  return fecha ? new Date(`${fecha}T00:00:00`).toLocaleDateString(locale) : '—';
-}
+const fechaLegible = fechaVisible;
 
 /** La gracia que todavía corre para este documento, o `null`. */
 function graciaDelDocumento(documento, hoy) {

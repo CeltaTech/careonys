@@ -42,3 +42,188 @@
   background: var(--tono-violeta-fondo);
   color: var(--tono-violeta-texto);
 }
+
+/* Lista y ficha en la misma pantalla, como en la maqueta: la lista ocupa todo el ancho hasta que
+   se abre un renglón; entonces queda angosta a la izquierda y la ficha ocupa la derecha. En una
+   pantalla chica se ve sólo la ficha, que tiene su botón para volver a la lista. */
+.lista-ficha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.lista-ficha-abierta {
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+}
+
+.lista-ficha-solo-angosta {
+  display: none;
+}
+
+.lista-ficha-abierta .lista-ficha-extra {
+  display: none;
+}
+
+.lista-ficha-abierta .lista-ficha-solo-angosta {
+  display: block;
+}
+
+.lista-ficha-abierta .lista-ficha-lista {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+/* El renglón cuya ficha está abierta: una línea fina a la izquierda, sin pintar la fila. */
+.listado-fila-elegida {
+  background: var(--superficie-hover);
+}
+
+.listado-fila-elegida td:first-child {
+  box-shadow: inset 3px 0 0 var(--accion);
+}
+
+@media (max-width: 1100px) {
+  .lista-ficha-abierta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lista-ficha-abierta .lista-ficha-lista {
+    display: none;
+  }
+}
+
+/* La ficha: datos que la identifican arriba, las pestañas en el centro y lo relacionado al costado. */
+.lista-ficha-ficha {
+  min-width: 0;
+}
+
+.ficha-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.ficha-cabecera-titulo h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  color: var(--texto-titulo);
+}
+
+.ficha-cabecera-titulo .panel-mini {
+  display: block;
+  margin-top: 4px;
+}
+
+.ficha-cabecera-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ficha-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 20px;
+  align-items: start;
+}
+
+.ficha-principal {
+  min-width: 0;
+}
+
+@media (max-width: 1400px) {
+  .ficha-cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ficha-bloque {
+  min-width: 0;
+}
+
+.ficha-bloque h3,
+.ficha-relacionado h3 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--texto-titulo);
+}
+
+/* Rótulo y valor en dos columnas, con el rótulo de ancho fijo. */
+.ficha-datos {
+  margin: 0;
+}
+
+.ficha-datos-fila {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--borde-card);
+  font-size: 13px;
+}
+
+.ficha-datos-fila dt {
+  color: var(--texto-secundario);
+}
+
+.ficha-datos-fila dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.ficha-datos-fila dd .panel-mini {
+  display: block;
+}
+
+.ficha-relacionado {
+  border-left: 1px solid var(--borde-card);
+  padding-left: 16px;
+}
+
+@media (max-width: 1400px) {
+  .ficha-relacionado {
+    border-left: 0;
+    border-top: 1px solid var(--borde-card);
+    padding: 14px 0 0;
+  }
+}
+
+.ficha-relacionado-lista {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+
+.ficha-relacionado-lista dt {
+  color: var(--texto-secundario);
+  font-size: 11px;
+  margin-top: 12px;
+}
+
+.ficha-relacionado-lista dd {
+  margin: 3px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ficha-relacionado-lista a,
+.ficha-enlace {
+  color: var(--azul-medio-texto);
+  text-decoration: underline;
+}
+
+.ficha-enlace {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}

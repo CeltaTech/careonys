@@ -1,17 +1,128 @@
 /* Lo que necesitan las Postulaciones y no traen ni `styles/molde-paginas.css` ni
    `tarjetas.css`. Prefijo `postulaciones-` para no pisar nada de otra página. */
 
-/* El número que además filtra: un botón con forma de tarjeta. */
-.postulaciones-kpi {
-  width: 100%;
-  text-align: left;
-  font: inherit;
+.postulaciones-filtros {
+  flex-wrap: wrap;
+}
+
+.postulaciones-filtros input[type='text'] {
+  min-width: 180px;
+}
+
+/* El tablero: una columna por estado de la postulación. */
+.postulaciones-tablero {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(224px, 1fr));
+  gap: 11px;
+  align-items: start;
+}
+
+.postulaciones-columna {
+  background: var(--superficie);
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-card);
+  padding: 13px 13px 11px;
+  min-width: 0;
+}
+
+.postulaciones-columna-cabeza {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 11px;
+}
+
+.postulaciones-columna-cabeza h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  min-width: 0;
+  color: var(--texto-titulo);
+}
+
+/* El color del estado va sólo en el punto, nunca en la columna entera. */
+.postulaciones-punto {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--tono-neutro-texto);
+}
+
+.postulaciones-tono-exito { background: var(--tono-exito-texto); }
+.postulaciones-tono-atencion { background: var(--tono-atencion-texto); }
+.postulaciones-tono-critico { background: var(--tono-critico-texto); }
+.postulaciones-tono-info { background: var(--tono-info-texto); }
+.postulaciones-tono-neutro { background: var(--tono-neutro-texto); }
+
+.postulaciones-cuenta {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--texto-secundario);
+}
+
+.postulaciones-cuenta-total {
+  font-weight: 400;
+}
+
+.postulaciones-tarjetas {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.postulaciones-tarjeta {
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-control);
+  padding: 9px 10px;
+  min-width: 0;
   cursor: pointer;
 }
 
-.postulaciones-kpi[aria-pressed='true'] {
-  border-color: var(--azul-medio);
-  box-shadow: inset 0 0 0 1px var(--azul-medio);
+.postulaciones-tarjeta:hover {
+  background: var(--superficie-hover);
+}
+
+.postulaciones-tarjeta-persona {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.postulaciones-iniciales {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--tono-info-fondo);
+  color: var(--tono-info-texto);
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.postulaciones-tarjeta-texto {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.postulaciones-tarjeta-texto b {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.postulaciones-tarjeta-pie {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 /* El dato de la Postulación que es un texto largo ocupa la fila entera. */

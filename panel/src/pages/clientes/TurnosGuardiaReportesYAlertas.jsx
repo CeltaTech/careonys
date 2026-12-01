@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { mensajeDeError } from '../../lib/errores';
+import { traducirValor } from '../../i18n/valores';
+import { fechaVisible } from '../../lib/fechaVisible';
 import { claseBadge, claseBadgeTono } from '../../lib/tonos';
 import { hoyISO } from '../../lib/horarios';
 import { con } from '../../lib/textos';
@@ -27,7 +29,7 @@ import { informacionDeSalud } from '../../lib/informacionDeSalud';
    mismos carteles de estado. Si mañana cambia cómo se lee una alerta, cambia en un solo lugar
    y la Ficha del cliente cambia con ella.
 
-   Las tres secciones viven en este archivo y no adentro de `ClienteDetalle.jsx` porque cada
+   Las tres secciones viven en este archivo y no adentro de `FichaDelCliente.jsx` porque cada
    una trae sus propios datos y tiene sus propios cuatro estados: metidas en la Ficha del cliente serían
    nueve variables de estado más en un componente que ya es largo.
 
@@ -110,7 +112,7 @@ function nombresDe(pacientes) {
    cada una sale del semáforo (`lib/semaforoTurnoGuardia.js`), el mismo que pinta la grilla de
    Guardias: no se vuelve a decidir acá qué significa cada estado. */
 export function TurnosGuardiaActivosDelCliente({ pacientes }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   /* Los mismos umbrales que pinta la grilla de Guardias, que son los que configuró esta
      Prestadora. Sin esto la Ficha del cliente diría «sin cerrar» a las dos horas mientras la
      grilla lo dice a los quince minutos, con los mismos datos delante. */
@@ -176,7 +178,7 @@ export function TurnosGuardiaActivosDelCliente({ pacientes }) {
           <tbody>
             {datos.filas.map((g) => (
               <tr key={g.id}>
-                <td>{g.fecha}</td>
+                <td>{fechaVisible(g.fecha, locale)}</td>
                 <td>
                   {g.hora_inicio} – {g.hora_fin}
                 </td>
@@ -202,7 +204,7 @@ export function TurnosGuardiaActivosDelCliente({ pacientes }) {
    vitales se piden igual que allá, porque "fuera de rango" depende de cuál es el rango normal
    de esa persona y no de un número general. */
 export function ReportesDelCliente({ pacientes }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const prestadoraId = usePrestadoraActual();
 
   const cargar = useCallback(async () => {
@@ -234,7 +236,7 @@ export function ReportesDelCliente({ pacientes }) {
       asistente_nombre: r.turnos_guardia?.asistentes?.nombre || '—',
       // La fecha del reporte es la de su turno de guardia. Si el reporte no cuelga de ninguna, se cae al
       // día en que se escribió, que es lo único que se sabe.
-      fecha: r.turnos_guardia?.fecha ?? r.created_at?.slice(0, 10),
+      fecha: r.turnos_guardia?.fecha ?? r.created_at,
       fuera_de_rango: tieneSignoFueraDeRango(r.signos_vitales, r.paciente_id, buscador),
     }));
 
@@ -268,7 +270,7 @@ export function ReportesDelCliente({ pacientes }) {
           <tbody>
             {datos.filas.map((r) => (
               <tr key={r.id}>
-                <td>{r.fecha}</td>
+                <td>{fechaVisible(r.fecha, locale)}</td>
                 <td>{r.paciente_nombre}</td>
                 <td>{r.asistente_nombre}</td>
                 <td>{r.estado_animo ? t.reportes[`animo_${r.estado_animo}`] : '—'}</td>
@@ -296,7 +298,7 @@ export function ReportesDelCliente({ pacientes }) {
    orden de gravedad que ya vive en la pantalla de Alertas; el color de cada nivel sale del
    mismo lugar de siempre. */
 export function AlertasDelCliente({ pacientes }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
 
   const cargar = useCallback(async () => {
     const ids = idsDe(pacientes);
@@ -341,10 +343,10 @@ export function AlertasDelCliente({ pacientes }) {
         <tbody>
           {datos.filas.map((a) => (
             <tr key={a.id}>
-              <td>{a.created_at?.slice(0, 10)}</td>
+              <td>{fechaVisible(a.created_at, locale)}</td>
               <td>{a.paciente_nombre}</td>
               <td>
-                <span className={claseBadge(a.nivel)}>{t.alertas[`nivel_${a.nivel}`] ?? a.nivel}</span>
+                <span className={claseBadge(a.nivel)}>{traducirValor(t.alertas, `nivel_${a.nivel}`)}</span>
               </td>
               <td>{a.descripcion || '—'}</td>
             </tr>

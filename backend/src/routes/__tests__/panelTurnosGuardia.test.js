@@ -327,6 +327,20 @@ describe('asignar un turno', () => {
     });
   });
 
+  it('elegir fuera de la sugerencia viaja a la base sólo cuando es así', async () => {
+    respuestas.set('POST /rest/v1/rpc/asignar_turno_guardia', () => ({ sin_cambios: true }));
+    await pedir('POST', `/${TURNO_GUARDIA}/asignar`, { asistente_id: OTRO, fuera_de_la_sugerencia: true });
+    assert.deepEqual(asignacionPedida().cuerpo, {
+      p_turno_guardia_id: TURNO_GUARDIA, p_asistente_id: OTRO, p_fuera_de_la_sugerencia: true,
+    });
+  });
+
+  it('una marca de sugerencia que no es verdadero o falso no llega a la base', async () => {
+    const { estado } = await pedir('POST', `/${TURNO_GUARDIA}/asignar`, { asistente_id: OTRO, fuera_de_la_sugerencia: 'si' });
+    assert.equal(estado, 400);
+    assert.equal(asignacionPedida(), undefined);
+  });
+
   it('un motivo de excepción vacío no llega a la base', async () => {
     const { estado, cuerpo } = await pedir('POST', `/${TURNO_GUARDIA}/asignar`, { asistente_id: OTRO, motivo_excepcion: '   ' });
     assert.equal(estado, 400);

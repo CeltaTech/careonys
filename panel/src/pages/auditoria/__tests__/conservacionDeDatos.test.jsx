@@ -80,12 +80,12 @@ describe('TablaDeVencidas', () => {
     const html = tabla([vencida]);
     expect(html).toContain('Ley 26.529, art. 18 · 10 años');
     expect(html).toContain('Última atención');
-    expect(html).toContain('badge badge-critico">Vencida');
+    expect(html).toContain('adm-estado adm-estado-critico">Vencida');
   });
 
   it('la congelada se ve, pero no se puede borrar', () => {
     const html = tabla([vencida, congelada]);
-    expect(html).toContain('badge badge-atencion">Congelada');
+    expect(html).toContain('adm-estado adm-estado-atencion">Congelada');
     const [deLaVencida, deLaCongelada] = botones(html);
     expect(deLaVencida).toEqual({ texto: 'Borrar', apagado: false });
     expect(deLaCongelada.apagado).toBe(true);

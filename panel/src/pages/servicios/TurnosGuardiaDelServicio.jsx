@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { traducirValor } from '../../i18n/valores';
+import { useLocale } from '../../i18n/LocaleContext';
+import { fechaVisible } from '../../lib/fechaVisible';
 import { claseBadge } from '../../lib/tonos';
 import { con } from '../../lib/textos';
 import { Alert } from '../../components/ui/Alert';
@@ -40,6 +42,7 @@ export function TurnosGuardiaDelServicio({
   t,
 }) {
   const d = t.servicios.detalle;
+  const { locale } = useLocale();
   const { usuario } = useAuth();
   const { puede } = usePermisos();
   const puedeAsignarIgual = esAdminOSuperior(usuario?.rol) || puede('asignar_con_documentos_pendientes');
@@ -108,7 +111,7 @@ export function TurnosGuardiaDelServicio({
               <tbody>
                 {visibles.map((g) => (
                   <tr key={g.id}>
-                    <td>{g.fecha}</td>
+                    <td>{fechaVisible(g.fecha, locale)}</td>
                     <td>{g.hora_inicio?.slice(0, 5)} – {g.hora_fin?.slice(0, 5)}</td>
                     <td>{nombresPaciente[g.paciente_id] || '—'}</td>
                     <td>

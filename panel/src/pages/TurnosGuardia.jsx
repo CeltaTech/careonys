@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { useLocale } from '../i18n/LocaleContext';
 import { Cabecera } from '../components/ui/Cabecera';
@@ -8,7 +8,11 @@ import { EstadoLista } from '../components/layout/EstadoLista';
 import { Button } from '../components/ui/Button';
 import { Alert } from '../components/ui/Alert';
 import { NuevoTurnoGuardiaModal } from './turnos_guardia/NuevoTurnoGuardiaModal';
-import { TurnoGuardiaAcciones } from './turnos_guardia/TurnoGuardiaAcciones';
+import { PanelDelTurnoGuardia } from './turnos_guardia/PanelDelTurnoGuardia';
+import { VISTAS_DE_GUARDIAS, ejeDeLaDireccion, vistaDeLaDireccion } from './turnos_guardia/semanaDeGuardias';
+import { Continuidad } from './Continuidad';
+import { EmergenciasEnTurnoGuardia } from './EmergenciasEnTurnoGuardia';
+import { Evv } from './Evv';
 import { GrillaTurnosGuardia } from './turnos_guardia/GrillaTurnosGuardia';
 import { BarraAccionesMasivas } from './turnos_guardia/BarraAccionesMasivas';
 import { TurnosGuardiaSinCerrar } from './turnos_guardia/TurnosGuardiaSinCerrar';
@@ -53,13 +57,17 @@ import {
 import { textoDelHorario } from '../lib/horarioDeTurnoGuardia';
 import { aplicarAccionesMasivas } from '../lib/aplicarAccionesMasivas';
 import './listadosMaqueta.css';
+import './turnos_guardia/guardias.css';
 import { FICHA_NOMBRE, conSusFichas } from '../lib/fichaDelPaciente';
 import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
 
 const ESTADOS = ['programada', 'activa', 'completada', 'salida_sin_reporte', 'cancelada', 'ausente', 'pausada', 'suspendida'];
 
-/** Las dos formas de ver los turnos de guardia. La grilla es la principal. */
+/** Las dos formas de ver los turnos de guardia que se recuerdan por cuenta. La grilla es la principal. */
 const FORMAS = ['grilla', 'lista'];
+
+/** Las vistas de la página que muestran turnos de guardia; las demás son Continuidad, Emergencias y Verificación. */
+const VISTAS_DE_TURNOS = ['semana', 'lista'];
 
 /*
  * Cómo se lee cada situación del semáforo (`lib/semaforoTurnoGuardia.js`) en las tres palabras de la
@@ -101,7 +109,7 @@ export function TurnosGuardia() {
   const puedeAsignarIgual = esAdminOSuperior(usuario?.rol) || puede('asignar_con_documentos_pendientes');
   // El rango de fechas arranca en hoy, o en el día que pide el enlace que trajo hasta acá —el de un
   // turno que no deja desactivar una cuenta—. Se calcula una sola vez, al abrir la pantalla.
-  const [parametros] = useSearchParams();
+  const [parametros, setParametros] = useSearchParams();
   const desdeDelEnlace = parametros.get('desde');
   const hastaDelEnlace = parametros.get('hasta');
   // El enlace desde la ficha de un Servicio trae ese Servicio: la agenda muestra sólo sus turnos.
@@ -129,16 +137,22 @@ export function TurnosGuardia() {
   // Grilla o lista, y en la grilla qué vista y qué acercamiento. Se recuerda por cada cuenta, en
   // este aparato. La grilla es la forma principal; la lista queda para buscar y revisar de corrido.
   const [forma, setForma] = useState(() => leerPreferencia('forma', usuario?.id, FORMAS, 'grilla'));
-  const [vista, setVista] = useState(() =>
-    servicioDelEnlace ? 'servicio' : leerPreferencia('vista', usuario?.id, VISTAS, 'asistente'),
-  );
+  // La vista de la página la pide la dirección (`?vista=`); sin ella, la forma recordada.
+  const vistaPedida = parametros.get('vista');
+  const vistaDePagina = vistaPedida ? vistaDeLaDireccion(vistaPedida) : forma === 'lista' ? 'lista' : 'semana';
+  const muestraTurnos = VISTAS_DE_TURNOS.includes(vistaDePagina);
+  // Cómo se agrupa la semana: manda el Servicio del enlace, después `?eje=`, después lo recordado.
+  const ejeDelEnlace = ejeDeLaDireccion(parametros.get('eje'));
+  const [vistaRecordada, setVista] = useState(() => leerPreferencia('vista', usuario?.id, VISTAS, 'asistente'));
+  const vista = servicioDelEnlace ? 'servicio' : ejeDelEnlace ?? vistaRecordada;
   const [zoom, setZoom] = useState(() => leerPreferencia('zoom', usuario?.id, ZOOMS, 'semana'));
   // El día que se mira en la grilla. El rango lo decide el acercamiento: no hay tope de días.
   const [ancla, setAncla] = useState(() => filtrosIniciales.desde);
-  const verGrilla = forma === 'grilla';
+  const verGrilla = vistaDePagina === 'semana';
   // Los turnos de guardia elegidos para una acción de a muchos, por id.
   const [elegidos, setElegidos] = useState(() => new Set());
-  const [turnoGuardiaSeleccionado, setTurnoGuardiaSeleccionado] = useState(null);
+  // El turno de guardia abierto en el panel de la derecha vive en la dirección (`?turno=<id>`).
+  const turnoEnLaDireccion = parametros.get('turno');
   // Quién está en la puerta esperando que lo dejen entrar. El Asistente que no pudo leer el
   // código QR llama a quien coordina; quien coordina busca su turno de guardia acá, abre «Solicitud de
   // ingreso», lee quién la pide y por qué, verifica como acostumbre y autoriza. Eso vale lo mismo
@@ -314,15 +328,16 @@ export function TurnosGuardia() {
 
   // Los tres pasos de una reasignación viven en `lib/reasignarTurnoGuardia.js`, no acá: el
   // Estado actual hace exactamente lo mismo y no puede haber dos versiones de esta operación.
-  async function handleReasignar(turnoGuardiaId, asistenteId, fecha, motivo = '') {
+  async function handleReasignar(turnoGuardiaId, asistenteId, fecha, motivo = '', fueraDeLaSugerencia = false) {
     const turnoGuardiaActual = filas.find((g) => g.id === turnoGuardiaId);
-    if (!turnoGuardiaActual) return;
-    if (!(await confirmaElCambio(turnoGuardiaActual, asistenteId))) return;
+    if (!turnoGuardiaActual) return false;
+    if (!(await confirmaElCambio(turnoGuardiaActual, asistenteId))) return false;
 
-    const resultado = await reasignarTurnoGuardia(turnoGuardiaActual, asistenteId, fecha, t, motivo);
+    const resultado = await reasignarTurnoGuardia(turnoGuardiaActual, asistenteId, fecha, t, motivo, null, fueraDeLaSugerencia);
     avisarResultado(resultado, (motivoExcepcion) =>
-      reasignarTurnoGuardia(turnoGuardiaActual, asistenteId, fecha, t, motivo, motivoExcepcion),
+      reasignarTurnoGuardia(turnoGuardiaActual, asistenteId, fecha, t, motivo, motivoExcepcion, fueraDeLaSugerencia),
     );
+    return !resultado.error;
   }
 
   // Y lo mismo con arrastrar un turno de guardia a otra celda de la grilla: lo que eso significa está en
@@ -360,15 +375,73 @@ export function TurnosGuardia() {
     textos: { hoy: t.turnos_guardia.dia_hoy, manana: tl.dia_manana, duracion: t.turnos_guardia.duracion_horas },
   };
 
-  function cambiarForma(nueva) {
-    setForma(nueva);
-    guardarPreferencia('forma', usuario?.id, nueva);
+  // Cambia datos de la dirección sin sumar un paso al botón de volver del navegador.
+  const cambiarDireccion = useCallback(
+    (cambios) =>
+      setParametros(
+        (actual) => {
+          const nueva = new URLSearchParams(actual);
+          for (const [clave, valor] of Object.entries(cambios)) {
+            if (valor === null) nueva.delete(clave);
+            else nueva.set(clave, valor);
+          }
+          return nueva;
+        },
+        { replace: true },
+      ),
+    [setParametros],
+  );
+
+  function cambiarVistaDePagina(nueva) {
+    const deTurnos = VISTAS_DE_TURNOS.includes(nueva);
+    if (deTurnos) {
+      const nuevaForma = nueva === 'lista' ? 'lista' : 'grilla';
+      setForma(nuevaForma);
+      guardarPreferencia('forma', usuario?.id, nuevaForma);
+    }
+    cambiarDireccion({ vista: nueva, turno: deTurnos ? turnoEnLaDireccion : null });
   }
 
   function cambiarVista(nueva) {
     setVista(nueva);
     guardarPreferencia('vista', usuario?.id, nueva);
+    if (!servicioDelEnlace) cambiarDireccion({ eje: ejeDeLaDireccion(nueva) });
   }
+
+  const abrirTurno = useCallback((turno_guardia) => cambiarDireccion({ turno: turno_guardia.id }), [cambiarDireccion]);
+  const cerrarTurno = useCallback(() => cambiarDireccion({ turno: null }), [cambiarDireccion]);
+  const nombreDeAsistente = useCallback(
+    (id) => (id ? asistentes.find((a) => a.id === id)?.nombre ?? '—' : '—'),
+    [asistentes],
+  );
+
+  const turnoAbierto = useMemo(
+    () =>
+      turnoEnLaDireccion
+        ? filasFiltradas.find((g) => g.id === turnoEnLaDireccion) ?? filas.find((g) => g.id === turnoEnLaDireccion) ?? null
+        : null,
+    [turnoEnLaDireccion, filasFiltradas, filas],
+  );
+
+  // Un enlace a un turno de guardia que no cae en los días cargados lleva la semana, o la lista,
+  // hasta su fecha. Se busca una sola vez por turno.
+  const turnoBuscado = useRef(null);
+  useEffect(() => {
+    if (!turnoEnLaDireccion || !muestraTurnos || estadoCarga !== 'listo' || turnoAbierto) return;
+    if (turnoBuscado.current === turnoEnLaDireccion) return;
+    turnoBuscado.current = turnoEnLaDireccion;
+    supabase
+      .from('turnos_guardia')
+      .select('fecha')
+      .eq('id', turnoEnLaDireccion)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!data?.fecha) return;
+        setAncla(data.fecha);
+        if (data.fecha < f.desde) set('desde', data.fecha);
+        if (data.fecha > f.hasta) set('hasta', data.fecha);
+      });
+  }, [turnoEnLaDireccion, muestraTurnos, estadoCarga, turnoAbierto, f.desde, f.hasta, set]);
 
   function cambiarZoom(nuevo) {
     setZoom(nuevo);
@@ -410,11 +483,32 @@ export function TurnosGuardia() {
   return (
     <div className="listado-maqueta">
       <Cabecera titulo={t.turnos_guardia.titulo}>
-        <Button variant="secondary" onClick={() => setMostrarFiltros((v) => !v)} aria-expanded={mostrarFiltros}>
-          {t.comun.filtrar}
-        </Button>
-        <Button onClick={() => setMostrarNueva(true)}>{tl.nueva}</Button>
+        {muestraTurnos && (
+          <>
+            <Button variant="secondary" onClick={() => setMostrarFiltros((v) => !v)} aria-expanded={mostrarFiltros}>
+              {t.comun.filtrar}
+            </Button>
+            <Button onClick={() => setMostrarNueva(true)}>{tl.nueva}</Button>
+          </>
+        )}
       </Cabecera>
+
+      <div className="guardias-barra-vistas">
+        <div className="guardias-vistas" role="group" aria-label={t.guardias_v2.vistas}>
+          {VISTAS_DE_GUARDIAS.map((cual) => (
+            <button key={cual} type="button" aria-pressed={vistaDePagina === cual} onClick={() => cambiarVistaDePagina(cual)}>
+              {t.guardias_v2[`vista_${cual}`]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {vistaDePagina === 'continuidad' && <Continuidad incrustada />}
+      {vistaDePagina === 'emergencias' && <EmergenciasEnTurnoGuardia incrustada />}
+      {vistaDePagina === 'verificacion' && <Evv incrustada />}
+
+      {muestraTurnos && (
+        <>
 
       {/* Va arriba de todo a propósito: es lo que hay que resolver, y no depende del rango de
           fechas de abajo. Trae sus propios datos, mirando hacia atrás sin límite, porque un
@@ -422,17 +516,8 @@ export function TurnosGuardia() {
           tenga puesto. */}
       <TurnosGuardiaSinCerrar onCerrada={recargar} />
 
+      <div className="guardias-cuerpo">
       <section className="panel-tarjeta">
-        <div className="grilla-controles">
-          <div className="grilla-interruptor">
-            {FORMAS.map((cual) => (
-              <button key={cual} type="button" aria-pressed={forma === cual} onClick={() => cambiarForma(cual)}>
-                {t.turnos_guardia[`vista_${cual}`]}
-              </button>
-            ))}
-          </div>
-        </div>
-
         {mostrarFiltros && (
           <div className="panel-filtros">
             {/* En la grilla los días los decide el acercamiento; las fechas filtran la lista. */}
@@ -518,7 +603,7 @@ export function TurnosGuardia() {
               ctx={ctx}
               seleccionadas={elegidos}
               onAlternarSeleccion={alternarElegido}
-              onAbrir={setTurnoGuardiaSeleccionado}
+              onAbrir={abrirTurno}
               onMover={alMoverTurnoGuardia}
             />
           ) : (
@@ -571,7 +656,7 @@ export function TurnosGuardia() {
                               {tl.solicitud_de_ingreso}
                             </Button>
                           ) : (
-                            <Button variant="secondary" onClick={() => setTurnoGuardiaSeleccionado(g)}>
+                            <Button variant="secondary" onClick={() => abrirTurno(g)}>
                               {tl.accion_abrir}
                             </Button>
                           )}
@@ -587,11 +672,23 @@ export function TurnosGuardia() {
 
         <BarraAccionesMasivas
           seleccionadas={elegidosALaVista}
-          asistentes={asistentes}
           onAplicar={aplicarDeAMuchos}
           onLimpiar={() => setElegidos(new Set())}
         />
       </section>
+
+      {turnoAbierto && (
+        <PanelDelTurnoGuardia
+          turno_guardia={turnoAbierto}
+          nombreDeAsistente={nombreDeAsistente}
+          onClose={cerrarTurno}
+          onReasignar={handleReasignar}
+          onActualizada={recargar}
+        />
+      )}
+      </div>
+        </>
+      )}
 
       {mostrarNueva && <NuevoTurnoGuardiaModal onClose={() => setMostrarNueva(false)} onCreada={cerrarYRecargar} />}
 
@@ -620,14 +717,6 @@ export function TurnosGuardia() {
         />
       )}
 
-      {turnoGuardiaSeleccionado && (
-        <TurnoGuardiaAcciones
-          turno_guardia={turnoGuardiaSeleccionado}
-          onReasignar={handleReasignar}
-          onClose={() => setTurnoGuardiaSeleccionado(null)}
-          onActualizada={recargar}
-        />
-      )}
     </div>
   );
 }

@@ -1,0 +1,219 @@
+/* La barra de arriba del Panel: Alarmas, Avisos, Mensajes y la campana, a la derecha del
+   encabezado. Sólo tonos del producto. El color del plazo de una alarma va en el borde del
+   renglón y en ningún otro lado. */
+
+.barra-sup {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.barra-sup-grupo {
+  position: relative;
+}
+
+.barra-sup-boton {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radio-control);
+  background: transparent;
+  color: var(--barra-texto);
+  cursor: pointer;
+}
+
+.barra-sup-boton svg {
+  width: 21px;
+  height: 21px;
+}
+
+.barra-sup-boton:hover,
+.barra-sup-boton[aria-expanded='true'] {
+  background: var(--superficie-hover);
+  color: var(--barra-texto-activo);
+}
+
+.barra-sup-boton:focus-visible {
+  outline: 2px solid var(--accion);
+  outline-offset: 1px;
+}
+
+.barra-sup-contador {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--contador);
+  color: var(--texto-sobre-color);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 17px;
+  text-align: center;
+}
+
+.barra-sup-desplegable {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 360px;
+  max-width: calc(100vw - 24px);
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  padding: 0.35rem;
+  background: var(--superficie);
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-card);
+  box-shadow: var(--sombra-ventana);
+  z-index: 20;
+}
+
+.barra-sup-titulo {
+  margin: 0;
+  padding: 0.45rem 0.7rem 0.35rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--texto-etiqueta);
+}
+
+.barra-sup-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.barra-sup-nada {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  color: var(--texto-secundario);
+  font-size: 0.875rem;
+}
+
+.barra-sup-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.barra-sup-enlace,
+.barra-sup-pie {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 7px;
+  color: var(--texto-principal);
+  text-decoration: none;
+  font-size: 0.875rem;
+}
+
+.barra-sup-pie {
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--borde-suave);
+  border-radius: 0;
+  color: var(--accion);
+}
+
+.barra-sup-enlace:hover,
+.barra-sup-enlace:focus-visible,
+.barra-sup-pie:hover,
+.barra-sup-pie:focus-visible {
+  background: var(--superficie-hover);
+  outline: none;
+  text-decoration: none;
+}
+
+.barra-sup-cuenta {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--contador-neutro-fondo);
+  color: var(--contador-neutro-texto);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.barra-sup-alarma {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.25rem 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--borde-suave);
+  border-left: 3px solid var(--borde-card);
+  border-radius: 7px;
+}
+
+.barra-sup-tono-verde {
+  border-left-color: var(--verde-exito);
+}
+
+.barra-sup-tono-ambar {
+  border-left-color: var(--naranja-alerta);
+}
+
+.barra-sup-tono-vencido {
+  border-left-color: var(--rojo-peligro);
+}
+
+.barra-sup-tono-neutro {
+  border-left-color: var(--borde-card);
+}
+
+.barra-sup-alarma-texto,
+.barra-sup-historial {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.875rem;
+  color: var(--texto-principal);
+}
+
+.barra-sup-historial {
+  padding: 0.5rem 0.7rem;
+  border-bottom: 1px solid var(--borde-suave);
+}
+
+.barra-sup-historial:last-child {
+  border-bottom: 0;
+}
+
+.barra-sup-alarma-texto small,
+.barra-sup-historial small {
+  color: var(--texto-secundario);
+  font-size: 0.8125rem;
+}
+
+.barra-sup-alarma-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.barra-sup-alarma-acciones .btn {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+
+@media (max-width: 600px) {
+  .barra-sup-desplegable {
+    position: fixed;
+    top: 60px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+  }
+}

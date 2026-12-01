@@ -9,7 +9,9 @@ import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
+import { avisar } from '../../lib/mensajeEmergente';
 import '../../styles/molde-paginas.css';
+import './configuracion.css';
 
 /* Los índices de actualización y la actualización de precios por índice.
    ==========================================================================
@@ -56,7 +58,6 @@ export function IndicesDeActualizacion() {
   const [cargando, setCargando] = useState(false);
   const [errorCarga, setErrorCarga] = useState(null);
   const [borrandoId, setBorrandoId] = useState(null);
-  const [aviso, setAviso] = useState(null);
 
   const [pedido, setPedido] = useState(VACIO_ACTUALIZACION);
   const [faltaEnPedido, setFaltaEnPedido] = useState({});
@@ -90,7 +91,6 @@ export function IndicesDeActualizacion() {
   function cambiarCarga(campo, valor) {
     setCarga((c) => ({ ...c, [campo]: valor }));
     setFaltaEnCarga((f) => ({ ...f, [campo]: false }));
-    setAviso(null);
   }
 
   async function cargarValor() {
@@ -102,14 +102,13 @@ export function IndicesDeActualizacion() {
     }
     setCargando(true);
     setErrorCarga(null);
-    setAviso(null);
     try {
       await llamarApi(`/indices/${encodeURIComponent(carga.indice)}/valores`, {
         method: 'POST',
         body: JSON.stringify({ periodo: carga.periodo, valor: carga.valor }),
       });
       setCarga((c) => ({ ...VACIO_CARGA, indice: c.indice }));
-      setAviso(ta.valor_guardado);
+      avisar(ta.valor_guardado);
       await recargar();
     } catch (err) {
       setErrorCarga(mensajeDeError(err, t, 'carga de un valor del índice'));
@@ -122,7 +121,6 @@ export function IndicesDeActualizacion() {
     if (!(await confirmarDestructivo(ta.confirmar_borrar_valor))) return;
     setBorrandoId(valor.id);
     setErrorCarga(null);
-    setAviso(null);
     try {
       await llamarApi(`/indices/valores/${encodeURIComponent(valor.id)}`, { method: 'DELETE' });
       await recargar();
@@ -191,10 +189,8 @@ export function IndicesDeActualizacion() {
   const conCambio = (vista ?? []).filter((r) => r.precioNuevo !== null && r.precioNuevo !== undefined);
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{ta.titulo}</h2>
-      </div>
+    <section className="config-tarjeta config-ancho">
+      <h2>{ta.titulo}</h2>
       <EstadoLista
         estado={estado}
         error={errorDeCarga}
@@ -245,7 +241,6 @@ export function IndicesDeActualizacion() {
 
           <h3>{ta.cargar_valor}</h3>
           {errorCarga && <Alert variant="error">{errorCarga}</Alert>}
-          {aviso && <Alert variant="info">{aviso}</Alert>}
           <div className="molde-formgrid">
             {indices.length > 1 && (
               <FormField

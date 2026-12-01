@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { llamarApiConfiguracion as llamarApi } from '../../lib/apiConfiguracion';
-import { Button } from '../../components/ui/Button';
-import { FormField } from '../../components/ui/FormField';
-import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { REGLA_QUE_SE_PUEDE_TOCAR } from '../../lib/incidenteTurnoGuardiaSinCubrir';
-import '../../styles/molde-paginas.css';
+import { Numero } from './Interruptor';
 
 /* A cuántas horas un turno sin nadie deja de ser un renglón y pasa a ser grave.
    ==========================================================================
@@ -23,14 +20,15 @@ import '../../styles/molde-paginas.css';
    NO SE GUARDA LO QUE NO SE TOCÓ. Viaja solamente lo que difiere de fábrica, y el backend lo vuelve
    a filtrar. Así el día que cambie un valor de fábrica alcanza a todas las Prestadoras salvo en lo
    que cada una decidió. La cuenta y los bordes viven en `lib/incidenteTurnoGuardiaSinCubrir.js`, que es el
-   mismo archivo que usa el backend. */
+   mismo archivo que usa el backend.
+
+   CADA NÚMERO SE GUARDA AL SALIR DEL CASILLERO. Viaja la misma regla entera de siempre, con el
+   número cambiado y los demás como estaban. */
 export function TurnosGuardiaSinCubrirTab() {
   const { t } = useLocale();
   const [regla, setRegla] = useState(null);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -49,64 +47,32 @@ export function TurnosGuardiaSinCubrirTab() {
     recargar();
   }, [recargar]);
 
-  // El campo vacío no se manda como cero: con cero horas el expediente se abriría recién al empezar
-  // el turno, que es justo cuando ya no se puede tapar. Mientras el campo está vacío no se guarda.
-  function cambiar(clave, texto) {
-    setGuardado(false);
-    setRegla((previa) => ({ ...previa, [clave]: texto === '' ? '' : Number(texto) }));
-  }
-
-  const completos = regla && Object.values(regla).every((valor) => valor !== '' && Number.isFinite(valor));
-
-  async function guardar() {
-    setGuardando(true);
-    setError(null);
-    setGuardado(false);
-    try {
-      await llamarApi('/incidentes-turno-guardia-sin-cubrir', { method: 'PUT', body: JSON.stringify({ regla }) });
-      setGuardado(true);
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardando(false);
-    }
+  async function guardarRegla(clave, valor) {
+    const nueva = { ...regla, [clave]: valor };
+    await llamarApi('/incidentes-turno-guardia-sin-cubrir', { method: 'PUT', body: JSON.stringify({ regla: nueva }) });
+    setRegla(nueva);
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.turnos_guardia_sin_cubrir_titulo}</h2>
-      </div>
-      {error && <Alert variant="error">{error}</Alert>}
-      {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
+    <section className="config-tarjeta">
+      <h2>{t.configuracion.turnos_guardia_sin_cubrir_titulo}</h2>
       <EstadoLista estado={estado} error={error} recargar={recargar}>
         {regla && (
           <>
-            <div className="molde-formgrid">
-            <FormField
-              label={t.configuracion.turnos_guardia_sin_cubrir_horas_para_abrirlo}
-              name="horas_para_abrirlo"
-              type="number"
-              min={REGLA_QUE_SE_PUEDE_TOCAR.horas_para_abrirlo.minimo}
-              max={REGLA_QUE_SE_PUEDE_TOCAR.horas_para_abrirlo.maximo}
-              value={regla.horas_para_abrirlo}
-              onChange={(e) => cambiar('horas_para_abrirlo', e.target.value)}
-            />
-            <FormField
-              label={t.configuracion.turnos_guardia_sin_cubrir_horas_entre_recordatorios}
-              name="horas_entre_recordatorios"
-              type="number"
-              min={REGLA_QUE_SE_PUEDE_TOCAR.horas_entre_recordatorios.minimo}
-              max={REGLA_QUE_SE_PUEDE_TOCAR.horas_entre_recordatorios.maximo}
-              value={regla.horas_entre_recordatorios}
-              onChange={(e) => cambiar('horas_entre_recordatorios', e.target.value)}
-            />
-            </div>
-            <div className="molde-acciones">
-              <Button onClick={guardar} disabled={guardando || !completos}>
-                {guardando ? t.comun.guardando : t.comun.guardar}
-              </Button>
-            </div>
+          <Numero
+            etiqueta={t.configuracion.turnos_guardia_sin_cubrir_horas_para_abrirlo}
+            valor={regla.horas_para_abrirlo}
+            minimo={REGLA_QUE_SE_PUEDE_TOCAR.horas_para_abrirlo.minimo}
+            maximo={REGLA_QUE_SE_PUEDE_TOCAR.horas_para_abrirlo.maximo}
+            guardar={(v) => guardarRegla('horas_para_abrirlo', v)}
+          />
+          <Numero
+            etiqueta={t.configuracion.turnos_guardia_sin_cubrir_horas_entre_recordatorios}
+            valor={regla.horas_entre_recordatorios}
+            minimo={REGLA_QUE_SE_PUEDE_TOCAR.horas_entre_recordatorios.minimo}
+            maximo={REGLA_QUE_SE_PUEDE_TOCAR.horas_entre_recordatorios.maximo}
+            guardar={(v) => guardarRegla('horas_entre_recordatorios', v)}
+          />
           </>
         )}
       </EstadoLista>

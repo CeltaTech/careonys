@@ -1,5 +1,5 @@
 import { useLocale } from '../../i18n/LocaleContext';
-import { LOCALES } from '../../i18n/translations';
+import { LOCALES, NOMBRE_DEL_IDIOMA } from '../../i18n/translations';
 import {
   TEMAS,
   DENSIDADES,
@@ -28,7 +28,7 @@ export function SelectoresPreferencias() {
       <select id="pref-idioma" value={locale} onChange={(e) => setLocale(e.target.value)}>
         {LOCALES.map((l) => (
           <option key={l} value={l}>
-            {l}
+            {NOMBRE_DEL_IDIOMA[l]}
           </option>
         ))}
       </select>

@@ -5,6 +5,7 @@ import { FormField } from '../components/ui/FormField';
 import { Button } from '../components/ui/Button';
 import { Alert } from '../components/ui/Alert';
 import { errorDeLaRespuesta, mensajeDeError } from '../lib/errores';
+import { PantallaDeIngreso } from '../components/layout/PantallaDeIngreso';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -46,18 +47,18 @@ export function RecuperarClave() {
 
   if (pedido) {
     return (
-      <div className="login-pantalla">
+      <PantallaDeIngreso>
         <div className="login-card">
           <h1>{t.auth.recuperar_titulo}</h1>
           <Alert variant="success">{t.auth.recuperar_listo}</Alert>
           <Link to="/login">{t.auth.recuperar_volver}</Link>
         </div>
-      </div>
+      </PantallaDeIngreso>
     );
   }
 
   return (
-    <div className="login-pantalla">
+    <PantallaDeIngreso>
       <form className="login-card" onSubmit={handlePedir}>
         <h1>{t.auth.recuperar_titulo}</h1>
 
@@ -79,6 +80,6 @@ export function RecuperarClave() {
 
         <Link to="/login">{t.auth.recuperar_volver}</Link>
       </form>
-    </div>
+    </PantallaDeIngreso>
   );
 }

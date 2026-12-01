@@ -12,6 +12,7 @@ import { avanceDeIncorporacion } from '../../lib/avanceDeIncorporacion';
 import { FotosDeIdentidad } from './FotosDeIdentidad';
 import { ReferenciasLaborales } from './ReferenciasLaborales';
 import '../../styles/molde-paginas.css';
+import { fechaVisible } from '../../lib/fechaVisible';
 import './renglonDelAsistente.css';
 
 const ESTADOS = ['pendiente', 'aprobada', 'rechazada'];
@@ -145,7 +146,7 @@ export function VerificacionTab({ asistente }) {
                 <span className="panel-mini">{t.comun.guardando}</span>
               ) : fila.completado_en && (
                 <span className="panel-mini">
-                  {t.asistentes.verificacion.completado_en} {new Date(fila.completado_en).toLocaleDateString(locale)}
+                  {t.asistentes.verificacion.completado_en} {fechaVisible(fila.completado_en, locale)}
                 </span>
               )}
             </div>

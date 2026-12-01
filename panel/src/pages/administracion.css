@@ -1,0 +1,77 @@
+/* Apariencia común de las páginas de administración: usuarios del Panel, seguridad, habilitar
+   contraseña, importación y auditoría. Sigue la tabla «Usuarios del panel» de la maqueta: la
+   tabla vive adentro de la tarjeta, sin marco propio, con renglones separados por una línea fina. */
+
+.panel-tabla.adm-tabla {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.panel-tabla.adm-tabla th {
+  background: transparent;
+  border-bottom: 0;
+  padding-top: 0;
+}
+
+.panel-tabla.adm-tabla td {
+  border-bottom: 0;
+  border-top: 1px solid var(--borde-card);
+  vertical-align: middle;
+}
+
+/* La segunda línea de una celda: el dato que acompaña al nombre, más chico y gris. */
+.adm-segunda-linea {
+  display: block;
+  font-size: 11px;
+  color: var(--texto-secundario);
+  font-weight: 400;
+}
+
+/* La celda de la acción del renglón, pegada a la derecha. */
+.adm-accion {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* El estado de un renglón: el texto con un punto de color delante. El color nunca pinta la
+   celda ni arma una insignia. */
+.adm-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.adm-estado::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tono-neutro-texto);
+}
+
+.adm-estado-exito::before {
+  background: var(--verde-exito);
+}
+
+.adm-estado-atencion::before {
+  background: var(--naranja-alerta);
+}
+
+.adm-estado-critico::before {
+  background: var(--rojo-peligro);
+}
+
+.adm-estado-info::before {
+  background: var(--azul-medio);
+}
+
+/* El título de la tarjeta con su contador al lado. */
+.adm-titulo-con-cuenta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}

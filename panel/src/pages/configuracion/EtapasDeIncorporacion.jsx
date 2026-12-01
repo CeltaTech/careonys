@@ -8,8 +8,9 @@ import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { con } from '../../lib/textos';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
+import { InterruptorDeFila } from './Interruptor';
 import '../../styles/molde-paginas.css';
-import './elcuidado.css';
+import './configuracion.css';
 
 /* Las etapas por las que pasa un postulante hasta quedar incorporado. Viven en Reclutamiento
    porque son el camino del reclutamiento, no reglas del Servicio. */
@@ -42,19 +43,14 @@ export function EtapasDeIncorporacion() {
     recargar();
   }, [recargar]);
 
-  async function toggleActiva(fila) {
-    setActualizandoId(fila.id);
-    try {
-      await llamarApi(`/etapas-incorporacion/${fila.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ nombre: fila.nombre, activa: !fila.activa }),
-      });
-      recargar();
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setActualizandoId(null);
-    }
+  // El interruptor guarda al tocarlo, con la misma ruta de siempre, y la fila se corrige en el
+  // lugar: recargar toda la tabla la haría parpadear.
+  async function guardarActiva(fila, activa) {
+    await llamarApi(`/etapas-incorporacion/${fila.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ nombre: fila.nombre, activa }),
+    });
+    setEtapas((previas) => previas.map((e) => (e.id === fila.id ? { ...e, activa } : e)));
   }
 
   async function mover(fila, direccion) {
@@ -86,8 +82,8 @@ export function EtapasDeIncorporacion() {
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
+    <section className="config-tarjeta config-ancho">
+      <div className="config-tarjeta-cabecera">
         <h2>{t.configuracion.etapas_incorporacion_titulo}</h2>
         <Button onClick={() => setCreandoNueva(true)}>{t.configuracion.etapas_incorporacion_nueva}</Button>
       </div>
@@ -108,19 +104,18 @@ export function EtapasDeIncorporacion() {
                 <td>{e.orden}</td>
                 <td>{e.nombre}</td>
                 <td>
-                  {/* Las tres cosas de esta fila —la casilla y las dos flechas— dicen a qué
+                  {/* Las tres cosas de esta fila —el interruptor y las dos flechas— dicen a qué
                       etapa se refieren: una fila de una tabla se lee sola, fuera del renglón,
                       y "activar" o "subir" sin el nombre al lado no dice nada. */}
-                  <input
-                    type="checkbox"
-                    checked={e.activa}
-                    onChange={() => toggleActiva(e)}
-                    disabled={actualizandoId === e.id}
-                    aria-label={con(t.comun.activo_de, { nombre: e.nombre })}
+                  <InterruptorDeFila
+                    etiqueta={con(t.comun.campo_de_fila, { campo: t.configuracion.documentos_tipos_col_activo, nombre: e.nombre })}
+                    valor={e.activa}
+                    guardar={(activa) => guardarActiva(e, activa)}
+                    deshabilitado={actualizandoId === e.id}
                   />
                 </td>
                 <td>
-                  <div className="cuidado-acciones-fila">
+                  <div className="config-acciones-en-fila">
                     <Button
                       variant="secondary"
                       onClick={() => mover(e, 'arriba')}

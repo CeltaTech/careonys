@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useConfirmarDestructivo } from '../../context/ConfirmacionContext';
 import { supabase } from '../../lib/supabaseClient';
@@ -10,6 +10,7 @@ import { EstadoLista } from '../../components/layout/EstadoLista';
 import { ESTADO_ACTIVO } from '../../lib/candidatos';
 import { minutosDeDemoraTolerados } from '../../lib/llegadaEstimada';
 import { mensajeDeError } from '../../lib/errores';
+import { avisar } from '../../lib/mensajeEmergente';
 import { esMotivoDeFabrica, nombreMotivo } from '../../lib/motivoDeCierre';
 import { con } from '../../lib/textos';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
@@ -20,14 +21,15 @@ import { TurnosGuardiaSinCubrirTab } from './TurnosGuardiaSinCubrirTab';
 import { AutorizacionSignosVitales } from './AutorizacionSignosVitales';
 import { ListaPropiaDeLaPrestadora } from './ListaPropiaDeLaPrestadora';
 import { informacionDeSalud } from '../../lib/informacionDeSalud';
+import { Interruptor, InterruptorDeFila, Numero, Paso } from './Interruptor';
 import '../../styles/molde-paginas.css';
-import './elcuidado.css';
+import './configuracion.css';
 
 /* Las reglas del cuidado en sí: cómo se arman los Servicios y sus turnos de guardia, qué
    signos vitales se toman. */
 export function ConfiguracionCuidado() {
   return (
-    <div className="molde-pila">
+    <div className="config-grilla">
       <TabServicios />
       <LaFirmaDelResponsableDePagos />
       <ElCalculoDeCandidatos />
@@ -51,19 +53,12 @@ function TabServicios() {
   const [nivelEditando, setNivelEditando] = useState(null);
   const [actualizandoId, setActualizandoId] = useState(null);
 
-  const [diasGeneracion, setDiasGeneracion] = useState('');
-  const [guardandoHorizonte, setGuardandoHorizonte] = useState(false);
-  const [horizonteGuardado, setHorizonteGuardado] = useState(false);
-
-  const [ausenciaActiva, setAusenciaActiva] = useState(true);
-  const [minutosTolerancia, setMinutosTolerancia] = useState('');
-  const [metrosTolerancia, setMetrosTolerancia] = useState('');
-  // Las dos decisiones del pase de guardia (pendiente #113). Viven en la misma fila que las de
-  // arriba y contestan la misma pregunta —cuándo cuenta que el Asistente llegó al domicilio—,
-  // así que se guardan con el mismo botón.
-  const [segundosCodigo, setSegundosCodigo] = useState('');
-  const [guardandoAusencia, setGuardandoAusencia] = useState(false);
-  const [ausenciaGuardada, setAusenciaGuardada] = useState(false);
+  const [diasGeneracion, setDiasGeneracion] = useState(null);
+  // La ausencia automática y el pase de guardia (pendiente #113) son la misma fila de la base y
+  // el servidor la pide entera: cada control manda las cuatro decisiones, con la suya cambiada.
+  // La copia vive en una referencia para que dos cambios seguidos no se pisen con un valor viejo.
+  const [ausencia, setAusencia] = useState(null);
+  const ausenciaGuardada = useRef(null);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -74,12 +69,16 @@ function TabServicios() {
         llamarApi('/turnos-guardia/horizonte-generacion'),
         llamarApi('/ausencia-automatica'),
       ]);
+      const deLaAusencia = {
+        activo: configuracion.activo,
+        minutos_tolerancia_checkin: configuracion.minutos_tolerancia_checkin,
+        metros_tolerancia_checkin: configuracion.metros_tolerancia_checkin,
+        segundos_codigo_en_pantalla: configuracion.segundos_codigo_en_pantalla,
+      };
       setNiveles(filas);
-      setDiasGeneracion(String(dias_generacion_series_turno_guardia));
-      setAusenciaActiva(configuracion.activo);
-      setMinutosTolerancia(String(configuracion.minutos_tolerancia_checkin));
-      setMetrosTolerancia(String(configuracion.metros_tolerancia_checkin));
-      setSegundosCodigo(String(configuracion.segundos_codigo_en_pantalla));
+      setDiasGeneracion(dias_generacion_series_turno_guardia);
+      ausenciaGuardada.current = deLaAusencia;
+      setAusencia(deLaAusencia);
       setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
@@ -91,43 +90,17 @@ function TabServicios() {
     recargar();
   }, [recargar]);
 
-  async function guardarHorizonte() {
-    setGuardandoHorizonte(true);
-    setError(null);
-    setHorizonteGuardado(false);
-    try {
-      await llamarApi('/turnos-guardia/horizonte-generacion', {
-        method: 'PATCH',
-        body: JSON.stringify({ dias: Number(diasGeneracion) }),
-      });
-      setHorizonteGuardado(true);
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardandoHorizonte(false);
-    }
+  async function guardarHorizonte(dias) {
+    await llamarApi('/turnos-guardia/horizonte-generacion', {
+      method: 'PATCH',
+      body: JSON.stringify({ dias }),
+    });
   }
 
-  async function guardarAusencia() {
-    setGuardandoAusencia(true);
-    setError(null);
-    setAusenciaGuardada(false);
-    try {
-      await llamarApi('/ausencia-automatica', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          activo: ausenciaActiva,
-          minutos_tolerancia_checkin: Number(minutosTolerancia),
-          metros_tolerancia_checkin: Number(metrosTolerancia),
-          segundos_codigo_en_pantalla: Number(segundosCodigo),
-        }),
-      });
-      setAusenciaGuardada(true);
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardandoAusencia(false);
-    }
+  async function guardarAusencia(cambio) {
+    const cuerpo = { ...ausenciaGuardada.current, ...cambio };
+    await llamarApi('/ausencia-automatica', { method: 'PATCH', body: JSON.stringify(cuerpo) });
+    ausenciaGuardada.current = cuerpo;
   }
 
   async function borrar(fila) {
@@ -145,83 +118,71 @@ function TabServicios() {
 
   return (
     <>
-      <section className="panel-tarjeta">
-        <div className="panel-tarjeta-titulo">
-          <h2>{t.configuracion.servicios_horizonte_titulo}</h2>
-        </div>
-        {estado === 'listo' && error && <Alert variant="error">{error}</Alert>}
-        {horizonteGuardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
-        <div className="molde-formgrid">
-          <FormField
-            label={t.configuracion.servicios_horizonte_dias}
-            name="dias_generacion"
-            type="number"
-            value={diasGeneracion}
-            onChange={(e) => { setDiasGeneracion(e.target.value); setHorizonteGuardado(false); }}
+      <section className="config-tarjeta">
+        <h2>{t.configuracion.servicios_horizonte_titulo}</h2>
+        <EstadoLista estado={estado} error={error} recargar={recargar}>
+          <Numero
+            etiqueta={t.configuracion.servicios_horizonte_dias}
+            nombre="dias_de_generacion"
+            minimo={1}
+            valor={diasGeneracion}
+            guardar={guardarHorizonte}
           />
-        </div>
-        <div className="molde-acciones">
-          <Button onClick={guardarHorizonte} disabled={guardandoHorizonte || !diasGeneracion}>
-            {guardandoHorizonte ? t.comun.guardando : t.comun.guardar}
-          </Button>
-        </div>
+        </EstadoLista>
       </section>
 
-      <section className="panel-tarjeta">
-        <div className="panel-tarjeta-titulo">
-          <h2>{t.configuracion.servicios_ausencia_titulo}</h2>
-        </div>
-        {ausenciaGuardada && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
-        <div className="molde-formgrid">
-          <div className="molde-ancho">
-            <FormField label={t.configuracion.servicios_ausencia_activa} name="ausencia_activa" type="checkbox" checked={ausenciaActiva} onChange={(e) => { setAusenciaActiva(e.target.checked); setAusenciaGuardada(false); }} />
-          </div>
-          <FormField
-            label={t.configuracion.servicios_ausencia_minutos}
-            name="minutos_tolerancia_checkin"
-            type="number"
-            value={minutosTolerancia}
-            onChange={(e) => { setMinutosTolerancia(e.target.value); setAusenciaGuardada(false); }}
-          />
-          <FormField
-            label={t.configuracion.servicios_ausencia_metros}
-            name="metros_tolerancia_checkin"
-            type="number"
-            value={metrosTolerancia}
-            onChange={(e) => { setMetrosTolerancia(e.target.value); setAusenciaGuardada(false); }}
-          />
-          {/* El pase de guardia (pendiente #113). Va en la misma tarjeta y con el mismo botón
-              porque es la misma fila de la base y la misma pregunta: qué cuenta como haber
-              llegado al domicilio. Dos botones harían creer que una decisión se puede guardar
-              sin la otra. */}
-          <div className="molde-ancho">
-            <h3>{t.configuracion.servicios_pase_titulo}</h3>
-          </div>
-          <FormField
-            label={t.configuracion.servicios_pase_segundos}
-            name="segundos_codigo_en_pantalla"
-            type="number"
-            value={segundosCodigo}
-            onChange={(e) => { setSegundosCodigo(e.target.value); setAusenciaGuardada(false); }}
-          />
-        </div>
-        <div className="molde-acciones">
-          <Button
-            onClick={guardarAusencia}
-            disabled={guardandoAusencia || !minutosTolerancia || !metrosTolerancia || !segundosCodigo}
-          >
-            {guardandoAusencia ? t.comun.guardando : t.comun.guardar}
-          </Button>
-        </div>
+      <section className="config-tarjeta">
+        <h2>{t.configuracion.servicios_ausencia_titulo}</h2>
+        <EstadoLista estado={estado} error={error} recargar={recargar}>
+          {ausencia && (
+            <>
+              <Interruptor
+                etiqueta={t.configuracion.servicios_ausencia_activa}
+                valor={ausencia.activo}
+                guardar={(activo) => guardarAusencia({ activo })}
+              />
+              <Paso
+                etiqueta={t.configuracion.servicios_ausencia_minutos}
+                valor={ausencia.minutos_tolerancia_checkin}
+                minimo={1}
+                guardar={(minutos) => guardarAusencia({ minutos_tolerancia_checkin: minutos })}
+              />
+              <Numero
+                etiqueta={t.configuracion.servicios_ausencia_metros}
+                nombre="metros_tolerancia_checkin"
+                minimo={1}
+                valor={ausencia.metros_tolerancia_checkin}
+                guardar={(metros) => guardarAusencia({ metros_tolerancia_checkin: metros })}
+              />
+            </>
+          )}
+        </EstadoLista>
       </section>
 
-      <section className="panel-tarjeta">
-        <div className="panel-tarjeta-titulo">
+      {/* El pase de guardia (pendiente #113) es otra pregunta para quien configura, aunque se
+          guarde en la misma fila que la ausencia automática: por eso va en su propia tarjeta. */}
+      <section className="config-tarjeta">
+        <h2>{t.configuracion.servicios_pase_titulo}</h2>
+        <EstadoLista estado={estado} error={error} recargar={recargar}>
+          {ausencia && (
+            <Numero
+              etiqueta={t.configuracion.servicios_pase_segundos}
+              nombre="segundos_codigo_en_pantalla"
+              minimo={1}
+              valor={ausencia.segundos_codigo_en_pantalla}
+              guardar={(segundos) => guardarAusencia({ segundos_codigo_en_pantalla: segundos })}
+            />
+          )}
+        </EstadoLista>
+      </section>
+
+      <section className="config-tarjeta config-ancho">
+        <div className="config-titulo-con-accion">
           <h2>{t.configuracion.servicios_escalada_titulo}</h2>
           {/* El atraso que rige hoy (pendiente #101) se muestra porque el número se usa aunque
               no haya ningún nivel cargado. Sale de `minutosDeDemoraTolerados`, la misma función
               que usa el backend, así que la pantalla no puede decir uno y el sistema usar otro. */}
-          <div className="cuidado-titulo-derecha">
+          <div className="config-acciones-en-fila">
             <span className="panel-mini">
               {minutosDeDemoraTolerados(niveles) === 1
                 ? t.configuracion.escalada_demora_en_uso_uno
@@ -230,6 +191,7 @@ function TabServicios() {
             <Button onClick={() => setCreandoNuevo(true)}>{t.configuracion.escalada_nuevo_nivel}</Button>
           </div>
         </div>
+        {estado === 'listo' && error && <Alert variant="error">{error}</Alert>}
         <EstadoLista estado={estado} error={error} vacio={estado === 'listo' && niveles.length === 0} recargar={recargar} mensajeVacio={t.configuracion.escalada_vacio}>
           <table className="panel-tabla">
             <thead>
@@ -252,7 +214,7 @@ function TabServicios() {
                     {/* Cada botón dice a qué nivel se refiere: fuera del renglón, «Editar» solo
                         no dice nada, y esta tabla se lee con lector de pantalla igual que las
                         demás del Panel. */}
-                    <div className="cuidado-acciones-fila">
+                    <div className="config-acciones-en-fila">
                       <Button
                         variant="secondary"
                         onClick={() => setNivelEditando(n)}
@@ -346,14 +308,12 @@ function TabServiciosMotivosCierre() {
     recargar();
   }, [recargar]);
 
+  // El interruptor de la fila avisa «Cambio guardado.» o deja el error a su pie.
   async function cambiar(fila, cambios) {
     setActualizandoId(fila.id);
-    setError(null);
     try {
       await llamarApi(`/motivos-cierre-servicio/${fila.id}`, { method: 'PATCH', body: JSON.stringify(cambios) });
       recargar();
-    } catch (err) {
-      setError(mensajeDeError(err, t));
     } finally {
       setActualizandoId(null);
     }
@@ -393,8 +353,8 @@ function TabServiciosMotivosCierre() {
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
+    <section className="config-tarjeta config-ancho">
+      <div className="config-titulo-con-accion">
         <h2>{t.configuracion.motivos_cierre_titulo}</h2>
         <Button onClick={() => setCreandoNuevo(true)}>{t.configuracion.motivos_cierre_nuevo}</Button>
       </div>
@@ -428,25 +388,23 @@ function TabServiciosMotivosCierre() {
                       : t.configuracion.motivos_cierre_origen_prestadora}
                   </td>
                   <td>
-                    <input
-                      type="checkbox"
-                      checked={m.pide_detalle}
-                      onChange={() => cambiar(m, { pide_detalle: !m.pide_detalle })}
-                      disabled={actualizandoId === m.id}
-                      aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.motivos_cierre_col_pide_detalle, nombre })}
+                    <InterruptorDeFila
+                      valor={m.pide_detalle}
+                      guardar={(pideDetalle) => cambiar(m, { pide_detalle: pideDetalle })}
+                      deshabilitado={actualizandoId === m.id}
+                      etiqueta={con(t.comun.campo_de_fila, { campo: t.configuracion.motivos_cierre_col_pide_detalle, nombre })}
                     />
                   </td>
                   <td>
-                    <input
-                      type="checkbox"
-                      checked={m.activo}
-                      onChange={() => cambiar(m, { activo: !m.activo })}
-                      disabled={actualizandoId === m.id}
-                      aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.documentos_tipos_col_activo, nombre })}
+                    <InterruptorDeFila
+                      valor={m.activo}
+                      guardar={(activo) => cambiar(m, { activo })}
+                      deshabilitado={actualizandoId === m.id}
+                      etiqueta={con(t.comun.campo_de_fila, { campo: t.configuracion.documentos_tipos_col_activo, nombre })}
                     />
                   </td>
                   <td>
-                    <div className="cuidado-acciones-fila">
+                    <div className="config-acciones-en-fila">
                       <Button variant="secondary" onClick={() => borrar(m)} disabled={actualizandoId === m.id}>
                         {t.comun.borrar}
                       </Button>
@@ -516,6 +474,7 @@ function TabServiciosMotivosAvisoPrevio() {
     recargar();
   }, [recargar]);
 
+  // El interruptor de la fila avisa «Cambio guardado.» o deja el error a su pie.
   async function toggleActivo(fila) {
     setActualizandoId(fila.id);
     try {
@@ -524,8 +483,6 @@ function TabServiciosMotivosAvisoPrevio() {
         body: JSON.stringify({ nombre: fila.nombre, activo: !fila.activo }),
       });
       recargar();
-    } catch (err) {
-      setError(mensajeDeError(err, t));
     } finally {
       setActualizandoId(null);
     }
@@ -547,12 +504,12 @@ function TabServiciosMotivosAvisoPrevio() {
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
+    <section className="config-tarjeta config-ancho">
+      <div className="config-titulo-con-accion">
         <h2>{t.configuracion.motivos_aviso_previo_titulo}</h2>
         <Button onClick={() => setCreandoNuevo(true)}>{t.configuracion.motivos_aviso_previo_nuevo}</Button>
       </div>
-      {error && <Alert variant="error">{error}</Alert>}
+      {estado === 'listo' && error && <Alert variant="error">{error}</Alert>}
       <EstadoLista estado={estado} error={error} vacio={estado === 'listo' && motivos.length === 0} recargar={recargar}>
         <table className="panel-tabla">
           <thead>
@@ -566,12 +523,11 @@ function TabServiciosMotivosAvisoPrevio() {
               <tr key={m.id}>
                 <td>{m.nombre}</td>
                 <td>
-                  <input
-                    type="checkbox"
-                    checked={m.activo}
-                    onChange={() => toggleActivo(m)}
-                    disabled={actualizandoId === m.id}
-                    aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.documentos_tipos_col_activo, nombre: m.nombre })}
+                  <InterruptorDeFila
+                    valor={m.activo}
+                    guardar={() => toggleActivo(m)}
+                    deshabilitado={actualizandoId === m.id}
+                    etiqueta={con(t.comun.campo_de_fila, { campo: t.configuracion.documentos_tipos_col_activo, nombre: m.nombre })}
                   />
                 </td>
               </tr>
@@ -638,6 +594,7 @@ function TabServiciosPersonalEmergencia() {
     recargar();
   }, [recargar]);
 
+  // El interruptor de la fila avisa «Cambio guardado.» o deja el error a su pie.
   async function toggleActivo(fila) {
     setActualizandoId(fila.id);
     try {
@@ -646,8 +603,6 @@ function TabServiciosPersonalEmergencia() {
         body: JSON.stringify({ activo: !fila.activo }),
       });
       recargar();
-    } catch (err) {
-      setError(mensajeDeError(err, t));
     } finally {
       setActualizandoId(null);
     }
@@ -667,8 +622,8 @@ function TabServiciosPersonalEmergencia() {
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
+    <section className="config-tarjeta config-ancho">
+      <div className="config-titulo-con-accion">
         <h2>{t.configuracion.personal_emergencia_titulo}</h2>
         <Button onClick={() => setCreandoNuevo(true)}>{t.configuracion.personal_emergencia_nuevo}</Button>
       </div>
@@ -695,19 +650,18 @@ function TabServiciosPersonalEmergencia() {
                 <td>{fila.asistentes?.nombre || '—'}</td>
                 <td>{t.configuracion[`personal_emergencia_tipo_${fila.tipo}`]}</td>
                 <td>
-                  <input
-                    type="checkbox"
-                    checked={fila.activo}
-                    onChange={() => toggleActivo(fila)}
-                    disabled={actualizandoId === fila.id}
-                    aria-label={con(t.comun.campo_de_fila, {
+                  <InterruptorDeFila
+                    valor={fila.activo}
+                    guardar={() => toggleActivo(fila)}
+                    deshabilitado={actualizandoId === fila.id}
+                    etiqueta={con(t.comun.campo_de_fila, {
                       campo: t.configuracion.documentos_tipos_col_activo,
                       nombre: fila.asistentes?.nombre || t.configuracion[`personal_emergencia_tipo_${fila.tipo}`],
                     })}
                   />
                 </td>
                 <td>
-                  <div className="cuidado-acciones-fila">
+                  <div className="config-acciones-en-fila">
                     <Button variant="secondary" onClick={() => borrar(fila)} disabled={actualizandoId === fila.id}>{t.comun.borrar}</Button>
                   </div>
                 </td>
@@ -902,7 +856,10 @@ function TabVitales() {
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
   const [guardandoSigno, setGuardandoSigno] = useState(null);
+  const [erroresPorSigno, setErroresPorSigno] = useState({});
   const [editandoAutorizacion, setEditandoAutorizacion] = useState(false);
+  // Lo último que quedó guardado de cada signo: salir del casillero sin cambiar nada no manda nada.
+  const guardados = useRef({});
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -918,6 +875,9 @@ function TabVitales() {
       setEstado('error');
       return;
     }
+    guardados.current = Object.fromEntries(
+      (data ?? []).map((f) => [f.signo, { valor_min: String(f.valor_min), valor_max: String(f.valor_max) }]),
+    );
     setRangos(data ?? []);
     setEstado('listo');
   }, [prestadoraId, t]);
@@ -930,9 +890,12 @@ function TabVitales() {
     setRangos((filas) => filas.map((f) => (f.signo === signo ? { ...f, [campo]: valor } : f)));
   }
 
-  async function guardar(fila) {
+  async function guardarAlSalir(fila) {
+    const anterior = guardados.current[fila.signo];
+    const actual = { valor_min: String(fila.valor_min), valor_max: String(fila.valor_max) };
+    if (anterior && anterior.valor_min === actual.valor_min && anterior.valor_max === actual.valor_max) return;
     setGuardandoSigno(fila.signo);
-    setError(null);
+    setErroresPorSigno((e) => ({ ...e, [fila.signo]: null }));
     const { error: errorUpdate } = await informacionDeSalud
       .from('rangos_referencia_vitales')
       .update({
@@ -943,21 +906,25 @@ function TabVitales() {
       .eq('id', fila.id);
     setGuardandoSigno(null);
     if (errorUpdate) {
-      setError(mensajeDeError(errorUpdate, t));
+      setErroresPorSigno((e) => ({ ...e, [fila.signo]: mensajeDeError(errorUpdate, t) || t.configuracion.interruptor_no_guardado }));
       return;
     }
-    recargar();
+    guardados.current[fila.signo] = actual;
+    avisar(t.configuracion.interruptor_guardado);
+  }
+
+  function alPresionarTecla(e) {
+    if (e.key === 'Enter') e.currentTarget.blur();
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
+    <section className="config-tarjeta config-ancho">
+      <div className="config-titulo-con-accion">
         <h2>{t.configuracion.vitales_titulo}</h2>
         <Button variant="secondary" onClick={() => setEditandoAutorizacion(true)}>
           {t.vitales_autorizacion.autorizacion}
         </Button>
       </div>
-      {estado === 'listo' && error && <Alert variant="error">{error}</Alert>}
       <EstadoLista estado={estado} error={error} vacio={estado === 'listo' && rangos.length === 0} recargar={recargar}>
         <table className="panel-tabla">
           <thead>
@@ -966,27 +933,33 @@ function TabVitales() {
               <th>{t.configuracion.vitales_col_min}</th>
               <th>{t.configuracion.vitales_col_max}</th>
               <th>{t.configuracion.vitales_col_unidad}</th>
-              <th></th>
             </tr>
           </thead>
           <tbody>
             {rangos.map((fila) => {
               /* El nombre del signo se resuelve una sola vez porque lo usan la celda visible y
-                 los cuatro campos, que fuera del renglón se leerían como "Mínimo" a secas. */
+                 los dos campos, que fuera del renglón se leerían como "Mínimo" a secas. */
               const nombreSigno = t.configuracion[`vitales_signo_${fila.signo}`];
+              const errorDelSigno = erroresPorSigno[fila.signo];
+              const idError = `vitales-error-${fila.signo}`;
+              const comunes = {
+                type: 'number',
+                step: '0.1',
+                disabled: guardandoSigno === fila.signo,
+                onBlur: () => guardarAlSalir(fila),
+                onKeyDown: alPresionarTecla,
+                'aria-invalid': errorDelSigno ? 'true' : undefined,
+                'aria-describedby': errorDelSigno ? idError : undefined,
+              };
               return (
                 <tr key={fila.signo}>
-                  <td>{nombreSigno}</td>
-                  <td><input type="number" step="0.1" value={fila.valor_min} onChange={(e) => set(fila.signo, 'valor_min', e.target.value)} aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.vitales_col_min, nombre: nombreSigno })} /></td>
-                  <td><input type="number" step="0.1" value={fila.valor_max} onChange={(e) => set(fila.signo, 'valor_max', e.target.value)} aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.vitales_col_max, nombre: nombreSigno })} /></td>
-                  <td>{fila.unidad}</td>
                   <td>
-                    <div className="cuidado-acciones-fila">
-                      <Button variant="secondary" onClick={() => guardar(fila)} disabled={guardandoSigno === fila.signo}>
-                        {guardandoSigno === fila.signo ? t.comun.guardando : t.comun.guardar}
-                      </Button>
-                    </div>
+                    {nombreSigno}
+                    {errorDelSigno && <span className="form-error config-error-de-fila" id={idError} role="alert">{errorDelSigno}</span>}
                   </td>
+                  <td><input {...comunes} value={fila.valor_min} onChange={(e) => set(fila.signo, 'valor_min', e.target.value)} aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.vitales_col_min, nombre: nombreSigno })} /></td>
+                  <td><input {...comunes} value={fila.valor_max} onChange={(e) => set(fila.signo, 'valor_max', e.target.value)} aria-label={con(t.comun.campo_de_fila, { campo: t.configuracion.vitales_col_max, nombre: nombreSigno })} /></td>
+                  <td>{fila.unidad}</td>
                 </tr>
               );
             })}

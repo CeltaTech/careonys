@@ -25,11 +25,13 @@ import { con } from './textos';
  * @param {string | null} asistenteId  A quién se le asigna, o `null` para dejarlo sin asignar.
  * @param {object} t  Los textos del idioma en que está el Panel.
  * @param {string | null} motivoExcepcion  Por qué se asigna igual con documentos pendientes.
+ * @param {boolean} fueraDeLaSugerencia  Si se eligió a quien el sistema no sugirió. Queda anotado.
  * @returns {Promise<{ error: string | null, documentosPendientes: string[] | null }>}
  */
-export async function asignarTurnoGuardia(turnoGuardiaId, asistenteId, t = null, motivoExcepcion = null) {
+export async function asignarTurnoGuardia(turnoGuardiaId, asistenteId, t = null, motivoExcepcion = null, fueraDeLaSugerencia = false) {
   const cuerpo = { asistente_id: asistenteId ?? null };
   if (motivoExcepcion) cuerpo.motivo_excepcion = motivoExcepcion;
+  if (fueraDeLaSugerencia === true) cuerpo.fuera_de_la_sugerencia = true;
   try {
     await llamarApiPanel(`/turnos-guardia/${turnoGuardiaId}/asignar`, {
       method: 'POST',

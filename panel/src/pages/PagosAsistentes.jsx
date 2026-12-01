@@ -25,7 +25,8 @@ import { esAdminOSuperior } from '../lib/roles';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { AvisoEscalasProvisorias } from '../components/AvisoEscalasProvisorias';
 import { Alert } from '../components/ui/Alert';
-import { Cabecera } from '../components/ui/Cabecera';
+import { CabeceraDeFacturacionYPagos } from './CabeceraDeFacturacionYPagos';
+import { fechaVisible } from '../lib/fechaVisible';
 import { Button } from '../components/ui/Button';
 import { FormField } from '../components/ui/FormField';
 import { useModalAccesible } from '../hooks/useModalAccesible';
@@ -170,7 +171,7 @@ export function PagosAsistentes() {
 
   return (
     <div>
-      <Cabecera titulo={t.pagos_asistentes.titulo} />
+      <CabeceraDeFacturacionYPagos />
 
       <section className="panel-tarjeta tarjeta-desplazable">
         {tabsVisibles.length > 1 && (
@@ -642,7 +643,7 @@ function DetalleLiquidacion({ id, esAdmin, onCerrar, onCambio }) {
                   se toca. Ni el formulario de pago ni el botón de borrar existen para ella. */}
               {!pendiente && (
                 <p className="panel-explicacion">
-                  {t.pagos_asistentes.pagada_el.replace('{fecha}', liquidacion.fecha_pago ?? '—')}
+                  {t.pagos_asistentes.pagada_el.replace('{fecha}', fechaVisible(liquidacion.fecha_pago, locale))}
                   {liquidacion.forma_pago
                     ? ` · ${t.pagos_asistentes.pagar_forma}: ${
                         mediosDePago.textos[liquidacion.forma_pago] ?? liquidacion.forma_pago

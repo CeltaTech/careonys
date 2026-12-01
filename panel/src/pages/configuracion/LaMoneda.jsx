@@ -2,13 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../context/AuthContext';
 import { llamarApiConfiguracion as llamarApi } from '../../lib/apiConfiguracion';
-import { Button } from '../../components/ui/Button';
-import { FormField } from '../../components/ui/FormField';
-import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { nombreDeLaMoneda } from '../../lib/nombreDeLaMoneda';
-import '../../styles/molde-paginas.css';
+import { Desplegable } from './Interruptor';
 
 /* En qué moneda trabaja esta Prestadora.
    ==========================================================================
@@ -28,7 +25,9 @@ import '../../styles/molde-paginas.css';
    CÓMO SE ESCRIBE CADA OPCIÓN. El código de tres letras es lo que se guarda, y el nombre al
    lado lo pone el navegador en el idioma que esté elegido: no hay ninguna lista de nombres de
    monedas escrita a mano, que además habría que mantener en tres idiomas. Cómo se arma ese
-   texto vive en `lib/nombreDeLaMoneda.js`, el mismo que usan las demás pantallas. */
+   texto vive en `lib/nombreDeLaMoneda.js`, el mismo que usan las demás pantallas.
+
+   Se guarda al elegirla. */
 export function LaMoneda() {
   const { t, locale } = useLocale();
   const { refrescarUsuario } = useAuth();
@@ -36,8 +35,6 @@ export function LaMoneda() {
   const [monedas, setMonedas] = useState([]);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -57,35 +54,21 @@ export function LaMoneda() {
     recargar();
   }, [recargar]);
 
-  async function guardar() {
-    setGuardando(true);
-    setError(null);
-    setGuardado(false);
-    try {
-      const datos = await llamarApi('/moneda', {
-        method: 'PATCH',
-        body: JSON.stringify({ moneda }),
-      });
-      setMoneda(datos.moneda);
-      // La moneda viaja junto con el usuario, y de ahí la leen los importes que se muestran
-      // antes de guardarse. Sin este refresco, las proyecciones seguirían escritas en la moneda
-      // anterior hasta que alguien volviera a entrar.
-      await refrescarUsuario();
-      setGuardado(true);
-    } catch (err) {
-      setError(mensajeDeError(err, t, 'configuración de la moneda'));
-    } finally {
-      setGuardando(false);
-    }
+  async function guardar(nueva) {
+    const datos = await llamarApi('/moneda', {
+      method: 'PATCH',
+      body: JSON.stringify({ moneda: nueva }),
+    });
+    setMoneda(datos.moneda);
+    // La moneda viaja junto con el usuario, y de ahí la leen los importes que se muestran
+    // antes de guardarse. Sin este refresco, las proyecciones seguirían escritas en la moneda
+    // anterior hasta que alguien volviera a entrar.
+    await refrescarUsuario();
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.moneda_titulo}</h2>
-      </div>
-      {error && <Alert variant="error">{error}</Alert>}
-      {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
+    <section className="config-tarjeta">
+      <h2>{t.configuracion.moneda_titulo}</h2>
       <EstadoLista
         estado={estado}
         error={error}
@@ -93,31 +76,14 @@ export function LaMoneda() {
         mensajeVacio={t.configuracion.moneda_sin_catalogo}
         recargar={recargar}
       >
-        <>
-          <div className="molde-formgrid">
-            <FormField
-              label={t.configuracion.moneda_campo}
-              name="moneda"
-              type="select"
-              value={moneda}
-              onChange={(e) => {
-                setMoneda(e.target.value);
-                setGuardado(false);
-              }}
-            >
-              {monedas.map((codigo) => (
-                <option key={codigo} value={codigo}>
-                  {nombreDeLaMoneda(codigo, locale)}
-                </option>
-              ))}
-            </FormField>
-          </div>
-          <div className="molde-acciones">
-            <Button onClick={guardar} disabled={guardando || !moneda}>
-              {guardando ? t.comun.guardando : t.comun.guardar}
-            </Button>
-          </div>
-        </>
+        <Desplegable etiqueta={t.configuracion.moneda_campo} nombre="moneda" valor={moneda} guardar={guardar}>
+          {!moneda && <option value="" disabled />}
+          {monedas.map((codigo) => (
+            <option key={codigo} value={codigo}>
+              {nombreDeLaMoneda(codigo, locale)}
+            </option>
+          ))}
+        </Desplegable>
       </EstadoLista>
     </section>
   );

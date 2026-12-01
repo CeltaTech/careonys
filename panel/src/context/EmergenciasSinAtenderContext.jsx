@@ -49,7 +49,7 @@ export function EmergenciasSinAtenderProvider({ children }) {
     try {
       const { data, error: errorConsulta } = await informacionDeSalud
         .from('emergencias_turno_guardia')
-        .select('id, reportado_at, relevo_de_emergencia')
+        .select('id, reportado_at, relevo_de_emergencia, turno_guardia_id')
         .eq('prestadora_id', prestadoraId)
         .is('atendida_at', null)
         .order('reportado_at', { ascending: false });

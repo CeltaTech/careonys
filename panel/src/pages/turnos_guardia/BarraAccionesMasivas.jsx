@@ -1,15 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
-import { useNombreConDisponibilidad } from '../../hooks/useNombreConDisponibilidad';
 import { useConfirmarDestructivo } from '../../context/ConfirmacionContext';
 import { useMotivosDeResolucion } from '../../hooks/useMotivosDeResolucion';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { Button } from '../../components/ui/Button';
 import { Alert } from '../../components/ui/Alert';
 import { FormField } from '../../components/ui/FormField';
+import { ElegirAsistente } from '../../components/turnos_guardia/ElegirAsistente';
 import { hoyISO, sumarDias } from '../../lib/horarios';
 import { vistaPreviaDelHorarioCorrido } from '../../lib/accionesMasivasTurnosGuardia';
-import { estaEnElPadron } from '../../lib/candidatos';
 import { con } from '../../lib/textos';
 
 // La barra de acciones de a muchas.
@@ -47,9 +46,8 @@ const DIAS_POR_SEMANA = 7;
 const TABLA = 'turnos_guardia';
 const ESTADO_CANCELADA = 'cancelada';
 
-export function BarraAccionesMasivas({ seleccionadas = [], asistentes = [], onAplicar, onLimpiar }) {
+export function BarraAccionesMasivas({ seleccionadas = [], onAplicar, onLimpiar }) {
   const { t, locale } = useLocale();
-  const nombreConHorarios = useNombreConDisponibilidad();
   const confirmarDestructivo = useConfirmarDestructivo();
   const prestadoraId = usePrestadoraActual();
 
@@ -86,14 +84,10 @@ export function BarraAccionesMasivas({ seleccionadas = [], asistentes = [], onAp
   const textos = t.turnos_guardia.seleccion;
   const cantidad = seleccionadas.length;
 
-  /* A quién se le pueden pasar los turnos de guardia marcados: solo quien sigue en el Padrón.
-     `asistentes` llega con el Padrón entero porque la pantalla que lo carga usa esa misma lista
-     para ponerle el nombre a cada turno de guardia ya asignada de la grilla, y quien se fue tiene que
-     seguir apareciendo ahí. El filtro va entonces en la puerta que reparte trabajo nuevo, que es
-     esta, y usa `estaEnElPadron` en vez de repetir la condición: la regla vive escrita una sola
-     vez (regla 12 de CLAUDE.md §7). Acá pesa más que en el detalle de a una, porque un error
-     no asigna un turno de guardia a quien ya no trabaja: asigna cuarenta. */
-  const asistentesAsignables = useMemo(() => asistentes.filter(estaEnElPadron), [asistentes]);
+  /* A quién se le pueden pasar los turnos de guardia marcados: el mismo elegidor de Asistentes de
+     toda la página, que ofrece sólo a quien sigue en el Padrón y ordena por quién está libre en
+     todos los turnos marcados. */
+  const idsSeleccionadas = useMemo(() => seleccionadas.map((g) => g.id), [seleccionadas]);
 
   // El texto que dice sobre cuántos turnos de guardia cae la acción. Una acción masiva que no dice
   // sobre cuántas filas cae es una acción a ciegas.
@@ -226,22 +220,17 @@ export function BarraAccionesMasivas({ seleccionadas = [], asistentes = [], onAp
       {(accion || resultado) && (
         <div className="barra-masiva-detalle" aria-live="polite">
           {accion === 'reasignar' && (
-            <FormField
+            <ElegirAsistente
+              idsHuecos={idsSeleccionadas}
               label={textos.reasignar_a}
               name="masiva_asistente"
-              type="select"
               value={asistenteId}
-              onChange={(e) => {
+              onChange={(id) => {
                 setResultado(null);
-                setAsistenteId(e.target.value);
+                setAsistenteId(id);
               }}
               disabled={enCurso}
-            >
-              <option value="">{t.turnos_guardia.nuevo_turno_guardia.elegir}</option>
-              {asistentesAsignables.map((a) => (
-                <option key={a.id} value={a.id}>{nombreConHorarios(a)}</option>
-              ))}
-            </FormField>
+            />
           )}
 
           {accion === 'correr' && (

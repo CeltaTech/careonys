@@ -1,0 +1,444 @@
+/* Configuración con la apariencia de la maqueta v2: el título, las secciones, y adentro de cada
+   sección las tarjetas en grilla, cada opción en un renglón con la etiqueta a la izquierda y el
+   control a la derecha. Es el único archivo de estilos de Configuración. Sólo tokens. */
+
+/* La cáscara: título y secciones. */
+.config-cabecera {
+  margin-bottom: 16px;
+}
+
+.config-cabecera > h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  color: var(--texto-titulo);
+}
+
+.config-secciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--borde-card);
+}
+
+.config-seccion {
+  padding: 8px 12px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--texto-secundario);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.config-seccion:hover {
+  color: var(--texto-principal);
+}
+
+.config-seccion:focus-visible {
+  outline: 2px solid var(--accion);
+  outline-offset: 2px;
+  border-radius: var(--radio-control);
+}
+
+.config-seccion-activa {
+  color: var(--accion);
+  border-bottom-color: var(--accion);
+}
+
+/* La grilla de tarjetas. Lo ancho, como una tabla, ocupa la fila entera. */
+.config-grilla {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 13px;
+  align-items: start;
+}
+
+.config-grilla > .config-ancho {
+  grid-column: 1 / -1;
+}
+
+.config-tarjeta {
+  background: var(--superficie);
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-card);
+  box-shadow: var(--sombra-card);
+  padding: 15px 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.config-tarjeta > h2,
+.config-tarjeta > h3 {
+  font-family: var(--font-display);
+  color: var(--texto-titulo);
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+
+/* El título de una tarjeta con su botón a la derecha. */
+.config-tarjeta-cabecera,
+.config-titulo-con-accion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.config-tarjeta-cabecera h2,
+.config-tarjeta-cabecera h3,
+.config-titulo-con-accion > h2,
+.config-titulo-con-accion > h3 {
+  font-family: var(--font-display);
+  color: var(--texto-titulo);
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0;
+}
+
+/* Un subtítulo con su botón adentro de una tarjeta, separado de lo de arriba. */
+.config-subtitulo {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--borde-card);
+}
+
+h3.config-subtitulo {
+  font-family: var(--font-display);
+  color: var(--texto-titulo);
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 0;
+}
+
+/* El renglón de una opción. */
+.config-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--borde-suave);
+}
+
+.config-tarjeta > .config-fila:first-of-type,
+.config-tarjeta > h2 + .config-fila,
+.config-tarjeta > h3 + .config-fila {
+  border-top: 0;
+}
+
+.config-fila > :nth-child(2) {
+  justify-self: end;
+}
+
+.config-fila-etiqueta {
+  color: var(--texto-principal);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.config-fila-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+  color: var(--rojo-peligro-texto);
+}
+
+/* Un dato de estado debajo del renglón, como desde cuándo rige una elección. */
+.config-fila-dato {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+  color: var(--texto-secundario);
+}
+
+/* Lo que va debajo del renglón, a todo su ancho: la imagen de un logo, una lista. */
+.config-fila-completa {
+  grid-column: 1 / -1;
+}
+
+/* Un texto largo ocupa el renglón entero, debajo de su etiqueta. */
+.config-fila-ancha {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.config-fila-ancha > :nth-child(2) {
+  justify-self: stretch;
+}
+
+/* El casillero, el número y el desplegable de un renglón: a la derecha y de un ancho
+   razonable. */
+.config-campo {
+  font-family: var(--font-body);
+  font-size: 13px;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-control);
+  background: var(--superficie);
+  color: var(--texto-principal);
+  min-width: 0;
+  width: min(240px, 100%);
+  max-width: 100%;
+}
+
+select.config-campo {
+  width: auto;
+  max-width: min(240px, 100%);
+}
+
+.config-campo:focus {
+  outline: 2px solid var(--azul-medio);
+  outline-offset: 0;
+  border-color: var(--azul-medio);
+}
+
+.config-campo[aria-invalid='true'] {
+  border-color: var(--rojo-peligro-texto);
+}
+
+.config-campo:disabled {
+  opacity: 0.6;
+}
+
+.config-fila-ancha .config-campo {
+  width: 100%;
+  min-height: 140px;
+  resize: vertical;
+}
+
+/* El número con su unidad al lado. */
+.config-numero {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--texto-secundario);
+  font-size: 13px;
+}
+
+.config-numero input[type='number'] {
+  width: 88px;
+  text-align: right;
+}
+
+/* Un detalle apagado al lado del nombre de una opción, en el mismo renglón. */
+.config-detalle {
+  color: var(--texto-secundario);
+  font-size: 12px;
+}
+
+/* El interruptor. */
+.config-interruptor {
+  position: relative;
+  flex-shrink: 0;
+  width: 40px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: var(--superficie-hundida);
+  box-shadow: inset 0 0 0 1px var(--borde-card);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.config-interruptor-encendido {
+  background: var(--accion);
+  box-shadow: none;
+}
+
+.config-interruptor:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.config-interruptor:focus-visible {
+  outline: 2px solid var(--accion);
+  outline-offset: 2px;
+}
+
+.config-interruptor-perilla {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--superficie);
+  box-shadow: var(--sombra-card);
+  transition: transform 0.15s ease;
+}
+
+.config-interruptor-encendido .config-interruptor-perilla {
+  transform: translateX(18px);
+}
+
+/* El número con «−» y «+». */
+.config-paso {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-control);
+  overflow: hidden;
+}
+
+.config-paso button {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: var(--superficie-hundida);
+  color: var(--texto-principal);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.config-paso button:hover:not(:disabled) {
+  background: var(--superficie-hover);
+}
+
+.config-paso button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.config-paso-valor {
+  min-width: 56px;
+  text-align: center;
+  font-weight: 600;
+  color: var(--texto-principal);
+  font-size: 14px;
+}
+
+/* Las tablas de una tarjeta ancha y los botones. */
+.config-tarjeta .panel-tabla {
+  margin-top: 4px;
+}
+
+.config-acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 10px;
+  flex-wrap: wrap;
+}
+
+/* Botones dentro de un renglón, a la derecha, como el control de cualquier otra opción. */
+.config-acciones-en-fila {
+  display: inline-flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Una pregunta con varias respuestas en una tarjeta: la etiqueta arriba y las opciones en fila. */
+.config-opciones {
+  border: 0;
+  margin: 0;
+  padding: 10px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+.config-opciones > legend {
+  padding: 0;
+  margin-bottom: 6px;
+  width: 100%;
+}
+
+/* El error de un renglón de tabla, debajo del nombre del renglón. */
+.config-error-de-fila {
+  display: block;
+}
+
+/* Los lugares de cada zona, uno debajo del otro adentro de la misma tarjeta. */
+.config-zona-lugares {
+  padding: 10px 0;
+  border-top: 1px solid var(--borde-card);
+}
+
+.config-zona-lugares:first-of-type {
+  border-top: 0;
+}
+
+.config-zona-lugares > h3 {
+  font-size: 14px;
+  color: var(--texto-titulo);
+  margin: 0 0 8px;
+}
+
+/* Avisos: un bloque por aviso, en grilla, cada uno con sus renglones de opción. */
+.avisos-eventos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 12px;
+}
+
+.avisos-evento {
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-card);
+  padding: 12px 14px;
+  min-width: 0;
+}
+
+.avisos-evento > h3 {
+  font-size: 14px;
+  color: var(--texto-titulo);
+  margin: 0 0 4px;
+}
+
+.avisos-evento > h3 + .config-fila {
+  border-top: 0;
+}
+
+.avisos-bloque {
+  border-top: 1px solid var(--borde-card);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+
+.avisos-subtitulo {
+  font-size: 12px;
+  font-weight: 700;
+  margin: 4px 0 8px;
+}
+
+/* Una tabla más ancha que la tarjeta se desplaza adentro de ella. */
+.avisos-desborde {
+  overflow-x: auto;
+}
+
+.avisos-desborde .panel-tabla input[type='text'],
+.avisos-desborde .panel-tabla select,
+.panel-tramo input {
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-control);
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  background: var(--superficie);
+  color: var(--texto-principal);
+}
+
+.avisos-desborde .panel-tabla input[type='text'],
+.avisos-desborde .panel-tabla select {
+  min-width: 160px;
+}
+
+.panel-tramo input {
+  width: 90px;
+  font-size: 14px;
+}

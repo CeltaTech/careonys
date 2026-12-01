@@ -8,7 +8,7 @@
 
    Está partido en dos mitades, y la división importa:
 
-   1. LA MARCA. Los cinco colores del producto. Son los mismos siempre, de día y de noche,
+   1. LA MARCA. Los colores del producto. Son los mismos siempre, de día y de noche,
       porque son la identidad del producto.
 
    2. LOS TOKENS. "Token" acá quiere decir: un nombre que dice PARA QUÉ SIRVE el color, no
@@ -32,40 +32,59 @@
 
 :root {
   /* ================= 1. LA MARCA ================= */
-  --azul-oscuro: oklch(0.274 0.074 252);
-  --azul-medio: oklch(0.566 0.161 253);
-  --verde-exito: oklch(0.618 0.112 176);
+  --azul-oscuro: oklch(0.281 0.074 251);
+  --azul-medio: oklch(0.467 0.129 252);
+  --verde-exito: oklch(0.568 0.102 179);
   --naranja-alerta: oklch(0.755 0.156 82);
-  --rojo-peligro: oklch(0.625 0.189 24);
+  --rojo-peligro: oklch(0.589 0.196 26);
   --violeta: oklch(0.562 0.167 298);
 
-  /* La acción principal de cada pantalla es verde, y el contador de la barra de arriba, petróleo. */
-  --accion: oklch(0.618 0.112 176);
-  --accion-hover: oklch(0.523 0.093 180);
-  --contador: oklch(0.549 0.089 205);
+  /* La acción principal de cada pantalla es el azul de la marca. El contador de la barra de arriba
+     y el del menú son neutros: un número que espera no es una falla. */
+  --accion: oklch(0.467 0.129 252);
+  --accion-hover: oklch(0.407 0.114 253);
+  --contador: oklch(0.436 0.06 254);
 
   /* ================= 2. LOS TOKENS ================= */
-  --fondo-app: oklch(0.981 0.005 258);
+  --fondo-app: oklch(0.972 0.005 258);
   --superficie: oklch(1 0 0);
-  --superficie-hundida: oklch(0.984 0.003 248);
-  --superficie-hover: oklch(0.962 0.009 248);
-  --borde-card: oklch(0.922 0.013 252);
-  --sombra-card: 0 2px 9px oklch(0.27 0.06 252 / 0.055);
-  --velo-modal: oklch(0.24 0.05 259 / 0.5);
+  --superficie-hundida: oklch(0.981 0.005 258);
+  --superficie-hover: oklch(0.957 0.008 254);
+  --borde-card: oklch(0.932 0.011 257);
+  --borde-suave: oklch(0.957 0.008 254);
+  --sombra-card: 0 1px 2px oklch(0.25 0.034 265 / 0.04);
+  --sombra-ventana: 0 18px 48px oklch(0.22 0.04 255 / 0.24);
+  --velo-modal: oklch(0.22 0.04 255 / 0.42);
 
-  --texto-principal: oklch(0.239 0.047 259);
-  --texto-secundario: oklch(0.597 0.044 261);
-  --texto-titulo: oklch(0.239 0.047 259);
+  --texto-principal: oklch(0.253 0.034 265);
+  --texto-secundario: oklch(0.52 0.043 258);
+  --texto-titulo: oklch(0.253 0.034 265);
+  --texto-etiqueta: oklch(0.436 0.06 254);
 
-  --barra-fondo: oklch(0.257 0.069 251);
-  --barra-fondo-abajo: oklch(0.294 0.081 252);
-  --barra-marca: oklch(0.238 0.065 253);
-  --barra-activo: oklch(0.472 0.126 252);
-  --barra-texto: oklch(1 0 0 / 0.86);
-  --barra-texto-activo: oklch(1 0 0);
-  --barra-texto-tenue: oklch(1 0 0 / 0.42);
-  --barra-hover: oklch(1 0 0 / 0.08);
-  --barra-borde: oklch(1 0 0 / 0.09);
+  --barra-fondo: oklch(1 0 0);
+  --barra-fondo-abajo: oklch(1 0 0);
+  --barra-marca: oklch(0.29 0.068 253);
+  --barra-activo: oklch(0.955 0.013 252);
+  --barra-texto: oklch(0.463 0.041 256);
+  --barra-texto-activo: oklch(0.29 0.068 253);
+  --barra-texto-tenue: oklch(0.52 0.043 258);
+  --barra-hover: oklch(0.972 0.005 258);
+  --barra-borde: oklch(0.932 0.011 257);
+  --barra-campo: oklch(0.981 0.005 258);
+
+  --avatar-fondo: oklch(0.953 0.011 252);
+  --avatar-texto: oklch(0.436 0.06 254);
+
+  --contador-neutro-fondo: oklch(0.932 0.011 257);
+  --contador-neutro-texto: oklch(0.436 0.06 254);
+
+  --turno-sin-cubrir-borde: oklch(0.589 0.196 26);
+  --turno-sin-cubrir-fondo: oklch(0.942 0.023 18);
+  --turno-sin-cubrir-texto: oklch(0.427 0.146 26);
+
+  --ingreso-fondo: oklch(0.281 0.074 251);
+  --ingreso-texto: oklch(1 0 0);
+  --ingreso-texto-tenue: oklch(1 0 0 / 0.62);
 
   --azul-medio-texto: oklch(0.52 0.161 253);
   --verde-exito-texto: oklch(0.523 0.093 180);
@@ -88,14 +107,14 @@
   --fondo-alt: var(--superficie-hundida);
   --texto-sobre-color: oklch(1 0 0);
 
-  --radio-card: 11px;
-  --radio-control: 7px;
+  --radio-card: 12px;
+  --radio-control: 8px;
 
   --densidad-fila-y: 0.7rem;
   --densidad-fila-texto: 0.8125rem;
 
-  --font-display: 'Inter', 'Segoe UI', sans-serif;
-  --font-body: 'Inter', 'Segoe UI', sans-serif;
+  --font-display: 'Public Sans', system-ui, 'Segoe UI', sans-serif;
+  --font-body: 'Public Sans', system-ui, 'Segoe UI', sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -105,22 +124,40 @@
     --superficie-hundida: oklch(0.245 0.032 255);
     --superficie-hover: oklch(0.27 0.034 255);
     --borde-card: oklch(0.32 0.03 255);
-    --sombra-card: 0 2px 9px oklch(0 0 0 / 0.35);
+    --borde-suave: oklch(0.28 0.03 255);
+    --sombra-card: 0 1px 2px oklch(0 0 0 / 0.3);
+    --sombra-ventana: 0 18px 48px oklch(0 0 0 / 0.5);
     --velo-modal: oklch(0.1 0.02 255 / 0.65);
 
     --texto-principal: oklch(0.94 0.01 255);
     --texto-secundario: oklch(0.72 0.03 258);
     --texto-titulo: oklch(0.96 0.01 255);
+    --texto-etiqueta: oklch(0.82 0.03 255);
 
-    --barra-fondo: oklch(0.17 0.04 253);
-    --barra-fondo-abajo: oklch(0.2 0.05 253);
-    --barra-marca: oklch(0.15 0.035 253);
-    --barra-activo: oklch(0.42 0.11 252);
-    --barra-texto: oklch(1 0 0 / 0.8);
-    --barra-texto-activo: oklch(1 0 0);
-    --barra-texto-tenue: oklch(1 0 0 / 0.4);
-    --barra-hover: oklch(1 0 0 / 0.08);
-    --barra-borde: oklch(1 0 0 / 0.08);
+    --barra-fondo: oklch(0.2 0.03 255);
+    --barra-fondo-abajo: oklch(0.2 0.03 255);
+    --barra-marca: oklch(0.96 0.01 255);
+    --barra-activo: oklch(0.3 0.06 253);
+    --barra-texto: oklch(0.8 0.02 258);
+    --barra-texto-activo: oklch(0.97 0.01 255);
+    --barra-texto-tenue: oklch(0.68 0.03 258);
+    --barra-hover: oklch(0.26 0.032 255);
+    --barra-borde: oklch(0.3 0.03 255);
+    --barra-campo: oklch(0.245 0.032 255);
+
+    --avatar-fondo: oklch(0.3 0.04 253);
+    --avatar-texto: oklch(0.86 0.04 253);
+
+    --contador-neutro-fondo: oklch(0.32 0.03 255);
+    --contador-neutro-texto: oklch(0.88 0.02 255);
+
+    --turno-sin-cubrir-borde: oklch(0.68 0.17 26);
+    --turno-sin-cubrir-fondo: oklch(0.589 0.196 26 / 0.18);
+    --turno-sin-cubrir-texto: oklch(0.8 0.12 24);
+
+    --ingreso-fondo: oklch(0.2 0.05 251);
+    --ingreso-texto: oklch(0.97 0.01 255);
+    --ingreso-texto-tenue: oklch(0.97 0.01 255 / 0.62);
 
     --azul-medio-texto: oklch(0.76 0.12 253);
     --verde-exito-texto: oklch(0.76 0.1 176);
@@ -139,31 +176,49 @@
     --tono-violeta-texto: oklch(0.8 0.12 298);
     --tono-neutro-fondo: oklch(0.3 0.025 255);
     --tono-neutro-texto: oklch(0.8 0.02 258);
-}
+  }
 }
 
 :root[data-tema='claro'] {
-  --fondo-app: oklch(0.981 0.005 258);
+  --fondo-app: oklch(0.972 0.005 258);
   --superficie: oklch(1 0 0);
-  --superficie-hundida: oklch(0.984 0.003 248);
-  --superficie-hover: oklch(0.962 0.009 248);
-  --borde-card: oklch(0.922 0.013 252);
-  --sombra-card: 0 2px 9px oklch(0.27 0.06 252 / 0.055);
-  --velo-modal: oklch(0.24 0.05 259 / 0.5);
+  --superficie-hundida: oklch(0.981 0.005 258);
+  --superficie-hover: oklch(0.957 0.008 254);
+  --borde-card: oklch(0.932 0.011 257);
+  --borde-suave: oklch(0.957 0.008 254);
+  --sombra-card: 0 1px 2px oklch(0.25 0.034 265 / 0.04);
+  --sombra-ventana: 0 18px 48px oklch(0.22 0.04 255 / 0.24);
+  --velo-modal: oklch(0.22 0.04 255 / 0.42);
 
-  --texto-principal: oklch(0.239 0.047 259);
-  --texto-secundario: oklch(0.597 0.044 261);
-  --texto-titulo: oklch(0.239 0.047 259);
+  --texto-principal: oklch(0.253 0.034 265);
+  --texto-secundario: oklch(0.52 0.043 258);
+  --texto-titulo: oklch(0.253 0.034 265);
+  --texto-etiqueta: oklch(0.436 0.06 254);
 
-  --barra-fondo: oklch(0.257 0.069 251);
-  --barra-fondo-abajo: oklch(0.294 0.081 252);
-  --barra-marca: oklch(0.238 0.065 253);
-  --barra-activo: oklch(0.472 0.126 252);
-  --barra-texto: oklch(1 0 0 / 0.86);
-  --barra-texto-activo: oklch(1 0 0);
-  --barra-texto-tenue: oklch(1 0 0 / 0.42);
-  --barra-hover: oklch(1 0 0 / 0.08);
-  --barra-borde: oklch(1 0 0 / 0.09);
+  --barra-fondo: oklch(1 0 0);
+  --barra-fondo-abajo: oklch(1 0 0);
+  --barra-marca: oklch(0.29 0.068 253);
+  --barra-activo: oklch(0.955 0.013 252);
+  --barra-texto: oklch(0.463 0.041 256);
+  --barra-texto-activo: oklch(0.29 0.068 253);
+  --barra-texto-tenue: oklch(0.52 0.043 258);
+  --barra-hover: oklch(0.972 0.005 258);
+  --barra-borde: oklch(0.932 0.011 257);
+  --barra-campo: oklch(0.981 0.005 258);
+
+  --avatar-fondo: oklch(0.953 0.011 252);
+  --avatar-texto: oklch(0.436 0.06 254);
+
+  --contador-neutro-fondo: oklch(0.932 0.011 257);
+  --contador-neutro-texto: oklch(0.436 0.06 254);
+
+  --turno-sin-cubrir-borde: oklch(0.589 0.196 26);
+  --turno-sin-cubrir-fondo: oklch(0.942 0.023 18);
+  --turno-sin-cubrir-texto: oklch(0.427 0.146 26);
+
+  --ingreso-fondo: oklch(0.281 0.074 251);
+  --ingreso-texto: oklch(1 0 0);
+  --ingreso-texto-tenue: oklch(1 0 0 / 0.62);
 
   --azul-medio-texto: oklch(0.52 0.161 253);
   --verde-exito-texto: oklch(0.523 0.093 180);
@@ -190,22 +245,40 @@
   --superficie-hundida: oklch(0.245 0.032 255);
   --superficie-hover: oklch(0.27 0.034 255);
   --borde-card: oklch(0.32 0.03 255);
-  --sombra-card: 0 2px 9px oklch(0 0 0 / 0.35);
+  --borde-suave: oklch(0.28 0.03 255);
+  --sombra-card: 0 1px 2px oklch(0 0 0 / 0.3);
+  --sombra-ventana: 0 18px 48px oklch(0 0 0 / 0.5);
   --velo-modal: oklch(0.1 0.02 255 / 0.65);
 
   --texto-principal: oklch(0.94 0.01 255);
   --texto-secundario: oklch(0.72 0.03 258);
   --texto-titulo: oklch(0.96 0.01 255);
+  --texto-etiqueta: oklch(0.82 0.03 255);
 
-  --barra-fondo: oklch(0.17 0.04 253);
-  --barra-fondo-abajo: oklch(0.2 0.05 253);
-  --barra-marca: oklch(0.15 0.035 253);
-  --barra-activo: oklch(0.42 0.11 252);
-  --barra-texto: oklch(1 0 0 / 0.8);
-  --barra-texto-activo: oklch(1 0 0);
-  --barra-texto-tenue: oklch(1 0 0 / 0.4);
-  --barra-hover: oklch(1 0 0 / 0.08);
-  --barra-borde: oklch(1 0 0 / 0.08);
+  --barra-fondo: oklch(0.2 0.03 255);
+  --barra-fondo-abajo: oklch(0.2 0.03 255);
+  --barra-marca: oklch(0.96 0.01 255);
+  --barra-activo: oklch(0.3 0.06 253);
+  --barra-texto: oklch(0.8 0.02 258);
+  --barra-texto-activo: oklch(0.97 0.01 255);
+  --barra-texto-tenue: oklch(0.68 0.03 258);
+  --barra-hover: oklch(0.26 0.032 255);
+  --barra-borde: oklch(0.3 0.03 255);
+  --barra-campo: oklch(0.245 0.032 255);
+
+  --avatar-fondo: oklch(0.3 0.04 253);
+  --avatar-texto: oklch(0.86 0.04 253);
+
+  --contador-neutro-fondo: oklch(0.32 0.03 255);
+  --contador-neutro-texto: oklch(0.88 0.02 255);
+
+  --turno-sin-cubrir-borde: oklch(0.68 0.17 26);
+  --turno-sin-cubrir-fondo: oklch(0.589 0.196 26 / 0.18);
+  --turno-sin-cubrir-texto: oklch(0.8 0.12 24);
+
+  --ingreso-fondo: oklch(0.2 0.05 251);
+  --ingreso-texto: oklch(0.97 0.01 255);
+  --ingreso-texto-tenue: oklch(0.97 0.01 255 / 0.62);
 
   --azul-medio-texto: oklch(0.76 0.12 253);
   --verde-exito-texto: oklch(0.76 0.1 176);

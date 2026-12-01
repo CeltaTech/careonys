@@ -199,9 +199,8 @@ El Panel muestra los dos estados nuevos en los tres idiomas. La función que ant
 contactos quedó sin uso y se guardó en el estante de código. Falta el botón de compra y el de baja
 en la aplicación del Cliente: son pantallas nuevas y quedaron en el plan como suyas.
 
-**Paso 64, la modalidad en el Panel.** Con una sola modalidad habilitada, Estado actual ya no
-muestra el recuadro «Servicios por modalidad», y las otras dos tarjetas ocupan el ancho. El Resumen
-ya lo hacía así. El motivo por el que un Asistente no puede tomar una guardia hoy no se ve en
+**Paso 64, la modalidad en el Panel.** Con una sola modalidad habilitada, Inicio no muestra el
+recuadro «Servicios por modalidad», y las otras tarjetas ocupan el ancho. El motivo por el que un Asistente no puede tomar una guardia hoy no se ve en
 ninguna pantalla, así que no hubo nada que cambiar ahí. Queda en el plan el nombre comercial de
 cada modalidad, que tiene que llegar desde CeltaTech: espera el paso del alta de una Prestadora.
 
@@ -328,6 +327,21 @@ usuario de demostración, y ese acceso lo tiene usted.
 No se corrieron las tres comprobaciones que entran con la contraseña de las Prestadoras de
 demostración, porque esa contraseña la tiene usted.
 
+**El rediseño del Panel, con la maqueta entera.** Arriba, en todas las páginas, una barra fija
+con las alarmas, los avisos y los mensajes sin leer, cada uno con su número; cada alarma se toma o
+se suelta ahí mismo, y el borde cambia de color según cuánto falta para que venza. Guardias quedó
+en una sola página con cinco vistas: la semana, la lista, la continuidad, las emergencias y la
+verificación; al tocar un turno se abre su panel a la derecha, con los candidatos ordenados y el
+motivo de cada uno, y la asignación hecha fuera de la sugerencia queda marcada en la base. Inicio
+muestra primero los pendientes de quien entra, por urgencia, y después diez renglones comparados
+con el mes anterior; cada número abre los casos. Servicios, Clientes y Asistentes tienen la lista a
+la izquierda y la ficha a la derecha, y recuerdan la vista elegida. El menú es plegable, con los
+nombres nuevos: Documentación a regularizar, Facturación y pagos y Plantillas. Salud del Paciente
+junta Reportes, Medicación y Estado del Paciente. Configuración quedó en un solo lugar, y cada
+interruptor se guarda al tocarlo. La pantalla de entrada usa un molde único. El selector de idioma
+muestra el nombre de cada idioma. Las direcciones viejas llevan a la página nueva. Lo que la
+maqueta muestra y la base no tiene no se construyó.
+
 ## Lo que le toca a usted
 
 - Lo que tiene contratado cada Prestadora y la región de cada país.
@@ -336,6 +350,7 @@ demostración, porque esa contraseña la tiene usted.
 - Revisar si las llaves de los dos depósitos de respaldo tienen permiso de borrar.
 - Autorizar las pantallas de seguridad de la cuenta en las dos aplicaciones.
 - Autorizar los botones de compra y de baja del acceso de Match en la aplicación del Cliente.
+- Decidir si las cuatro secciones de Match y su columna en el Directorio de Clientes se quitan.
 
 ## Los pasos que no se hicieron
 
@@ -350,7 +365,7 @@ que no saliera ninguna pantalla nueva:
 
 - Paso 35, sacar «Suplente» de la configuración del relevo.
 - Paso 40, los datos bancarios en la aplicación del Asistente.
-- Paso 141, el tablero con los once renglones y el Resumen del mes.
+- Paso 141, los tres gráficos de Inicio.
 - Paso 80, el Panel instalable en el teléfono.
 - Paso 160, cuántos correos mandó cada Prestadora contra el tope del proveedor de correo.
 - Paso 164, el manual del usuario, que primero pide sacar o construir pantallas.

@@ -3,6 +3,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
+import { EstadoLista } from '../../components/layout/EstadoLista';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { mensajeDeError } from '../../lib/errores';
 import { con } from '../../lib/textos';
@@ -23,6 +24,7 @@ import {
   traerIncidentes,
   traerPacientes,
 } from '../../lib/incidentesDeSeguridad';
+import { claseDelEstado } from './estadoConPunto';
 
 /* LOS INCIDENTES DE SEGURIDAD de la Prestadora: se registran en una fila, se ven con la cuenta
    regresiva del aviso cuando el país fija plazo, y al abrir uno se completa en la misma pantalla:
@@ -40,6 +42,7 @@ export function IncidentesDeSeguridad() {
   const recargar = useCallback(() => {
     let vigente = true;
     setEstado('cargando');
+    setError(null);
     traerIncidentes()
       .then((r) => {
         if (!vigente) return;
@@ -91,15 +94,7 @@ export function IncidentesDeSeguridad() {
       )}
       {errorDeAlta && <Alert variant="error">{errorDeAlta}</Alert>}
 
-      {estado === 'cargando' && <p className="molde-vacio">{t.comun.cargando}</p>}
-      {estado === 'error' && (
-        <p className="molde-vacio">
-          {error || t.comun.error_generico}{' '}
-          <Button variant="secondary" onClick={recargar}>{t.comun.reintentar}</Button>
-        </p>
-      )}
-      {estado === 'vacio' && <p className="molde-vacio">{textos.vacio}</p>}
-      {estado === 'listo' && (
+      <EstadoLista estado={estado} error={error} recargar={recargar} mensajeVacio={textos.vacio}>
         <TablaDeIncidentes
           t={t}
           locale={locale}
@@ -107,7 +102,7 @@ export function IncidentesDeSeguridad() {
           abierto={abierto}
           alAbrir={(id) => setAbierto((actual) => (actual === id ? null : id))}
         />
-      )}
+      </EstadoLista>
       {estado === 'listo' && abierto && (
         <DetalleDelIncidente
           key={abierto}
@@ -193,17 +188,17 @@ export function EtiquetaDelPlazo({ t, incidente, plazos, ahora = new Date() }) {
   const textos = t.incidentes_seguridad;
   const cuenta = cuentaRegresiva(incidente, plazos, ahora);
   if (!cuenta) return null;
-  if (cuenta.vencido) return <span className="badge badge-critico">{textos.plazo_vencido}</span>;
+  if (cuenta.vencido) return <span className={claseDelEstado('critico')}>{textos.plazo_vencido}</span>;
   const texto = cuenta.horas !== undefined
     ? con(textos.quedan_horas, { horas: cuenta.horas })
     : con(textos.quedan_dias, { dias: cuenta.dias });
-  return <span className={`badge ${cuenta.horas !== undefined ? 'badge-atencion' : 'badge-info'}`}>{texto}</span>;
+  return <span className={claseDelEstado(cuenta.horas !== undefined ? 'atencion' : 'info')}>{texto}</span>;
 }
 
 export function TablaDeIncidentes({ t, locale, incidentes, abierto, alAbrir, ahora = new Date() }) {
   const textos = t.incidentes_seguridad;
   return (
-    <table className="panel-tabla">
+    <table className="panel-tabla adm-tabla">
       <thead>
         <tr>
           <th>{textos.col_ocurrido}</th>
@@ -221,10 +216,10 @@ export function TablaDeIncidentes({ t, locale, incidentes, abierto, alAbrir, aho
               <td>{fechaYHoraDelMomento(incidente.ocurrido_at, locale)}</td>
               <td>{incidente.descripcion}</td>
               <td>
-                <span className={`badge ${TONO_DE_LA_SITUACION[situacion]}`}>{textos[`situacion_${situacion}`]}</span>
+                <span className={claseDelEstado(TONO_DE_LA_SITUACION[situacion])}>{textos[`situacion_${situacion}`]}</span>
               </td>
               <td><EtiquetaDelPlazo t={t} incidente={incidente} plazos={incidente.plazos} ahora={ahora} /></td>
-              <td>
+              <td className="adm-accion">
                 <div className="panel-fila-acciones">
                   <Button variant="secondary" aria-expanded={abierto === incidente.id} onClick={() => alAbrir(incidente.id)}>
                     {abierto === incidente.id ? t.comun.cerrar : t.comun.detalle}
@@ -304,13 +299,7 @@ function DetalleDelIncidente({ id, alCerrar, alCambiar }) {
         <h2>{detalle?.incidente?.descripcion ?? t.comun.detalle}</h2>
         <Button variant="secondary" onClick={alCerrar}>{t.comun.cerrar}</Button>
       </div>
-      {estado === 'cargando' && <p className="molde-vacio">{t.comun.cargando}</p>}
-      {estado === 'error' && (
-        <p className="molde-vacio">
-          {error || t.comun.error_generico}{' '}
-          <Button variant="secondary" onClick={cargar}>{t.comun.reintentar}</Button>
-        </p>
-      )}
+      {estado !== 'listo' && <EstadoLista estado={estado} error={error} recargar={cargar} vacio={false} />}
       {errorDeAccion && <Alert variant="error">{errorDeAccion}</Alert>}
       {estado === 'listo' && detalle && (
         <ContenidoDelDetalle
@@ -497,7 +486,7 @@ export function Aviso({ t, locale, destinatario, avisadoAt, aviso, guardando, de
       <div className="panel-form-fila">
         <strong>{textos[`destinatario_${destinatario}`]}</strong>
         {avisadoAt
-          ? <span className="badge badge-exito">{con(textos.avisado, { momento: fechaYHoraDelMomento(avisadoAt, locale) })}</span>
+          ? <span className={claseDelEstado('exito')}>{con(textos.avisado, { momento: fechaYHoraDelMomento(avisadoAt, locale) })}</span>
           : (
             <Button variant="secondary" disabled={deshabilitado} onClick={alAvisar}>
               {guardando ? t.comun.guardando : textos.registrar_aviso}

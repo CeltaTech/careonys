@@ -22,6 +22,7 @@ import { Alert } from '../components/ui/Alert';
 import { mensajeDeError, errorDeLaRespuesta } from '../lib/errores';
 import { Cabecera } from '../components/ui/Cabecera';
 import { claseBadge } from '../lib/tonos';
+import { formatearImporte } from '../lib/dinero';
 import { EntrevistaDePostulacion } from '../components/EntrevistaDePostulacion';
 import '../styles/molde-paginas.css';
 import './tarjetas.css';
@@ -33,7 +34,7 @@ const TABLA = 'postulaciones';
 const API_URL = import.meta.env.VITE_API_URL;
 
 export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { usuario } = useAuth();
   const { puede } = usePermisos();
   // Sin la configuración inicial completa no se da de alta al Asistente: el botón se ve, apagado.
@@ -177,7 +178,8 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
         </Button>
       </Cabecera>
       <div className="panel-mini tarjeta-ficha-datos">
-        {t.postulaciones[`estado_${postulacion.estado}`]} · {postulacion.telefono} · {postulacion.email}
+        <span className={claseBadge(postulacion.estado)}>{t.postulaciones[`estado_${postulacion.estado}`]}</span>
+        {' '}· {postulacion.telefono} · {postulacion.email}
       </div>
 
       {error && <Alert variant="error">{error}</Alert>}
@@ -188,6 +190,10 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
             <h2>{t.comun.detalle}</h2>
           </div>
           <div className="panel-grilla panel-columnas-3">
+            <div className="tarjeta-dato">
+              <div className="panel-mini">{t.postulaciones.col_fecha}</div>
+              <b>{new Date(postulacion.creado_en).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })}</b>
+            </div>
             <div className="tarjeta-dato">
               <div className="panel-mini">{t.postulaciones.dni}</div>
               <b>{postulacion.dni || '—'}</b>
@@ -219,6 +225,14 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
             <div className="tarjeta-dato">
               <div className="panel-mini">{t.postulaciones.col_situacion_fiscal}</div>
               <b>{laSituacionFiscal.textos[postulacion.situacion_fiscal] ?? postulacion.situacion_fiscal}</b>
+            </div>
+            <div className="tarjeta-dato">
+              <div className="panel-mini">{t.postulaciones.col_honorario_pretendido}</div>
+              <b>{formatearImporte(postulacion.honorario_pretendido, postulacion.moneda, locale)}</b>
+            </div>
+            <div className="tarjeta-dato">
+              <div className="panel-mini">{t.postulaciones.col_urgencias}</div>
+              <b>{postulacion.disponible_urgencias ? t.comun.si : '—'}</b>
             </div>
             <div className="tarjeta-dato">
               <div className="panel-mini">{t.postulaciones.como_conocio}</div>
@@ -292,6 +306,7 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
                 type="textarea"
                 value={nota}
                 onChange={(e) => setNota(e.target.value)}
+                disabled={guardando}
               />
             </div>
           </div>
@@ -322,6 +337,7 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
                     type="select"
                     value={tipoAsistenteId}
                     onChange={(e) => setTipoAsistenteId(e.target.value)}
+                    disabled={iniciandoVerificacion}
                   >
                     <option value="">{t.postulaciones.tipo_asistente_elegir}</option>
                     {tiposAsistente.map((tipo) => (
@@ -331,7 +347,6 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
                 </div>
                 <div className="molde-acciones">
                   <Button
-                    variant="secondary"
                     onClick={handleIniciarVerificacion}
                     disabled={iniciandoVerificacion || !tipoAsistenteId || cargaDeGenteBloqueada}
                   >

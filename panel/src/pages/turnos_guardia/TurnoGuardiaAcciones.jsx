@@ -35,7 +35,11 @@ const ESTADO_CANCELADA = 'cancelada';
 // El valor del desplegable que deja el turno sin nadie. Viaja como `null`.
 const SIN_ASIGNAR = 'sin-asignar';
 
-export function TurnoGuardiaAcciones({ turno_guardia, onReasignar, onClose, onActualizada }) {
+// `enPanel` dibuja lo mismo sin ventana: adentro del panel de la derecha de Guardias, que pone su
+// propio título y su propio botón de cerrar. `antesDeLasAcciones` entra entre los datos del turno
+// y las acciones (las sugerencias de Asistentes, en ese panel). Sin `enPanel`, es la ventana de
+// siempre.
+export function TurnoGuardiaAcciones({ turno_guardia, onReasignar, onClose, onActualizada, enPanel = false, antesDeLasAcciones = null }) {
   const modal = useModalAccesible(onClose);
   const { t, locale } = useLocale();
   const { usuario } = useAuth();
@@ -396,11 +400,8 @@ export function TurnoGuardiaAcciones({ turno_guardia, onReasignar, onClose, onAc
     );
   }
 
-  return (
-    <div className="panel-modal-fondo" onClick={onClose}>
-      <div className="panel-modal" onClick={(e) => e.stopPropagation()} {...modal.props}>
-        <h2 id={modal.idTitulo}>{t.turnos_guardia.detalle.titulo}</h2>
-
+  const contenido = (
+    <>
         {error && <Alert variant="error">{error}</Alert>}
 
         <dl className="panel-detalle-lista">
@@ -430,6 +431,8 @@ export function TurnoGuardiaAcciones({ turno_guardia, onReasignar, onClose, onAc
             </li>
           ))}
         </ul>
+
+        {antesDeLasAcciones}
 
         {puedeRegistrarSalida && (
           <div className="panel-resultado-calculo">
@@ -708,6 +711,16 @@ export function TurnoGuardiaAcciones({ turno_guardia, onReasignar, onClose, onAc
           </div>
         )}
 
+    </>
+  );
+
+  if (enPanel) return <div className="guardias-panel-acciones">{contenido}</div>;
+
+  return (
+    <div className="panel-modal-fondo" onClick={onClose}>
+      <div className="panel-modal" onClick={(e) => e.stopPropagation()} {...modal.props}>
+        <h2 id={modal.idTitulo}>{t.turnos_guardia.detalle.titulo}</h2>
+        {contenido}
         <div className="panel-modal-acciones">
           <Button variant="secondary" onClick={onClose} disabled={procesando}>
             {t.comun.cerrar}

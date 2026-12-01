@@ -71,14 +71,14 @@ describe('TablaDeIncidentes', () => {
 
   it('muestra el estado y la cuenta regresiva', () => {
     const html = tabla([{ ...incidente, plazos: [plazoQueManda] }]);
-    expect(html).toContain('badge badge-atencion">Sin evaluar');
+    expect(html).toContain('adm-estado adm-estado-atencion">Sin evaluar');
     expect(html).toContain('Quedan 42 h');
   });
 
   it('un plazo vencido sale con el tono de lo que está mal', () => {
     const html = tabla([{ ...incidente, conclusion: 'se_presume_brecha', plazos: [{ ...plazoQueManda, vence_at: '2027-03-01T00:00:00Z' }] }]);
-    expect(html).toContain('badge badge-critico">Brecha');
-    expect(html).toContain('badge badge-critico">Vencido');
+    expect(html).toContain('adm-estado adm-estado-critico">Brecha');
+    expect(html).toContain('adm-estado adm-estado-critico">Vencido');
   });
 
   it('sin plazo en el país no muestra cuenta', () => {

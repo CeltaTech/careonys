@@ -6,6 +6,7 @@ import { huboCierrePorInactividad, olvidarCierrePorInactividad } from '../lib/ul
 import { FormField } from '../components/ui/FormField';
 import { Button } from '../components/ui/Button';
 import { Alert } from '../components/ui/Alert';
+import { PantallaDeIngreso } from '../components/layout/PantallaDeIngreso';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -21,7 +22,7 @@ const API_URL = import.meta.env.VITE_API_URL;
 // AL ENTRAR NO SE INSINÚA NADA. Correo que no existe y clave equivocada fallan por el mismo camino
 // y con el mismo mensaje.
 //
-// La línea al pie —«con la tecnología de …»— va siempre.
+// La línea «con la tecnología de …» va siempre: la pone el molde de las pantallas de entrada.
 export function Login() {
   const { t } = useLocale();
   const { login, session, usuario } = useAuth();
@@ -75,10 +76,8 @@ export function Login() {
     }
   }
 
-  const pie = <p className="login-pie">{t.auth.con_tecnologia_de}</p>;
-
   return (
-    <div className="login-pantalla">
+    <PantallaDeIngreso>
       <form className="login-card" onSubmit={handleSubmit}>
         <h1>{t.auth.titulo}</h1>
 
@@ -103,13 +102,12 @@ export function Login() {
           onChange={(e) => setPassword(e.target.value)}
         />
 
+        <Link className="ingreso-recuperar" to="/recuperar-clave">{t.auth.recuperar_link}</Link>
+
         <Button type="submit" disabled={enviando}>
           {enviando ? t.auth.ingresando : t.auth.ingresar}
         </Button>
-
-        <Link to="/recuperar-clave">{t.auth.recuperar_link}</Link>
-        {pie}
       </form>
-    </div>
+    </PantallaDeIngreso>
   );
 }

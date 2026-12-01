@@ -7,13 +7,28 @@ import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
+import { avisar } from '../../lib/mensajeEmergente';
+import { Interruptor } from './Interruptor';
 import '../../styles/molde-paginas.css';
 
 /* La medicación que carga el Cliente: si se le pide la firma, y el texto que acepta.
 
    Mismo criterio que el texto del Pagador: el producto trae un modelo y la Prestadora lo adopta,
-   lo cambia o vuelve a él. Hay un texto por idioma, porque el Cliente lo lee en el suyo, y el
-   desplegable de idioma muestra lo mismo que el del encabezado. */
+   lo cambia o vuelve a él. Hay un texto por idioma, porque el Cliente lo lee en el suyo.
+
+   Pedir la firma es un interruptor que se guarda al tocarlo. El texto es un documento: se escribe
+   entero y se guarda con su botón, para no guardar a medio escribir. */
+
+/* El nombre de cada idioma, escrito en ese mismo idioma, como lo muestran los selectores de
+   idioma de cualquier programa. Lo da el navegador a partir del código: no hay lista a mano. */
+function nombreDelIdioma(codigo) {
+  try {
+    const nombre = new Intl.DisplayNames([codigo], { type: 'language' }).of(codigo);
+    return nombre ? nombre.charAt(0).toLocaleUpperCase(codigo) + nombre.slice(1) : codigo;
+  } catch {
+    return codigo;
+  }
+}
 export function ConsentimientoMedicacionTab() {
   const { t, locale } = useLocale();
   const [datos, setDatos] = useState(null);
@@ -22,7 +37,6 @@ export function ConsentimientoMedicacionTab() {
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
   const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -43,19 +57,11 @@ export function ConsentimientoMedicacionTab() {
   }, [recargar]);
 
   async function cambiarPideFirma(pideFirma) {
-    setGuardando(true);
-    setError(null);
-    try {
-      await llamarApi('/consentimiento-medicacion/pide-firma', {
-        method: 'PUT',
-        body: JSON.stringify({ pideFirma }),
-      });
-      setDatos((d) => ({ ...d, pideFirma }));
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardando(false);
-    }
+    await llamarApi('/consentimiento-medicacion/pide-firma', {
+      method: 'PUT',
+      body: JSON.stringify({ pideFirma }),
+    });
+    setDatos((d) => ({ ...d, pideFirma }));
   }
 
   async function guardar() {
@@ -66,7 +72,7 @@ export function ConsentimientoMedicacionTab() {
         method: 'PUT',
         body: JSON.stringify({ cuerpo: cuerpos[idioma], idioma }),
       });
-      setGuardado(true);
+      avisar(t.configuracion.consentimiento_pagador_guardado);
       await recargar();
     } catch (err) {
       setError(mensajeDeError(err, t));
@@ -78,38 +84,30 @@ export function ConsentimientoMedicacionTab() {
   const delIdioma = datos?.textos[idioma];
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.consentimiento_medicacion_titulo}</h2>
-      </div>
+    <section className="config-tarjeta config-ancho">
+      <h2>{t.configuracion.consentimiento_medicacion_titulo}</h2>
       <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
         {datos && (
           <>
             {error && <Alert variant="error">{error}</Alert>}
-            {guardado && <Alert variant="info">{t.configuracion.consentimiento_pagador_guardado}</Alert>}
+
+            <Interruptor
+              etiqueta={t.configuracion.consentimiento_medicacion_pide_firma}
+              valor={datos.pideFirma}
+              guardar={cambiarPideFirma}
+            />
 
             <div className="molde-formgrid">
-              <FormField
-                label={t.configuracion.consentimiento_medicacion_pide_firma}
-                name="consentimiento_medicacion_pide_firma"
-                type="checkbox"
-                checked={datos.pideFirma}
-                onChange={(e) => cambiarPideFirma(e.target.checked)}
-                disabled={guardando}
-              />
               <FormField
                 label={t.preferencias.idioma}
                 name="consentimiento_medicacion_idioma"
                 type="select"
                 value={idioma}
-                onChange={(e) => {
-                  setIdioma(e.target.value);
-                  setGuardado(false);
-                }}
+                onChange={(e) => setIdioma(e.target.value)}
               >
                 {LOCALES.map((l) => (
                   <option key={l} value={l}>
-                    {l}
+                    {nombreDelIdioma(l)}
                   </option>
                 ))}
               </FormField>
@@ -132,7 +130,6 @@ export function ConsentimientoMedicacionTab() {
                   onChange={(e) => {
                     const valor = e.target.value;
                     setCuerpos((c) => ({ ...c, [idioma]: valor }));
-                    setGuardado(false);
                   }}
                 />
               </div>
@@ -150,10 +147,7 @@ export function ConsentimientoMedicacionTab() {
               {!delIdioma?.esDelProducto && (
                 <Button
                   variant="secondary"
-                  onClick={() => {
-                    setCuerpos((c) => ({ ...c, [idioma]: '' }));
-                    setGuardado(false);
-                  }}
+                  onClick={() => setCuerpos((c) => ({ ...c, [idioma]: '' }))}
                   disabled={guardando}
                 >
                   {t.comun.restablecer_predeterminado}

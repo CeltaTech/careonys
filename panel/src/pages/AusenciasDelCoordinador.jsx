@@ -10,6 +10,8 @@ import { diasComputados } from '../lib/diasDeAusencia';
 import { mensajeDeError } from '../lib/errores';
 import { con } from '../lib/textos';
 import { hoyISO, sumarDias } from '../lib/horarios';
+import { fechaVisible as fechaDeLaBase } from '../lib/fechaVisible';
+import { claseBadgeTono, TONO } from '../lib/tonos';
 import '../styles/molde-paginas.css';
 import './ausencias-coordinador.css';
 
@@ -73,9 +75,7 @@ export function AusenciasDelCoordinador({ usuario, otrosCoordinadores }) {
 
   useEffect(() => { recargar(); }, [recargar]);
 
-  function fechaVisible(fecha) {
-    return new Date(`${fecha}T00:00:00`).toLocaleDateString(locale);
-  }
+  const fechaVisible = (fecha) => fechaDeLaBase(fecha, locale);
 
   function nombreDe(id) {
     return otrosCoordinadores.find((c) => c.id === id)?.nombre ?? '';
@@ -157,7 +157,7 @@ export function AusenciasDelCoordinador({ usuario, otrosCoordinadores }) {
                   )}
                 </div>
                 {!a.fecha_vuelta_real && (
-                  <span className={`badge ${a.fecha_fin < hoyISO() ? 'badge-atencion' : 'badge-info'}`}>{textos.prevista}</span>
+                  <span className={claseBadgeTono(a.fecha_fin < hoyISO() ? TONO.ATENCION : TONO.INFO)}>{textos.prevista}</span>
                 )}
               </div>
               {!a.fecha_vuelta_real && a.fecha_fin < hoyISO() && (
@@ -203,7 +203,7 @@ export function AusenciasDelCoordinador({ usuario, otrosCoordinadores }) {
                       {con(textos.cambio_de_fecha, {
                         antes: fechaVisible(c.fecha_anterior),
                         despues: fechaVisible(c.fecha_nueva),
-                        cuando: new Date(c.cambiado_at).toLocaleDateString(locale),
+                        cuando: fechaVisible(c.cambiado_at),
                       })}
                     </span>
                   ))}

@@ -22,6 +22,7 @@ import { useModalAccesible } from '../../hooks/useModalAccesible';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { useAuth } from '../../context/AuthContext';
 import { esAdminOSuperior } from '../../lib/roles';
+import { InterruptorDeFila } from './Interruptor';
 import '../../styles/molde-paginas.css';
 
 /* Los tipos de Asistente, sus especialidades y sus tareas.
@@ -69,19 +70,14 @@ export function TiposAsistenteTab() {
     recargar();
   }, [recargar]);
 
-  async function alternarActivo(tipo) {
-    setOcupadoId(tipo.id);
-    setError(null);
+  // «En uso» se guarda al tocarlo; si falla, el interruptor vuelve atrás y dice por qué.
+  async function guardarActivo(tipo, activo) {
     const { error: errorUpdate } = await supabase
       .from('tipos_asistente')
-      .update({ activo: !tipo.activo, updated_at: new Date().toISOString() })
+      .update({ activo, updated_at: new Date().toISOString() })
       .eq('id', tipo.id);
-    setOcupadoId(null);
-    if (errorUpdate) {
-      setError(mensajeDeError(errorUpdate, t));
-      return;
-    }
-    recargar();
+    if (errorUpdate) throw errorUpdate;
+    setTipos((previos) => previos.map((x) => (x.id === tipo.id ? { ...x, activo } : x)));
   }
 
   async function borrar(tipo) {
@@ -103,9 +99,9 @@ export function TiposAsistenteTab() {
 
   return (
     <>
-      <div className="molde-detalle">
-        <section className="panel-tarjeta molde-lista">
-          <div className="panel-tarjeta-titulo">
+      <div className="molde-detalle config-ancho">
+        <section className="config-tarjeta molde-lista">
+          <div className="config-titulo-con-accion">
             <h2>{t.configuracion.tipos_titulo}</h2>
             <Button onClick={() => setTipoEnModal({})}>{t.configuracion.tipos_nuevo}</Button>
           </div>
@@ -139,8 +135,8 @@ export function TiposAsistenteTab() {
         </section>
 
         {tipoElegido && (
-          <section className="panel-tarjeta" key={tipoElegido.id}>
-            <div className="panel-tarjeta-titulo">
+          <section className="config-tarjeta" key={tipoElegido.id}>
+            <div className="config-titulo-con-accion">
               <div className="molde-tipo-nombre">
                 <h2>
                   {nombreTipo(tipoElegido, t)}
@@ -150,15 +146,15 @@ export function TiposAsistenteTab() {
               </div>
               {!esTipoGeneral(tipoElegido) && (
                 <div className="molde-tipo-acciones">
-                  <label className="molde-tipo-en-uso">
-                    <input
-                      type="checkbox"
-                      checked={tipoElegido.activo}
-                      onChange={() => alternarActivo(tipoElegido)}
-                      disabled={ocupadoId === tipoElegido.id}
+                  <span className="molde-tipo-en-uso">
+                    <span aria-hidden="true">{t.configuracion.tipos_col_activo}</span>
+                    <InterruptorDeFila
+                      etiqueta={t.configuracion.tipos_col_activo}
+                      valor={tipoElegido.activo}
+                      guardar={(activo) => guardarActivo(tipoElegido, activo)}
+                      deshabilitado={ocupadoId === tipoElegido.id}
                     />
-                    {t.configuracion.tipos_col_activo}
-                  </label>
+                  </span>
                   <Button variant="secondary" onClick={() => setTipoEnModal(tipoElegido)} disabled={ocupadoId === tipoElegido.id}>
                     {t.comun.editar}
                   </Button>

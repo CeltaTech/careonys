@@ -6,6 +6,7 @@ import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { PieDeFirmas } from '../../components/ui/PieDeFirmas';
 import { mensajeDeError } from '../../lib/errores';
+import { fechaVisible } from '../../lib/fechaVisible';
 import { avisar } from '../../lib/mensajeEmergente';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 import { ApoderadoDelCliente } from './ApoderadoDelCliente';
@@ -236,7 +237,7 @@ export function EstadoDelPagador({ servicioId, clienteId, puedeRegistrar, esAdmi
                     <td><b>{responsable.persona?.nombre ?? '—'}</b></td>
                     <td>
                       {responsable.consentimientoCerrado
-                        ? new Date(responsable.consentimientoCerrado.cerrado_en).toLocaleDateString(locale)
+                        ? fechaVisible(responsable.consentimientoCerrado.cerrado_en, locale)
                         : '—'}
                       {/* Con un documento pendiente, los botones de la fila son de ése: éste va junto a la fecha. */}
                       {responsable.consentimientoPendiente && responsable.consentimientoCerrado
@@ -296,7 +297,7 @@ export function EstadoDelPagador({ servicioId, clienteId, puedeRegistrar, esAdmi
                   </td>
                   <td>
                     {documento.fechaVencimiento
-                      ? new Date(documento.fechaVencimiento).toLocaleDateString(locale)
+                      ? fechaVisible(documento.fechaVencimiento, locale)
                       : '—'}
                   </td>
                   <td>

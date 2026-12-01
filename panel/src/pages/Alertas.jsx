@@ -26,7 +26,7 @@ const ORDEN_NIVEL = { roja: 0, amarilla: 1, verde: 2 };
 
 // Cada nivel se pinta por lo que significa, no por su color de origen.
 
-export function Alertas() {
+export function Alertas({ sinCabecera = false } = {}) {
   const { t } = useLocale();
   const { usuario } = useAuth();
   const confirmarDestructivo = useConfirmarDestructivo();
@@ -107,7 +107,7 @@ export function Alertas() {
 
   return (
     <div>
-      <Cabecera titulo={t.alertas.titulo} />
+      {!sinCabecera && <Cabecera titulo={t.alertas.titulo} />}
       <div className="molde-pila">
         <section className="panel-tarjeta tarjeta-desplazable">
           <div className="panel-tarjeta-titulo">

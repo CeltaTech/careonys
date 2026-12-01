@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { llamarApiConfiguracion as llamarApi } from '../../lib/apiConfiguracion';
-import { Button } from '../../components/ui/Button';
-import { FormField } from '../../components/ui/FormField';
-import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { useConfirmacion } from '../../context/ConfirmacionContext';
-import '../../styles/molde-paginas.css';
+import { Desplegable, Interruptor, Numero, Paso } from './Interruptor';
 
 /* Qué muestran las dos aplicaciones del teléfono.
    ==========================================================================
@@ -28,247 +25,31 @@ import '../../styles/molde-paginas.css';
    renglón en español antes que un renglón en blanco. Es el mismo camino que la lista de
    avisos de Configuración › Avisos.
 
-   Se guarda con un solo botón y se manda un solo interruptor por vez, porque así es la ruta del
-   servidor. Solo viajan las que cambiaron: tocar una casilla y arrepentirse no escribe nada. */
+   Cada interruptor se guarda al tocarlo, uno por uno, que es como lo pide la ruta del servidor. */
 
 const APLICACIONES = ['clientes', 'asistentes'];
 
 export function ConfiguracionAplicaciones() {
   return (
-    <>
+    <div className="config-grilla">
       <QueMuestranLasAplicaciones />
       <UbicacionDelAsistente />
-    </>
-  );
-}
-
-/* Cómo se toma la ubicación del Asistente. Hay viaje en las dos formas: desde «Salgo ahora»
-   hasta el check-in se sigue continuo. La diferencia es el turno de guardia: con «Viaje y turno» se hace
-   un control cada tantos minutos, que anota sólo si estaba dentro o fuera del domicilio; con
-   «Sólo viaje» no hay control, y queda la ubicación del check-in y del check-out.
-
-   Con «Viaje y turno» corre además el control de presencia: cuántos minutos puede estar cerrada la
-   aplicación del Asistente y cuánto puede durar una Salida con el Paciente antes de que haya
-   alarma. Pasar a «Sólo viaje» apaga el control de presencia, y por eso se confirma antes. */
-function UbicacionDelAsistente() {
-  const { t } = useLocale();
-  const { pedirConfirmacion } = useConfirmacion();
-  const [enElTurnoGuardia, setEnElTurnoGuardia] = useState(true);
-  const [estabaEncendido, setEstabaEncendido] = useState(true);
-  const [minutosCerrada, setMinutosCerrada] = useState('');
-  const [errorMinutosCerrada, setErrorMinutosCerrada] = useState(null);
-  const [minutosSalida, setMinutosSalida] = useState('');
-  const [errorMinutosSalida, setErrorMinutosSalida] = useState(null);
-  const [minutos, setMinutos] = useState('');
-  const [errorMinutos, setErrorMinutos] = useState(null);
-  const [dias, setDias] = useState('');
-  const [errorDias, setErrorDias] = useState(null);
-  const [estado, setEstado] = useState('cargando');
-  const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
-
-  const recargar = useCallback(async () => {
-    setEstado('cargando');
-    setError(null);
-    try {
-      const datos = await llamarApi('/ubicacion-del-asistente');
-      setEnElTurnoGuardia(datos.control_de_ubicacion_en_el_turno_guardia);
-      setEstabaEncendido(datos.control_de_ubicacion_en_el_turno_guardia);
-      setMinutosCerrada(datos.minutos_de_aplicacion_cerrada_tolerados);
-      setMinutosSalida(datos.minutos_maximos_de_salida_con_el_paciente);
-      setMinutos(datos.minutos_entre_controles_de_ubicacion);
-      setDias(datos.dias_para_aceptar_la_ubicacion);
-      setEstado('listo');
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-      setEstado('error');
-    }
-  }, [t]);
-
-  useEffect(() => {
-    recargar();
-  }, [recargar]);
-
-  function minutosValidos(valor) {
-    const n = Number(valor);
-    return Number.isInteger(n) && n >= 1 && n <= 60;
-  }
-
-  function diasValidos(valor) {
-    const n = Number(valor);
-    return Number.isInteger(n) && n >= 1 && n <= 365;
-  }
-
-  function minutosCerradaValidos(valor) {
-    const n = Number(valor);
-    return Number.isInteger(n) && n >= 1 && n <= 120;
-  }
-
-  function minutosSalidaValidos(valor) {
-    const n = Number(valor);
-    return Number.isInteger(n) && n >= 10 && n <= 720;
-  }
-
-  async function guardar() {
-    // Con «Sólo viaje» los campos están escondidos y guardan lo que tenían.
-    const faltaMinutos = enElTurnoGuardia && !minutosValidos(minutos);
-    const faltaDias = enElTurnoGuardia && !diasValidos(dias);
-    const faltaCerrada = enElTurnoGuardia && !minutosCerradaValidos(minutosCerrada);
-    const faltaSalida = enElTurnoGuardia && !minutosSalidaValidos(minutosSalida);
-    setErrorMinutos(faltaMinutos ? t.configuracion.ubicacion_minutos_fuera_de_rango : null);
-    setErrorDias(faltaDias ? t.configuracion.ubicacion_dias_fuera_de_rango : null);
-    setErrorMinutosCerrada(faltaCerrada ? t.configuracion.presencia_minutos_cerrada_fuera_de_rango : null);
-    setErrorMinutosSalida(faltaSalida ? t.configuracion.presencia_minutos_salida_fuera_de_rango : null);
-    const faltan = [
-      [faltaMinutos, 'minutos_entre_controles_de_ubicacion'],
-      [faltaDias, 'dias_para_aceptar_la_ubicacion'],
-      [faltaCerrada, 'minutos_de_aplicacion_cerrada_tolerados'],
-      [faltaSalida, 'minutos_maximos_de_salida_con_el_paciente'],
-    ].filter(([falta]) => falta);
-    if (faltan.length > 0) {
-      document.getElementById(`field-${faltan[0][1]}`)?.focus();
-      return;
-    }
-    if (estabaEncendido && !enElTurnoGuardia) {
-      const sigue = await pedirConfirmacion({
-        texto: t.configuracion.ubicacion_apagar_advertencia,
-        confirmar: t.configuracion.ubicacion_apagar_confirmar,
-      });
-      if (!sigue) return;
-    }
-    setGuardando(true);
-    setError(null);
-    try {
-      await llamarApi('/ubicacion-del-asistente', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          control_de_ubicacion_en_el_turno_guardia: enElTurnoGuardia,
-          minutos_entre_controles_de_ubicacion: Number(minutos),
-          dias_para_aceptar_la_ubicacion: Number(dias),
-          minutos_de_aplicacion_cerrada_tolerados: Number(minutosCerrada),
-          minutos_maximos_de_salida_con_el_paciente: Number(minutosSalida),
-        }),
-      });
-      setEstabaEncendido(enElTurnoGuardia);
-      setGuardado(true);
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardando(false);
-    }
-  }
-
-  return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.ubicacion_titulo}</h2>
-      </div>
-      <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
-        <>
-          {error && <Alert variant="error">{error}</Alert>}
-          {guardado && <Alert variant="info">{t.configuracion.visibilidad_guardado}</Alert>}
-          <div className="molde-formgrid">
-            <FormField
-              label={t.configuracion.ubicacion_forma}
-              name="control_de_ubicacion_en_el_turno_guardia"
-              type="select"
-              value={enElTurnoGuardia ? 'viaje_y_turno_guardia' : 'solo_viaje'}
-              onChange={(e) => { setEnElTurnoGuardia(e.target.value === 'viaje_y_turno_guardia'); setGuardado(false); }}
-            >
-              <option value="viaje_y_turno_guardia">{t.configuracion.ubicacion_viaje_y_turno_guardia}</option>
-              <option value="solo_viaje">{t.configuracion.ubicacion_solo_viaje}</option>
-            </FormField>
-            {enElTurnoGuardia && (
-              <>
-                <FormField
-                  label={t.configuracion.ubicacion_minutos}
-                  name="minutos_entre_controles_de_ubicacion"
-                  type="number"
-                  min="1"
-                  max="60"
-                  unidad={t.configuracion.escalada_repetir_emergencia_unidad}
-                  value={minutos}
-                  error={errorMinutos}
-                  onChange={(e) => {
-                    setMinutos(e.target.value);
-                    setGuardado(false);
-                    if (minutosValidos(e.target.value)) setErrorMinutos(null);
-                  }}
-                />
-                <FormField
-                  label={t.configuracion.ubicacion_dias}
-                  name="dias_para_aceptar_la_ubicacion"
-                  type="number"
-                  min="1"
-                  max="365"
-                  unidad={t.configuracion.ubicacion_dias_unidad}
-                  value={dias}
-                  error={errorDias}
-                  onChange={(e) => {
-                    setDias(e.target.value);
-                    setGuardado(false);
-                    if (diasValidos(e.target.value)) setErrorDias(null);
-                  }}
-                />
-                <FormField
-                  label={t.configuracion.presencia_minutos_cerrada}
-                  name="minutos_de_aplicacion_cerrada_tolerados"
-                  type="number"
-                  min="1"
-                  max="120"
-                  unidad={t.configuracion.escalada_repetir_emergencia_unidad}
-                  value={minutosCerrada}
-                  error={errorMinutosCerrada}
-                  onChange={(e) => {
-                    setMinutosCerrada(e.target.value);
-                    setGuardado(false);
-                    if (minutosCerradaValidos(e.target.value)) setErrorMinutosCerrada(null);
-                  }}
-                />
-                <FormField
-                  label={t.configuracion.presencia_minutos_salida}
-                  name="minutos_maximos_de_salida_con_el_paciente"
-                  type="number"
-                  min="10"
-                  max="720"
-                  unidad={t.configuracion.escalada_repetir_emergencia_unidad}
-                  value={minutosSalida}
-                  error={errorMinutosSalida}
-                  onChange={(e) => {
-                    setMinutosSalida(e.target.value);
-                    setGuardado(false);
-                    if (minutosSalidaValidos(e.target.value)) setErrorMinutosSalida(null);
-                  }}
-                />
-              </>
-            )}
-          </div>
-          <div className="molde-acciones">
-            <Button onClick={guardar} disabled={guardando}>{guardando ? t.comun.guardando : t.comun.guardar}</Button>
-          </div>
-        </>
-      </EstadoLista>
-    </section>
+    </div>
   );
 }
 
 function QueMuestranLasAplicaciones() {
   const { t } = useLocale();
   const [interruptores, setInterruptores] = useState([]);
-  const [elegido, setElegido] = useState({});
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
     setError(null);
     try {
       const { visibilidad } = await llamarApi('/visibilidad-app');
-      setInterruptores(visibilidad);
-      setElegido(Object.fromEntries(visibilidad.map((p) => [p.clave, p.visible])));
+      setInterruptores(visibilidad || []);
       setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
@@ -280,78 +61,158 @@ function QueMuestranLasAplicaciones() {
     recargar();
   }, [recargar]);
 
-  function cambiar(clave, valor) {
-    setElegido((anterior) => ({ ...anterior, [clave]: valor }));
-    setGuardado(false);
+  async function guardar(clave, visible) {
+    await llamarApi(`/visibilidad-app/${clave}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ visible }),
+    });
+    setInterruptores((lista) => lista.map((p) => (p.clave === clave ? { ...p, visible } : p)));
   }
 
-  const cambiadas = interruptores.filter((p) => elegido[p.clave] !== p.visible);
+  if (estado !== 'listo' || interruptores.length === 0) {
+    return (
+      <section className="config-tarjeta">
+        <h2>{t.configuracion.visibilidad_titulo}</h2>
+        <EstadoLista estado={estado} error={error} vacio={interruptores.length === 0} recargar={recargar} />
+      </section>
+    );
+  }
 
-  async function guardar() {
-    setGuardando(true);
+  return APLICACIONES.map((app) => (
+    <section key={app} className="config-tarjeta">
+      <h2>{t.configuracion[`visibilidad_grupo_${app}`]}</h2>
+      {interruptores
+        .filter((interruptor) => interruptor.app === app)
+        .map((interruptor) => (
+          <Interruptor
+            key={interruptor.clave}
+            etiqueta={t.configuracion[`visibilidad_${interruptor.clave}`] || interruptor.descripcion}
+            valor={interruptor.visible ?? interruptor.de_fabrica}
+            guardar={(visible) => guardar(interruptor.clave, visible)}
+          />
+        ))}
+    </section>
+  ));
+}
+
+/* Cómo se toma la ubicación del Asistente. En las dos formas el viaje se sigue continuo, desde
+   «Salgo ahora» hasta la llegada. Con «Viaje y turno de guardia» hay además un control cada
+   tantos minutos durante el turno, que anota sólo si estaba dentro o fuera del domicilio, y corre
+   el control de presencia: cuántos minutos puede estar cerrada la aplicación y cuánto puede durar
+   una Salida con el Paciente antes de la alarma. Pasar a «Sólo viaje» apaga el control de
+   presencia, y por eso se confirma antes.
+
+   La ruta pide los cinco datos juntos: cada control manda el suyo y los otros cuatro tal como
+   están guardados. Con «Sólo viaje» los números se esconden y conservan lo que tenían. */
+function UbicacionDelAsistente() {
+  const { t } = useLocale();
+  const { pedirConfirmacion } = useConfirmacion();
+  const [guardados, setGuardados] = useState(null);
+  const [estado, setEstado] = useState('cargando');
+  const [error, setError] = useState(null);
+
+  const recargar = useCallback(async () => {
+    setEstado('cargando');
     setError(null);
     try {
-      // De a una y en orden: si una falla, la recarga de abajo muestra exactamente cuáles
-      // quedaron guardadas, en vez de dejar la pantalla diciendo algo que no pasó.
-      for (const interruptor of cambiadas) {
-        await llamarApi(`/visibilidad-app/${interruptor.clave}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ visible: elegido[interruptor.clave] }),
-        });
-      }
-      setGuardado(true);
+      const datos = await llamarApi('/ubicacion-del-asistente');
+      setGuardados({
+        control_de_ubicacion_en_el_turno_guardia: Boolean(datos.control_de_ubicacion_en_el_turno_guardia),
+        minutos_entre_controles_de_ubicacion: datos.minutos_entre_controles_de_ubicacion,
+        dias_para_aceptar_la_ubicacion: datos.dias_para_aceptar_la_ubicacion,
+        minutos_de_aplicacion_cerrada_tolerados: datos.minutos_de_aplicacion_cerrada_tolerados,
+        minutos_maximos_de_salida_con_el_paciente: datos.minutos_maximos_de_salida_con_el_paciente,
+      });
+      setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
-    } finally {
-      setGuardando(false);
-      recargar();
+      setEstado('error');
     }
+  }, [t]);
+
+  useEffect(() => {
+    recargar();
+  }, [recargar]);
+
+  async function mandar(campo, valor) {
+    const cuerpo = { ...guardados, [campo]: valor };
+    await llamarApi('/ubicacion-del-asistente', { method: 'PATCH', body: JSON.stringify(cuerpo) });
+    setGuardados(cuerpo);
   }
 
+  const enElTurnoGuardia = guardados?.control_de_ubicacion_en_el_turno_guardia;
+  const minutos = t.configuracion.escalada_repetir_emergencia_unidad;
+
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.visibilidad_titulo}</h2>
-      </div>
-      <EstadoLista
-        estado={estado}
-        error={error}
-        vacio={estado === 'listo' && interruptores.length === 0}
-        recargar={recargar}
-      >
-        <>
-          {error && <Alert variant="error">{error}</Alert>}
-          {guardado && <Alert variant="info">{t.configuracion.visibilidad_guardado}</Alert>}
-
-          <div className="panel-grilla panel-columnas-2">
-            {APLICACIONES.map((app) => (
-              <div key={app}>
-                <h3>{t.configuracion[`visibilidad_grupo_${app}`]}</h3>
-                <div className="molde-formgrid">
-                  {interruptores
-                    .filter((interruptor) => interruptor.app === app)
-                    .map((interruptor) => (
-                      <div key={interruptor.clave} className="molde-ancho">
-                        <FormField
-                          label={t.configuracion[`visibilidad_${interruptor.clave}`] || interruptor.descripcion}
-                          name={interruptor.clave}
-                          type="checkbox"
-                          checked={elegido[interruptor.clave] ?? interruptor.de_fabrica}
-                          onChange={(e) => cambiar(interruptor.clave, e.target.checked)}
-                        />
-                      </div>
-                    ))}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="molde-acciones">
-            <Button onClick={guardar} disabled={guardando || cambiadas.length === 0}>
-              {guardando ? t.comun.guardando : t.comun.guardar}
-            </Button>
-          </div>
-        </>
+    <section className="config-tarjeta">
+      <h2>{t.configuracion.ubicacion_titulo}</h2>
+      <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
+        {guardados && (
+          <>
+            <Desplegable
+              etiqueta={t.configuracion.ubicacion_forma}
+              nombre="control_de_ubicacion_en_el_turno_guardia"
+              valor={enElTurnoGuardia ? 'viaje_y_turno_guardia' : 'solo_viaje'}
+              opciones={[
+                { valor: 'viaje_y_turno_guardia', texto: t.configuracion.ubicacion_viaje_y_turno_guardia },
+                { valor: 'solo_viaje', texto: t.configuracion.ubicacion_solo_viaje },
+              ]}
+              guardar={async (nuevo) => {
+                // Pasar a «Sólo viaje» apaga el control de presencia: se confirma antes, y si la
+                // persona no sigue, la elección vuelve a como estaba sin aviso.
+                if (
+                  nuevo === 'solo_viaje' &&
+                  !(await pedirConfirmacion({
+                    texto: t.configuracion.ubicacion_apagar_advertencia,
+                    confirmar: t.configuracion.ubicacion_apagar_confirmar,
+                  }))
+                ) {
+                  return false;
+                }
+                return mandar('control_de_ubicacion_en_el_turno_guardia', nuevo === 'viaje_y_turno_guardia');
+              }}
+            />
+            {enElTurnoGuardia && (
+              <>
+                <Paso
+                  etiqueta={t.configuracion.ubicacion_minutos}
+                  valor={guardados.minutos_entre_controles_de_ubicacion}
+                  minimo={1}
+                  maximo={60}
+                  unidad={minutos}
+                  guardar={(nuevo) => mandar('minutos_entre_controles_de_ubicacion', nuevo)}
+                />
+                <Numero
+                  etiqueta={t.configuracion.ubicacion_dias}
+                  nombre="dias_para_aceptar_la_ubicacion"
+                  valor={guardados.dias_para_aceptar_la_ubicacion}
+                  minimo={1}
+                  maximo={365}
+                  unidad={t.configuracion.ubicacion_dias_unidad}
+                  guardar={(nuevo) => mandar('dias_para_aceptar_la_ubicacion', nuevo)}
+                />
+                <Numero
+                  etiqueta={t.configuracion.presencia_minutos_cerrada}
+                  nombre="minutos_de_aplicacion_cerrada_tolerados"
+                  valor={guardados.minutos_de_aplicacion_cerrada_tolerados}
+                  minimo={1}
+                  maximo={120}
+                  unidad={minutos}
+                  guardar={(nuevo) => mandar('minutos_de_aplicacion_cerrada_tolerados', nuevo)}
+                />
+                <Numero
+                  etiqueta={t.configuracion.presencia_minutos_salida}
+                  nombre="minutos_maximos_de_salida_con_el_paciente"
+                  valor={guardados.minutos_maximos_de_salida_con_el_paciente}
+                  minimo={10}
+                  maximo={720}
+                  unidad={minutos}
+                  guardar={(nuevo) => mandar('minutos_maximos_de_salida_con_el_paciente', nuevo)}
+                />
+              </>
+            )}
+          </>
+        )}
       </EstadoLista>
     </section>
   );

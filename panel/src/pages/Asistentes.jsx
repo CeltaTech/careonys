@@ -1,43 +1,41 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useLocale } from '../i18n/LocaleContext';
 import { useAuth } from '../context/AuthContext';
 import { usePermisos } from '../context/PermisosContext';
 import { usePuestaEnMarchaAlDia } from '../context/PuestaEnMarchaContext';
 import { esAdminDePrestadora, esAdminOSuperior } from '../lib/roles';
-import { claseBadge, claseBadgeTono, TONO } from '../lib/tonos';
-import { nombreTipo } from '../lib/tiposAsistente';
 import { conDatosAparte } from '../lib/datosAparteDelAsistente';
-import { MODALIDAD, modalidadesDelAsistente } from '../lib/modalidades';
 import { useSupabaseTable } from '../hooks/useSupabaseTable';
 import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
-import { useFiltros } from '../hooks/useFiltros';
+import { useVistaRecordada } from '../hooks/useVistaRecordada';
 import { useTiposAsistente } from '../hooks/useTiposAsistente';
 import { useLugaresDelPadron } from '../hooks/useLugaresDelPadron';
-import { EstadoLista } from '../components/layout/EstadoLista';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Cabecera } from '../components/ui/Cabecera';
 import { NuevoAsistenteModal } from './asistentes/NuevoAsistenteModal';
 import { PasarAlCatalogoModal } from './asistentes/PasarAlCatalogoModal';
+import { ListaDelPadron, BotonIncorporar } from './asistentes/ListaDelPadron';
+import { FichaDelAsistente } from './asistentes/FichaDelAsistente';
+import { DocumentacionARegularizar } from './asistentes/DocumentacionARegularizar';
+import { useDocumentacionARegularizar } from './asistentes/useDocumentacionARegularizar';
+import { filtrarPorEstado, peorEstadoPorAsistente } from './asistentes/estadosDeLaDocumentacion';
 import { VerCuentaDesactivada } from './UsuariosPanel';
-import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
 import './listadosMaqueta.css';
-
-const ESTADOS = ['activo', 'inactivo', 'cesado'];
+import './asistentes/padron.css';
 
 /* Cuánto queda a la vista el aviso de que algo salió bien. */
 const DURACION_DEL_AVISO = 4000;
 
-// El cartel de cada modalidad: la directa en verde y la de Match en violeta, como en la maqueta.
-const CLASE_MODALIDAD = {
-  [MODALIDAD.DIRECTA]: claseBadgeTono(TONO.EXITO),
-  [MODALIDAD.INTERMEDIACION]: 'badge listado-badge-violeta',
-};
-
+/**
+ * El Padrón de Asistentes: la lista a la izquierda y, a la derecha, la ficha del Asistente elegido
+ * (`/asistentes/:id`) o, sin ninguno elegido, la documentación a regularizar.
+ */
 export function Asistentes() {
   const { t } = useLocale();
   const navigate = useNavigate();
+  const { id: seleccionadoId } = useParams();
   const { usuario } = useAuth();
   const prestadoraId = usePrestadoraActual();
   const esAdmin = esAdminOSuperior(usuario?.rol);
@@ -59,7 +57,7 @@ export function Asistentes() {
     return () => clearTimeout(reloj);
   }, [aviso]);
   // El Coordinador consulta la vista restringida, sin los datos que la Prestadora reserva. Esa vista no trae
-  // las modalidades del Asistente, así que para él la columna queda sin dato, y tampoco trae a los
+  // las modalidades del Asistente, así que para él quedan sin dato, y tampoco trae a los
   // desactivados. La tabla sí los trae, así que para la administración se filtra siempre, y por la
   // Prestadora actual.
   const { filas, estado, error, recargar } = useSupabaseTable(
@@ -71,15 +69,17 @@ export function Asistentes() {
       requiere: [prestadoraId],
     },
   );
-  const { f, set, limpiar, hayFiltros } = useFiltros({
-    busqueda: '',
-    estado: '',
-    tipo: '',
-    zona: '',
-  });
+  // Los filtros de la lista se recuerdan por persona; activos o desactivados, no (arriba).
+  const filtros = useVistaRecordada('asistentes', { busqueda: '', estado: '', tipo: '', zona: '' });
+  const { f } = filtros;
   const { paraElegir: tiposAsistente, porId: tiposPorId } = useTiposAsistente();
   // Dónde acepta trabajar cada una. Vive en su propia tabla y llega aparte; sólo alimenta el filtro.
   const lugaresDelPadron = useLugaresDelPadron(filas.map((a) => a.id));
+  const documentacion = useDocumentacionARegularizar();
+  const documentacionPorAsistente = useMemo(
+    () => peorEstadoPorAsistente(filtrarPorEstado(documentacion.filas, 'vencido_o_por_vencer')),
+    [documentacion.filas],
+  );
 
   const [mostrarNuevo, setMostrarNuevo] = useState(false);
   const [mostrarPasarAlCatalogo, setMostrarPasarAlCatalogo] = useState(false);
@@ -114,16 +114,16 @@ export function Asistentes() {
   // Los que todavía no tienen tipo del catálogo. Mientras haya uno se ofrece pasarlos.
   const sinTipo = useMemo(() => filas.filter((a) => !a.tipo_asistente_id), [filas]);
 
-  const tl = t.asistentes.listado;
   const abrirAlta = () => setMostrarNuevo(true);
+  // Una cuenta desactivada se abre en su ventana, para reactivarla; sin usuario no tiene nada que
+  // mostrar y su renglón no abre.
+  const onAbrir = (a) =>
+    desactivados ? (a.usuario_id ? () => setAbierto(a) : null) : () => navigate(`/asistentes/${a.id}`);
 
   return (
-    <div className="listado-maqueta">
+    <div className={`listado-maqueta ${seleccionadoId ? 'padron-con-ficha' : ''}`}>
       <Cabecera titulo={t.asistentes.titulo}>
-        <Button variant="secondary" onClick={() => navigate('/documentacion')}>
-          {tl.documentacion_pendiente}
-        </Button>
-        {puedeAltaManual && <Button onClick={abrirAlta} disabled={cargaDeGenteBloqueada}>{tl.incorporar}</Button>}
+        {puedeAltaManual && <BotonIncorporar onClick={abrirAlta} disabled={cargaDeGenteBloqueada} />}
       </Cabecera>
       {aviso && <Alert variant="success">{aviso}</Alert>}
 
@@ -172,114 +172,37 @@ export function Asistentes() {
         />
       )}
 
-      <section className="panel-tarjeta">
-        <div className="panel-filtros">
-          {veDesactivados && (
-            <select value={vista} onChange={(e) => setVista(e.target.value)} aria-label={t.usuarios_panel.filtro_cuentas}>
-              <option value="activos">{t.asistentes.cuenta.activos}</option>
-              <option value="desactivados">{t.asistentes.cuenta.desactivados}</option>
-            </select>
-          )}
-          <input
-            type="text"
-            placeholder={t.asistentes.buscar}
-            aria-label={t.asistentes.buscar}
-            value={f.busqueda}
-            onChange={(e) => set('busqueda', e.target.value)}
-          />
-          <select value={f.estado} onChange={(e) => set('estado', e.target.value)} aria-label={t.comun.filtro_estado}>
-            <option value="">{t.comun.todos}</option>
-            {ESTADOS.map((e) => (
-              <option key={e} value={e}>
-                {t.asistentes[`estado_${e}`]}
-              </option>
-            ))}
-          </select>
-          <select value={f.tipo} onChange={(e) => set('tipo', e.target.value)} aria-label={t.comun.filtro_tipo}>
-            <option value="">{t.asistentes.filtro_tipo_todos}</option>
-            {tiposAsistente.map((tipo) => (
-              <option key={tipo.id} value={tipo.id}>{nombreTipo(tipo, t)}</option>
-            ))}
-          </select>
-          {/* Aparecen sólo si hay algo que filtrar: una sola opción no es una pregunta. */}
-          {lugares.length > 1 && (
-            <select value={f.zona} onChange={(e) => set('zona', e.target.value)} aria-label={t.asistentes.col_zonas}>
-              <option value="">{t.asistentes.filtro_zona_todas}</option>
-              {lugares.map((lugar) => (
-                <option key={lugar.id} value={lugar.id}>{lugar.nombre}</option>
-              ))}
-            </select>
-          )}
-        </div>
+      <div className="padron">
+        <ListaDelPadron
+          carga={{ estado, error, recargar }}
+          filas={filasFiltradas}
+          totalSinFiltrar={filas.length}
+          filtros={filtros}
+          vista={{ veDesactivados, valor: vista, cambiar: setVista }}
+          catalogos={{ tipos: tiposAsistente, tiposPorId, lugares }}
+          esAdmin={esAdmin}
+          seleccionadoId={seleccionadoId}
+          documentacionPorAsistente={documentacionPorAsistente}
+          onAbrir={onAbrir}
+          accionVacio={puedeAltaManual ? <BotonIncorporar onClick={abrirAlta} disabled={cargaDeGenteBloqueada} /> : undefined}
+        />
 
-        <EstadoLista
-          estado={estado}
-          error={error}
-          vacio={estado === 'listo' && filasFiltradas.length === 0}
-          recargar={recargar}
-          filtrado={hayFiltros}
-          onLimpiarFiltros={limpiar}
-          mensajeVacio={
-            filas.length === 0 ? (desactivados ? t.asistentes.cuenta.sin_desactivados : t.asistentes.vacio_texto) : undefined
-          }
-          accionVacio={
-            filas.length === 0 && puedeAltaManual && !desactivados
-              ? <Button onClick={abrirAlta} disabled={cargaDeGenteBloqueada}>{tl.incorporar}</Button>
-              : undefined
-          }
-        >
-          <div className="listado-maqueta-tabla">
-            <table className="panel-tabla">
-              <thead>
-                <tr>
-                  <th>{t.asistentes.numero_legajo}</th>
-                  <th>{tl.col_asistente}</th>
-                  <th>{t.asistentes.col_estado}</th>
-                  <th>{tl.col_modalidad_utilizada}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filasFiltradas.map((a) => {
-                  const modalidades = esAdmin ? modalidadesDelAsistente(a) : [];
-                  // Una cuenta desactivada sin usuario no tiene nada que mostrar: su renglón no abre.
-                  const abrir = desactivados
-                    ? a.usuario_id ? () => setAbierto(a) : null
-                    : () => navigate(`/asistentes/${a.id}`);
-                  return (
-                    <tr key={a.id} {...(abrir ? propsDeFilaQueAbre(abrir) : {})}>
-                      <td>{a.numero_legajo}</td>
-                      <td>
-                        <strong>{a.nombre}</strong>
-                        <span className="panel-mini">
-                          {a.tipo_asistente_id
-                            ? nombreTipo(tiposPorId.get(a.tipo_asistente_id), t)
-                            : t.asistentes.tipo_sin_asignar}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={claseBadge(a.estado)}>{t.asistentes[`estado_${a.estado}`]}</span>
-                      </td>
-                      <td>
-                        {modalidades.length ? (
-                          <span className="listado-badges">
-                            {modalidades.map((m) => (
-                              <span key={m} className={CLASE_MODALIDAD[m] ?? claseBadgeTono(TONO.NEUTRO)}>
-                                {t.modalidades[m] ?? m}
-                              </span>
-                            ))}
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </EstadoLista>
-      </section>
+        {seleccionadoId ? (
+          <FichaDelAsistente
+            key={seleccionadoId}
+            id={seleccionadoId}
+            tiposPorId={tiposPorId}
+            estadoDeDocumentacion={documentacionPorAsistente.get(seleccionadoId)}
+            onDesactivado={() => {
+              setAviso(t.asistentes.cuenta.desactivado);
+              recargar();
+              navigate('/asistentes');
+            }}
+          />
+        ) : (
+          <DocumentacionARegularizar datos={documentacion} conTitulo />
+        )}
+      </div>
     </div>
   );
 }

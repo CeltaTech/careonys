@@ -1,16 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { con } from '../../lib/textos';
 import { llamadorDe } from '../../lib/apiPanel';
 import { useAdvertenciaLegal } from '../../context/AdvertenciaLegalContext';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
-import { Button } from '../../components/ui/Button';
-import { FormField } from '../../components/ui/FormField';
-import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
+import { avisar } from '../../lib/mensajeEmergente';
 import { fechaVisible } from '../../lib/fechaVisible';
-import '../../styles/molde-paginas.css';
+import { Numero } from './Interruptor';
 
 /* Las horas que se pagan, las que se informan y las que se cobran.
    ==========================================================================
@@ -25,7 +23,9 @@ import '../../styles/molde-paginas.css';
 
    LAS HORAS PROGRAMADAS LLEVAN LA ADVERTENCIA DEL PAÍS, si el documento legal dice algo. Se
    muestra antes de guardar; avisa y no bloquea. Que se avisó lo anota el backend en el mismo
-   pedido que guarda. */
+   pedido que guarda.
+
+   CADA ELECCIÓN SE GUARDA AL ELEGIRLA, con la misma ruta de siempre y sólo esa elección. */
 
 const llamarApi = llamadorDe('/elecciones-de-horas');
 const OPCION_CON_TOLERANCIA = 'programadas_con_tolerancia';
@@ -37,26 +37,16 @@ function eleccionQueQueda(e) {
 }
 
 export function EleccionesDeHoras() {
-  const { t, locale } = useLocale();
-  const tc = t.configuracion;
-  const prestadoraId = usePrestadoraActual();
-  const { verificarAntesDeActivar } = useAdvertenciaLegal();
+  const { t } = useLocale();
   const [datos, setDatos] = useState(null);
-  const [formulario, setFormulario] = useState({});
-  const [errores, setErrores] = useState({});
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
     setError(null);
     try {
-      const respuesta = await llamarApi('');
-      setDatos(respuesta);
-      setFormulario(Object.fromEntries(respuesta.elecciones.map((e) => [e.que_se_elige, eleccionQueQueda(e)])));
-      setErrores({});
+      setDatos(await llamarApi(''));
       setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
@@ -68,134 +58,137 @@ export function EleccionesDeHoras() {
     recargar();
   }, [recargar]);
 
-  const borde = datos?.minutos_tolerancia ?? { minimo: 1, maximo: 1 };
+  // Después de guardar se vuelve a leer sin pasar por «cargando», para que la tarjeta no
+  // parpadee: el backend dice desde cuándo rige lo elegido.
+  async function releer() {
+    setDatos(await llamarApi(''));
+  }
 
-  function cambiar(que, campo, valor) {
-    setGuardado(false);
-    setFormulario((f) => ({ ...f, [que]: { ...f[que], [campo]: valor } }));
-    // El texto al pie se va en cuanto el dato queda bien, sin esperar otro guardar.
-    setErrores((e) => {
-      if (!e[que]) return e;
-      const siguiente = { ...e };
-      delete siguiente[que];
-      return siguiente;
+  return (
+    <section className="config-tarjeta">
+      <h2>{t.configuracion.horas_titulo}</h2>
+      <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
+        {datos?.elecciones.map((e) => (
+          <FilaDeEleccion
+            key={e.que_se_elige}
+            eleccion={e}
+            borde={datos.minutos_tolerancia ?? { minimo: 1, maximo: 1 }}
+            releer={releer}
+          />
+        ))}
+      </EstadoLista>
+    </section>
+  );
+}
+
+/* Una elección: la opción se guarda al elegirla. Si la opción pide minutos de tolerancia y no hay
+   minutos cargados, aparece el casillero y la elección se guarda al salir de él. La advertencia
+   del país se muestra al elegir la opción que la lleva, antes de guardar; si se la cancela, la
+   opción vuelve a la que estaba. */
+function FilaDeEleccion({ eleccion: e, borde, releer }) {
+  const { t, locale } = useLocale();
+  const tc = t.configuracion;
+  const id = useId();
+  const prestadoraId = usePrestadoraActual();
+  const { verificarAntesDeActivar } = useAdvertenciaLegal();
+  const queda = eleccionQueQueda(e);
+  const [opcion, setOpcion] = useState(queda.opcion);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    setOpcion(queda.opcion);
+  }, [queda.opcion]);
+
+  // 'seguir' si se puede guardar; si no, la opción vuelve a la que estaba.
+  async function advertir(nueva) {
+    if (nueva !== e.opcion_con_advertencia) return true;
+    const respuesta = await verificarAntesDeActivar(prestadoraId, e.funcion_de_la_advertencia);
+    if (respuesta === 'error') setError(t.comun.error_generico);
+    return respuesta === 'seguir';
+  }
+
+  async function enviar(nueva, minutos) {
+    await llamarApi('', {
+      method: 'PUT',
+      body: JSON.stringify({
+        que_se_elige: e.que_se_elige,
+        opcion: nueva,
+        minutos_tolerancia: nueva === OPCION_CON_TOLERANCIA ? Number(minutos) : null,
+      }),
     });
+    await releer();
   }
 
-  function toleranciaValida(minutos) {
-    const n = Number(minutos);
-    return minutos !== '' && Number.isInteger(n) && n >= borde.minimo && n <= borde.maximo;
-  }
-
-  async function guardar() {
+  async function elegir(nueva) {
     setError(null);
-    setGuardado(false);
-    const cambiadas = datos.elecciones.filter((e) => {
-      const antes = eleccionQueQueda(e);
-      const ahora = formulario[e.que_se_elige];
-      if (ahora.opcion !== antes.opcion) return true;
-      return ahora.opcion === OPCION_CON_TOLERANCIA && String(ahora.minutos) !== String(antes.minutos);
-    });
-
-    const faltan = {};
-    for (const e of cambiadas) {
-      const elegida = formulario[e.que_se_elige];
-      if (elegida.opcion === OPCION_CON_TOLERANCIA && !toleranciaValida(elegida.minutos)) {
-        faltan[e.que_se_elige] = con(tc.horas_tolerancia_fuera_de_borde, borde);
-      }
-    }
-    setErrores(faltan);
-    const primera = Object.keys(faltan)[0];
-    if (primera) {
-      document.getElementById(`field-minutos_${primera}`)?.focus();
-      return;
-    }
-
+    setOpcion(nueva);
     setGuardando(true);
     try {
-      for (const e of cambiadas) {
-        const elegida = formulario[e.que_se_elige];
-        if (elegida.opcion === e.opcion_con_advertencia) {
-          const respuesta = await verificarAntesDeActivar(prestadoraId, e.funcion_de_la_advertencia);
-          if (respuesta === 'error') {
-            setError(t.comun.error_generico);
-            return;
-          }
-          if (respuesta !== 'seguir') continue;
-        }
-        await llamarApi('', {
-          method: 'PUT',
-          body: JSON.stringify({
-            que_se_elige: e.que_se_elige,
-            opcion: elegida.opcion,
-            minutos_tolerancia: elegida.opcion === OPCION_CON_TOLERANCIA ? Number(elegida.minutos) : null,
-          }),
-        });
+      if (!(await advertir(nueva))) {
+        setOpcion(queda.opcion);
+        return;
       }
-      await recargar();
-      setGuardado(true);
+      // Sin minutos cargados, la opción con tolerancia espera al casillero de los minutos.
+      if (nueva === OPCION_CON_TOLERANCIA && queda.minutos === '') return;
+      await enviar(nueva, queda.minutos);
+      avisar(tc.interruptor_guardado);
     } catch (err) {
-      setError(mensajeDeError(err, t));
+      setOpcion(queda.opcion);
+      setError(mensajeDeError(err, t) || tc.interruptor_no_guardado);
     } finally {
       setGuardando(false);
     }
   }
 
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{tc.horas_titulo}</h2>
+    <>
+      <div className="config-fila">
+        <label className="config-fila-etiqueta" htmlFor={`${id}-opcion`}>
+          {tc[`horas_${e.que_se_elige}`]}
+        </label>
+        <select
+          id={`${id}-opcion`}
+          className="config-campo"
+          value={opcion}
+          disabled={guardando}
+          aria-invalid={error ? 'true' : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onChange={(ev) => {
+            if (ev.target.value !== opcion) elegir(ev.target.value);
+          }}
+        >
+          {e.opciones.map((cual) => (
+            <option key={cual} value={cual}>
+              {tc[`horas_opcion_${cual}`]}
+            </option>
+          ))}
+        </select>
+        {error && (
+          <p className="config-fila-error" id={`${id}-error`} role="alert">
+            {error}
+          </p>
+        )}
+        {e.proxima && (
+          <p className="config-fila-dato">
+            {con(tc.horas_rige_desde, {
+              fecha: fechaVisible(e.proxima.rige_desde, locale),
+              opcion: tc[`horas_opcion_${e.proxima.opcion}`],
+            })}
+          </p>
+        )}
       </div>
-      <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
-        {error && <Alert variant="error">{error}</Alert>}
-        {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
-        {datos?.elecciones.map((e) => {
-          const elegida = formulario[e.que_se_elige] ?? eleccionQueQueda(e);
-          return (
-            <div className="molde-formgrid" key={e.que_se_elige}>
-              <FormField
-                label={tc[`horas_${e.que_se_elige}`]}
-                name={`opcion_${e.que_se_elige}`}
-                type="select"
-                value={elegida.opcion}
-                onChange={(ev) => cambiar(e.que_se_elige, 'opcion', ev.target.value)}
-              >
-                {e.opciones.map((opcion) => (
-                  <option key={opcion} value={opcion}>{tc[`horas_opcion_${opcion}`]}</option>
-                ))}
-              </FormField>
-              {elegida.opcion === OPCION_CON_TOLERANCIA && (
-                <FormField
-                  label={tc.horas_minutos_tolerancia}
-                  name={`minutos_${e.que_se_elige}`}
-                  type="number"
-                  min={borde.minimo}
-                  max={borde.maximo}
-                  step={1}
-                  unidad={tc.horas_minutos}
-                  required
-                  value={elegida.minutos}
-                  error={errores[e.que_se_elige]}
-                  onChange={(ev) => cambiar(e.que_se_elige, 'minutos', ev.target.value)}
-                />
-              )}
-              {e.proxima && (
-                <p className="molde-ancho">
-                  {con(tc.horas_rige_desde, {
-                    fecha: fechaVisible(e.proxima.rige_desde, locale),
-                    opcion: tc[`horas_opcion_${e.proxima.opcion}`],
-                  })}
-                </p>
-              )}
-            </div>
-          );
-        })}
-        <div className="molde-acciones">
-          <Button onClick={guardar} disabled={guardando || !datos}>
-            {guardando ? t.comun.guardando : t.comun.guardar}
-          </Button>
-        </div>
-      </EstadoLista>
-    </section>
+      {opcion === OPCION_CON_TOLERANCIA && (
+        <Numero
+          etiqueta={tc.horas_minutos_tolerancia}
+          valor={queda.opcion === OPCION_CON_TOLERANCIA ? queda.minutos : ''}
+          minimo={borde.minimo}
+          maximo={borde.maximo}
+          unidad={tc.horas_minutos}
+          deshabilitado={guardando}
+          guardar={(minutos) => enviar(OPCION_CON_TOLERANCIA, minutos)}
+        />
+      )}
+    </>
   );
 }

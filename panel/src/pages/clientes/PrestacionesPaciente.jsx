@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { mensajeDeError } from '../../lib/errores';
+import { fechaVisible } from '../../lib/fechaVisible';
 import { CronogramaDeGuardias } from './CronogramaDeGuardias';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
@@ -57,7 +58,7 @@ const ORDEN_DE_LOS_CASILLEROS = [
 
 export function PrestacionesPaciente({ paciente, onClose }) {
   const modal = useModalAccesible(onClose);
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { usuario } = useAuth();
   const { puede, cargado } = usePermisos();
   const prestadoraId = usePrestadoraActual();
@@ -503,8 +504,8 @@ export function PrestacionesPaciente({ paciente, onClose }) {
                           </td>
                         )}
                         <td>
-                          {p.vigente_desde} →{' '}
-                          {p.vigente_hasta || <span className="panel-dato-vacio">{t.prestaciones.vigencia_sin_fin}</span>}
+                          {fechaVisible(p.vigente_desde, locale)} →{' '}
+                          {p.vigente_hasta ? fechaVisible(p.vigente_hasta, locale) : <span className="panel-dato-vacio">{t.prestaciones.vigencia_sin_fin}</span>}
                         </td>
                         <td>
                           <span className={claseBadge(situacion(p))}>

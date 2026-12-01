@@ -1,13 +1,13 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { llamarApiConfiguracion as llamarApi } from '../../lib/apiConfiguracion';
 import { mensajeDeError } from '../../lib/errores';
+import { avisar } from '../../lib/mensajeEmergente';
 import { con } from '../../lib/textos';
 import {
   agregarGrupo,
   ALERTAS_TEMPRANAS,
   CAMPOS_DEL_RELEVO,
-  confirmacionPreviaValida,
   cuerpoDelRelevo,
   esObligatorio,
   esVisible,
@@ -20,11 +20,11 @@ import {
   quitarGrupo,
 } from '../../lib/configuracionDelRelevo';
 import { Button } from '../../components/ui/Button';
-import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
+import { Interruptor, Numero } from './Interruptor';
 import '../../styles/molde-paginas.css';
-import './avisos.css';
+import './configuracion.css';
 
 /* LA CONFIGURACIÓN DEL RELEVO, en Configuración › Mensajes.
    ==========================================================================
@@ -33,11 +33,17 @@ import './avisos.css';
    `lib/configuracionDelRelevo.js`: esta pantalla los recorre y no dibuja ninguno a mano.
 
    Mientras no está confirmada, el formulario muestra la sugerencia del backend y una franja dice
-   que no se pueden asignar turnos de guardia. El botón dice «Confirmar»; ya confirmada, «Guardar».
+   que no se pueden asignar turnos de guardia. Guardarla es confirmarla, así que hasta ese momento
+   nada se guarda solo: el botón «Confirmar» es el acto de aceptar la configuración.
 
-   Las cinco alertas tempranas van abajo, cada una con su interruptor, y se guardan al tocarlas.
-   Debajo, los minutos de anticipación con que el Asistente confirma que va al turno de guardia,
-   con su propio botón de guardar.
+   Ya confirmada, cada opción se guarda al tocarla, como el resto de Configuración: una lista, un
+   interruptor o el orden de llamado, en el momento; un número, al salir del casillero. El
+   servidor pide la configuración entera, así que cada cambio la manda completa. Si con el cambio
+   queda algún dato mal cargado, no se manda nada y el error aparece al pie de ese campo.
+
+   Las alertas tempranas y el sonido de la alarma son interruptores que se guardan solos, y los
+   minutos de anticipación con que el Asistente confirma que va al turno de guardia, un número que
+   se guarda al salir del casillero: los tres con los controles de `Interruptor.jsx`.
 
    `onGuardado` avisa a la tarjeta de la escalada, que muestra el Coordinador de respaldo y la
    convocatoria automática en su resumen y tiene que volver a leerlos. */
@@ -51,13 +57,11 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
   const [alertas, setAlertas] = useState({});
   const [intentoGuardar, setIntentoGuardar] = useState(false);
   const [guardando, setGuardando] = useState(false);
-  const [guardado, setGuardado] = useState(false);
   const [error, setError] = useState(null);
-  const [alertaGuardando, setAlertaGuardando] = useState(null);
-  const [minutosConfirmacion, setMinutosConfirmacion] = useState('');
+  const [minutosConfirmacion, setMinutosConfirmacion] = useState(null);
   const [limitesConfirmacion, setLimitesConfirmacion] = useState(null);
-  const [intentoGuardarConfirmacion, setIntentoGuardarConfirmacion] = useState(false);
-  const [guardandoConfirmacion, setGuardandoConfirmacion] = useState(false);
+  // Lo último que quedó guardado: salir de un casillero sin cambiar nada no manda nada.
+  const relevoGuardado = useRef(null);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -67,11 +71,14 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
         llamarApi('/relevo'),
         llamarApi('/alertas-tempranas'),
       ]);
-      setForm(formularioInicial(respuestaRelevo.relevo, respuestaRelevo.sugerencia));
-      setConfirmado(respuestaRelevo.relevo?.confirmado === true);
+      const inicial = formularioInicial(respuestaRelevo.relevo, respuestaRelevo.sugerencia);
+      const yaConfirmado = respuestaRelevo.relevo?.confirmado === true;
+      setForm(inicial);
+      setConfirmado(yaConfirmado);
+      relevoGuardado.current = yaConfirmado ? JSON.stringify(cuerpoDelRelevo(inicial)) : null;
       setCoordinadores(respuestaRelevo.coordinadores ?? []);
       setAlertas(respuestaAlertas.alertas ?? {});
-      setMinutosConfirmacion(respuestaAlertas.minutos_confirmacion_previa ?? '');
+      setMinutosConfirmacion(respuestaAlertas.minutos_confirmacion_previa ?? null);
       setLimitesConfirmacion(respuestaAlertas.limites_confirmacion_previa ?? null);
       setEstado('listo');
     } catch (err) {
@@ -84,7 +91,7 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
     recargar();
   }, [recargar]);
 
-  // Los textos al pie del campo aparecen al apretar el botón y se van solos al completar el dato.
+  // Los textos al pie del campo aparecen al intentar guardar y se van solos al completar el dato.
   const problemas = form && intentoGuardar ? problemasDelRelevo(form) : {};
   const textoDelProblema = (problema, campo) => {
     if (problema === 'minutos') return con(t.configuracion.relevo_minutos_invalidos, bordesDeMinutos(campo));
@@ -94,16 +101,50 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
     return t.configuracion.relevo_falta_el_dato;
   };
 
-  function set(clave, valor) {
-    setForm((f) => ({ ...f, [clave]: valor }));
-    setGuardado(false);
+  /* Manda la configuración entera, ya confirmada. Si algún dato está mal, no manda nada: el
+     error aparece al pie del campo. Si es igual a lo guardado, tampoco. */
+  async function guardarElRelevo(nuevo) {
+    if (Object.keys(problemasDelRelevo(nuevo)).length > 0) {
+      setIntentoGuardar(true);
+      return;
+    }
+    const cuerpo = cuerpoDelRelevo(nuevo);
+    const comoTexto = JSON.stringify(cuerpo);
+    if (comoTexto === relevoGuardado.current) {
+      setIntentoGuardar(false);
+      return;
+    }
+    setGuardando(true);
+    setError(null);
+    try {
+      await llamarApi('/relevo', { method: 'PUT', body: comoTexto });
+      relevoGuardado.current = comoTexto;
+      setIntentoGuardar(false);
+      avisar(t.configuracion.interruptor_guardado);
+      onGuardado?.();
+    } catch (err) {
+      setError(mensajeDeError(err, t));
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  // Cambia un dato en la pantalla. Ya confirmada, además lo guarda, salvo un número, que se
+  // guarda al salir del casillero.
+  function set(clave, valor, { guardarAhora = true } = {}) {
+    const nuevo = { ...form, [clave]: valor };
+    setForm(nuevo);
+    if (confirmado && guardarAhora) guardarElRelevo(nuevo);
+  }
+
+  function alSalirDelNumero() {
+    if (confirmado) guardarElRelevo(form);
   }
 
   async function confirmar() {
     setIntentoGuardar(true);
     const faltan = Object.keys(problemasDelRelevo(form));
     if (faltan.length > 0) {
-      setGuardado(false);
       setError(t.configuracion.relevo_revise_los_datos);
       document.getElementById(`field-${faltan[0]}`)?.focus();
       return;
@@ -111,10 +152,12 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
     setGuardando(true);
     setError(null);
     try {
-      await llamarApi('/relevo', { method: 'PUT', body: JSON.stringify(cuerpoDelRelevo(form)) });
+      const comoTexto = JSON.stringify(cuerpoDelRelevo(form));
+      await llamarApi('/relevo', { method: 'PUT', body: comoTexto });
+      relevoGuardado.current = comoTexto;
       setConfirmado(true);
-      setGuardado(true);
       setIntentoGuardar(false);
+      avisar(t.configuracion.interruptor_guardado);
       onGuardado?.();
     } catch (err) {
       setError(mensajeDeError(err, t));
@@ -124,42 +167,30 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
   }
 
   async function cambiarAlerta(clave, activa) {
-    setAlertaGuardando(clave);
-    setError(null);
-    try {
-      await llamarApi('/alertas-tempranas', { method: 'PATCH', body: JSON.stringify({ [clave]: activa }) });
-      setAlertas((a) => ({ ...a, [clave]: activa }));
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setAlertaGuardando(null);
-    }
+    await llamarApi('/alertas-tempranas', { method: 'PATCH', body: JSON.stringify({ [clave]: activa }) });
+    setAlertas((a) => ({ ...a, [clave]: activa }));
   }
 
-  const problemaConfirmacion = intentoGuardarConfirmacion && !confirmacionPreviaValida(minutosConfirmacion, limitesConfirmacion)
-    ? con(t.configuracion.relevo_minutos_invalidos, limitesConfirmacion ?? {})
-    : undefined;
+  async function guardarConfirmacion(minutos) {
+    await llamarApi('/alertas-tempranas', { method: 'PATCH', body: JSON.stringify({ minutos_confirmacion_previa: minutos }) });
+    setMinutosConfirmacion(minutos);
+  }
 
-  async function guardarConfirmacion() {
-    setIntentoGuardarConfirmacion(true);
-    setGuardado(false);
-    if (!confirmacionPreviaValida(minutosConfirmacion, limitesConfirmacion)) {
-      document.getElementById('field-minutos_confirmacion_previa')?.focus();
-      return;
-    }
-    setGuardandoConfirmacion(true);
-    setError(null);
-    try {
-      const minutos = Number(minutosConfirmacion);
-      await llamarApi('/alertas-tempranas', { method: 'PATCH', body: JSON.stringify({ minutos_confirmacion_previa: minutos }) });
-      setMinutosConfirmacion(minutos);
-      setIntentoGuardarConfirmacion(false);
-      setGuardado(true);
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardandoConfirmacion(false);
-    }
+  function salirConEnter(e) {
+    if (e.key === 'Enter') e.currentTarget.blur();
+  }
+
+  /* Un renglón de la tarjeta: etiqueta a la izquierda, control a la derecha y el error al pie. */
+  function renglon(clave, etiqueta, obligatorio, control, problema) {
+    return (
+      <div className="config-fila">
+        <label className="config-fila-etiqueta" htmlFor={`field-${clave}`}>
+          {etiqueta}{obligatorio && <span className="required">*</span>}
+        </label>
+        {control}
+        {problema && <p className="config-fila-error" id={`field-${clave}-error`} role="alert">{problema}</p>}
+      </div>
+    );
   }
 
   // Se llama como función y no como componente: un componente definido acá adentro se volvería a
@@ -169,78 +200,84 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
     const obligatorio = esObligatorio(campo, form);
     const problema = problemas[campo.clave] ? textoDelProblema(problemas[campo.clave], campo) : undefined;
     const valor = form[campo.clave];
+    const accesibilidad = {
+      id: `field-${campo.clave}`,
+      'aria-invalid': problema ? 'true' : undefined,
+      'aria-describedby': problema ? `field-${campo.clave}-error` : undefined,
+    };
 
     if (campo.tipo === 'coordinador') {
-      return (
-        <FormField
-          label={etiqueta}
-          name={campo.clave}
-          type="select"
-          required={obligatorio}
-          error={problema}
+      return renglon(
+        campo.clave,
+        etiqueta,
+        obligatorio,
+        <select
+          {...accesibilidad}
+          className="config-campo"
           value={valor ?? ''}
+          disabled={guardando}
           onChange={(e) => set(campo.clave, e.target.value || null)}
         >
           <option value="">{t.configuracion.escalada_prioridad_vacio}</option>
           {coordinadores.map((c) => (
             <option key={c.id} value={c.id}>{c.nombre}</option>
           ))}
-        </FormField>
+        </select>,
+        problema,
       );
     }
 
-    if (campo.tipo === 'minutos') {
-      return (
-        <FormField
-          label={etiqueta}
-          name={campo.clave}
-          type="number"
-          min={bordesDeMinutos(campo).minimo}
-          max={bordesDeMinutos(campo).maximo}
-          required={obligatorio}
-          error={problema}
-          value={valor ?? ''}
-          onChange={(e) => set(campo.clave, e.target.value)}
-        />
-      );
-    }
-
-    if (campo.tipo === 'segundos') {
-      return (
-        <FormField
-          label={etiqueta}
-          name={campo.clave}
-          type="number"
-          min={1}
-          step={1}
-          required={obligatorio}
-          error={problema}
-          value={valor ?? ''}
-          onChange={(e) => set(campo.clave, e.target.value)}
-        />
+    if (campo.tipo === 'minutos' || campo.tipo === 'segundos') {
+      const bordes = campo.tipo === 'minutos' ? bordesDeMinutos(campo) : { minimo: 1 };
+      return renglon(
+        campo.clave,
+        etiqueta,
+        obligatorio,
+        <span className="config-numero">
+          <input
+            {...accesibilidad}
+            className="config-campo"
+            type="number"
+            min={bordes.minimo}
+            max={bordes.maximo}
+            step={1}
+            value={valor ?? ''}
+            disabled={guardando}
+            onChange={(e) => set(campo.clave, e.target.value, { guardarAhora: false })}
+            onBlur={alSalirDelNumero}
+            onKeyDown={salirConEnter}
+          />
+        </span>,
+        problema,
       );
     }
 
     if (campo.tipo === 'interruptor') {
-      return (
-        <div className="molde-ancho">
-          <FormField
-            label={etiqueta}
-            name={campo.clave}
-            type="checkbox"
-            checked={valor === true}
-            onChange={(e) => set(campo.clave, e.target.checked)}
-          />
-        </div>
+      return renglon(
+        campo.clave,
+        etiqueta,
+        false,
+        <button
+          {...accesibilidad}
+          type="button"
+          role="switch"
+          aria-checked={valor === true}
+          className={`config-interruptor ${valor === true ? 'config-interruptor-encendido' : ''}`}
+          disabled={guardando}
+          onClick={() => set(campo.clave, !(valor === true))}
+        >
+          <span className="config-interruptor-perilla" />
+        </button>,
+        problema,
       );
     }
 
     if (campo.tipo === 'opciones') {
       return (
-        <div className="molde-ancho form-field">
-          <fieldset aria-invalid={problema ? 'true' : undefined}>
-            <legend>{etiqueta}{obligatorio && <span className="required">*</span>}</legend>
-            <div className="avisos-acciones-fila">
+        <div className="config-fila config-fila-ancha">
+          <fieldset className="config-opciones" aria-invalid={problema ? 'true' : undefined}>
+            <legend className="config-fila-etiqueta">{etiqueta}{obligatorio && <span className="required">*</span>}</legend>
+            <div className="config-acciones-en-fila">
               {campo.opciones.map((opcion) => (
                 <label key={opcion}>
                   <input
@@ -249,6 +286,7 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
                     name={campo.clave}
                     value={opcion}
                     checked={valor === opcion}
+                    disabled={guardando}
                     onChange={() => set(campo.clave, opcion)}
                   />{' '}
                   {campo.etiquetaDeOpcion(t, opcion)}
@@ -256,7 +294,7 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
               ))}
             </div>
           </fieldset>
-          {problema && <span className="form-error">{problema}</span>}
+          {problema && <p className="config-fila-error" role="alert">{problema}</p>}
         </div>
       );
     }
@@ -265,20 +303,20 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
     const lista = valor ?? [];
     const faltan = gruposQueFaltan(lista);
     return (
-      <div className="molde-ancho form-field">
-        <h3 className="avisos-subtitulo">{etiqueta}{obligatorio && <span className="required">*</span>}</h3>
+      <div className="config-fila config-fila-ancha">
+        <h3 className="config-fila-etiqueta">{etiqueta}{obligatorio && <span className="required">*</span>}</h3>
         <ol id={`field-${campo.clave}`} tabIndex={-1}>
           {lista.map((grupo, indice) => (
             <li className="panel-fila-alerta" key={grupo}>
               <span>{ETIQUETA_DEL_GRUPO[grupo](t)}</span>
-              <div className="avisos-acciones-fila">
-                <Button variant="secondary" disabled={indice === 0} onClick={() => set(campo.clave, moverEnLaLista(lista, indice, -1))}>
+              <div className="config-acciones-en-fila">
+                <Button variant="secondary" disabled={guardando || indice === 0} onClick={() => set(campo.clave, moverEnLaLista(lista, indice, -1))}>
                   {t.configuracion.relevo_subir}
                 </Button>
-                <Button variant="secondary" disabled={indice === lista.length - 1} onClick={() => set(campo.clave, moverEnLaLista(lista, indice, 1))}>
+                <Button variant="secondary" disabled={guardando || indice === lista.length - 1} onClick={() => set(campo.clave, moverEnLaLista(lista, indice, 1))}>
                   {t.configuracion.relevo_bajar}
                 </Button>
-                <Button variant="secondary" onClick={() => set(campo.clave, quitarGrupo(lista, grupo))}>
+                <Button variant="secondary" disabled={guardando} onClick={() => set(campo.clave, quitarGrupo(lista, grupo))}>
                   {t.configuracion.relevo_quitar}
                 </Button>
               </div>
@@ -286,89 +324,61 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
           ))}
         </ol>
         {faltan.length > 0 && (
-          <div className="avisos-acciones-fila">
+          <div className="config-acciones-en-fila">
             {faltan.map((grupo) => (
-              <Button key={grupo} variant="secondary" onClick={() => set(campo.clave, agregarGrupo(lista, grupo))}>
+              <Button key={grupo} variant="secondary" disabled={guardando} onClick={() => set(campo.clave, agregarGrupo(lista, grupo))}>
                 {t.configuracion.relevo_agregar}: {ETIQUETA_DEL_GRUPO[grupo](t)}
               </Button>
             ))}
           </div>
         )}
-        {problema && <span className="form-error">{problema}</span>}
+        {problema && <p className="config-fila-error" role="alert">{problema}</p>}
       </div>
     );
   }
 
-  const textoDelBoton = confirmado
-    ? (guardando ? t.comun.guardando : t.comun.guardar)
-    : (guardando ? t.configuracion.relevo_confirmando : t.configuracion.relevo_confirmar);
-
   return (
-    <section className="panel-tarjeta">
-      <div className="panel-tarjeta-titulo">
-        <h2>{t.configuracion.relevo_titulo}</h2>
-      </div>
+    <section className="config-tarjeta config-ancho">
+      <h2>{t.configuracion.relevo_titulo}</h2>
       <EstadoLista estado={estado} error={errorDeCarga} vacio={false} recargar={recargar}>
         {form && (
           <>
             {!confirmado && <Alert variant="warning">{t.configuracion.relevo_sin_confirmar}</Alert>}
             {error && <Alert variant="error">{error}</Alert>}
-            {guardado && <Alert variant="info">{t.comun.guardar} <span aria-hidden="true">✓</span></Alert>}
-            <div className="molde-formgrid">
-              <div className="molde-ancho">
-                <FormField
-                  label={t.configuracion.relevo_sonido_activo}
-                  name="sonido_de_alarma_activo"
-                  type="checkbox"
-                  checked={alertas.sonido_de_alarma_activo === true}
-                  disabled={alertaGuardando !== null}
-                  onChange={(e) => cambiarAlerta('sonido_de_alarma_activo', e.target.checked)}
-                />
+            <Interruptor
+              etiqueta={t.configuracion.relevo_sonido_activo}
+              valor={alertas.sonido_de_alarma_activo === true}
+              guardar={(activa) => cambiarAlerta('sonido_de_alarma_activo', activa)}
+            />
+            {CAMPOS_DEL_RELEVO.filter((campo) => esVisible(campo, form)).map((campo) => (
+              <Fragment key={campo.clave}>{campoDibujado(campo)}</Fragment>
+            ))}
+            {!confirmado && (
+              <div className="config-acciones">
+                <Button onClick={confirmar} disabled={guardando}>
+                  {guardando ? t.configuracion.relevo_confirmando : t.configuracion.relevo_confirmar}
+                </Button>
               </div>
-            </div>
-            <div className="molde-formgrid">
-              {CAMPOS_DEL_RELEVO.filter((campo) => esVisible(campo, form)).map((campo) => (
-                <Fragment key={campo.clave}>{campoDibujado(campo)}</Fragment>
-              ))}
-            </div>
-            <div className="molde-acciones">
-              <Button onClick={confirmar} disabled={guardando}>{textoDelBoton}</Button>
-            </div>
-
-            <h3 className="avisos-subtitulo">{t.configuracion.relevo_alertas}</h3>
-            <div className="molde-formgrid">
-              {ALERTAS_TEMPRANAS.map((alerta) => (
-                <div className="molde-ancho" key={alerta.clave}>
-                  <FormField
-                    label={alerta.etiqueta(t)}
-                    name={alerta.clave}
-                    type="checkbox"
-                    checked={alertas[alerta.clave] === true}
-                    disabled={alertaGuardando !== null}
-                    onChange={(e) => cambiarAlerta(alerta.clave, e.target.checked)}
-                  />
-                </div>
-              ))}
-            </div>
-            <div className="molde-formgrid">
-              <FormField
-                label={t.configuracion.relevo_minutos_confirmacion_previa}
-                name="minutos_confirmacion_previa"
-                type="number"
-                min={limitesConfirmacion?.minimo}
-                max={limitesConfirmacion?.maximo}
-                step={1}
-                required
-                error={problemaConfirmacion}
-                value={minutosConfirmacion ?? ''}
-                onChange={(e) => { setMinutosConfirmacion(e.target.value); setGuardado(false); }}
+            )}
+            <h3 className="config-subtitulo">{t.configuracion.relevo_alertas}</h3>
+            {ALERTAS_TEMPRANAS.map((alerta) => (
+              <Interruptor
+                key={alerta.clave}
+                etiqueta={alerta.etiqueta(t)}
+                valor={alertas[alerta.clave] === true}
+                guardar={(activa) => cambiarAlerta(alerta.clave, activa)}
               />
-            </div>
-            <div className="molde-acciones">
-              <Button onClick={guardarConfirmacion} disabled={guardandoConfirmacion}>
-                {guardandoConfirmacion ? t.comun.guardando : t.comun.guardar}
-              </Button>
-            </div>
+            ))}
+            {/* Sin los bordes que da el servidor no se puede comprobar el número: queda apagado. */}
+            <Numero
+              nombre="minutos_confirmacion_previa"
+              etiqueta={t.configuracion.relevo_minutos_confirmacion_previa}
+              valor={minutosConfirmacion}
+              minimo={limitesConfirmacion?.minimo ?? 0}
+              maximo={limitesConfirmacion?.maximo}
+              deshabilitado={!limitesConfirmacion}
+              guardar={guardarConfirmacion}
+            />
           </>
         )}
       </EstadoLista>

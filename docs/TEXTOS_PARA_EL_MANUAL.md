@@ -4,7 +4,7 @@ Material para el manual del usuario, los tutoriales y la capacitación de quien 
 Panel en cada Prestadora: qué es cada cosa, para qué sirve y cómo se usa. **En el Panel no se
 muestran** (`..\..\CLAUDE.md`, «Ningún casillero lleva una explicación debajo»).
 
-Son borradores. Salen del diseño «Careonys v2», donde estaban como líneas de ayuda, y se copian tal
+Son borradores. Salen del diseño v2, donde estaban como líneas de ayuda, y se copian tal
 cual. La redacción final la aprueba el Desarrollador cuando se escriba el manual. La columna «En el
 Panel» dice si el tema existe en el Panel y, cuando lleva otro nombre, cuál.
 
@@ -28,7 +28,7 @@ Panel» dice si el tema existe en el Panel y, cuando lleva otro nombre, cuál.
 | Capacitación | Catálogo de cursos, inscripción de los Asistentes del Padrón, dictado y contenido. | No existe |
 | Tareas pendientes | Seguimiento de lo que quedó pendiente de resolución | No existe |
 | Reclutamiento | El proceso avanza en forma automática. La coordinación interviene sólo ante alarma o excepción. | Existe, como «Postulaciones» |
-| Reportes | Indicadores de operación, presentismo, cumplimiento y facturación. | No existe |
+| Reportes | Indicadores de operación, presentismo, cumplimiento y facturación. | No existe. La sección «Reportes» del menú lleva a Salud del Paciente: reportes diarios, medicación y estado del paciente |
 | Reportes, Presentismo | Fichajes con escaneo y ubicación válidos. | No existe |
 | Reportes, Empresas | Comparación del trimestre, para decidir a quién derivar las próximas prestaciones. | No existe |
 | Configuración | Funciones habilitadas, parámetros de automatización y usuarios del panel. | Existe |
@@ -76,3 +76,13 @@ Panel» dice si el tema existe en el Panel y, cuando lleva otro nombre, cuál.
 - El sistema anticipa la demora, convoca al suplente y verifica el presentismo en el domicilio. La coordinación interviene sólo cuando hace falta.
 - Ingrese con los datos de acceso asignados por la administración.
 - Acceso restringido al personal autorizado. Toda actividad queda registrada.
+
+## Líneas de ayuda que quitó el rediseño del Panel
+
+Estas ayudas estaban escritas en el Panel y el rediseño las sacó de la pantalla.
+
+| Pantalla | Texto |
+|---|---|
+| Servicios | Un servicio agrupa una o varias prestaciones para un paciente y su Pagador. |
+| Entrada al Panel | Ingrese con los datos de acceso asignados por la administración. |
+| Formularios de edición | Dejar vacío para no cambiarlo. Aparecía en tres casilleros. |

@@ -13,6 +13,8 @@ import { EstadoLista } from '../components/layout/EstadoLista';
 import { informacionDeSalud } from '../lib/informacionDeSalud';
 import '../styles/molde-paginas.css';
 import { fechaYHoraDelMomento } from '../lib/horarios';
+import { fechaVisible } from '../lib/fechaVisible';
+import { traducirValor } from '../i18n/valores';
 
 // Lo que cargó un Coordinador sobre un Paciente que no coordina, esperando que lo acepte el
 // Coordinador asignado o el Administrador. Qué filas ve cada uno lo decide la base: quien la
@@ -41,12 +43,13 @@ function etiquetaDelCampo(t, campo) {
   }
 }
 
-function valorDelCampo(t, campo, valor) {
+function valorDelCampo(t, campo, valor, locale) {
   if (Array.isArray(valor)) return valor.join(', ');
   if (valor === null || valor === undefined || valor === '') {
     return campo === 'fecha_fin' ? t.domicilios_temporales.sin_fecha_fin : '—';
   }
-  if (campo === 'nivel_complejidad') return t.clientes.niveles_complejidad[valor] ?? String(valor);
+  if (campo === 'nivel_complejidad') return traducirValor(t.clientes.niveles_complejidad, valor);
+  if (campo === 'fecha_inicio' || campo === 'fecha_fin') return fechaVisible(valor, locale);
   return String(valor);
 }
 
@@ -120,14 +123,14 @@ export function CargasPendientes() {
                 <div className="panel-tarjeta-titulo">
                   <h2>{carga.paciente?.nombre}</h2>
                   <span className="panel-mini">
-                    {t.cargas_pendientes.tablas[carga.tabla]} · {t.cargas_pendientes.operaciones[carga.operacion]}
+                    {traducirValor(t.cargas_pendientes.tablas, carga.tabla)} · {traducirValor(t.cargas_pendientes.operaciones, carga.operacion)}
                   </span>
                 </div>
                 <dl className="documento-datos">
                   {campos.map((campo) => (
                     <div key={campo}>
                       <dt>{etiquetaDelCampo(t, campo)}</dt>
-                      <dd>{valorDelCampo(t, campo, carga.datos[campo])}</dd>
+                      <dd>{valorDelCampo(t, campo, carga.datos[campo], locale)}</dd>
                     </div>
                   ))}
                 </dl>

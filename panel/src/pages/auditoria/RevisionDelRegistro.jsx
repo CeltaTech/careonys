@@ -16,6 +16,7 @@ import {
   traerResumenPorPersona,
   ultimaConstancia,
 } from '../../lib/revisionDelRegistro';
+import '../administracion.css';
 
 /* LA REVISIÓN DEL REGISTRO DE ACCESOS, en una sola vista, como la revisión periódica del registro
    de auditoría de Google Workspace o de GitHub: arriba los accesos que salieron de lo normal,
@@ -136,7 +137,7 @@ export function RevisionDelRegistro() {
           recargar={cargar}
           vacio={estado === 'listo' && fueraDeLoNormal.length === 0}
         >
-          <table className="panel-tabla">
+          <table className="panel-tabla adm-tabla">
             <thead>
               <tr>
                 {encabezadosDelRegistroDeAccesos(t).map((titulo) => <th key={titulo}>{titulo}</th>)}
@@ -168,7 +169,7 @@ export function RevisionDelRegistro() {
           recargar={cargar}
           vacio={estado === 'listo' && personas.length === 0}
         >
-          <table className="panel-tabla">
+          <table className="panel-tabla adm-tabla">
             <thead>
               <tr>
                 <th>{t.clientes.accesos_salud.col_persona}</th>

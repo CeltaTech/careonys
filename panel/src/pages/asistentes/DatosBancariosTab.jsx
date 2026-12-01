@@ -3,6 +3,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { llamarApiPanel } from '../../lib/apiPanel';
 import { mensajeDeError } from '../../lib/errores';
 import { EstadoLista } from '../../components/layout/EstadoLista';
+import { fechaVisible } from '../../lib/fechaVisible';
 import '../tarjetas.css';
 
 /* Dónde cobra este Asistente, para que la administración le pueda transferir.
@@ -75,7 +76,7 @@ export function DatosBancariosTab({ asistente }) {
               <td>{cuenta.titular || '—'}</td>
               <td>
                 {cuenta.actualizado_en
-                  ? new Date(cuenta.actualizado_en).toLocaleDateString(locale)
+                  ? fechaVisible(cuenta.actualizado_en, locale)
                   : '—'}
               </td>
             </tr>

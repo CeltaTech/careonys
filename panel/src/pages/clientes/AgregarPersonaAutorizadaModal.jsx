@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
+import { traducirValor } from '../../i18n/valores';
 import { llamarApiPanel } from '../../lib/apiPanel';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
@@ -126,7 +127,7 @@ export function AgregarPersonaAutorizadaModal({ clienteId, prestadoraId, onClose
           <FormField label={textos.agregar_genero} name="persona-genero" type="select" required value={datos.genero} onChange={cambiar('genero')} error={avisos.genero}>
             <option value="">{textos.agregar_elegir}</option>
             {generos.map((uno) => (
-              <option key={uno.codigo} value={uno.codigo}>{t.generos[uno.codigo] ?? uno.codigo}</option>
+              <option key={uno.codigo} value={uno.codigo}>{traducirValor(t.generos, uno.codigo)}</option>
             ))}
           </FormField>
           <FormField label={textos.agregar_email} name="persona-email" type="email" required value={datos.email} onChange={cambiar('email')} error={avisos.email} />

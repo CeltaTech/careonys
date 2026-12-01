@@ -50,6 +50,7 @@ vi.mock('../../../context/AlarmasQueSuenanContext', () => ({
   useAlarmasQueSuenan: () => ({ suenan, tiempos: null, ahora: new Date(), tomaDe: () => null }),
 }));
 vi.mock('../SonidoDeAlarmas', () => ({ SonidoDeAlarmas: () => null }));
+vi.mock('../BarraSuperior', () => ({ BarraSuperior: () => null }));
 vi.mock('../../../context/VetosSinVerContext', () => ({
   useVetosSinVer: () => ({ vetadas }),
 }));
@@ -63,9 +64,8 @@ const { Layout } = await import('../Layout.jsx');
 
 const PLATA_DE_MATCH = ['/intermediacion/clientes', '/intermediacion/formas-de-cobro'];
 
-/* Las direcciones a las que lleva el menú. La barra muestra el primer enlace de cada sección y la
-   subnavegación todos los de la sección abierta, así que se dibuja parado en cada sección que
-   interesa y se juntan los enlaces de las dos vistas. */
+/* Las direcciones a las que lleva el menú. Las secciones plegadas también llevan sus enlaces
+   (ocultos), así que se juntan los de varias ubicaciones por las dudas. */
 function enlacesDelMenu() {
   const enlaces = new Set();
   for (const ubicacion of ['/personas', '/asistentes', '/servicios', '/facturacion', '/intermediacion/formas-de-cobro', '/lista-precios']) {
@@ -134,10 +134,11 @@ describe('El menú del Panel', () => {
     expect(enlacesDelMenu().has('/decisiones-vetadas')).toBe(false);
   });
 
-  // Lo que hace sonar el Panel se ve desde cualquier pantalla: la campana de avisos se pone en rojo
-  // y lleva a Continuidad. Si el contador de Continuidad dejara de mirar la lista que suena, el
-  // Panel volvería a sonar sin mostrar por qué, y esta prueba falla.
-  it('con un Egreso sin relevo sonando marca Continuidad en rojo desde cualquier pantalla', () => {
+  // Lo que hace sonar el Panel se ve desde cualquier pantalla: el contador de Continuidad cuenta la
+  // lista que suena, y es neutro (lo urgente lo avisa la barra de arriba, nunca una franja roja).
+  // Si el contador dejara de mirar esa lista, el Panel volvería a sonar sin mostrar por qué, y esta
+  // prueba falla.
+  it('con un Egreso sin relevo sonando cuenta uno en Continuidad desde cualquier pantalla', () => {
     activas = ['directa'];
     rol = 'coordinador';
     const dibujar = () =>
@@ -146,9 +147,27 @@ describe('El menú del Panel', () => {
           <Layout />
         </StaticRouter>,
       );
-    expect(dibujar()).not.toContain('panel-notificaciones-critico');
+    const contador = T['es-AR'].nav.esperando_cantidad.replace('{cantidad}', 1);
+    expect(dibujar()).not.toContain(contador);
     suenan = [{ tipo: 'egreso_sin_relevo', id: 'e-1', desde: '2026-01-01T10:00:00Z' }];
     const html = dibujar();
-    expect(html).toContain('panel-notificaciones-critico');
+    expect(html).toContain(contador);
+    expect(html).toContain('/turnos-guardia?vista=continuidad');
+    expect(html).not.toContain('critico');
+  });
+
+  it('lleva a cada vista de Guardias y de Salud del Paciente', () => {
+    activas = ['directa'];
+    rol = 'admin_prestadora';
+    const enlaces = enlacesDelMenu();
+    for (const a of [
+      '/turnos-guardia',
+      '/turnos-guardia?vista=continuidad',
+      '/turnos-guardia?vista=emergencias',
+      '/turnos-guardia?vista=verificacion',
+      '/salud-del-paciente?vista=reportes',
+      '/salud-del-paciente?vista=medicacion',
+      '/salud-del-paciente?vista=estado',
+    ]) expect(enlaces.has(a), a).toBe(true);
   });
 });

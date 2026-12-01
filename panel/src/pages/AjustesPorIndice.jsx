@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
 import { useLocale } from '../i18n/LocaleContext';
 import { supabase } from '../lib/supabaseClient';
 import { mensajeDeError } from '../lib/errores';
 import { formatearImporte } from '../lib/dinero';
 import { mesDeLaFecha } from '../lib/ajustePorIndice';
-import { Cabecera } from '../components/ui/Cabecera';
+import { CabeceraDeFacturacionYPagos } from './CabeceraDeFacturacionYPagos';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { EstadoLista } from '../components/layout/EstadoLista';
@@ -36,7 +35,7 @@ export function AjustesPorIndice() {
   const [precios, setPrecios] = useState({});
   const [guardando, setGuardando] = useState(null);
   const [error, setError] = useState(null);
-  const { puede, estado: estadoDePermisos } = usePermisos();
+  const { puede } = usePermisos();
   const veLosPagos = puede('ver_pagos_asistente');
   const [estadoDelLegajo, setEstadoDelLegajo] = useState('cargando');
   const [errorDeCargaDelLegajo, setErrorDeCargaDelLegajo] = useState(null);
@@ -116,9 +115,6 @@ export function AjustesPorIndice() {
     setPropuestasDelLegajo((antes) => antes.filter((p) => p.id !== propuesta.id));
   }
 
-  // La sección del Legajo cuenta sólo para quien ve los pagos. Mientras los permisos no llegan, no
-  // se sabe si hay algo que mostrar.
-  const legajoSinNada = estadoDePermisos !== 'cargando' && (!veLosPagos || (estadoDelLegajo === 'listo' && propuestasDelLegajo.length === 0 && !errorDelLegajo));
 
   async function guardar(propuesta) {
     const precio = Number(String(precios[propuesta.id] ?? '').replace(',', '.'));
@@ -141,10 +137,9 @@ export function AjustesPorIndice() {
     setPropuestas((antes) => antes.filter((p) => p.id !== propuesta.id));
   }
 
-  if (estado === 'listo' && propuestas.length === 0 && !error && legajoSinNada) return <Navigate to="/" replace />;
-
   return (
     <>
+    <CabeceraDeFacturacionYPagos />
     <ListaDeAjustesPorIndice
       t={t}
       locale={locale}
@@ -182,8 +177,10 @@ export function ListaDeAjustesPorIndice({ t, locale, estado, errorDeCarga, recar
   const ta = t.ajustes_por_indice;
   const tp = t.actualizacion_de_precios;
   return (
-    <div>
-      <Cabecera titulo={ta.titulo} />
+    <section className="panel-tarjeta">
+      <div className="panel-tarjeta-titulo">
+        <h2>{ta.titulo}</h2>
+      </div>
       {error && <Alert variant="error">{error}</Alert>}
       <EstadoLista
         estado={estado}
@@ -227,7 +224,7 @@ export function ListaDeAjustesPorIndice({ t, locale, estado, errorDeCarga, recar
           </tbody>
         </table></div>
       </EstadoLista>
-    </div>
+    </section>
   );
 }
 

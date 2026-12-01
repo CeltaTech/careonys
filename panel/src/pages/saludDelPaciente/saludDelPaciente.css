@@ -1,0 +1,113 @@
+/* Salud del Paciente: las tarjetas de indicadores y la evolución de las últimas semanas, con la
+   distribución de la maqueta v2. Sólo tokens. Prefijo `salud-` para no pisar otra página. */
+
+.salud-indicadores {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.salud-indicador {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  background: var(--superficie);
+  border: 1px solid var(--borde-card);
+  border-radius: var(--radio-card);
+  color: var(--texto-principal);
+  text-decoration: none;
+}
+
+.salud-indicador:hover {
+  background: var(--superficie-hover);
+}
+
+.salud-indicador:focus-visible {
+  outline: 2px solid var(--accion);
+  outline-offset: 2px;
+}
+
+.salud-indicador-titulo {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--texto-titulo);
+}
+
+.salud-indicador-valor {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--texto-titulo);
+}
+
+.salud-indicador-critico {
+  color: var(--tono-critico-texto);
+}
+
+.salud-indicador-atencion {
+  color: var(--tono-atencion-texto);
+}
+
+.salud-indicador-renglon {
+  display: block;
+  font-size: 12px;
+  color: var(--texto-secundario);
+}
+
+.salud-indicador-par {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.salud-evolucion {
+  margin-bottom: 16px;
+}
+
+.salud-serie {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+.salud-serie-semana {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.salud-serie-barra-fondo {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 40px;
+  height: 80px;
+  background: var(--superficie-hundida);
+  border-radius: 4px;
+}
+
+.salud-serie-barra {
+  display: block;
+  width: 100%;
+  background: var(--accion);
+  border-radius: 4px;
+}
+
+.salud-serie-valor {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--texto-titulo);
+}
+
+.salud-serie-fecha {
+  font-size: 11px;
+  color: var(--texto-secundario);
+}

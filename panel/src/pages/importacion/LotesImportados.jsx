@@ -8,6 +8,7 @@ import { con } from '../../lib/textos';
 import { llamarApiImportacion } from '../../lib/importacion';
 import '../../styles/molde-paginas.css';
 import '../importacion.css';
+import '../administracion.css';
 
 /* Las importaciones que hizo la Prestadora, con su archivo original.
    ==========================================================================
@@ -72,7 +73,7 @@ export function LotesImportados() {
       {errorDescarga && <Alert variant="error">{errorDescarga}</Alert>}
       <EstadoLista estado={estado} error={error} recargar={cargar} vacio={estado === 'listo' && lotes.length === 0}>
         <div className="importacion-desplazable">
-          <table className="panel-tabla">
+          <table className="panel-tabla adm-tabla">
             <thead>
               <tr>
                 <th>{textos.col_fecha}</th>

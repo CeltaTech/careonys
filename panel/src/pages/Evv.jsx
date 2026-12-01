@@ -57,7 +57,7 @@ function estadoVerificacionDelTurnoGuardia(punto, pacientes, configuracion) {
   return ORDEN_VERIFICACION.find((e) => estados.includes(e)) ?? 'sin_domicilio';
 }
 
-export function Evv() {
+export function Evv({ incrustada = false }) {
   const { t } = useLocale();
   const prestadoraId = usePrestadoraActual();
   const [filas, setFilas] = useState([]);
@@ -174,7 +174,7 @@ export function Evv() {
 
   return (
     <div>
-      <Cabecera titulo={t.evv.titulo} />
+      {!incrustada && <Cabecera titulo={t.evv.titulo} />}
       <section className="panel-tarjeta tarjeta-desplazable">
       <div className="panel-filtros seguimiento-filtros">
         <label>

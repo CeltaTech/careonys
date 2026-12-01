@@ -1,0 +1,106 @@
+/* Contenidos con la distribución de la maqueta v2: el catálogo a la izquierda y la ficha de la
+   pieza elegida a la derecha. Sólo tokens. */
+
+.contenidos-catalogo {
+  display: grid;
+  grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .contenidos-catalogo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.contenidos-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.contenidos-item {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--superficie);
+  border: 1px solid var(--borde-card);
+  border-left: 3px solid var(--borde-card);
+  border-radius: var(--radio-card);
+  color: var(--texto-principal);
+  font-family: var(--font-body);
+  cursor: pointer;
+}
+
+.contenidos-item:hover {
+  background: var(--superficie-hover);
+}
+
+.contenidos-item:focus-visible {
+  outline: 2px solid var(--accion);
+  outline-offset: 2px;
+}
+
+.contenidos-item-elegido {
+  border-color: var(--accion);
+  border-left-color: var(--accion);
+}
+
+.contenidos-item-publicado {
+  border-left-color: var(--verde-exito);
+}
+
+.contenidos-item-titulo {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--texto-titulo);
+}
+
+.contenidos-item-dato {
+  font-size: 12px;
+  color: var(--texto-secundario);
+}
+
+.contenidos-ficha-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.contenidos-ficha-cabecera h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--texto-titulo);
+}
+
+.contenidos-ficha-texto {
+  margin: 0 0 12px;
+  color: var(--texto-principal);
+  font-size: 13px;
+  white-space: pre-line;
+}
+
+.contenidos-ficha-bloque {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--borde-card);
+}
+
+.contenidos-ficha-bloque > h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--texto-titulo);
+}

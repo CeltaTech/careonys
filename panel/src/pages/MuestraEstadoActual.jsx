@@ -33,13 +33,6 @@ import { SelectoresPreferencias } from '../components/layout/SelectoresPreferenc
 const HOY = hoyISO();
 const dia = (n) => sumarDias(HOY, n);
 
-// Nombres de fantasía. Ninguna persona real, ninguna Prestadora real (`CLAUDE.md` §6).
-const ASISTENTES = [
-  { id: 'a1', nombre: 'Ana Ficticia', estado: 'activo', horas_semanales: 48 },
-  { id: 'a2', nombre: 'Bruno Inventado', estado: 'activo', horas_semanales: 36 },
-  { id: 'a3', nombre: 'Carla Imaginaria', estado: 'activo', horas_semanales: 48 },
-];
-
 const ahoraHora = new Date().getHours();
 const hh = (n) => `${String(((n % 24) + 24) % 24).padStart(2, '0')}:00`;
 
@@ -174,7 +167,6 @@ export function MuestraEstadoActual() {
         seleccionadas={Array.from(seleccionadas)
           .map((id) => TURNOS_GUARDIA.find((g) => g.id === id))
           .filter(Boolean)}
-        asistentes={ASISTENTES}
         onAplicar={async (orden) => {
           setUltimaAccion(`aplicar ${JSON.stringify(orden)}`);
           return { ok: seleccionadas.size, total: seleccionadas.size };

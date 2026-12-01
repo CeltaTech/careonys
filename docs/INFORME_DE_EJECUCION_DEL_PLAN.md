@@ -278,6 +278,26 @@ El envío del documento por correo para que el Responsable de pagos lo lea y lo 
 entero el 8 de noviembre de 2026: llegó el correo, el enlace abrió el documento, el botón «Firmar»
 dejó la firma registrada y apareció «Descargar».
 
+**Paso 33, el aviso al Cliente y el Egreso sin relevo.** Cada Prestadora fija los dos plazos. Al
+vencer, el aviso al Cliente sale siempre. La aplicación del Cliente tiene el botón «Paciente sin
+Asistente», el relevo puede entrar con el código QR del Cliente, y el hecho queda anotado en el
+Panel y en el Legajo.
+
+**Paso 34, la presencia y la Salida con el Paciente.** La aplicación sigue la ubicación durante el
+turno y la guarda sólo como dentro o fuera del domicilio, y la borra al cerrar el turno. La salida
+con el Paciente lleva motivo, avisa al Cliente y hace sonar la alarma si se pasa del tiempo.
+
+**Paso 30, la advertencia al apagar la ubicación periódica.** La Prestadora ve la advertencia al
+apagarla.
+
+**Paso 22, las secciones de Match en el Panel.** Quedan las cuatro: Clientes, Formas de cobro,
+Auditoría legal y Funciones con riesgo legal. Aparecen sólo si la Prestadora tiene habilitada la
+intermediación, y las tres primeras las ve sólo la administración.
+
+**Pasos 121, 123, 124 y 125, las pantallas de seguridad y de datos personales.** Salieron la
+revisión del registro de accesos, los derechos de la persona, las brechas de seguridad, el segundo
+paso de verificación obligatorio y el acceso de emergencia.
+
 ## Cómo se comprobó
 
 El veto del paso 27: pasaron las 2743 pruebas del backend y las 1072 del Panel, y el Panel
@@ -311,29 +331,24 @@ demostración, porque esa contraseña la tiene usted.
 ## Lo que le toca a usted
 
 - Lo que tiene contratado cada Prestadora y la región de cada país.
-- Aprobar las 44 fichas de redacción.
+- Aprobar las 43 fichas de redacción.
 - Decidir si se sacan los 5 grupos de datos personales que nadie usa.
 - Revisar si las llaves de los dos depósitos de respaldo tienen permiso de borrar.
 - Autorizar las pantallas de seguridad de la cuenta en las dos aplicaciones.
 - Autorizar los botones de compra y de baja del acceso de Match en la aplicación del Cliente.
-- Autorizar la pantalla de la revisión del registro de accesos.
-- Autorizar las pantallas de los derechos de la persona, en el Panel y en la aplicación del Cliente.
-- Autorizar la pantalla de las brechas de seguridad.
-- Autorizar la pantalla del segundo paso de verificación y el botón del acceso de emergencia.
 
 ## Los pasos que no se hicieron
 
-**Esperan una decisión suya.** Son 67 pasos. Cada uno dice en el plan qué pregunta espera.
+**Esperan una decisión suya.** Son 49 pasos. Cada uno dice en el plan qué pregunta espera.
 
-**Dependen de un paso suyo o de algo de afuera.** Son 35. Por ejemplo, los contratos con los
+**Dependen de un paso suyo o de algo de afuera.** Por ejemplo, los contratos con los
 proveedores esperan que CeltaTech esté constituida. El registro de accesos holandés pasó al Legajo
 para el futuro.
 
 **Los que no esperan nada, pero necesitan pantallas nuevas.** No se hicieron, porque usted pidió
 que no saliera ninguna pantalla nueva:
 
-- Paso 33, el aviso al Cliente y el Egreso sin relevo.
-- Paso 35, las tres elecciones de horas y la confirmación previa del relevo.
+- Paso 35, sacar «Suplente» de la configuración del relevo.
 - Paso 40, los datos bancarios en la aplicación del Asistente.
 - Paso 141, el tablero con los once renglones y el Resumen del mes.
 - Paso 80, el Panel instalable en el teléfono.

@@ -108,6 +108,7 @@ Estas pautas guían cada pantalla, flujo y componente que se construya o modifiq
 - **Listas y acciones claras:** si un campo nombra algo que ya existe (persona, obra social, localidad), usa una lista seleccionable (con buscador si corresponde), nunca texto libre. Las altas nuevas se hacen desde Contactos o Padrón con su botón correspondiente; las correcciones usan *Guardar*.
 
 ### Experiencia de usuario de baja fricción
+- **Seguridad no es complejidad:** la seguridad vive en la base y en el backend, nunca como pasos de más para quien usa el Panel, la aplicación de los Asistentes o la de los Clientes. Ningún paso extra para entrar o para trabajar (token, código QR, aplicación de terceros, segunda confirmación, trámite) se agrega sin permiso explícito del Desarrollador. La regla completa está en `..\..\CLAUDE.md`, «Seguridad no es complejidad».
 - **Mínima cantidad de clics:** optimiza cada flujo para completar la tarea en la menor cantidad de pasos posible. Prioriza acciones directas, valores por defecto sensatos y atajos contextuales frente a modales o confirmaciones innecesarias.
 - **Estándares de diseño probados:** basa las decisiones de interacción, accesibilidad, jerarquía visual y retroalimentación en las guías de **Google (Material Design)** y **Microsoft (Fluent Design System)**.
 - **Comportamiento predecible:** aplica patrones consolidados de software maduro (tablas, filtros, estados vacíos, navegación por teclado y manejo de errores predecible), evitando inventar interacciones no estándar.

@@ -46,7 +46,7 @@ const DATOS = {
   },
   escalada_a_respaldo: {},
   escalada_a_todos_los_coordinadores: { minutos: 45 },
-  escalada_a_la_administracion: { minutos: 90 },
+  escalada_a_la_administracion: {},
   // Ni la alerta temprana ni el incidente de relevo llevan el identificador del turno de guardia: dicen
   // la fecha, la hora y a quién se atiende, igual que los mensajes de guardia sin cerrar.
   alerta_temprana_sin_resolver: {
@@ -258,7 +258,6 @@ test('el número de la frase concuerda con la cantidad', () => {
     turno_guardia_sin_cerrar: { ...turno_guardia, asistente: 'Marta', minutosDeAtraso: n, salidaMarcada: true, veces: 1 },
     turno_guardia_sin_cerrar_respaldo: { ...turno_guardia, minutosDeAtraso: n },
     escalada_a_todos_los_coordinadores: { minutos: n },
-    escalada_a_la_administracion: { minutos: n },
     alerta_temprana_sin_resolver: { ...turno_guardia, origen: 'un origen', motivo: 'no contesta', minutos: n },
     alerta_temprana_respaldo: { ...turno_guardia, minutos: n },
     incidente_relevo_sin_resolver: { ...turno_guardia, minutos: n },

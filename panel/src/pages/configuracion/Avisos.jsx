@@ -1413,11 +1413,11 @@ const escaladaGraveSinCerrarValida = (valor) => {
   return Number.isInteger(horas) && horas > 0 && horas <= HORAS_DE_TRES_DIAS;
 };
 
-/* El campo vacío apaga ese escalón, y apagarlo es una decisión válida: no hay un interruptor
-   aparte. Por eso vacío pasa la revisión y sale como nulo hacia el backend. */
-const minutosDeEscalonValidos = (valor, campo) => {
+/* El campo vacío apaga el aviso a todos los Coordinadores, y apagarlo es una decisión válida: no
+   hay un interruptor aparte. Por eso vacío pasa la revisión y sale como nulo hacia el backend. */
+const minutosDeTodosLosCoordinadoresValidos = (valor) => {
   if (valor === null || valor === undefined || valor === '') return true;
-  const { minimo, maximo } = MINUTOS_QUE_SE_PUEDEN_TOCAR[campo];
+  const { minimo, maximo } = MINUTOS_QUE_SE_PUEDEN_TOCAR.minutos_antes_todos_los_coordinadores;
   const minutos = Number(valor);
   return Number.isInteger(minutos) && minutos >= minimo && minutos <= maximo;
 };
@@ -1428,10 +1428,11 @@ const enNumeroOApagado = (valor) =>
 
 /* Lo que se acaba de configurar, dicho en orden.
 
-   Los tres escalones no se ordenan eligiendo un orden: se ordenan solos, según el minuto que
-   lleve cada uno, que es lo que pedía el PRD —que dependa de la premura y no sea igual para todas
-   las Prestadoras—. El problema es que así quien lo configura carga dos números sueltos y no ve
-   lo que armó. Esto se lo muestra, y se recalcula mientras escribe. */
+   La insistencia y el aviso a la administración van siempre desde el inicio. Los demás escalones
+   no se ordenan eligiendo un orden: se ordenan solos, según el minuto que lleve cada uno, que es lo
+   que pedía el PRD: que dependa de la premura y no sea igual para todas las Prestadoras. El
+   problema es que así quien lo configura carga números sueltos y no ve lo que armó. Esto se lo
+   muestra, y se recalcula mientras escribe. */
 function EscaladaEnOrden({ form }) {
   const { t } = useLocale();
 
@@ -1442,7 +1443,6 @@ function EscaladaEnOrden({ form }) {
     // La convocatoria automática que arranca junto con la alarma va desde el inicio.
     minutosAntesFaseAutomatica: form.convocatoria_arranque === 'siempre' ? 0 : form.minutos_antes_fase_automatica,
     minutosAntesTodosLosCoordinadores: form.minutos_antes_todos_los_coordinadores,
-    minutosAntesAdministracion: form.minutos_antes_administracion,
   });
 
   const cuando = (minuto) => {
@@ -1514,17 +1514,14 @@ function TabWhatsappEscaladaCoordinador() {
       setError(con(t.configuracion.whatsapp_escalada_horas_turno_guardia_sin_cerrar_grave_invalido, { maximo: HORAS_DE_TRES_DIAS }));
       return;
     }
-    // Los dos escalones de arriba se apagan dejando el campo vacío. Vacío está bien; lo que no
-    // se manda es un número fuera de los bordes, que la base rechazaría con un error suyo.
-    const fueraDeBorde = [
-      'minutos_antes_todos_los_coordinadores',
-      'minutos_antes_administracion',
-    ].find((campo) => !minutosDeEscalonValidos(form[campo], campo));
-    if (fueraDeBorde) {
+    // El aviso a todos los Coordinadores se apaga dejando el campo vacío. Vacío está bien; lo que
+    // no se manda es un número fuera de los bordes, que la base rechazaría con un error suyo.
+    if (!minutosDeTodosLosCoordinadoresValidos(form.minutos_antes_todos_los_coordinadores)) {
       setGuardado(false);
-      setError(
-        con(t.configuracion.whatsapp_escalada_minutos_escalon_invalido, MINUTOS_QUE_SE_PUEDEN_TOCAR[fueraDeBorde])
-      );
+      setError(con(
+        t.configuracion.whatsapp_escalada_minutos_escalon_invalido,
+        MINUTOS_QUE_SE_PUEDEN_TOCAR.minutos_antes_todos_los_coordinadores
+      ));
       return;
     }
     setGuardando(true);
@@ -1542,7 +1539,6 @@ function TabWhatsappEscaladaCoordinador() {
           minutos_gracia_cierre_turno_guardia: Number(form.minutos_gracia_cierre_turno_guardia),
           horas_antes_aviso_grave_sin_cerrar: Number(form.horas_antes_aviso_grave_sin_cerrar),
           minutos_antes_todos_los_coordinadores: enNumeroOApagado(form.minutos_antes_todos_los_coordinadores),
-          minutos_antes_administracion: enNumeroOApagado(form.minutos_antes_administracion),
           minutos_insistencia_emergencia: Number(form.minutos_insistencia_emergencia),
         }),
       });
@@ -1616,13 +1612,6 @@ function TabWhatsappEscaladaCoordinador() {
               type="number"
               value={form.minutos_antes_todos_los_coordinadores ?? ''}
               onChange={(e) => set('minutos_antes_todos_los_coordinadores', e.target.value)}
-            />
-            <FormField
-              label={t.configuracion.whatsapp_escalada_minutos_administracion}
-              name="minutos_antes_administracion"
-              type="number"
-              value={form.minutos_antes_administracion ?? ''}
-              onChange={(e) => set('minutos_antes_administracion', e.target.value)}
             />
             <div className="molde-ancho">
               <EscaladaEnOrden form={form} />

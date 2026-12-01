@@ -8,18 +8,20 @@ import { ESCALONES, escalonesQueCorresponden } from './ordenDeLaEscalada.js';
 // LA ALARMA QUE NADIE ATIENDE SUBE DE ESCALÓN.
 // ============================================================================
 //
-// QUÉ RESUELVE. Una alarma le insiste a quien coordina y, si no reacciona, pasa a su respaldo. Si
-// el respaldo tampoco reacciona, hasta ayer la alarma se quedaba dando vueltas entre dos personas.
-// Acá están los dos escalones que siguen: todos los Coordinadores de esa Prestadora, y después la
-// administración.
+// QUÉ RESUELVE. Una alarma le insiste a quien coordina y, si no reacciona, pasa a su respaldo.
+// Acá están los dos escalones que amplían quién se entera: la administración de esa Prestadora,
+// que recibe la alarma desde el inicio, junto con la primera, y todos sus Coordinadores, cuando la
+// alarma lleva el rato que configuró la Prestadora sin resolverse.
 //
 // ESCALAR NO ES VOLVER A INSISTIR. Insistir es repetirle lo mismo a la misma persona cada tantos
 // minutos, y de eso se ocupa `insistencia.js`. Escalar es ampliar quién se entera, y eso pasa una
 // sola vez por escalón: el segundo mensaje a la misma gente no agrega a nadie.
 //
-// CUÁNDO SUBE CADA UNO LO DECIDE LA PRESTADORA, en minutos desde que la alarma empezó
-// (`configuracion_escalada_coordinador`). En nulo, ese escalón queda apagado. El orden y los bordes
-// viven en `ordenDeLaEscalada.js`, que es el mismo archivo que le muestra la escalada al Panel.
+// CUÁNDO SALE CADA UNO. La administración, siempre en el minuto cero, sin nada que configurar. Todos
+// los Coordinadores, en el minuto desde que la alarma empezó que puso la Prestadora
+// (`configuracion_escalada_coordinador`); en nulo, ese escalón queda apagado. La regla y los
+// bordes viven en `ordenDeLaEscalada.js`, que es el mismo archivo que le muestra la escalada al
+// Panel.
 //
 // SALE POR CORREO Y NO POR WhatsApp. El WhatsApp de la Prestadora es un número solo, el mismo que
 // ya recibió la insistencia: repetirle el mensaje ahí no le llegaría a nadie nuevo, que es justamente

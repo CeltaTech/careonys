@@ -3118,7 +3118,7 @@ panelConfiguracionRouter.patch('/escalada-coordinador', async (req, res) => {
     coordinador_backup_id, minutos_antes_backup, umbrales_premura,
     fase_automatica_activa, minutos_antes_fase_automatica,
     minutos_gracia_cierre_turno_guardia, horas_antes_aviso_grave_sin_cerrar,
-    minutos_antes_todos_los_coordinadores, minutos_antes_administracion,
+    minutos_antes_todos_los_coordinadores,
     minutos_insistencia_emergencia,
   } = req.body;
 
@@ -3158,16 +3158,12 @@ panelConfiguracionRouter.patch('/escalada-coordinador', async (req, res) => {
     }
   }
 
-  // Los dos escalones de arriba se apagan dejando el campo vacío, así que el nulo es un valor
-  // válido y no un dato que falta. Lo que no puede pasar es que el número quede fuera de los
-  // bordes, que son los mismos que mira el Panel antes de mandar.
-  for (const [campo, valor] of [
-    ['minutos_antes_todos_los_coordinadores', minutos_antes_todos_los_coordinadores],
-    ['minutos_antes_administracion', minutos_antes_administracion],
-  ]) {
-    if (valor === undefined || valor === null || valor === '') continue;
-    const { minimo, maximo } = MINUTOS_QUE_SE_PUEDEN_TOCAR[campo];
-    const minutos = Number(valor);
+  // El aviso a todos los Coordinadores se apaga dejando el campo vacío, así que el nulo es un
+  // valor válido y no un dato que falta. Lo que no puede pasar es que el número quede fuera de
+  // los bordes, que son los mismos que mira el Panel antes de mandar.
+  if (![undefined, null, ''].includes(minutos_antes_todos_los_coordinadores)) {
+    const { minimo, maximo } = MINUTOS_QUE_SE_PUEDEN_TOCAR.minutos_antes_todos_los_coordinadores;
+    const minutos = Number(minutos_antes_todos_los_coordinadores);
     if (!Number.isInteger(minutos) || minutos < minimo || minutos > maximo) {
       return res.status(400).json({
         error: `Los minutos antes de escalar tienen que ser un número entero entre ${minimo} y ${maximo}`,
@@ -3227,7 +3223,6 @@ panelConfiguracionRouter.patch('/escalada-coordinador', async (req, res) => {
         ? {}
         : { minutos_insistencia_emergencia: Number(minutos_insistencia_emergencia) }),
       minutos_antes_todos_los_coordinadores: enMinutosOApagado(minutos_antes_todos_los_coordinadores),
-      minutos_antes_administracion: enMinutosOApagado(minutos_antes_administracion),
       updated_at: new Date().toISOString(),
     });
   if (error) return responderError(res, error);

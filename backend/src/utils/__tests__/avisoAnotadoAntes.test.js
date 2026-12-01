@@ -145,8 +145,8 @@ describe('anotarElAviso', () => {
 });
 
 describe('escalarSiCorresponde', () => {
-  // La administración a los diez minutos, y la alarma lleva treinta: el escalón corresponde.
-  const config = { minutos_antes_todos_los_coordinadores: null, minutos_antes_administracion: 10 };
+  // La administración recibe la alarma desde el inicio: el escalón corresponde.
+  const config = { minutos_antes_todos_los_coordinadores: null };
 
   function prepararDestinataria() {
     respuestas.set('GET /rest/v1/usuarios', [{ id: COORDINADORA, email: 'administracion@ejemplo.test' }]);

@@ -265,15 +265,16 @@ const ARMADORES = {
 
   escalada_a_respaldo: (t) => ({ asunto: t('escalada_a_respaldo.asunto') }),
 
-  // Los dos escalones que siguen. El asunto dice los minutos porque el cuerpo es el mismo que ya
-  // recibió quien coordina: sin eso, quien lo lee no sabe por qué le está llegando a él.
+  // El cuerpo de estos dos avisos es el mismo que recibe quien coordina, así que el asunto dice
+  // por qué le llega a quien lo lee. El de todos los Coordinadores dice los minutos, porque sale
+  // cuando la alarma ya lleva ese rato sin resolverse.
   escalada_a_todos_los_coordinadores: (t, d) => ({
     asunto: t(segunCantidad('escalada_a_todos_los_coordinadores.asunto', d.minutos), { minutos: d.minutos }),
   }),
 
-  escalada_a_la_administracion: (t, d) => ({
-    asunto: t(segunCantidad('escalada_a_la_administracion.asunto', d.minutos), { minutos: d.minutos }),
-  }),
+  // La administración recibe la alarma desde el inicio, junto con la primera: su asunto no lleva
+  // minutos.
+  escalada_a_la_administracion: (t) => ({ asunto: t('escalada_a_la_administracion.asunto') }),
 
   alerta_temprana_sin_resolver: (t, d) => ({
     asunto: t('alerta_temprana_sin_resolver.asunto'),

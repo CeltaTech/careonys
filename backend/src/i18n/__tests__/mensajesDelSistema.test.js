@@ -158,7 +158,7 @@ const DATOS_MINIMOS = {
   alerta_temprana_turno_guardia_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'] },
   escalada_a_respaldo: {},
   escalada_a_todos_los_coordinadores: { minutos: 45 },
-  escalada_a_la_administracion: { minutos: 90 },
+  escalada_a_la_administracion: {},
   alerta_temprana_sin_resolver: {
     fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'],
     origen: 'un origen', motivo: 'no contesta', minutos: 30,

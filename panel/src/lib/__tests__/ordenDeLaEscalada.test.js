@@ -12,91 +12,93 @@ const COMPLETA = {
 
 describe('ordenDeLaEscalada', () => {
   it('con todo encendido, el orden lo deciden los minutos', () => {
-    expect(claves(COMPLETA)).toEqual(['insistencia', 'respaldo', 'fase_automatica']);
+    expect(claves(COMPLETA)).toEqual(['insistencia', 'administracion', 'respaldo', 'fase_automatica']);
   });
 
   it('y se da vuelta si la Prestadora sale a buscar antes de pasar al respaldo', () => {
     expect(claves({ ...COMPLETA, minutosAntesFaseAutomatica: 10 }))
-      .toEqual(['insistencia', 'fase_automatica', 'respaldo']);
+      .toEqual(['insistencia', 'administracion', 'fase_automatica', 'respaldo']);
   });
 
   it('sin respaldo elegido, ese escalón no existe', () => {
-    expect(claves({ ...COMPLETA, coordinadorBackupId: null })).toEqual(['insistencia', 'fase_automatica']);
+    expect(claves({ ...COMPLETA, coordinadorBackupId: null }))
+      .toEqual(['insistencia', 'administracion', 'fase_automatica']);
   });
 
   it('sin la fase automática activada, el sistema no sale a buscar nada', () => {
-    expect(claves({ ...COMPLETA, faseAutomaticaActiva: false })).toEqual(['insistencia', 'respaldo']);
+    expect(claves({ ...COMPLETA, faseAutomaticaActiva: false }))
+      .toEqual(['insistencia', 'administracion', 'respaldo']);
   });
 
-  it('la insistencia siempre está, y siempre desde el minuto cero', () => {
-    expect(ordenDeLaEscalada({})).toEqual([{ clave: 'insistencia', minuto: 0 }]);
+  it('la insistencia y la administración siempre están, y siempre desde el minuto cero', () => {
+    expect(ordenDeLaEscalada({})).toEqual([
+      { clave: 'insistencia', minuto: 0 },
+      { clave: 'administracion', minuto: 0 },
+    ]);
   });
 
   it('dos escalones en el mismo minuto salen los dos, en el orden en que los corre el backend', () => {
     expect(claves({ ...COMPLETA, minutosAntesFaseAutomatica: 15 }))
-      .toEqual(['insistencia', 'respaldo', 'fase_automatica']);
+      .toEqual(['insistencia', 'administracion', 'respaldo', 'fase_automatica']);
   });
 
   it('un minuto que todavía no es un número queda al final, porque no se sabe cuándo pasa', () => {
     // Pasa mientras alguien está borrando el campo para escribir otro valor.
-    expect(claves({ ...COMPLETA, minutosAntesBackup: '' })).toEqual(['insistencia', 'fase_automatica', 'respaldo']);
+    expect(claves({ ...COMPLETA, minutosAntesBackup: '' }))
+      .toEqual(['insistencia', 'administracion', 'fase_automatica', 'respaldo']);
   });
 
   it('el minuto que se muestra es el que se cargó', () => {
     expect(ordenDeLaEscalada(COMPLETA)).toEqual([
       { clave: 'insistencia', minuto: 0 },
+      { clave: 'administracion', minuto: 0 },
       { clave: 'respaldo', minuto: 15 },
       { clave: 'fase_automatica', minuto: 120 },
     ]);
   });
 
-  it('los dos escalones de arriba se muestran donde les toca por su minuto', () => {
-    expect(claves({
-      ...COMPLETA,
-      minutosAntesTodosLosCoordinadores: 45,
-      minutosAntesAdministracion: 90,
-    })).toEqual(['insistencia', 'respaldo', 'todos_los_coordinadores', 'administracion', 'fase_automatica']);
+  it('el aviso a todos los Coordinadores se muestra donde le toca por su minuto', () => {
+    expect(claves({ ...COMPLETA, minutosAntesTodosLosCoordinadores: 45 }))
+      .toEqual(['insistencia', 'administracion', 'respaldo', 'todos_los_coordinadores', 'fase_automatica']);
   });
 
-  it('el campo vacío apaga ese escalón, y no lo manda al final', () => {
-    expect(claves({ ...COMPLETA, minutosAntesTodosLosCoordinadores: '', minutosAntesAdministracion: null }))
-      .toEqual(['insistencia', 'respaldo', 'fase_automatica']);
+  it('el campo vacío apaga el aviso a todos los Coordinadores, y no lo manda al final', () => {
+    expect(claves({ ...COMPLETA, minutosAntesTodosLosCoordinadores: '' }))
+      .toEqual(['insistencia', 'administracion', 'respaldo', 'fase_automatica']);
   });
 });
 
-const CONFIG = {
-  minutos_antes_todos_los_coordinadores: 45,
-  minutos_antes_administracion: 90,
-};
+const CONFIG = { minutos_antes_todos_los_coordinadores: 45 };
 
 describe('escalonesQueCorresponden', () => {
-  it('antes del primer minuto no corresponde ninguno', () => {
-    expect(escalonesQueCorresponden(CONFIG, 44)).toEqual([]);
+  it('la administración recibe la alarma en el minuto cero, junto con la primera alarma', () => {
+    expect(escalonesQueCorresponden(CONFIG, 0)).toEqual([ESCALONES.ADMINISTRACION]);
   });
 
-  it('cumplido el minuto exacto, ese escalón ya corresponde', () => {
-    expect(escalonesQueCorresponden(CONFIG, 45)).toEqual([ESCALONES.TODOS_LOS_COORDINADORES]);
+  it('también en la vuelta que abre la alarma, cuando la premura da apenas menos de cero', () => {
+    expect(escalonesQueCorresponden(CONFIG, -0.2)).toEqual([ESCALONES.ADMINISTRACION]);
   });
 
-  it('una alarma vieja alcanza los dos de una vez, primero el equipo', () => {
-    // Pasa cuando el proceso de fondo estuvo caído: no se sube de a un escalón por vuelta.
-    expect(escalonesQueCorresponden(CONFIG, 600))
-      .toEqual([ESCALONES.TODOS_LOS_COORDINADORES, ESCALONES.ADMINISTRACION]);
+  it('antes del minuto del equipo, sólo la administración', () => {
+    expect(escalonesQueCorresponden(CONFIG, 44)).toEqual([ESCALONES.ADMINISTRACION]);
   });
 
-  it('con la administración configurada antes, sale primero la administración', () => {
-    expect(escalonesQueCorresponden({ ...CONFIG, minutos_antes_administracion: 10 }, 600))
+  it('cumplido el minuto exacto del equipo, también todos los Coordinadores', () => {
+    expect(escalonesQueCorresponden(CONFIG, 45))
       .toEqual([ESCALONES.ADMINISTRACION, ESCALONES.TODOS_LOS_COORDINADORES]);
   });
 
-  it('un escalón sin minuto está apagado y no aparece nunca', () => {
-    expect(escalonesQueCorresponden({ minutos_antes_administracion: 90 }, 10000))
-      .toEqual([ESCALONES.ADMINISTRACION]);
+  it('una alarma vieja alcanza todos los escalones de una vez', () => {
+    // Pasa cuando el proceso de fondo estuvo caído: no se sube de a un escalón por vuelta.
+    expect(escalonesQueCorresponden(CONFIG, 600))
+      .toEqual([ESCALONES.ADMINISTRACION, ESCALONES.TODOS_LOS_COORDINADORES]);
   });
 
-  it('sin configuración no corresponde nada', () => {
-    expect(escalonesQueCorresponden(undefined, 10000)).toEqual([]);
-    expect(escalonesQueCorresponden({}, 10000)).toEqual([]);
+  it('sin minuto para el equipo, ese escalón está apagado y la administración igual recibe la alarma', () => {
+    expect(escalonesQueCorresponden({ minutos_antes_todos_los_coordinadores: null }, 10000))
+      .toEqual([ESCALONES.ADMINISTRACION]);
+    expect(escalonesQueCorresponden(undefined, 0)).toEqual([ESCALONES.ADMINISTRACION]);
+    expect(escalonesQueCorresponden({}, 10000)).toEqual([ESCALONES.ADMINISTRACION]);
   });
 
   it('una premura que no es un número no hace subir nada', () => {

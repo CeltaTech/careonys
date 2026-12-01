@@ -182,9 +182,10 @@ async function revisarPrestadora({ prestadoraId, desde, hasta, ahora, zona }) {
     regla: await reglaDeLaToma(prestadoraId),
   });
 
-  // El incidente que lleva demasiado abierto deja de ser asunto de quien coordina ese Servicio.
-  // Cuándo pasa eso, y a quién le llega, está en `avisosDeEscalon.js`. Dos consultas por vuelta,
-  // no dos por incidente.
+  // El incidente no es sólo asunto de quien coordina ese Servicio: la administración lo recibe
+  // desde que se abre, en esta misma vuelta, y el resto del equipo cuando lleva el rato
+  // configurado. A quién le llega cada escalón está en `avisosDeEscalon.js`. Dos consultas por
+  // vuelta, no dos por incidente.
   const configEscalada = await configuracionDeLaEscalada(prestadoraId);
   const escalonesQueSalieron = await escalonesYaAvisados({
     prestadoraId,
@@ -287,15 +288,16 @@ async function cerrarLosQueYaNoCorresponden({ abiertos, turnoGuardiaPorId, prest
 }
 
 /**
- * Los minutos a los que esta Prestadora hace subir de escalón una alarma.
+ * El minuto en que esta Prestadora hace llegar una alarma a todos sus Coordinadores.
  *
- * Sin fila configurada no hay escalones, y eso no es una falla: es una Prestadora que todavía no
- * armó su escalada. Devuelve un objeto vacío, que `escalonesQueCorresponden` lee como «apagado».
+ * Sin fila configurada ese escalón está apagado, y eso no es una falla: es una Prestadora que
+ * todavía no armó su escalada. Devuelve un objeto vacío, que `escalonesQueCorresponden` lee como
+ * «apagado»; la administración recibe la alarma igual.
  */
 async function configuracionDeLaEscalada(prestadoraId) {
   const { data, error } = await supabase
     .from('configuracion_escalada_coordinador')
-    .select('minutos_antes_todos_los_coordinadores, minutos_antes_administracion')
+    .select('minutos_antes_todos_los_coordinadores')
     .eq('prestadora_id', prestadoraId)
     .maybeSingle();
 

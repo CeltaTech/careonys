@@ -226,8 +226,9 @@ async function revisarTurnosGuardiaSinCerrar(config, ahora, idioma, reglaDeLasTo
       });
     }
 
-    // Los escalones que siguen: todos los Coordinadores, y después la administración. El cuerpo es
-    // el mismo que ya salió; lo que cambia es a quién le llega.
+    // Los escalones que amplían quién se entera: la administración desde la primera alarma, en
+    // esta misma vuelta, y todos los Coordinadores cuando la alarma lleva el rato configurado. El
+    // cuerpo es el mismo que ya salió; lo que cambia es a quién le llega.
     await escalarSiCorresponde({
       prestadoraId,
       tipo: TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CERRAR,

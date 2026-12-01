@@ -18515,7 +18515,6 @@ CREATE TABLE IF NOT EXISTS "public"."configuracion_escalada_coordinador" (
     "minutos_gracia_cierre_turno_guardia" integer DEFAULT 15 NOT NULL,
     "horas_antes_aviso_grave_sin_cerrar" integer DEFAULT 4 NOT NULL,
     "minutos_antes_todos_los_coordinadores" integer DEFAULT 45,
-    "minutos_antes_administracion" integer DEFAULT 90,
     "minutos_insistencia_emergencia" integer DEFAULT 1 NOT NULL,
     "convocatoria_modo" "text",
     "convocatoria_minutos_por_persona" integer,
@@ -18563,7 +18562,6 @@ COMMENT ON COLUMN "public"."configuracion_escalada_coordinador"."minutos_antes_t
 
 
 
-COMMENT ON COLUMN "public"."configuracion_escalada_coordinador"."minutos_antes_administracion" IS 'Minutos desde que empezo la alarma antes de avisarle a la administracion. En nulo, ese escalon queda apagado.';
 
 
 

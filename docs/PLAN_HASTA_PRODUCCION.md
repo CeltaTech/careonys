@@ -512,7 +512,7 @@ como borrado queda para siempre.
 desde el Panel.
 
 **El Panel cierra la sesión por inactividad**, encendido por defecto a los 15 minutos y ajustable
-por Prestadora. **Las dos aplicaciones no la cierran.** **El Panel tiene entrada con token.**
+por Prestadora. **Las dos aplicaciones no la cierran.**
 
 **La estructura de configuración por país está hecha y vacía.** `advertencias_legales` tiene 9
 filas, todas de jurisdicción `AR`, y las nueve son de materia laboral o de Match: ninguna es

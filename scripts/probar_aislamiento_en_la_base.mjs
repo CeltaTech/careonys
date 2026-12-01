@@ -140,7 +140,7 @@ const identidades = [
   ...cuentas.map((c) => ({
     etiqueta: `${nombreDe.get(c.prestadora)} · ${c.rol} ${c.id}`,
     rol: 'authenticated',
-    sesion: { sub: c.id, role: 'authenticated', aal: 'aal2' },
+    sesion: { sub: c.id, role: 'authenticated' },
     prestadora: c.prestadora,
     esAdministracion: c.rol === 'admin_prestadora',
   })),
@@ -336,7 +336,7 @@ for (const p of ids) {
 
 // Con cualquier otro pase, las funciones de la copia no contestan.
 const otrosPases = [
-  { rol: 'authenticated', sesion: { sub: cuentas[0]?.id, role: 'authenticated', aal: 'aal2' } },
+  { rol: 'authenticated', sesion: { sub: cuentas[0]?.id, role: 'authenticated' } },
   { rol: 'trabajo_sin_persona', sesion: { role: 'trabajo_sin_persona', prestadora_id: ids[0] } },
   { rol: 'anon', sesion: { role: 'anon' } },
   { rol: 'copia_de_respaldo', sesion: { role: 'copia_de_respaldo' } },

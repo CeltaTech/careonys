@@ -76,26 +76,7 @@ async function escribirPermiso(permiso, trabajo, cambios) {
   }
 }
 
-// EL TOKEN ES OBLIGATORIO EN EL PANEL.
-//
-// El token es el número de 6 cifras que muestra una aplicación del teléfono. Toda cuenta del
-// Panel lo usa, cualquiera sea su rol y en todas las Prestadoras por igual. Una sesión abierta
-// sólo con la contraseña queda en el primer nivel («aal1»); recién al escribir el token pasa al
-// segundo («aal2»). Sin el segundo nivel, el pedido se rechaza con su propio código, para que el
-// Panel sepa que lo que falta es el token y no un permiso.
-//
-// Las únicas rutas que lo dejan pasar sin token son las que hacen falta para salir: las montan
-// con `requiereRolPanelAunSinToken`. La configuración del token no pasa por el backend: el Panel
-// la hace directo con el servicio de acceso.
-export function requiereRolPanel(req, res, next) {
-  return pasarPorElPanel(req, res, next, { conToken: true });
-}
-
-export function requiereRolPanelAunSinToken(req, res, next) {
-  return pasarPorElPanel(req, res, next, { conToken: false });
-}
-
-async function pasarPorElPanel(req, res, next, { conToken }) {
+export async function requiereRolPanel(req, res, next) {
   // La credencial se comprueba con la clave pública de la región que la emitió, y de ahí en
   // más todo lo que este middleware lee de la persona lo lee con esa misma credencial
   // (`db/connection.js`, «La credencial de la persona»).
@@ -118,11 +99,6 @@ async function pasarPorElPanel(req, res, next, { conToken }) {
   // Una cuenta desactivada no entra, aunque su credencial todavía no haya vencido.
   if (errorPerfil || !perfil || perfil.desactivada_en || !ROLES_PANEL.includes(perfil.rol)) {
     return res.status(403).json({ error: 'Rol sin permiso' });
-  }
-
-  // Falla cerrado: cualquier nivel que no sea exactamente el segundo, incluido uno que no vino.
-  if (conToken && sesion.aal !== 'aal2') {
-    return res.status(403).json({ error: 'Token requerido', codigo: 'token_requerido' });
   }
 
   let prestadoraId = perfil.prestadora_id;
@@ -221,13 +197,10 @@ async function pasarPorElPanel(req, res, next, { conToken }) {
   // Esto es del registro de la Prestadora, no de la auditoría de los accesos: son dos
   // preguntas distintas y viven en dos tablas distintas, `auditoria_de_accesos` y
   // `registro_actividad`.
-  // Sin token todavía no entró: la entrada se anota con el primer pedido que llega con él.
-  if (conToken) {
-    try {
-      await registrarEntradaAlPanel(req.usuarioPanel);
-    } catch (error) {
-      console.error('Error registrando la entrada al Panel:', error.message);
-    }
+  try {
+    await registrarEntradaAlPanel(req.usuarioPanel);
+  } catch (error) {
+    console.error('Error registrando la entrada al Panel:', error.message);
   }
 
   // EL BORRADO DE DATOS, PARA TODAS LAS RUTAS A LA VEZ.

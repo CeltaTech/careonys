@@ -20,8 +20,8 @@
 //   7. que después del borrado quedan el Paciente y la persona, y la historia de Argentina intacta;
 //   8. que lo borrado que vuelve con un respaldo restaurado se vuelve a borrar.
 //
-// CÓMO ENTRA. Adentro de la base local, como dueño para cargar los datos y como `authenticated` con
-// el token para actuar como la administración. Los datos viejos se cargan sin disparar los
+// CÓMO ENTRA. Adentro de la base local, como dueño para cargar los datos y como `authenticated` para
+// actuar como la administración. Los datos viejos se cargan sin disparar los
 // controles de alta, porque simulan registros de hace años. No usa contraseñas ni claves, y todo
 // corre adentro de una transacción que se deshace al final. Si la migración del motor todavía no
 // está aplicada en la base local, la corre adentro de esa misma transacción.
@@ -146,7 +146,7 @@ VALUES ('${ADMIN_ZZ}', '00000000-0000-0000-0000-000000000000', 'authenticated', 
 INSERT INTO usuarios (id, rol, nombre, prestadora_id) VALUES ('${ADMIN_ZZ}', 'admin_prestadora', 'Admin ZZ', '${ZZ}');
 
 SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN_ZZ}","role":"authenticated","aal":"aal2"}', true);
+SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN_ZZ}","role":"authenticated"}', true);
 
 UPDATE personas SET fecha_fallecimiento = DATE '2023-06-01' WHERE id = 'bbbbbbbb-0000-4000-8000-000000000002';
 

@@ -4084,7 +4084,7 @@ LANGUAGE sql
 STABLE SECURITY DEFINER
 SET search_path TO 'public', 'interno'
 AS $$
-  SELECT interno.sesion_con_token() AND EXISTS (
+  SELECT EXISTS (
     SELECT 1 FROM usuarios u
     WHERE u.id = auth.uid() AND u.rol = 'admin_prestadora'
   );
@@ -4134,8 +4134,7 @@ LANGUAGE sql
 STABLE SECURITY DEFINER
 SET search_path TO 'public', 'interno'
 AS $$
-  SELECT interno.sesion_con_token()
-     AND EXISTS (SELECT 1 FROM usuarios u WHERE u.id = auth.uid() AND u.rol = 'coordinador');
+  SELECT EXISTS (SELECT 1 FROM usuarios u WHERE u.id = auth.uid() AND u.rol = 'coordinador');
 $$;
 
 
@@ -4219,11 +4218,11 @@ LANGUAGE sql
 STABLE SECURITY DEFINER
 SET search_path TO 'public', 'interno'
 AS $$
-  SELECT interno.es_superadmin() OR (interno.sesion_con_token() AND EXISTS (
+  SELECT interno.es_superadmin() OR EXISTS (
     SELECT 1 FROM usuarios u
      WHERE u.id = auth.uid()
        AND u.rol IN ('admin_prestadora', 'coordinador')
-  ));
+  );
 $$;
 
 
@@ -4256,8 +4255,7 @@ LANGUAGE sql
 STABLE SECURITY DEFINER
 SET search_path TO 'public', 'interno'
 AS $$
-  SELECT interno.sesion_con_token()
-     AND EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND rol = 'superadmin');
+  SELECT EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND rol = 'superadmin');
 $$;
 
 
@@ -7256,23 +7254,17 @@ SET search_path TO 'public', 'interno'
 AS $$
   SELECT COALESCE(
     -- 1. El permiso de acceso que CeltaTech abrió para esta cuenta, mientras está vigente. Tapa
-    --    todo lo demás. Lo abre siempre una cuenta del Panel, así que exige el token.
+    --    todo lo demás.
     (SELECT s.prestadora_id FROM permisos_de_acceso s
       WHERE s.admin_id = auth.uid()
         AND s.salida_at IS NULL
         AND s.expira_at > NOW()
         AND s.ultima_actividad_at > NOW() - INTERVAL '5 minutes'
-        AND interno.sesion_con_token()
       ORDER BY s.entrada_at DESC LIMIT 1),
 
     -- 2. La Prestadora de la cuenta con la que se entró, si la cuenta no está desactivada. Es una
     --    sola: para trabajar en otra hay que salir de ésta y entrar allá, con la cuenta de allá.
-    --    Las cuentas del Panel, además, sólo con el token.
-    (SELECT prestadora_id FROM usuarios
-      WHERE id = auth.uid()
-        AND desactivada_en IS NULL
-        AND (rol NOT IN ('admin_prestadora', 'coordinador', 'superadmin')
-             OR interno.sesion_con_token())),
+    (SELECT prestadora_id FROM usuarios WHERE id = auth.uid() AND desactivada_en IS NULL),
 
     -- 3. El trabajo sin persona y la copia de respaldo: la Prestadora para la que el backend
     --    generó su credencial.
@@ -8013,25 +8005,6 @@ $$;
 
 
 ALTER FUNCTION "interno"."servicio_de_la_fila"("p_tabla" "text", "p_fila" "jsonb") OWNER TO "postgres";
-
-
-CREATE OR REPLACE FUNCTION interno.sesion_con_token()
-RETURNS boolean
-LANGUAGE sql
-STABLE
-SET search_path TO 'public', 'interno'
-AS $$
-  SELECT coalesce(auth.jwt() ->> 'aal', '') = 'aal2';
-$$;
-
-COMMENT ON FUNCTION interno.sesion_con_token() IS
-  'Verdadero si la sesión de quien consulta entró con el token. Única definición: la usan la Prestadora de la sesión, los roles del Panel y las reglas de acceso que miran el rol por su cuenta.';
-
--- Las reglas de acceso con rol {public} la evalúan también para quien no inició sesión: sin este
--- permiso, esas lecturas fallarían en vez de devolver cero filas.
-REVOKE ALL ON FUNCTION interno.sesion_con_token() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION interno.sesion_con_token()
-  TO anon, authenticated, service_role, trabajo_sin_persona, copia_de_respaldo;
 
 
 CREATE OR REPLACE FUNCTION "interno"."sin_coordinador_no_hay_turnos_guardia"() RETURNS "trigger"
@@ -14379,70 +14352,6 @@ $$;
 
 
 ALTER FUNCTION "public"."quitar_apoderado"("p_cliente" "uuid", "p_funcion" "text", "p_usuario" "uuid") OWNER TO "postgres";
-
-
-CREATE OR REPLACE FUNCTION public.quitar_el_token(p_usuario uuid)
-RETURNS boolean
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path TO 'public', 'interno'
-AS $$
-DECLARE
-  v_quien uuid := auth.uid();
-  v_prestadora uuid;
-  v_borrados integer;
-BEGIN
-  IF v_quien IS NULL OR p_usuario IS NULL THEN
-    RETURN false;
-  END IF;
-
-  -- Quien pide tiene que haber entrado con su token.
-  IF coalesce(auth.jwt() ->> 'aal', '') <> 'aal2' THEN
-    RETURN false;
-  END IF;
-
-  IF NOT coalesce(interno.es_admin_prestadora(), false) THEN
-    RETURN false;
-  END IF;
-
-  v_prestadora := interno.prestadora_actual();
-  IF v_prestadora IS NULL THEN
-    RETURN false;
-  END IF;
-
-  -- Sólo un Coordinador de la misma Prestadora.
-  PERFORM 1
-     FROM usuarios
-    WHERE id = p_usuario
-      AND prestadora_id = v_prestadora
-      AND rol = 'coordinador'
-      FOR UPDATE;
-  IF NOT FOUND THEN
-    RETURN false;
-  END IF;
-
-  DELETE FROM auth.mfa_factors WHERE user_id = p_usuario;
-  GET DIAGNOSTICS v_borrados = ROW_COUNT;
-
-  -- Sin sesiones abiertas, la cuenta vuelve a pasar por la configuración del token.
-  DELETE FROM auth.sessions WHERE user_id = p_usuario;
-
-  IF v_borrados > 0 THEN
-    INSERT INTO registro_actividad (prestadora_id, usuario_id, accion, tabla_afectada, registro_id)
-    VALUES (v_prestadora, v_quien, 'baja_del_token', 'usuarios', p_usuario);
-  END IF;
-
-  RETURN true;
-END;
-$$;
-
-COMMENT ON FUNCTION public.quitar_el_token(uuid) IS
-  'El Administrador le quita el token a un Coordinador de su Prestadora. Exige que quien pide haya entrado con su token. Borra el token y las sesiones de esa cuenta y deja constancia en el registro de actividad.';
-
-REVOKE ALL ON FUNCTION public.quitar_el_token(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.quitar_el_token(uuid) FROM anon;
-GRANT EXECUTE ON FUNCTION public.quitar_el_token(uuid) TO authenticated;
-GRANT ALL ON FUNCTION public.quitar_el_token(uuid) TO service_role;
 
 
 CREATE OR REPLACE FUNCTION "public"."reactivar_el_servicio"("p_servicio" "uuid", "p_motivo" "uuid", "p_motivo_detalle" "text") RETURNS "uuid"
@@ -31990,7 +31899,7 @@ CREATE POLICY "admin_prestadora_lee_asignaciones_con_aviso" ON "public"."auditor
 
 CREATE POLICY admin_prestadora_lee_auditoria_de_su_prestadora ON public.auditoria_de_accesos
   FOR SELECT
-  TO "authenticated" USING (interno.sesion_con_token() AND EXISTS (
+  TO "authenticated" USING (EXISTS (
     SELECT 1 FROM public.usuarios u
      WHERE u.id = auth.uid()
        AND u.rol = 'admin_prestadora'
@@ -32000,7 +31909,7 @@ CREATE POLICY admin_prestadora_lee_auditoria_de_su_prestadora ON public.auditori
 
 CREATE POLICY admin_prestadora_lee_los_cambios_de_su_prestadora ON public.auditoria_cambio_dueno_push
   FOR SELECT
-  TO "authenticated" USING (interno.sesion_con_token() AND EXISTS (
+  TO "authenticated" USING (EXISTS (
     SELECT 1 FROM public.usuarios u
      WHERE u.id = auth.uid()
        AND u.rol = 'admin_prestadora'
@@ -32016,7 +31925,7 @@ CREATE POLICY "admin_prestadora_lee_su_auditoria_legal" ON "public"."auditoria_a
 
 CREATE POLICY admin_prestadora_lee_su_prestadora ON public.prestadoras
   FOR SELECT
-  TO "authenticated" USING (interno.sesion_con_token() AND EXISTS (
+  TO "authenticated" USING (EXISTS (
     SELECT 1 FROM public.usuarios u
      WHERE u.id = auth.uid()
        AND u.rol = 'admin_prestadora'
@@ -33302,7 +33211,7 @@ CREATE POLICY "coordinador_lee_salidas_con_el_paciente" ON "public"."salidas_con
 
 CREATE POLICY coordinador_lee_su_prestadora ON public.prestadoras
   FOR SELECT
-  TO "authenticated" USING (interno.sesion_con_token() AND EXISTS (
+  TO "authenticated" USING (EXISTS (
     SELECT 1 FROM public.usuarios u
      WHERE u.id = auth.uid()
        AND u.rol = 'coordinador'
@@ -34475,10 +34384,10 @@ CREATE POLICY "panel_lee_antecedentes_del_legajo" ON "public"."antecedentes_del_
 
 CREATE POLICY panel_lee_catalogo_funciones_intermediacion ON public.catalogo_funciones_intermediacion
   FOR SELECT TO authenticated
-  USING (interno.es_superadmin() OR (interno.sesion_con_token() AND EXISTS (
+  USING (interno.es_superadmin() OR EXISTS (
     SELECT 1 FROM public.usuarios u
      WHERE u.id = auth.uid()
-       AND u.rol IN ('admin_prestadora', 'coordinador'))));
+       AND u.rol IN ('admin_prestadora', 'coordinador')));
 
 
 
@@ -34520,10 +34429,10 @@ CREATE POLICY "panel_lee_entrevistas_postulacion" ON "public"."entrevistas_postu
 
 CREATE POLICY panel_lee_escalas_legales ON public.escalas_legales
   FOR SELECT
-  TO "authenticated" USING (interno.es_superadmin() OR (interno.sesion_con_token() AND EXISTS (
+  TO "authenticated" USING (interno.es_superadmin() OR EXISTS (
     SELECT 1 FROM public.usuarios u
      WHERE u.id = auth.uid()
-       AND u.rol = 'admin_prestadora')));
+       AND u.rol = 'admin_prestadora'));
 
 
 

@@ -57,7 +57,7 @@ LANGUAGE plpgsql AS $f$
 BEGIN
   IF p_persona IS NOT NULL THEN
     PERFORM set_config('request.jwt.claims',
-      jsonb_build_object('sub', p_persona, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+      jsonb_build_object('sub', p_persona, 'role', 'authenticated')::text, true);
     SET LOCAL ROLE authenticated;
   ELSE
     PERFORM set_config('request.jwt.claims',

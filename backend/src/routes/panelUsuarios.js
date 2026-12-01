@@ -185,25 +185,6 @@ panelUsuariosRouter.post('/:id/reactivar', requiereRolPanel, soloAdminDePrestado
   res.json({ ok: true });
 });
 
-// Quitarle el token a un Coordinador que perdió el teléfono. Al volver a entrar configura uno
-// nuevo. Lo hace la base con la sesión de quien lo pide: comprueba que sea el Administrador de la
-// misma Prestadora y que haya entrado con su token, borra el token y las sesiones de esa cuenta y
-// deja el renglón en el registro de actividad, todo junto.
-panelUsuariosRouter.post('/:id/quitar-token', requiereRolPanel, soloAdminDePrestadora, async (req, res) => {
-  if (!req.usuarioPanel.prestadoraId || !esIdentificador(req.params.id)) {
-    return responderError(res, new ErrorConMotivo('no_encontrado'));
-  }
-
-  const { data: quitado, error } = await clienteDelPedido(req)
-    .rpc('quitar_el_token', { p_usuario: req.params.id });
-
-  if (error) return responderError(res, error);
-  if (quitado !== true) return responderError(res, new ErrorConMotivo('no_encontrado'));
-
-  yaQuedoRegistrado(res);
-  res.json({ ok: true });
-});
-
 panelUsuariosRouter.post('/', requiereRolPanel, soloAdministracion, async (req, res) => {
   const { email, nombre, telefono, lugares, usuario } = req.body;
   const parte = parteComparable(usuario);

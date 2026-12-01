@@ -124,7 +124,7 @@ BEGIN
   END IF;
 
   -- EL COORDINADOR.
-  PERFORM set_config('request.jwt.claims', jsonb_build_object('sub', v_coord, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+  PERFORM set_config('request.jwt.claims', jsonb_build_object('sub', v_coord, 'role', 'authenticated')::text, true);
   SET LOCAL ROLE authenticated;
 
   SELECT count(*) INTO v_n FROM asistentes_coordinador WHERE id = v_activo;
@@ -143,7 +143,7 @@ BEGIN
   IF v_n <> 1 THEN v_fallas := v_fallas || text 'el Asistente quedó activo después del intento del Coordinador'; END IF;
 
   -- EL ADMINISTRADOR.
-  PERFORM set_config('request.jwt.claims', jsonb_build_object('sub', v_admin, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+  PERFORM set_config('request.jwt.claims', jsonb_build_object('sub', v_admin, 'role', 'authenticated')::text, true);
   SET LOCAL ROLE authenticated;
 
   SELECT count(*) INTO v_n FROM asistentes a WHERE a.id = v_des AND a.cuenta_desactivada;

@@ -179,7 +179,7 @@ const AYUDA = `
 CREATE FUNCTION pg_temp.entrar(p_cuenta uuid, p_prestadora uuid) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
   IF p_cuenta IS NOT NULL THEN
-    PERFORM set_config('request.jwt.claims', json_build_object('sub', p_cuenta, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', p_cuenta, 'role', 'authenticated')::text, true);
     PERFORM set_config('request.jwt.claim.sub', p_cuenta::text, true);
     PERFORM set_config('role', 'authenticated', true);
   ELSIF p_prestadora IS NOT NULL THEN

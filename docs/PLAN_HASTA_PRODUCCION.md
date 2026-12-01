@@ -1165,10 +1165,6 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 
 **70.** Construirlo según lo contestado.
 
-**71. Usted** — El programa de capacitación: qué contenido lleva, cuántas preguntas y qué nota se necesita para aprobar. Hoy «capacitación» es sólo el nombre de una etapa.
-
-**72.** Construirlo.
-
 ---
 
 ## Las dos aplicaciones
@@ -1349,8 +1345,6 @@ mismo que darlo de baja.
 coordina todo el Servicio**, la asigna la administración y sin ella no hay guardias
 (`sin_coordinador_no_hay_turnos_guardia`, `el_coordinador_lo_asigna_la_administracion`). La pregunta es si
 hace falta alguien más además de esa persona.
-
-**116. Usted** — Cursos para Clientes: ¿va o no va?
 
 **118. Usted** — La categoría de convenio del Asistente, de la que depende su remuneración básica.
 Hoy no se carga en ningún lado: la columna salió de la base junto con los restos del cálculo de

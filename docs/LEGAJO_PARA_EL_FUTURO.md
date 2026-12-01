@@ -178,3 +178,19 @@ cerrada por el perfilado. Rige desde el 2 de diciembre de 2027, con autoevaluaci
 norma armonizada y tampoco presunción de conformidad. **La transparencia del art. 50 no se aplazó
 y rige desde el 2 de agosto de 2026.** Se cierra cuando usted decide si la IA puntúa Asistentes;
 si los puntúa, la autoevaluación se hace antes de esa fecha.
+
+## Contenidos y Capacitación en video y presentaciones
+
+Son dos secciones distintas, y las dos son de la segunda versión del producto. La idea está todavía
+en elaboración.
+
+- **Contenidos.** Material que la Prestadora publica para los Clientes, los Asistentes o su
+  personal. Hoy el Panel publica textos con imágenes, PDF, Word y Excel adjuntos. Lo que falta es
+  el material en video, clips y presentaciones.
+- **Capacitación.** Cursos para los Asistentes y, si se decide, para los Clientes: material en
+  video, clips y presentaciones, con evaluación y con el avance de cada persona. Hoy «capacitación»
+  es sólo el nombre de una etapa del reclutamiento.
+
+Otros formatos no están descartados. Lo que hay que resolver antes de construirlo: qué contenido
+lleva cada curso, cuántas preguntas tiene la evaluación, qué nota se necesita para aprobar y si hay
+cursos para los Clientes.

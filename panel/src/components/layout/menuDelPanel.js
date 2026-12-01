@@ -9,7 +9,11 @@ import { pestanasVisibles } from '../../pages/facturacionYPagos';
 
    Un enlace puede apuntar a una vista de una página (`/turnos-guardia?vista=continuidad`). La
    vista se compara aparte de la dirección, porque la dirección sola no distingue una vista de
-   otra de la misma página. */
+   otra de la misma página.
+
+   Lugar reservado para lo que todavía no existe (docs/PLAN_HASTA_PRODUCCION.md, «Dónde van las
+   funciones previstas»): la conversación del Servicio va en Comunicación; Capacitación y Empresas
+   tercerizadas van en Asistentes; las etapas del reclutamiento, adentro de Postulaciones. */
 
 /**
  * @param {object} p

@@ -194,3 +194,15 @@ en elaboración.
 Otros formatos no están descartados. Lo que hay que resolver antes de construirlo: qué contenido
 lleva cada curso, cuántas preguntas tiene la evaluación, qué nota se necesita para aprobar y si hay
 cursos para los Clientes.
+
+## Funciones de la maqueta del Panel que se evalúan más adelante
+
+La maqueta del Panel las dibuja y el sistema no las tiene. No están descartadas. Se estudian en
+detalle antes de decidir si van.
+
+- **Tres botones en el panel del turno de guardia:** ofrecer el turno a los Asistentes, lanzar una
+  convocatoria urgente y quitar el turno. Es posible que algo parecido se incluya. Primero se ve
+  cómo funciona el resto de Guardias.
+- **Reportes:** indicadores de operación, presentismo, cumplimiento y facturación.
+- **El último acceso de cada usuario del Panel**, en la lista de usuarios.
+- **La pantalla de entrada:** el lema, las cifras y la opción de mantener la sesión abierta.

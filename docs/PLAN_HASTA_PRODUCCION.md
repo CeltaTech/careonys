@@ -1095,6 +1095,24 @@ uanto se tome.
 
 ---
 
+## Dónde van las funciones previstas
+
+Cuatro funciones que el Panel todavía no tiene ya tienen su lugar fijado en el menú y en las
+páginas. Ninguna muestra hoy un recuadro vacío: aparecen cuando se construyen, en este lugar y no
+en otro.
+
+- **La conversación dentro del Servicio** (paso 100). En la ficha del Servicio, como un bloque
+  propio, y en la sección Comunicación del menú, junto a las conversaciones que ya existen.
+- **Capacitación.** Un enlace propio en la sección Asistentes del menú, al lado de Documentación a
+  regularizar. Una capacitación vencida deja al Asistente fuera de las candidatas del turno, igual
+  que un documento vencido. Es de la segunda versión (`docs/LEGAJO_PARA_EL_FUTURO.md`, «Contenidos
+  y Capacitación en video y presentaciones»).
+- **Reclutamiento con sus etapas.** En la sección Reclutamiento del menú, que ya existe: las
+  etapas se suman adentro de la página de Postulaciones, sin página nueva.
+- **Empresas tercerizadas** (paso 104). Un enlace propio en la sección Asistentes del menú, al lado
+  de Asistentes, porque son un recurso de la prestación directa como el Padrón propio. En el panel
+  del turno aparecen entre las candidatas.
+
 ## Reclutamiento
 
 **Al llegar acá se vuelve a analizar entera contra Match.** Match tiene un reclutamiento más

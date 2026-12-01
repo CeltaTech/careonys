@@ -271,13 +271,18 @@ const mensajesListos = cargarMensajesDelSistema()
   .catch((err) => console.error('No se pudieron cargar los mensajes del sistema:', err));
 
 function programar(tarea, cadaMs, { conLaPrestadora = false } = {}) {
-  let corriendo = false;
+  // Desde cuándo corre la vuelta en curso. La que se saltea lo dice: una vuelta trabada deja callada
+  // la tarea entera, y sin ese renglón no queda rastro de que no corrió.
+  let corriendoDesde = null;
   const correr = () => {
-    if (corriendo) return;
-    corriendo = true;
+    if (corriendoDesde) {
+      console.error(`${tarea.name}: la vuelta anterior sigue corriendo desde ${corriendoDesde.toISOString()}; ésta no arranca.`);
+      return;
+    }
+    corriendoDesde = new Date();
     paraCadaPrestadora(tarea.name, (prestadoraId) => (conLaPrestadora ? tarea(prestadoraId) : tarea()))
       .catch((err) => console.error(`${tarea.name}:`, err?.message ?? err))
-      .finally(() => { corriendo = false; });
+      .finally(() => { corriendoDesde = null; });
   };
   mensajesListos.then(correr);
   setInterval(correr, cadaMs);

@@ -27,12 +27,23 @@ import { diaEnLaZona, momentoEnLaZona, zonaDeLaPrestadora } from './relojDeLaPre
 // prestadora define sus propios tramos en umbrales_premura (más urgente = intervalo de
 // insistencia más corto). Mientras no pase ultima_notificacion_at + intervalo_actual, el
 // cron no vuelve a avisar — evita mandar el mismo mensaje en cada corrida de 5 minutos.
+//
+// Las tres revisiones corren cada una aparte: si la de las alertas falla, los incidentes y los
+// turnos de guardia sin cerrar se revisan igual en esta vuelta.
 export async function revisarNotificacionesCoordinador() {
   await recorrerLasConfiguraciones(async (config, ahora, idioma, reglaDeLasTomas) => {
-    await revisarAlertas(config, ahora, idioma, reglaDeLasTomas);
-    await revisarIncidentes(config, ahora, idioma, reglaDeLasTomas);
-    await revisarTurnosGuardiaSinCerrar(config, ahora, idioma, reglaDeLasTomas);
+    await revisionAparte('alertas tempranas', config, () => revisarAlertas(config, ahora, idioma, reglaDeLasTomas));
+    await revisionAparte('incidentes de relevo', config, () => revisarIncidentes(config, ahora, idioma, reglaDeLasTomas));
+    await revisionAparte('guardias sin cerrar', config, () => revisarTurnosGuardiaSinCerrar(config, ahora, idioma, reglaDeLasTomas));
   });
+}
+
+async function revisionAparte(clase, config, revisar) {
+  try {
+    await revisar();
+  } catch (err) {
+    console.error(`No se pudo revisar ${clase} (prestadora ${config.prestadora_id}):`, err?.message ?? err);
+  }
 }
 
 // Las emergencias no van en la vuelta de cinco minutos: tienen la suya, cada minuto
@@ -41,8 +52,8 @@ export async function revisarNotificacionesCoordinador() {
 // emergencias, porque el Paciente puede estar solo.
 export async function revisarEmergenciasSinTomar() {
   await recorrerLasConfiguraciones(async (config, ahora, idioma, reglaDeLasTomas) => {
-    await revisarEmergencias(config, ahora, idioma, reglaDeLasTomas);
-    await revisarEgresos(config, ahora, idioma);
+    await revisionAparte('emergencias', config, () => revisarEmergencias(config, ahora, idioma, reglaDeLasTomas));
+    await revisionAparte('egresos sin relevo', config, () => revisarEgresos(config, ahora, idioma));
   });
 }
 
@@ -60,7 +71,12 @@ async function recorrerLasConfiguraciones(revisar) {
     console.error('Error consultando configuracion_escalada_coordinador:', error.message);
     return;
   }
-  if (!configuraciones?.length) return;
+  if (!configuraciones?.length) {
+    // Sin ninguna configuración a la vista no se revisa nada: que quede dicho, porque una
+    // configuración que el trabajo no alcanza a leer deja todas las alarmas calladas.
+    console.error('Ninguna configuración de la escalada al Coordinador a la vista: no se revisó ninguna alarma.');
+    return;
+  }
 
   const ahora = new Date();
 
@@ -173,63 +189,71 @@ async function revisarTurnosGuardiaSinCerrar(config, ahora, idioma, reglaDeLasTo
     const intervalo = intervaloParaPremura(umbrales, minutosPremura);
 
     const veces = (turno_guardia.aviso_sin_cerrar_veces ?? 0) + 1;
-    if (
-      necesitaNotificar({ ultimaNotificacionAt: turno_guardia.aviso_sin_cerrar_at, intervaloMinutos: intervalo, ahora })
-      && await anotarElAviso({
-        tabla: 'turnos_guardia',
-        prestadoraId,
-        id: turno_guardia.id,
-        columna: 'aviso_sin_cerrar_at',
-        anterior: turno_guardia.aviso_sin_cerrar_at,
-        cambios: { aviso_sin_cerrar_at: ahora.toISOString(), aviso_sin_cerrar_veces: veces },
-      })
-    ) {
-      await notificarCoordinador({
-        evento: 'turno_guardia_sin_cerrar',
-        prestadoraId,
-        ...mensajeDelSistema('turno_guardia_sin_cerrar', idioma, datosDelTurnoGuardia(turno_guardia, pacientesPorTurnoGuardia, fin, ahora, veces)),
-      });
+    const pasos = pasosDeLaAlarma('guardia sin cerrar', turno_guardia.id);
 
-      // Y al Cliente, si la Prestadora lo tiene encendido para este evento. La jornada que
-      // quedó abierta le importa a quien está esperando a su Paciente, no solamente a quien
-      // coordina. El texto es el suyo y no lleva nada de adentro.
-      await notificarClienteSiCorresponde({
-        evento: 'turno_guardia_sin_cerrar',
-        prestadoraId,
-        turnoGuardiaId: turno_guardia.id,
-        textos: mensajeDelSistema('turno_guardia_sin_cerrar_cliente', idioma, datosDelTurnoGuardia(turno_guardia, pacientesPorTurnoGuardia, fin, ahora, veces)),
-        idioma,
-      });
-    }
+    // Cada escalón corre aparte (`pasosDeLaAlarma`): la insistencia que rebota en el cupo de correo
+    // no puede dejar sin salir el aviso al respaldo, a la administración ni la alarma grave.
+    await pasos('la insistencia', async () => {
+      if (
+        necesitaNotificar({ ultimaNotificacionAt: turno_guardia.aviso_sin_cerrar_at, intervaloMinutos: intervalo, ahora })
+        && await anotarElAviso({
+          tabla: 'turnos_guardia',
+          prestadoraId,
+          id: turno_guardia.id,
+          columna: 'aviso_sin_cerrar_at',
+          anterior: turno_guardia.aviso_sin_cerrar_at,
+          cambios: { aviso_sin_cerrar_at: ahora.toISOString(), aviso_sin_cerrar_veces: veces },
+        })
+      ) {
+        await notificarCoordinador({
+          evento: 'turno_guardia_sin_cerrar',
+          prestadoraId,
+          ...mensajeDelSistema('turno_guardia_sin_cerrar', idioma, datosDelTurnoGuardia(turno_guardia, pacientesPorTurnoGuardia, fin, ahora, veces)),
+        });
 
-    if (
-      backupId && !turno_guardia.aviso_sin_cerrar_backup_at && minutosPremura >= minutosAntesBackup
-      && await anotarElAviso({
-        tabla: 'turnos_guardia',
-        prestadoraId,
-        id: turno_guardia.id,
-        columna: 'aviso_sin_cerrar_backup_at',
-        anterior: null,
-        cambios: { aviso_sin_cerrar_backup_at: ahora.toISOString() },
-      })
-    ) {
-      await notificarCoordinadorBackup({
-        backupId,
-        prestadoraId,
-        idioma,
-        ...mensajeDelSistema('turno_guardia_sin_cerrar_respaldo', idioma, {
-          fecha: turno_guardia.fecha,
-          horaInicio: turno_guardia.hora_inicio,
-          horaFin: turno_guardia.hora_fin,
-          minutosDeAtraso: minutosPremura,
-        }),
-      });
-    }
+        // Y al Cliente, si la Prestadora lo tiene encendido para este evento. La jornada que
+        // quedó abierta le importa a quien está esperando a su Paciente, no solamente a quien
+        // coordina. El texto es el suyo y no lleva nada de adentro.
+        await notificarClienteSiCorresponde({
+          evento: 'turno_guardia_sin_cerrar',
+          prestadoraId,
+          turnoGuardiaId: turno_guardia.id,
+          textos: mensajeDelSistema('turno_guardia_sin_cerrar_cliente', idioma, datosDelTurnoGuardia(turno_guardia, pacientesPorTurnoGuardia, fin, ahora, veces)),
+          idioma,
+        });
+      }
+    });
+
+    await pasos('el aviso al respaldo', async () => {
+      if (
+        backupId && !turno_guardia.aviso_sin_cerrar_backup_at && minutosPremura >= minutosAntesBackup
+        && await anotarElAviso({
+          tabla: 'turnos_guardia',
+          prestadoraId,
+          id: turno_guardia.id,
+          columna: 'aviso_sin_cerrar_backup_at',
+          anterior: null,
+          cambios: { aviso_sin_cerrar_backup_at: ahora.toISOString() },
+        })
+      ) {
+        await notificarCoordinadorBackup({
+          backupId,
+          prestadoraId,
+          idioma,
+          ...mensajeDelSistema('turno_guardia_sin_cerrar_respaldo', idioma, {
+            fecha: turno_guardia.fecha,
+            horaInicio: turno_guardia.hora_inicio,
+            horaFin: turno_guardia.hora_fin,
+            minutosDeAtraso: minutosPremura,
+          }),
+        });
+      }
+    });
 
     // Los escalones que amplían quién se entera: la administración desde la primera alarma, en
     // esta misma vuelta, y todos los Coordinadores cuando la alarma lleva el rato configurado. El
     // cuerpo es el mismo que ya salió; lo que cambia es a quién le llega.
-    await escalarSiCorresponde({
+    await pasos('la escalada', () => escalarSiCorresponde({
       prestadoraId,
       tipo: TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CERRAR,
       referenciaId: turno_guardia.id,
@@ -244,39 +268,41 @@ async function revisarTurnosGuardiaSinCerrar(config, ahora, idioma, reglaDeLasTo
         horaFin: turno_guardia.hora_fin,
         minutosDeAtraso: minutosPremura,
       }).texto,
-    });
+    }));
 
     // El tercer escalón. A esta altura la insistencia al Coordinador y el mensaje a su respaldo
     // ya salieron y no alcanzaron: el turno de guardia lleva horas abierta. Deja de ser un mensaje de
     // operación y pasa a ser una emergencia, que sale una sola vez por su propio evento y a
     // sus propios destinatarios.
-    if (
-      horasAntesDeEscalar &&
-      !turno_guardia.aviso_sin_cerrar_grave_at &&
-      minutosPremura >= horasAntesDeEscalar * 60 &&
-      await anotarElAviso({
-        tabla: 'turnos_guardia',
-        prestadoraId,
-        id: turno_guardia.id,
-        columna: 'aviso_sin_cerrar_grave_at',
-        anterior: null,
-        cambios: { aviso_sin_cerrar_grave_at: ahora.toISOString() },
-      })
-    ) {
-      await notificarCoordinador({
-        evento: 'turno_guardia_sin_cerrar_grave',
-        prestadoraId,
-        ...mensajeDelSistema('turno_guardia_sin_cerrar_grave', idioma, datosDelTurnoGuardia(turno_guardia, pacientesPorTurnoGuardia, fin, ahora)),
-      });
+    await pasos('la alarma grave', async () => {
+      if (
+        horasAntesDeEscalar &&
+        !turno_guardia.aviso_sin_cerrar_grave_at &&
+        minutosPremura >= horasAntesDeEscalar * 60 &&
+        await anotarElAviso({
+          tabla: 'turnos_guardia',
+          prestadoraId,
+          id: turno_guardia.id,
+          columna: 'aviso_sin_cerrar_grave_at',
+          anterior: null,
+          cambios: { aviso_sin_cerrar_grave_at: ahora.toISOString() },
+        })
+      ) {
+        await notificarCoordinador({
+          evento: 'turno_guardia_sin_cerrar_grave',
+          prestadoraId,
+          ...mensajeDelSistema('turno_guardia_sin_cerrar_grave', idioma, datosDelTurnoGuardia(turno_guardia, pacientesPorTurnoGuardia, fin, ahora)),
+        });
 
-      await notificarClienteSiCorresponde({
-        evento: 'turno_guardia_sin_cerrar_grave',
-        prestadoraId,
-        turnoGuardiaId: turno_guardia.id,
-        textos: mensajeDelSistema('turno_guardia_sin_cerrar_grave_cliente', idioma, datosDelTurnoGuardia(turno_guardia, pacientesPorTurnoGuardia, fin, ahora)),
-        idioma,
-      });
-    }
+        await notificarClienteSiCorresponde({
+          evento: 'turno_guardia_sin_cerrar_grave',
+          prestadoraId,
+          turnoGuardiaId: turno_guardia.id,
+          textos: mensajeDelSistema('turno_guardia_sin_cerrar_grave_cliente', idioma, datosDelTurnoGuardia(turno_guardia, pacientesPorTurnoGuardia, fin, ahora)),
+          idioma,
+        });
+      }
+    });
   });
 }
 
@@ -315,6 +341,21 @@ export async function unaPorUna(alarmas, clase, revisarUna) {
       console.error(`No salió el aviso de ${clase} (${alarma.id}):`, err?.message ?? err);
     }
   }
+}
+
+// Y adentro de una alarma, cada escalón por su lado. La insistencia, el aviso al respaldo, la
+// escalada y la alarma grave son avisos distintos a gente distinta: si uno no sale —el correo sin
+// cupo, por ejemplo—, los que vienen detrás salen igual en esta vuelta. Si el primero que falla
+// cortara la alarma entera, una guardia sin cerrar pasaría horas sin escalar ni volverse grave
+// mientras la insistencia rebota.
+export function pasosDeLaAlarma(clase, id) {
+  return async (paso, correr) => {
+    try {
+      await correr();
+    } catch (err) {
+      console.error(`No salió ${paso} de ${clase} (${id}):`, err?.message ?? err);
+    }
+  };
 }
 
 // Cuándo terminaba el turno de guardia. La duración sale de `horasEntre()` y no de restar las dos horas
@@ -474,63 +515,68 @@ async function revisarAlertas(config, ahora, idioma, reglaDeLasTomas) {
   const turnos_guardia = await datosDeLosTurnosGuardia(prestadoraId, (alertas ?? []).map((a) => a.turno_guardia_id), config.zona);
 
   await unaPorUna(alertas ?? [], 'alerta temprana', async (alerta) => {
+    const pasos = pasosDeLaAlarma('alerta temprana', alerta.id);
     if (tomadas.has(alerta.id)) return;
     const turno_guardia = turnos_guardia.get(alerta.turno_guardia_id) ?? TURNO_GUARDIA_QUE_NO_SE_PUDO_LEER;
     const minutosPremura = (ahora.getTime() - new Date(alerta.detectado_at).getTime()) / 60_000;
     const intervalo = intervaloParaPremura(umbrales, minutosPremura);
 
-    if (
-      necesitaNotificar({ ultimaNotificacionAt: alerta.ultima_notificacion_at, intervaloMinutos: intervalo, ahora })
-      && await anotarElAviso({
-        tabla: 'alertas_tempranas_turno_guardia',
-        prestadoraId,
-        id: alerta.id,
-        columna: 'ultima_notificacion_at',
-        anterior: alerta.ultima_notificacion_at,
-        cambios: { ultima_notificacion_at: ahora.toISOString(), veces_notificado: (alerta.veces_notificado ?? 0) + 1 },
-      })
-    ) {
-      const mensaje = mensajeDelSistema('alerta_temprana_sin_resolver', idioma, {
-        ...turno_guardia,
-        origen: mensajeDelSistema('origen_de_alerta', idioma, { fuente: alerta.fuente }).texto,
-        motivo: alerta.motivo,
-        minutos: minutosPremura,
-      });
-      await notificarCoordinador({ evento: 'alerta_temprana_turno_guardia', prestadoraId, ...mensaje });
-      await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
+    await pasos('la insistencia', async () => {
+      if (
+        necesitaNotificar({ ultimaNotificacionAt: alerta.ultima_notificacion_at, intervaloMinutos: intervalo, ahora })
+        && await anotarElAviso({
+          tabla: 'alertas_tempranas_turno_guardia',
+          prestadoraId,
+          id: alerta.id,
+          columna: 'ultima_notificacion_at',
+          anterior: alerta.ultima_notificacion_at,
+          cambios: { ultima_notificacion_at: ahora.toISOString(), veces_notificado: (alerta.veces_notificado ?? 0) + 1 },
+        })
+      ) {
+        const mensaje = mensajeDelSistema('alerta_temprana_sin_resolver', idioma, {
+          ...turno_guardia,
+          origen: mensajeDelSistema('origen_de_alerta', idioma, { fuente: alerta.fuente }).texto,
+          motivo: alerta.motivo,
+          minutos: minutosPremura,
+        });
+        await notificarCoordinador({ evento: 'alerta_temprana_turno_guardia', prestadoraId, ...mensaje });
+        await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
 
-      // La salida sin entrada entra por acá: es una alerta temprana de guardia, y al Cliente
-      // le llega diciendo que hay algo pendiente, sin el motivo interno ni el origen.
-      await notificarClienteSiCorresponde({
-        evento: 'alerta_temprana_turno_guardia',
-        prestadoraId,
-        turnoGuardiaId: alerta.turno_guardia_id,
-        textos: mensajeDelSistema('alerta_temprana_turno_guardia_cliente', idioma, turno_guardia),
-        idioma,
-      });
-    }
+        // La salida sin entrada entra por acá: es una alerta temprana de guardia, y al Cliente
+        // le llega diciendo que hay algo pendiente, sin el motivo interno ni el origen.
+        await notificarClienteSiCorresponde({
+          evento: 'alerta_temprana_turno_guardia',
+          prestadoraId,
+          turnoGuardiaId: alerta.turno_guardia_id,
+          textos: mensajeDelSistema('alerta_temprana_turno_guardia_cliente', idioma, turno_guardia),
+          idioma,
+        });
+      }
+    });
 
-    if (
-      backupId && !alerta.backup_notificado_at && minutosPremura >= minutosAntesBackup
-      && await anotarElAviso({
-        tabla: 'alertas_tempranas_turno_guardia',
-        prestadoraId,
-        id: alerta.id,
-        columna: 'backup_notificado_at',
-        anterior: null,
-        cambios: { backup_notificado_at: ahora.toISOString() },
-      })
-    ) {
-      await notificarCoordinadorBackup({
-        backupId,
-        prestadoraId,
-        idioma,
-        ...mensajeDelSistema('alerta_temprana_respaldo', idioma, { ...turno_guardia, minutos: minutosPremura }),
-      });
-    }
+    await pasos('el aviso al respaldo', async () => {
+      if (
+        backupId && !alerta.backup_notificado_at && minutosPremura >= minutosAntesBackup
+        && await anotarElAviso({
+          tabla: 'alertas_tempranas_turno_guardia',
+          prestadoraId,
+          id: alerta.id,
+          columna: 'backup_notificado_at',
+          anterior: null,
+          cambios: { backup_notificado_at: ahora.toISOString() },
+        })
+      ) {
+        await notificarCoordinadorBackup({
+          backupId,
+          prestadoraId,
+          idioma,
+          ...mensajeDelSistema('alerta_temprana_respaldo', idioma, { ...turno_guardia, minutos: minutosPremura }),
+        });
+      }
+    });
 
     // Ver el comentario de los turnos de guardia sin cerrar.
-    await escalarSiCorresponde({
+    await pasos('la escalada', () => escalarSiCorresponde({
       prestadoraId,
       tipo: TIPOS_DE_ALARMA.ALERTA_TEMPRANA,
       referenciaId: alerta.id,
@@ -543,7 +589,7 @@ async function revisarAlertas(config, ahora, idioma, reglaDeLasTomas) {
         ...turno_guardia,
         minutos: minutosPremura,
       }).texto,
-    });
+    }));
   });
 }
 
@@ -583,6 +629,7 @@ async function revisarEmergencias(config, ahora, idioma, reglaDeLasTomas) {
   const turnos_guardia = await datosDeLosTurnosGuardia(prestadoraId, emergencias.map((e) => e.turno_guardia_id), config.zona);
 
   await unaPorUna(emergencias, 'emergencia', async (emergencia) => {
+    const pasos = pasosDeLaAlarma('emergencia', emergencia.id);
     if (tomadas.has(emergencia.id)) return;
     const turno_guardia = turnos_guardia.get(emergencia.turno_guardia_id) ?? TURNO_GUARDIA_QUE_NO_SE_PUDO_LEER;
     // El Relevo de emergencia viaja por la misma alarma, con su propio aviso.
@@ -596,23 +643,25 @@ async function revisarEmergencias(config, ahora, idioma, reglaDeLasTomas) {
     // Con su propio ritmo, no con los tramos de las demás alarmas: ver `intervaloDeEmergencia`.
     const intervalo = intervaloDeEmergencia(config, minutosPremura);
 
-    if (
-      necesitaNotificar({ ultimaNotificacionAt: emergencia.ultima_notificacion_at, intervaloMinutos: intervalo, ahora })
-      && await anotarElAviso({
-        tabla: 'emergencias_turno_guardia',
-        prestadoraId,
-        id: emergencia.id,
-        columna: 'ultima_notificacion_at',
-        anterior: emergencia.ultima_notificacion_at,
-        cambios: { ultima_notificacion_at: ahora.toISOString(), veces_notificado: (emergencia.veces_notificado ?? 0) + 1 },
-      })
-    ) {
-      await notificarCoordinador({ evento, prestadoraId, ...mensaje, sinCorreo: sinCorreoAlInsistir(emergencia.veces_notificado) });
-      await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
-    }
+    await pasos('la insistencia', async () => {
+      if (
+        necesitaNotificar({ ultimaNotificacionAt: emergencia.ultima_notificacion_at, intervaloMinutos: intervalo, ahora })
+        && await anotarElAviso({
+          tabla: 'emergencias_turno_guardia',
+          prestadoraId,
+          id: emergencia.id,
+          columna: 'ultima_notificacion_at',
+          anterior: emergencia.ultima_notificacion_at,
+          cambios: { ultima_notificacion_at: ahora.toISOString(), veces_notificado: (emergencia.veces_notificado ?? 0) + 1 },
+        })
+      ) {
+        await notificarCoordinador({ evento, prestadoraId, ...mensaje, sinCorreo: sinCorreoAlInsistir(emergencia.veces_notificado) });
+        await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
+      }
+    });
 
     // Ver el comentario de los turnos de guardia sin cerrar.
-    await escalarSiCorresponde({
+    await pasos('la escalada', () => escalarSiCorresponde({
       prestadoraId,
       tipo: TIPOS_DE_ALARMA.EMERGENCIA,
       referenciaId: emergencia.id,
@@ -622,7 +671,7 @@ async function revisarEmergencias(config, ahora, idioma, reglaDeLasTomas) {
       ahora,
       yaSalieron: escalonesQueSalieron,
       texto: mensaje.texto,
-    });
+    }));
   });
 }
 
@@ -663,6 +712,7 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
   const turnos_guardia = await datosDeLosTurnosGuardia(prestadoraId, (incidentes ?? []).map((i) => i.turno_guardia_entrante_id), config.zona);
 
   await unaPorUna(incidentes ?? [], 'incidente de relevo', async (incidente) => {
+    const pasos = pasosDeLaAlarma('incidente de relevo', incidente.id);
     const turno_guardia = turnos_guardia.get(incidente.turno_guardia_entrante_id) ?? TURNO_GUARDIA_QUE_NO_SE_PUDO_LEER;
 
     // Terminado el turno, ya no hay a quién mandar: el incidente se cierra solo como que no fue
@@ -680,7 +730,7 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
     }
 
     // El aviso al Cliente sale aunque alguien haya tomado la alarma: tomarla no es resolverla.
-    await avisarAlClienteSiVencioElPlazo({
+    await pasos('el aviso al Cliente', () => avisarAlClienteSiVencioElPlazo({
       tabla: 'incidentes_relevo',
       prestadoraId,
       alarma: incidente,
@@ -690,49 +740,53 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
       ahora,
       evento: 'incidente_relevo_sin_resolver',
       textos: mensajeDelSistema('incidente_relevo_cliente', idioma, turno_guardia),
-    });
+    }));
 
     if (tomadas.has(incidente.id)) return;
     const minutosPremura = (ahora.getTime() - new Date(incidente.iniciado_at).getTime()) / 60_000;
     const intervalo = intervaloParaPremura(umbrales, minutosPremura);
 
-    if (
-      necesitaNotificar({ ultimaNotificacionAt: incidente.ultima_notificacion_at, intervaloMinutos: intervalo, ahora })
-      && await anotarElAviso({
-        tabla: 'incidentes_relevo',
-        prestadoraId,
-        id: incidente.id,
-        columna: 'ultima_notificacion_at',
-        anterior: incidente.ultima_notificacion_at,
-        cambios: { ultima_notificacion_at: ahora.toISOString(), veces_notificado: (incidente.veces_notificado ?? 0) + 1 },
-      })
-    ) {
-      const mensaje = mensajeDelSistema('incidente_relevo_sin_resolver', idioma, { ...turno_guardia, minutos: minutosPremura });
-      await notificarCoordinador({ evento: 'incidente_relevo_sin_resolver', prestadoraId, ...mensaje });
-      await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
-    }
+    await pasos('la insistencia', async () => {
+      if (
+        necesitaNotificar({ ultimaNotificacionAt: incidente.ultima_notificacion_at, intervaloMinutos: intervalo, ahora })
+        && await anotarElAviso({
+          tabla: 'incidentes_relevo',
+          prestadoraId,
+          id: incidente.id,
+          columna: 'ultima_notificacion_at',
+          anterior: incidente.ultima_notificacion_at,
+          cambios: { ultima_notificacion_at: ahora.toISOString(), veces_notificado: (incidente.veces_notificado ?? 0) + 1 },
+        })
+      ) {
+        const mensaje = mensajeDelSistema('incidente_relevo_sin_resolver', idioma, { ...turno_guardia, minutos: minutosPremura });
+        await notificarCoordinador({ evento: 'incidente_relevo_sin_resolver', prestadoraId, ...mensaje });
+        await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
+      }
+    });
 
-    if (
-      backupId && !incidente.backup_notificado_at && minutosPremura >= minutosAntesBackup
-      && await anotarElAviso({
-        tabla: 'incidentes_relevo',
-        prestadoraId,
-        id: incidente.id,
-        columna: 'backup_notificado_at',
-        anterior: null,
-        cambios: { backup_notificado_at: ahora.toISOString() },
-      })
-    ) {
-      await notificarCoordinadorBackup({
-        backupId,
-        prestadoraId,
-        idioma,
-        ...mensajeDelSistema('incidente_relevo_respaldo', idioma, { ...turno_guardia, minutos: minutosPremura }),
-      });
-    }
+    await pasos('el aviso al respaldo', async () => {
+      if (
+        backupId && !incidente.backup_notificado_at && minutosPremura >= minutosAntesBackup
+        && await anotarElAviso({
+          tabla: 'incidentes_relevo',
+          prestadoraId,
+          id: incidente.id,
+          columna: 'backup_notificado_at',
+          anterior: null,
+          cambios: { backup_notificado_at: ahora.toISOString() },
+        })
+      ) {
+        await notificarCoordinadorBackup({
+          backupId,
+          prestadoraId,
+          idioma,
+          ...mensajeDelSistema('incidente_relevo_respaldo', idioma, { ...turno_guardia, minutos: minutosPremura }),
+        });
+      }
+    });
 
     // Ver el comentario de los turnos de guardia sin cerrar.
-    await escalarSiCorresponde({
+    await pasos('la escalada', () => escalarSiCorresponde({
       prestadoraId,
       tipo: TIPOS_DE_ALARMA.INCIDENTE_RELEVO,
       referenciaId: incidente.id,
@@ -745,52 +799,54 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
         ...turno_guardia,
         minutos: minutosPremura,
       }).texto,
-    });
+    }));
 
     // Con la convocatoria de relevos confirmada, la alarma la lleva esa convocatoria
     // (`utils/convocatoriaDeRelevo.js`), y es ella la que le avisa a quien coordina: cuando alguien
     // dice que sí y cuando la lista se termina sin nadie. Esta fase vieja no corre ni avisa, para que
     // por cada hecho le llegue un solo aviso.
-    if (
-      faseAutomaticaActiva
-      && !laConvocatoriaLlevaLaAlarma(config)
-      && !incidente.fase_automatica_notificada_at
-      && minutosPremura >= minutosAntesFaseAutomatica
-      && await anotarElAviso({
-        tabla: 'incidentes_relevo',
-        prestadoraId,
-        id: incidente.id,
-        columna: 'fase_automatica_notificada_at',
-        anterior: null,
-        cambios: { fase_automatica_notificada_at: ahora.toISOString() },
-      })
-    ) {
-      // Acá el sistema deja de esperar a una persona y sale a buscar quién cubre, con el orden de
-      // prioridad y el texto que la Prestadora cargó en `configuracion_escalada_relevo`
-      // (`utils/faseAutomaticaRelevo.js`). Nadie queda asignado: se pregunta quién puede.
-      //
-      // Si la búsqueda falla entera, el mensaje a quien coordina sale igual. Es lo único que impide
-      // que un incidente se quede esperando en silencio a un proceso que no pudo hacer nada.
-      let loQueSeHizo = { contactados: 0, sinNivel: false, sinOrden: false };
-      try {
-        loQueSeHizo = await correrFaseAutomatica({ incidente, prestadoraId, idioma });
-      } catch (err) {
-        console.error(`Error corriendo la fase automática del incidente ${incidente.id}:`, err.message);
-      }
-      // La Prestadora confirmó la convocatoria entre la lectura de la configuración y esta corrida:
-      // el aviso es de la convocatoria.
-      if (loQueSeHizo.gobiernaLaConvocatoria) return;
+    await pasos('la convocatoria automática', async () => {
+      if (
+        faseAutomaticaActiva
+        && !laConvocatoriaLlevaLaAlarma(config)
+        && !incidente.fase_automatica_notificada_at
+        && minutosPremura >= minutosAntesFaseAutomatica
+        && await anotarElAviso({
+          tabla: 'incidentes_relevo',
+          prestadoraId,
+          id: incidente.id,
+          columna: 'fase_automatica_notificada_at',
+          anterior: null,
+          cambios: { fase_automatica_notificada_at: ahora.toISOString() },
+        })
+      ) {
+        // Acá el sistema deja de esperar a una persona y sale a buscar quién cubre, con el orden de
+        // prioridad y el texto que la Prestadora cargó en `configuracion_escalada_relevo`
+        // (`utils/faseAutomaticaRelevo.js`). Nadie queda asignado: se pregunta quién puede.
+        //
+        // Si la búsqueda falla entera, el mensaje a quien coordina sale igual. Es lo único que impide
+        // que un incidente se quede esperando en silencio a un proceso que no pudo hacer nada.
+        let loQueSeHizo = { contactados: 0, sinNivel: false, sinOrden: false };
+        try {
+          loQueSeHizo = await correrFaseAutomatica({ incidente, prestadoraId, idioma });
+        } catch (err) {
+          console.error(`Error corriendo la fase automática del incidente ${incidente.id}:`, err.message);
+        }
+        // La Prestadora confirmó la convocatoria entre la lectura de la configuración y esta corrida:
+        // el aviso es de la convocatoria.
+        if (loQueSeHizo.gobiernaLaConvocatoria) return;
 
-      await notificarCoordinador({
-        evento: 'incidente_relevo_sin_resolver',
-        prestadoraId,
-        ...mensajeDelSistema('incidente_relevo_fase_automatica', idioma, {
-          ...turno_guardia,
-          minutosUmbral: minutosAntesFaseAutomatica,
-          ...loQueSeHizo,
-        }),
-      });
-    }
+        await notificarCoordinador({
+          evento: 'incidente_relevo_sin_resolver',
+          prestadoraId,
+          ...mensajeDelSistema('incidente_relevo_fase_automatica', idioma, {
+            ...turno_guardia,
+            minutosUmbral: minutosAntesFaseAutomatica,
+            ...loQueSeHizo,
+          }),
+        });
+      }
+    });
   });
 }
 
@@ -857,9 +913,10 @@ async function revisarEgresos(config, ahora, idioma) {
   const turnos_guardia = await datosDeLosTurnosGuardia(prestadoraId, egresos.map((e) => e.turno_guardia_id), config.zona);
 
   await unaPorUna(egresos, 'egreso sin relevo', async (egreso) => {
+    const pasos = pasosDeLaAlarma('egreso sin relevo', egreso.id);
     const turno_guardia = turnos_guardia.get(egreso.turno_guardia_id) ?? TURNO_GUARDIA_QUE_NO_SE_PUDO_LEER;
 
-    await avisarAlClienteSiVencioElPlazo({
+    await pasos('el aviso al Cliente', () => avisarAlClienteSiVencioElPlazo({
       tabla: 'egresos_sin_relevo',
       prestadoraId,
       alarma: egreso,
@@ -869,25 +926,27 @@ async function revisarEgresos(config, ahora, idioma) {
       ahora,
       evento: 'egreso_sin_relevo',
       textos: mensajeDelSistema('egreso_sin_relevo_cliente', idioma, turno_guardia),
-    });
+    }));
 
     const minutosPremura = (ahora.getTime() - new Date(egreso.detectado_at).getTime()) / 60_000;
     const intervalo = intervaloDeEmergencia(config, minutosPremura);
-    if (
-      necesitaNotificar({ ultimaNotificacionAt: egreso.ultima_notificacion_at, intervaloMinutos: intervalo, ahora })
-      && await anotarElAviso({
-        tabla: 'egresos_sin_relevo',
-        prestadoraId,
-        id: egreso.id,
-        columna: 'ultima_notificacion_at',
-        anterior: egreso.ultima_notificacion_at,
-        cambios: { ultima_notificacion_at: ahora.toISOString(), veces_notificado: (egreso.veces_notificado ?? 0) + 1 },
-      })
-    ) {
-      const mensaje = mensajeDelSistema('egreso_sin_relevo', idioma, { ...turno_guardia, origen: egreso.origen });
-      await notificarCoordinador({ evento: 'egreso_sin_relevo', prestadoraId, ...mensaje, sinCorreo: sinCorreoAlInsistir(egreso.veces_notificado) });
-      await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
-    }
+    await pasos('la insistencia', async () => {
+      if (
+        necesitaNotificar({ ultimaNotificacionAt: egreso.ultima_notificacion_at, intervaloMinutos: intervalo, ahora })
+        && await anotarElAviso({
+          tabla: 'egresos_sin_relevo',
+          prestadoraId,
+          id: egreso.id,
+          columna: 'ultima_notificacion_at',
+          anterior: egreso.ultima_notificacion_at,
+          cambios: { ultima_notificacion_at: ahora.toISOString(), veces_notificado: (egreso.veces_notificado ?? 0) + 1 },
+        })
+      ) {
+        const mensaje = mensajeDelSistema('egreso_sin_relevo', idioma, { ...turno_guardia, origen: egreso.origen });
+        await notificarCoordinador({ evento: 'egreso_sin_relevo', prestadoraId, ...mensaje, sinCorreo: sinCorreoAlInsistir(egreso.veces_notificado) });
+        await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
+      }
+    });
   });
 }
 

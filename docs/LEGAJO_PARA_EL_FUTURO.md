@@ -111,6 +111,9 @@ Lo que ya está y lo que no se toca:
 - **En Cloudflare ya existe el comodín** `*.careonys.com`, que hace que cualquier dirección dentro
   del dominio llegue a Cloudflare. Se deja puesto para esto. Hoy esas direcciones contestan con un
   error, porque nada las atiende.
+- **«gestión» escrito con tilde lleva a `gestion.careonys.com`.** Es una regla de desvío de
+  Cloudflare en el dominio `careonys.com`, igual a la que lleva `careonys.com.ar` a
+  `careonys.com`. Cubre a quien escribe la dirección con tilde, que el comodín dejaría en error.
 - **La página no tiene nada que ver con entrar al Panel.** La coordinación entra con su nombre de
   usuario, `parte_código`, y la recuperación de la clave va por el nombre de usuario. Ni el
   ingreso ni la recuperación miran la dirección de la página, porque no todas las Prestadoras van

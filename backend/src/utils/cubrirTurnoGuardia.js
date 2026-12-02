@@ -48,7 +48,7 @@ export async function cubrirTurnoGuardiaConSustituto({
   coberturaDeAusenciaId = null,
   motivo = null,
   motivoDetalle = null,
-  costoAdicional = null,
+  viaticos = null,
 }) {
   // El turno no cambia en nada más: mismo Paciente, mismo día, mismo horario, misma modalidad.
   // Cambia quién lo hace.
@@ -59,7 +59,8 @@ export async function cubrirTurnoGuardiaConSustituto({
     p_cobertura_de_ausencia: coberturaDeAusenciaId,
     p_motivo: motivo,
     p_motivo_detalle: motivoDetalle,
-    p_costo_adicional: costoAdicional,
+    // Sin lista, la base copia los de la cobertura de la ausencia, si la hay.
+    p_viaticos: viaticos,
   });
   // Quien llama recibe el rechazo de la base tal cual, para poder reconocer su motivo.
   if (error) return { ok: false, motivo: error.message };

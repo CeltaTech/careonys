@@ -18,7 +18,7 @@ import {
   camposQueCambiaron,
   registrarActividad,
 } from '../utils/registroDeActividad.js';
-import { frase } from '../i18n/mensajesDelSistema.js';
+import { clavesCargadas, frase } from '../i18n/mensajesDelSistema.js';
 import { idiomaDePais } from '../i18n/idiomas.js';
 import {
   acumularTurnosGuardia as acumularTurnosGuardiaYaCalculados,
@@ -208,7 +208,7 @@ async function legajos(db, lecturaDesde) {
  * El tipo de la ausencia y las ausencias justificadas de los titulares sólo hacen falta para el
  * descuento al titular: con el descuento apagado no se leen.
  */
-async function leerLosTurnosCubiertos(db, turnos_guardia, { conTipoDeAusencia, hasta }) {
+async function leerLosTurnosCubiertos(db, turnos_guardia, { conTipoDeAusencia, hasta, idioma, prestadoraId }) {
   const ids = turnos_guardia.filter((g) => g.estado === ESTADO_HECHA).map((g) => g.id);
   if (ids.length === 0) return [];
   const reasignaciones = await leerEnTandas(ids, (tanda) =>
@@ -223,7 +223,7 @@ async function leerLosTurnosCubiertos(db, turnos_guardia, { conTipoDeAusencia, h
     // y la Prestadora la pone la protección por fila de la tabla.
     db
       .from('turnos_guardia_cobertura')
-      .select('turno_guardia_original_id, ausencia_id, cobertura_de_ausencia_id, asistente_titular_id, created_at')
+      .select('id, turno_guardia_original_id, ausencia_id, cobertura_de_ausencia_id, asistente_titular_id, asistente_sustituto_id, created_at')
       .in('turno_guardia_original_id', tanda)
   );
   if (reasignaciones.length === 0 && coberturas.length === 0) return [];
@@ -259,7 +259,44 @@ async function leerLosTurnosCubiertos(db, turnos_guardia, { conTipoDeAusencia, h
         .lte('fecha_inicio', sumarDias(hasta, 1))
     );
   }
-  return turnosCubiertos({ turnos_guardia, reasignaciones, coberturas, coberturasDeAusencia, ausenciasPorId, ausenciasJustificadas });
+  const cubiertos = turnosCubiertos({ turnos_guardia, reasignaciones, coberturas, coberturasDeAusencia, ausenciasPorId, ausenciasJustificadas });
+  return agregarLosViaticos(db, cubiertos, coberturas, { idioma, prestadoraId });
+}
+
+/**
+ * Los viáticos que se cargaron al cubrir cada turno de guardia, pegados a su turno cubierto. Son
+ * del suplente que cubrió: los de una cobertura que después pasó a otra persona no le tocan.
+ * El motivo sale con el nombre que se le muestra a la persona: el de la frase del catálogo de
+ * arranque, o el que escribió la Prestadora.
+ */
+async function agregarLosViaticos(db, cubiertos, coberturas, { idioma, prestadoraId }) {
+  const conSuplente = coberturas.filter((c) => c.id && c.asistente_sustituto_id);
+  if (cubiertos.length === 0 || conSuplente.length === 0) return cubiertos.map((c) => ({ ...c, viaticos: [] }));
+  const filas = await leerEnTandas(
+    conSuplente.map((c) => c.id),
+    // SIN PRESTADORA A PROPÓSITO
+    // `db` es siempre la conexión de quien pide, que la pieza arma con `clienteDelPedido(req)`,
+    // y la Prestadora la pone la protección por fila de la tabla.
+    (tanda) => db.from('viaticos_de_cobertura').select('turno_guardia_cobertura_id, motivo, importe, moneda').in('turno_guardia_cobertura_id', tanda)
+  );
+  const conocidas = new Set(clavesCargadas());
+  const legible = (motivo) => {
+    const clave = `viatico.motivo_${motivo}`;
+    if (!conocidas.has(clave)) return motivo;
+    const texto = frase(clave, idioma, {}, prestadoraId);
+    return texto.charAt(0).toLocaleLowerCase() + texto.slice(1);
+  };
+  const porCobertura = new Map();
+  for (const v of filas) {
+    if (!porCobertura.has(v.turno_guardia_cobertura_id)) porCobertura.set(v.turno_guardia_cobertura_id, []);
+    porCobertura.get(v.turno_guardia_cobertura_id).push({ motivo: legible(v.motivo), importe: Number(v.importe), moneda: v.moneda });
+  }
+  return cubiertos.map((cubierto) => ({
+    ...cubierto,
+    viaticos: conSuplente
+      .filter((c) => c.turno_guardia_original_id === cubierto.turno.id && c.asistente_sustituto_id === cubierto.suplenteId)
+      .flatMap((c) => porCobertura.get(c.id) ?? []),
+  }));
 }
 
 /** Los nombres de estos Asistentes, para las listas que se muestran en pantalla. */

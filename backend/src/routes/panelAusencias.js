@@ -5,8 +5,9 @@ import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
 import { enLaPrestadora, clienteDelPedido } from '../db/connection.js';
 import { extensionDeArchivo } from '../utils/archivosSubidos.js';
-import { responderError } from '../utils/errorConMotivo.js';
+import { responderError, ErrorConMotivo } from '../utils/errorConMotivo.js';
 import { hastaDondeCubrir } from '../utils/coberturaDeAusencia.js';
+import { leerViaticos, motivosDelCatalogo } from '../utils/viaticosDeCobertura.js';
 import { avisarAsignacionDeAusencia } from '../utils/avisoAsignacionDeTurnoGuardia.js';
 import { hoyEnLaPrestadora } from '../utils/relojDeLaPrestadora.js';
 
@@ -164,9 +165,11 @@ panelAusenciasRouter.post('/:id/cobertura', requiereRolPanel, exigirOrganizacion
     serie_id: serieElegida = null,
     motivo = null,
     motivo_detalle: motivoDetalle = null,
-    costo_adicional: costoAdicional = null,
+    viaticos: viaticosPedidos = null,
   } = req.body ?? {};
   if (!asistenteSustitutoId) return res.status(400).json({ error: 'Falta el Asistente que cubre' });
+  const { ok: viaticosBien, viaticos } = leerViaticos(viaticosPedidos);
+  if (!viaticosBien) return responderError(res, new ErrorConMotivo('dato_invalido', 'Viáticos mal cargados'));
 
   const db = clienteDelPedido(req);
   const { data: ausencia, error } = await db
@@ -189,6 +192,10 @@ panelAusenciasRouter.post('/:id/cobertura', requiereRolPanel, exigirOrganizacion
     .eq('cuenta_desactivada', false)
     .maybeSingle();
   if (!sustituto) return res.status(404).json({ error: 'No se encontró ese Asistente' });
+
+  const catalogo = await motivosDelCatalogo(db, ausencia.prestadora_id, viaticos);
+  if (catalogo.error) return responderError(res, catalogo.error);
+  if (!catalogo.ok) return responderError(res, new ErrorConMotivo('dato_invalido', 'Motivo de viático fuera del catálogo'));
 
   // El día de hoy, en la zona horaria de la Prestadora y leído con la sesión de quien pide.
   let hoy;
@@ -226,7 +233,7 @@ panelAusenciasRouter.post('/:id/cobertura', requiereRolPanel, exigirOrganizacion
   const aCubrir = [...new Set((turnos_guardia ?? []).map((g) => g.serie_id ?? null))].filter((s) => !yaCubiertas.has(s));
   if (!aCubrir.length) return res.json({ turno_guardia_ids: [] });
 
-  const { error: errorAlta } = await db.from('coberturas_de_ausencia').insert(
+  const { data: altas, error: errorAlta } = await db.from('coberturas_de_ausencia').insert(
     aCubrir.map((serieId) => ({
       prestadora_id: ausencia.prestadora_id,
       ausencia_id: ausencia.id,
@@ -234,11 +241,30 @@ panelAusenciasRouter.post('/:id/cobertura', requiereRolPanel, exigirOrganizacion
       asistente_sustituto_id: asistenteSustitutoId,
       motivo,
       motivo_detalle: motivoDetalle,
-      costo_adicional: costoAdicional,
       asignada_por: req.usuarioPanel.id,
     })),
-  );
+  ).select('id');
   if (errorAlta) return responderError(res, errorAlta);
+
+  // Los viáticos de la cobertura valen para cada turno de guardia que cubre: al cubrir cada uno,
+  // la base se los copia. Si no se pueden grabar, la cobertura tampoco queda.
+  if (viaticos.length) {
+    const { error: errorViaticos } = await db.from('viaticos_de_cobertura').insert(
+      (altas ?? []).flatMap((cobertura) =>
+        viaticos.map((v) => ({
+          prestadora_id: ausencia.prestadora_id,
+          cobertura_de_ausencia_id: cobertura.id,
+          motivo: v.motivo,
+          importe: v.importe,
+          moneda: v.moneda,
+        })),
+      ),
+    );
+    if (errorViaticos) {
+      await db.from('coberturas_de_ausencia').delete().in('id', (altas ?? []).map((c) => c.id));
+      return responderError(res, errorViaticos);
+    }
+  }
 
   // Una sola asignación por sustituto y ausencia: si ya tenía una esperando respuesta, las
   // coberturas nuevas entran en esa y no se le vuelve a avisar. Con el trabajo de la Prestadora,

@@ -44,6 +44,20 @@ export function valorDelTurno(fila, minutosProgramados) {
 }
 
 /**
+ * El renglón de un viático que la Prestadora cargó al cubrir un turno de guardia, sin la
+ * descripción. Va entero al suplente, que es quien lo gastó.
+ *
+ * Devuelve `{ unidad, valor_aplicado, monto }`, `{ problema: 'otra_moneda' }` cuando el viático no
+ * está en la moneda de la liquidación, o `null` cuando no hay importe.
+ */
+export function importeDelViatico(viatico, monedaDeLaLiquidacion) {
+  const valor = Number(viatico?.importe);
+  if (!(valor > 0)) return null;
+  if (viatico.moneda && monedaDeLaLiquidacion && viatico.moneda !== monedaDeLaLiquidacion) return { problema: 'otra_moneda' };
+  return { unidad: UNIDAD_POR_TURNO_GUARDIA, valor_aplicado: valor, monto: redondear(valor) };
+}
+
+/**
  * El renglón de un descuento o de un adicional por un turno, sin la descripción.
  *
  * Devuelve `{ unidad, valor_aplicado, monto }`, `{ problema: 'otra_moneda' }` cuando la suma fija o

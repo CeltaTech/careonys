@@ -1183,7 +1183,7 @@ describe('el pago de las suplencias al generar el mes', () => {
    * @param {object[]} [opciones.justificadas]  ausencias justificadas del titular
    * @param {object} [opciones.suplente]  lo que cambia en el Legajo del suplente
    */
-  function prepararLaSuplencia({ configuracion = {}, camino = 'no_llegada', tipoDeAusencia = 'ausencia_no_justificada', justificadas = [], suplente = {} } = {}) {
+  function prepararLaSuplencia({ configuracion = {}, camino = 'no_llegada', tipoDeAusencia = 'ausencia_no_justificada', justificadas = [], suplente = {}, viaticos = [] } = {}) {
     respuestas.set('GET /rest/v1/prestadoras', () => [{ id: PRESTADORA, pais: 'AR', moneda: 'ARS', zona_horaria: ZONA }]);
     respuestas.set('GET /rest/v1/turnos_guardia', () => [CUBIERTO]);
     respuestas.set('GET /rest/v1/asistentes', () => [
@@ -1208,9 +1208,10 @@ describe('el pago de las suplencias al generar el mes', () => {
     );
     respuestas.set('GET /rest/v1/turnos_guardia_cobertura', () =>
       camino === 'ausencia'
-        ? [{ turno_guardia_original_id: 'g-1', ausencia_id: null, cobertura_de_ausencia_id: 'ca-1', asistente_titular_id: TITULAR, created_at: '2026-08-09T10:00:00Z' }]
+        ? [{ id: 'tc-1', turno_guardia_original_id: 'g-1', ausencia_id: null, cobertura_de_ausencia_id: 'ca-1', asistente_titular_id: TITULAR, asistente_sustituto_id: SUPLENTE, created_at: '2026-08-09T10:00:00Z' }]
         : []
     );
+    respuestas.set('GET /rest/v1/viaticos_de_cobertura', () => viaticos.map((v) => ({ turno_guardia_cobertura_id: 'tc-1', ...v })));
     respuestas.set('GET /rest/v1/coberturas_de_ausencia', () => [{ id: 'ca-1', ausencia_id: 'au-1' }]);
     // La misma tabla contesta dos preguntas: el tipo de una ausencia por su id, y las ausencias
     // justificadas de los titulares.
@@ -1371,6 +1372,37 @@ describe('el pago de las suplencias al generar el mes', () => {
     assert.equal(adicionales(loGuardado().get(SUPLENTE)).length, 0);
     assert.equal(cuerpo.suplencias_sin_aplicar.length, 1);
     assert.match(cuerpo.suplencias_sin_aplicar[0], /Suplente de prueba/);
+  });
+
+  it('cada viático cargado al cubrir el turno es un renglón que se le suma al suplente', async () => {
+    prepararLaSuplencia({
+      camino: 'ausencia',
+      viaticos: [
+        { motivo: 'traslado', importe: '1500.00', moneda: 'ARS' },
+        { motivo: 'Estacionamiento', importe: '700.50', moneda: 'ARS' },
+      ],
+    });
+    const { estado } = await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(estado, 200);
+    const suplente = loGuardado().get(SUPLENTE);
+    const deViatico = adicionales(suplente);
+    assert.deepEqual(deViatico.map((r) => [r.unidad, r.valor_aplicado, r.monto, r.fecha]), [
+      ['monto_por_turno_guardia', 1500, 1500, '2026-08-10'],
+      ['monto_por_turno_guardia', 700.5, 700.5, '2026-08-10'],
+    ]);
+    // El motivo del catálogo de arranque sale traducido; el que escribió la Prestadora, tal cual.
+    assert.match(deViatico[0].descripcion, /^Viático por traslado en el turno de guardia del 10\/8\/2026$/);
+    assert.match(deViatico[1].descripcion, /Viático por Estacionamiento/);
+    assert.equal(suplente.cabecera.neto, 8000 + 1500 + 700.5);
+    assert.equal(adicionales(loGuardado().get(TITULAR)).length, 0, 'el viático no es del titular');
+  });
+
+  it('un viático en otra moneda que el resumen de pago no se aplica, y se avisa', async () => {
+    prepararLaSuplencia({ camino: 'ausencia', viaticos: [{ motivo: 'comida', importe: '20.00', moneda: 'USD' }] });
+    const { cuerpo } = await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(adicionales(loGuardado().get(SUPLENTE)).length, 0);
+    assert.equal(cuerpo.suplencias_sin_aplicar.length, 1);
+    assert.match(cuerpo.suplencias_sin_aplicar[0], /Suplente de prueba.*10\/8\/2026/);
   });
 });
 

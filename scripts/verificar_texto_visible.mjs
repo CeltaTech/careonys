@@ -387,6 +387,7 @@ const TEXTOS_DE_LA_PLATAFORMA = [
   { tabla: 'motivos_resolucion', señal: "tabla || ' / ' || estado", columnas: ['nombre_en'], idioma: "'en'", soloGeneral: true },
   { tabla: 'motivos_resolucion', señal: "tabla || ' / ' || estado", columnas: ['nombre_pt_br'], idioma: "'pt-BR'", soloGeneral: true },
   { tabla: 'motivos_sustitucion_turno_guardia', señal: 'clave', columnas: ['nombre'], soloGeneral: true },
+  { tabla: 'motivos_viatico_turno_guardia', señal: 'clave', columnas: ['nombre'], soloGeneral: true },
   { tabla: 'formas_de_cobro_intermediacion', señal: 'nombre', columnas: ['nombre'], soloGeneral: true },
   { tabla: 'relaciones_laborales', señal: 'nombre', columnas: ['nombre'], soloGeneral: true },
   { tabla: 'finales_turno_guardia_sin_cubrir', señal: 'clave', columnas: ['nombre'], soloGeneral: true },

@@ -138,6 +138,7 @@ const COLUMNAS_QUE_SON_TITULOS = new Set([
   'motivos_resolucion.nombre_en',
   'motivos_resolucion.nombre_pt_br',
   'motivos_sustitucion_turno_guardia.nombre',
+  'motivos_viatico_turno_guardia.nombre',
   'formas_de_cobro_intermediacion.nombre',
   'relaciones_laborales.nombre',
   'finales_turno_guardia_sin_cubrir.nombre',

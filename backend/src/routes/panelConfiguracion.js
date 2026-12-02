@@ -2642,6 +2642,9 @@ function catalogoDeLaPrestadora(ruta, tabla, { conDetalle }) {
 catalogoDeLaPrestadora('/lista-de-comprobacion-baja', 'lista_de_comprobacion_baja_servicio', { conDetalle: false });
 catalogoDeLaPrestadora('/motivos-reactivacion-servicio', 'motivos_reactivacion_servicio', { conDetalle: true });
 catalogoDeLaPrestadora('/relaciones-laborales', 'relaciones_laborales', { conDetalle: false });
+// Los motivos de los viáticos al cubrir un turno de guardia. Nacen con los de fábrica (con clave),
+// y la Prestadora agrega, apaga o borra: el viático guarda el motivo, no la fila.
+catalogoDeLaPrestadora('/motivos-viatico-turno-guardia', 'motivos_viatico_turno_guardia', { conDetalle: false });
 
 // --- Horizonte de generación de guardias de series abiertas — cron
 //     backend/src/utils/generacionSeriesTurnoGuardia.js. Mismo patrón que

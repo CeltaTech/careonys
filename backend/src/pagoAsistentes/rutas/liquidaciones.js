@@ -3,7 +3,7 @@ import { diaCorrido } from '../comun/cuentasDelPeriodo.js';
 import { filasDelLegajoPorAsistente, tramosDelLegajoEnElPeriodo, valorDelLegajoEnLaFecha } from '../comun/valorDelLegajoEnLaFecha.js';
 import { calcularLiquidacion } from '../logica/liquidacionDelAsistente.js';
 import { frecuenciaDePagoDe, periodosQueCierranEn } from '../logica/frecuenciaDelPago.js';
-import { importeDeLaSuplencia, reglaEncendida, sumarRenglones, valoresDeLaSuplencia } from '../logica/suplencias.js';
+import { importeDeLaSuplencia, importeDelViatico, reglaEncendida, sumarRenglones, valoresDeLaSuplencia } from '../logica/suplencias.js';
 import {
   acumularTurnosGuardia,
   camposDelConcepto,
@@ -225,8 +225,13 @@ export function crearRutasDeLiquidaciones(producto) {
     // suplente.
     const reglaDelDescuento = reglaEncendida(filaPago, 'penalizar_titular');
     const reglaDelAdicional = reglaEncendida(filaPago, 'compensar_suplente');
-    const cubiertos = await producto.turnosCubiertos(db, turnos_guardia, { conTipoDeAusencia: Boolean(reglaDelDescuento), hasta });
     const idioma = producto.idiomaDe(prestadora.pais);
+    const cubiertos = await producto.turnosCubiertos(db, turnos_guardia, {
+      conTipoDeAusencia: Boolean(reglaDelDescuento),
+      hasta,
+      idioma,
+      prestadoraId: prestadora.id,
+    });
 
     const { data: conceptos, error: errorConceptos } = await db
       .from('conceptos_liquidacion')
@@ -421,6 +426,27 @@ export function crearRutasDeLiquidaciones(producto) {
               ...importe,
               orden: 0,
             });
+          }
+          // Los viáticos que se cargaron al cubrir el turno van enteros a quien lo cubrió.
+          if (cubierto.suplenteId === asistente.id) {
+            for (const viatico of cubierto.viaticos ?? []) {
+              const importe = importeDelViatico(viatico, conSusSuplencias.liquidacion.moneda);
+              if (!importe) continue;
+              if (importe.problema) {
+                resultado.suplencias_sin_aplicar.add(
+                  producto.frase('liquidacion.viatico_en_otra_moneda', idioma, { nombre: asistente.nombre, fecha }, prestadora.id)
+                );
+                continue;
+              }
+              renglonesDeSuplencia.push({
+                concepto_id: null,
+                fecha: g.fecha,
+                descripcion: producto.frase('liquidacion.viatico', idioma, { motivo: viatico.motivo, fecha }, prestadora.id),
+                signo: 'suma',
+                ...importe,
+                orden: 0,
+              });
+            }
           }
         }
         const calculada = sumarRenglones(conSusSuplencias, renglonesDeSuplencia);

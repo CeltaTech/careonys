@@ -89,7 +89,6 @@ export async function aplicarCobertura({ db, cobertura, ausencia, hoy }) {
       coberturaDeAusenciaId: cobertura.id,
       motivo: cobertura.motivo,
       motivoDetalle: cobertura.motivo_detalle,
-      costoAdicional: cobertura.costo_adicional,
     });
     if (resultado.ok) cubiertas.push(turno_guardia.id);
     else console.error(`[coberturaDeAusencia] no se pudo cubrir la guardia ${turno_guardia.id}:`, resultado.motivo);
@@ -160,7 +159,7 @@ export async function aplicarReemplazoAceptado({ db, prestadoraId, ausenciaId, s
   exigirHoy(hoy);
   const { data: coberturas, error } = await db
     .from('coberturas_de_ausencia')
-    .select('id, prestadora_id, ausencia_id, serie_id, asistente_sustituto_id, motivo, motivo_detalle, costo_adicional, ausencias(id, asistente_id, fecha_inicio, fecha_fin, fecha_vuelta_real)')
+    .select('id, prestadora_id, ausencia_id, serie_id, asistente_sustituto_id, motivo, motivo_detalle, ausencias(id, asistente_id, fecha_inicio, fecha_fin, fecha_vuelta_real)')
     .eq('prestadora_id', prestadoraId)
     .eq('ausencia_id', ausenciaId)
     .eq('asistente_sustituto_id', sustitutoId)
@@ -209,7 +208,7 @@ export async function extenderCoberturasDeAusencia(prestadoraId, ahora = new Dat
 async function extenderLasDeUnaPrestadora(db, prestadoraId, hoy) {
   const { data: coberturas, error } = await db
     .from('coberturas_de_ausencia')
-    .select('id, prestadora_id, ausencia_id, serie_id, asistente_sustituto_id, motivo, motivo_detalle, costo_adicional, ausencias(id, asistente_id, fecha_inicio, fecha_fin, fecha_vuelta_real)')
+    .select('id, prestadora_id, ausencia_id, serie_id, asistente_sustituto_id, motivo, motivo_detalle, ausencias(id, asistente_id, fecha_inicio, fecha_fin, fecha_vuelta_real)')
     .eq('prestadora_id', prestadoraId)
     .is('objetada_at', null)
     .not('aceptada_at', 'is', null);

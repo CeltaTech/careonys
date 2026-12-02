@@ -18,6 +18,19 @@ import { fechaVisible as fechaDeLaBase } from '../../lib/fechaVisible';
 import { llamadorDe } from '../../lib/apiPanel';
 import { useMotivosSustitucionTurnoGuardia } from '../../hooks/useMotivosSustitucionTurnoGuardia';
 import { nombreMotivoSustitucion, valorGuardado } from '../../lib/motivoDeSustitucion';
+import { useMotivosViaticoTurnoGuardia } from '../../hooks/useMotivosViaticoTurnoGuardia';
+import { useFrasesDelSistema } from '../../hooks/useFrasesDelSistema';
+import { useCatalogo } from '../../hooks/useCatalogo';
+import { useMonedaActual } from '../../hooks/useMonedaActual';
+import { nombreDeLaMoneda } from '../../lib/nombreDeLaMoneda';
+import { clavesDeLasFrases, nombreMotivoViatico } from '../../lib/motivoDeViatico';
+import {
+  monedasParaElegir,
+  primerViaticoConAviso,
+  revisarViaticos,
+  viaticoNuevo,
+  viaticosParaEnviar,
+} from '../../lib/viaticosDeLaCobertura';
 import { hoyISO, momentoDelCampo, momentoParaElCampo, sumarDias } from '../../lib/horarios';
 import '../../styles/molde-paginas.css';
 import './renglonDelAsistente.css';
@@ -67,6 +80,45 @@ export function AusenciasCoberturaTab({ asistente }) {
     estado: estadoMotivos,
     error: errorMotivos,
   } = useMotivosSustitucionTurnoGuardia(prestadoraId);
+
+  // Los viáticos de la cobertura: el motivo sale del catálogo de la Prestadora, con los de fábrica
+  // nombrados por las frases del sistema; la moneda viene puesta en la de la Prestadora.
+  const monedaDeLaPrestadora = useMonedaActual();
+  const {
+    filas: motivosViatico,
+    estado: estadoMotivosViatico,
+    error: errorMotivosViatico,
+  } = useMotivosViaticoTurnoGuardia(prestadoraId);
+  const { frases: frasesViatico, error: errorFrasesViatico } = useFrasesDelSistema(clavesDeLasFrases(motivosViatico), locale);
+  const { filas: filasDeMonedas, error: errorMonedas } = useCatalogo('monedas_por_pais', {
+    columnas: 'moneda',
+    orden: 'moneda',
+  });
+  // Por ausencia: si ya se apretó «Guardar cobertura», para mostrar los avisos de los viáticos.
+  const [viaticosIntentados, setViaticosIntentados] = useState({});
+
+  function viaticosDe(ausenciaId) {
+    return coberturaForm[ausenciaId]?.viaticos ?? [];
+  }
+
+  function cambiarViaticos(ausenciaId, cambiar) {
+    setCoberturaForm((prev) => ({
+      ...prev,
+      [ausenciaId]: { ...prev[ausenciaId], viaticos: cambiar(prev[ausenciaId]?.viaticos ?? []) },
+    }));
+  }
+
+  function agregarViatico(ausenciaId) {
+    cambiarViaticos(ausenciaId, (renglones) => [...renglones, viaticoNuevo(monedaDeLaPrestadora)]);
+  }
+
+  function quitarViatico(ausenciaId, indice) {
+    cambiarViaticos(ausenciaId, (renglones) => renglones.filter((_, i) => i !== indice));
+  }
+
+  function escribirViatico(ausenciaId, indice, campo, valor) {
+    cambiarViaticos(ausenciaId, (renglones) => renglones.map((r, i) => (i === indice ? { ...r, [campo]: valor } : r)));
+  }
 
   // La fila del catálogo que está elegida en el formulario de una ausencia. Se busca por lo que se
   // guarda —la clave o el nombre—, que es lo mismo que viaja al backend, y sirve para saber si esa
@@ -352,6 +404,13 @@ export function AusenciasCoberturaTab({ asistente }) {
     const formulario = coberturaForm[ausencia.id] ?? {};
     const sustitutoId = formulario.asistente_sustituto_id;
     if (!sustitutoId) return;
+    const renglones = formulario.viaticos ?? [];
+    setViaticosIntentados((prev) => ({ ...prev, [ausencia.id]: true }));
+    const primero = primerViaticoConAviso(revisarViaticos(renglones));
+    if (primero) {
+      document.getElementById(`field-viatico-${ausencia.id}-${primero.indice}-${primero.casillero}`)?.focus();
+      return;
+    }
     setGuardando(true);
     setError(null);
 
@@ -366,7 +425,7 @@ export function AusenciasCoberturaTab({ asistente }) {
           serie_id: formulario.serie_id || null,
           motivo: formulario.motivo || null,
           motivo_detalle: formulario.motivo_detalle || null,
-          costo_adicional: formulario.costo_adicional || null,
+          viaticos: viaticosParaEnviar(renglones),
         }),
       });
     } catch (err) {
@@ -377,7 +436,90 @@ export function AusenciasCoberturaTab({ asistente }) {
     setGuardando(false);
 
     setCoberturaForm((prev) => ({ ...prev, [ausencia.id]: {} }));
+    setViaticosIntentados((prev) => ({ ...prev, [ausencia.id]: false }));
     recargar();
+  }
+
+  // La lista de viáticos de una ausencia: cero o varios renglones con motivo, importe y moneda.
+  // Los avisos aparecen al apretar «Guardar cobertura» y se van en cuanto el dato se completa.
+  function renderViaticos(ausenciaId) {
+    const v = t.asistentes.ausencias;
+    const renglones = viaticosDe(ausenciaId);
+    const avisos = viaticosIntentados[ausenciaId] ? revisarViaticos(renglones) : [];
+    const TEXTO_DEL_AVISO = {
+      falta_el_dato: t.formularios.falta_un_dato_obligatorio,
+      importe_no_valido: v.viatico_importe_no_valido,
+    };
+    const avisoDe = (indice, casillero) => TEXTO_DEL_AVISO[avisos[indice]?.[casillero]];
+    const monedas = monedasParaElegir(filasDeMonedas, monedaDeLaPrestadora, ...renglones.map((r) => r.moneda));
+    return (
+      <div className="molde-pila">
+        <b>{v.viaticos}</b>
+        {estadoMotivosViatico === 'vacio' && <Alert variant="info">{v.viatico_sin_motivos}</Alert>}
+        {errorMotivosViatico && <Alert variant="error">{errorMotivosViatico}</Alert>}
+        {errorFrasesViatico && <Alert variant="error">{errorFrasesViatico}</Alert>}
+        {errorMonedas && <Alert variant="error">{errorMonedas}</Alert>}
+        {renglones.map((renglon, indice) => (
+          // El renglón no tiene identificador propio: se agrega y se quita por su lugar en la lista.
+          <div key={indice} className="molde-formgrid">
+            <FormField
+              label={v.viatico_motivo}
+              name={`viatico-${ausenciaId}-${indice}-motivo`}
+              type="select"
+              required
+              value={renglon.motivo}
+              onChange={(e) => escribirViatico(ausenciaId, indice, 'motivo', e.target.value)}
+              error={avisoDe(indice, 'motivo')}
+              disabled={guardando}
+            >
+              <option value="">{t.turnos_guardia.nuevo_turno_guardia.elegir}</option>
+              {motivosViatico.map((m) => (
+                <option key={m.id} value={valorGuardado(m)}>{nombreMotivoViatico(m, frasesViatico)}</option>
+              ))}
+            </FormField>
+            <FormField
+              label={v.viatico_importe}
+              name={`viatico-${ausenciaId}-${indice}-importe`}
+              type="number"
+              min="0"
+              step="any"
+              required
+              value={renglon.importe}
+              onChange={(e) => escribirViatico(ausenciaId, indice, 'importe', e.target.value)}
+              error={avisoDe(indice, 'importe')}
+              disabled={guardando}
+            />
+            <FormField
+              label={v.viatico_moneda}
+              name={`viatico-${ausenciaId}-${indice}-moneda`}
+              type="select"
+              value={renglon.moneda}
+              onChange={(e) => escribirViatico(ausenciaId, indice, 'moneda', e.target.value)}
+              disabled={guardando}
+            >
+              {!renglon.moneda && <option value="">—</option>}
+              {monedas.map((codigo) => (
+                <option key={codigo} value={codigo}>{nombreDeLaMoneda(codigo, locale)}</option>
+              ))}
+            </FormField>
+            <div className="molde-acciones">
+              <Button variant="secondary" onClick={() => quitarViatico(ausenciaId, indice)} disabled={guardando}>
+                {v.viatico_quitar}
+              </Button>
+            </div>
+          </div>
+        ))}
+        <div className="molde-acciones">
+          <Button
+            variant="secondary"
+            onClick={() => agregarViatico(ausenciaId)}
+            disabled={guardando || estadoMotivosViatico !== 'listo'}
+          >
+            {v.viatico_agregar}
+          </Button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -579,13 +721,6 @@ export function AusenciasCoberturaTab({ asistente }) {
                           </option>
                         ))}
                       </FormField>
-                      <FormField
-                        label={t.asistentes.ausencias.costo_adicional}
-                        name={`costo-${a.id}`}
-                        type="number"
-                        value={coberturaForm[a.id]?.costo_adicional || ''}
-                        onChange={(e) => setCoberturaForm((prev) => ({ ...prev, [a.id]: { ...prev[a.id], costo_adicional: e.target.value } }))}
-                      />
                       {motivoElegido(a.id)?.pide_detalle && (
                         <div className="molde-ancho">
                           <FormField
@@ -598,6 +733,7 @@ export function AusenciasCoberturaTab({ asistente }) {
                         </div>
                       )}
                     </div>
+                    {renderViaticos(a.id)}
                     <div className="molde-acciones">
                       <Button variant="secondary" onClick={() => asignarCobertura(a)} disabled={guardando}>
                         {t.asistentes.ausencias.guardar_cobertura}

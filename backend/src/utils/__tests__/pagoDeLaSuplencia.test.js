@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { turnosCubiertos } from '../pagoDeLaSuplencia.js';
 import {
   importeDeLaSuplencia,
+  importeDelViatico,
   reglaEncendida,
   sumarRenglones,
   unidadDelRenglonDeSuplencia,
@@ -110,6 +111,19 @@ describe('el importe del descuento o del adicional', () => {
     assert.deepEqual(importeDeLaSuplencia({ modo: 'suma_fija', valor: 20, moneda: 'USD' }, datos), { problema: 'otra_moneda' });
     assert.deepEqual(importeDeLaSuplencia({ modo: 'porcentaje', valor: 10 }, { ...datos, fila: { ...fila, moneda: 'USD' } }), { problema: 'otra_moneda' });
     assert.deepEqual(importeDeLaSuplencia({ modo: 'porcentaje', valor: 10 }, { ...datos, fila: null }), { problema: 'sin_valor' });
+  });
+});
+
+describe('el importe de un viático', () => {
+  it('va entero, por turno de guardia', () => {
+    assert.deepEqual(importeDelViatico({ motivo: 'traslado', importe: 1500, moneda: 'ARS' }, 'ARS'), { unidad: 'monto_por_turno_guardia', valor_aplicado: 1500, monto: 1500 });
+  });
+  it('sin importe no hay renglón', () => {
+    assert.equal(importeDelViatico({ motivo: 'comida', importe: 0, moneda: 'ARS' }, 'ARS'), null);
+    assert.equal(importeDelViatico(null, 'ARS'), null);
+  });
+  it('en otra moneda que la liquidación, avisa el problema', () => {
+    assert.deepEqual(importeDelViatico({ motivo: 'comida', importe: 10, moneda: 'USD' }, 'ARS'), { problema: 'otra_moneda' });
   });
 });
 

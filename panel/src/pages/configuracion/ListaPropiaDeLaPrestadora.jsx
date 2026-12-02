@@ -9,21 +9,26 @@ import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { con } from '../../lib/textos';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
+import { useFrasesDelSistema } from '../../hooks/useFrasesDelSistema';
 import { InterruptorDeFila } from './Interruptor';
 import './configuracion.css';
 
 /* Una lista que arma la Prestadora desde cero: renglones con nombre, encendidos o apagados, y —si
    la lista lo admite— la marca de que el renglón pide escribir un detalle. La usan la Lista de
-   comprobación para la baja de un Servicio y los motivos de reactivación. El backend contesta
+   comprobación para la baja de un Servicio, los motivos de reactivación y los motivos de viático. El backend contesta
    `{ filas }` en `ruta` y acepta POST, PATCH y DELETE con el mismo molde
    (`catalogoDeLaPrestadora`, en `routes/panelConfiguracion.js`).
 
    @param {string} ruta         Lo que va después de `/api/panel/configuracion`.
    @param {boolean} conDetalle  Si cada renglón puede pedir un detalle.
-   @param {object} textos       titulo, agregar, vacio, confirmar_borrar, col_nombre. */
-export function ListaPropiaDeLaPrestadora({ ruta, conDetalle = false, textos }) {
+   @param {object} textos       titulo, agregar, vacio, confirmar_borrar, col_nombre.
+   @param {string} prefijoDeFrases  Si la lista trae renglones de fábrica —los que tienen `clave`—,
+                                el comienzo de la clave de su frase en `mensajes_del_sistema`: el
+                                renglón se muestra con esa frase, en el idioma de quien mira. Los
+                                renglones de la Prestadora se muestran tal como los escribió. */
+export function ListaPropiaDeLaPrestadora({ ruta, conDetalle = false, textos, prefijoDeFrases = null }) {
   const modal = useModalAccesible(() => cerrarAlta());
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const confirmarDestructivo = useConfirmarDestructivo();
   const [filas, setFilas] = useState([]);
   const [estado, setEstado] = useState('cargando');
@@ -51,6 +56,12 @@ export function ListaPropiaDeLaPrestadora({ ruta, conDetalle = false, textos }) 
   useEffect(() => {
     recargar();
   }, [recargar]);
+
+  const clavesDeFrases = prefijoDeFrases
+    ? [...new Set(filas.filter((f) => f.clave).map((f) => `${prefijoDeFrases}${f.clave}`))].sort()
+    : [];
+  const { frases, error: errorFrases } = useFrasesDelSistema(clavesDeFrases, locale);
+  const nombreDe = (fila) => (prefijoDeFrases && fila.clave ? frases[`${prefijoDeFrases}${fila.clave}`] : fila.nombre) || '—';
 
   // Cada interruptor de la tabla guarda al tocarlo, con la misma ruta de siempre, y la fila se
   // corrige en el lugar: recargar toda la tabla la haría parpadear.
@@ -109,6 +120,7 @@ export function ListaPropiaDeLaPrestadora({ ruta, conDetalle = false, textos }) 
         <Button onClick={() => setCreandoNuevo(true)}>{textos.agregar}</Button>
       </div>
       {estado === 'listo' && error && <Alert variant="error">{error}</Alert>}
+      {errorFrases && <Alert variant="error">{errorFrases}</Alert>}
       <EstadoLista
         estado={estado}
         error={error}
@@ -128,11 +140,11 @@ export function ListaPropiaDeLaPrestadora({ ruta, conDetalle = false, textos }) 
           <tbody>
             {filas.map((fila) => (
               <tr key={fila.id}>
-                <td>{fila.nombre}</td>
+                <td>{nombreDe(fila)}</td>
                 {conDetalle && (
                   <td>
                     <InterruptorDeFila
-                      etiqueta={con(t.comun.campo_de_fila, { campo: t.configuracion.motivos_cierre_col_pide_detalle, nombre: fila.nombre })}
+                      etiqueta={con(t.comun.campo_de_fila, { campo: t.configuracion.motivos_cierre_col_pide_detalle, nombre: nombreDe(fila) })}
                       valor={fila.pide_detalle}
                       guardar={(pide_detalle) => cambiar(fila, { pide_detalle })}
                       deshabilitado={actualizandoId === fila.id}
@@ -141,7 +153,7 @@ export function ListaPropiaDeLaPrestadora({ ruta, conDetalle = false, textos }) 
                 )}
                 <td>
                   <InterruptorDeFila
-                    etiqueta={con(t.comun.campo_de_fila, { campo: t.configuracion.documentos_tipos_col_activo, nombre: fila.nombre })}
+                    etiqueta={con(t.comun.campo_de_fila, { campo: t.configuracion.documentos_tipos_col_activo, nombre: nombreDe(fila) })}
                     valor={fila.activo}
                     guardar={(activo) => cambiar(fila, { activo })}
                     deshabilitado={actualizandoId === fila.id}

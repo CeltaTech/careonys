@@ -9,6 +9,8 @@ import { useLocale } from '../i18n/LocaleContext';
  * Prestadora escribió la suya, vale la suya; si no, la de fábrica. La frase sale en el idioma que
  * se pide, que es el del documento y no siempre el de quien mira.
  *
+ * Sin claves no consulta y queda en `vacio`.
+ *
  * Devuelve `{ frases, estado, error }`: `frases[clave]` es el texto, y una clave sin frase en la
  * base se ve como `[sin traducir: clave]` en desarrollo y como un guion en producción. */
 export function useFrasesDelSistema(claves, idioma) {
@@ -21,8 +23,14 @@ export function useFrasesDelSistema(claves, idioma) {
 
   useEffect(() => {
     let vigente = true;
-    setEstado('cargando');
     setError(null);
+    // Sin claves no hay nada que pedir: un catálogo sin motivos de fábrica no consulta la base.
+    if (JSON.parse(clavesFirmadas).length === 0) {
+      setFilas([]);
+      setEstado('vacio');
+      return undefined;
+    }
+    setEstado('cargando');
     supabase
       .from('mensajes_del_sistema')
       .select('clave, prestadora_id, i18n')

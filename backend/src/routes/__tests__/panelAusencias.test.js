@@ -55,7 +55,7 @@ const baseFalsa = createServer((req, res) => {
 
     const preparada = respuestas.get(clave);
     const valor = typeof preparada === 'function'
-      ? preparada(req.headers.authorization, req.url)
+      ? preparada(req.headers.authorization, req.url, crudo ? JSON.parse(crudo) : null)
       : preparada;
     if (valor === undefined) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -257,5 +257,74 @@ describe('cubrir una ausencia desde el día de hoy de la Prestadora', () => {
     assert.equal(estado, 500);
     assert.equal(cuerpo.error, 'falla_del_sistema');
     assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/turnos_guardia'), false);
+  });
+});
+
+describe('los viáticos al cubrir una ausencia', () => {
+  const SUSTITUTO = '55555555-5555-5555-5555-555555555555';
+  const COBERTURA = '66666666-6666-6666-6666-666666666666';
+
+  async function cubrir(viaticos) {
+    const respuesta = await fetch(`${DIRECCION}/${AUSENCIA}/cobertura`, {
+      method: 'POST',
+      headers: { Authorization: sesionDePrueba(USUARIO), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ asistente_sustituto_id: SUSTITUTO, viaticos }),
+    });
+    return { estado: respuesta.status };
+  }
+
+  // La base de mentira guarda el cuerpo de cada alta para poder mirarlo.
+  let grabados;
+  const grabar = (clave, devuelve) => (quien, url, cuerpo) => {
+    grabados.push({ clave, cuerpo });
+    return devuelve;
+  };
+  const cuerpoDe = (clave) => grabados.find((g) => g.clave === clave)?.cuerpo;
+
+  beforeEach(() => {
+    grabados = [];
+    mock.timers.enable({ apis: ['Date'], now: new Date('2026-03-01T12:00:00Z') });
+    ausenciasEnLaBase(unaAusencia({ fecha_inicio: '2026-02-20', fecha_fin: '2026-03-10', fecha_vuelta_real: null }));
+    respuestas.set('GET /rest/v1/asistentes', () => [{ id: SUSTITUTO }]);
+    respuestas.set('GET /rest/v1/prestadoras', () => [{ zona_horaria: 'America/Argentina/Buenos_Aires' }]);
+    respuestas.set('GET /rest/v1/turnos_guardia', () => [{ id: 'g-1', serie_id: null }]);
+    respuestas.set('GET /rest/v1/coberturas_de_ausencia', () => []);
+    respuestas.set('GET /rest/v1/motivos_viatico_turno_guardia', () => [
+      { clave: 'traslado', nombre: null },
+      { clave: null, nombre: 'Estacionamiento' },
+    ]);
+    respuestas.set('POST /rest/v1/coberturas_de_ausencia', grabar('POST /rest/v1/coberturas_de_ausencia', [{ id: COBERTURA }]));
+    respuestas.set('POST /rest/v1/viaticos_de_cobertura', grabar('POST /rest/v1/viaticos_de_cobertura', []));
+  });
+  afterEach(() => mock.timers.reset());
+
+  it('cada viático queda grabado en la cobertura, con su motivo, su importe y su moneda', async () => {
+    await cubrir([
+      { motivo: 'traslado', importe: 1500, moneda: 'ARS' },
+      { motivo: 'Estacionamiento', importe: '800.50', moneda: null },
+    ]);
+    assert.deepEqual(cuerpoDe('POST /rest/v1/viaticos_de_cobertura'), [
+      { prestadora_id: PRESTADORA, cobertura_de_ausencia_id: COBERTURA, motivo: 'traslado', importe: 1500, moneda: 'ARS' },
+      { prestadora_id: PRESTADORA, cobertura_de_ausencia_id: COBERTURA, motivo: 'Estacionamiento', importe: 800.5, moneda: null },
+    ]);
+    assert.equal('costo_adicional' in cuerpoDe('POST /rest/v1/coberturas_de_ausencia')[0], false);
+  });
+
+  it('un viático sin importe no graba nada', async () => {
+    const { estado } = await cubrir([{ motivo: 'traslado', importe: 0 }]);
+    assert.equal(estado, 400);
+    assert.equal(llamadas.some((l) => l.clave.startsWith('POST /rest/v1/')), false);
+  });
+
+  it('un motivo que no está encendido en el catálogo no graba nada', async () => {
+    const { estado } = await cubrir([{ motivo: 'comida', importe: 100 }]);
+    assert.equal(estado, 400);
+    assert.equal(llamadas.some((l) => l.clave.startsWith('POST /rest/v1/')), false);
+  });
+
+  it('sin viáticos no se consulta el catálogo ni se graba ninguno', async () => {
+    await cubrir(undefined);
+    assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/motivos_viatico_turno_guardia'), false);
+    assert.equal(llamadas.some((l) => l.clave === 'POST /rest/v1/viaticos_de_cobertura'), false);
   });
 });

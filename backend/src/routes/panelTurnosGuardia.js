@@ -4,6 +4,7 @@ import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
 import { enLaPrestadora, clienteDelPedido } from '../db/connection.js';
 import { marcarAusenteYCrearIncidente } from '../utils/marcarAusente.js';
 import { cubrirTurnoGuardiaConSustituto } from '../utils/cubrirTurnoGuardia.js';
+import { leerViaticos, motivosDelCatalogo } from '../utils/viaticosDeCobertura.js';
 import { avisarCambioDeAsistente } from '../utils/avisoCambioDeAsistente.js';
 import { avisarAsignacionDeTurnoGuardia, avisarAsignacionDeSerie } from '../utils/avisoAsignacionDeTurnoGuardia.js';
 import { sugerirMotivoDelAviso } from '../utils/motivoSugeridoDelAviso.js';
@@ -96,10 +97,12 @@ panelTurnosGuardiaRouter.post('/:id/cubrir', requiereRolPanel, exigirOrganizacio
     ausencia_id: ausenciaId = null,
     motivo = null,
     motivo_detalle: motivoDetalle = null,
-    costo_adicional: costoAdicional = null,
+    viaticos: viaticosPedidos = null,
   } = req.body ?? {};
 
   if (!asistenteSustitutoId) return res.status(400).json({ error: 'Falta el Asistente que cubre' });
+  const { ok: viaticosBien, viaticos } = leerViaticos(viaticosPedidos);
+  if (!viaticosBien) return responderError(res, new ErrorConMotivo('dato_invalido', 'Viáticos mal cargados'));
 
   const db = clienteDelPedido(req);
   const { data: turno_guardia, error } = await db
@@ -132,6 +135,10 @@ panelTurnosGuardiaRouter.post('/:id/cubrir', requiereRolPanel, exigirOrganizacio
     .maybeSingle();
   if (!sustituto) return res.status(404).json({ error: 'No se encontró ese Asistente' });
 
+  const catalogo = await motivosDelCatalogo(db, turno_guardia.prestadora_id, viaticos);
+  if (catalogo.error) return responderError(res, catalogo.error);
+  if (!catalogo.ok) return responderError(res, new ErrorConMotivo('dato_invalido', 'Motivo de viático fuera del catálogo'));
+
   // Con la credencial de quien pide: la función de la base decide si puede, y así la decisión del
   // Coordinador queda anotada para que la administración la pueda vetar.
   const resultado = await cubrirTurnoGuardiaConSustituto({
@@ -141,7 +148,7 @@ panelTurnosGuardiaRouter.post('/:id/cubrir', requiereRolPanel, exigirOrganizacio
     ausenciaId,
     motivo,
     motivoDetalle,
-    costoAdicional,
+    viaticos,
   });
   if (!resultado.ok) {
     // El turno pasa a nombre del sustituto, y eso la base lo rechaza igual que una asignación.

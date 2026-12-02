@@ -22,6 +22,7 @@ import { TurnosGuardiaSinCubrirTab } from './TurnosGuardiaSinCubrirTab';
 import { PagoDeLasSuplencias } from '../../pagoAsistentes/index.js';
 import { AutorizacionSignosVitales } from './AutorizacionSignosVitales';
 import { ListaPropiaDeLaPrestadora } from './ListaPropiaDeLaPrestadora';
+import { PREFIJO_DE_LA_FRASE } from '../../lib/motivoDeViatico';
 import { informacionDeSalud } from '../../lib/informacionDeSalud';
 import { Interruptor, InterruptorDeFila, Numero, Paso } from './Interruptor';
 import { ROLES_DE_LA_ESCALADA as ROLES_RELEVO, etiquetaDelRol } from '../../lib/configuracionDelRelevo';
@@ -31,6 +32,7 @@ import './configuracion.css';
 /* Las reglas del cuidado en sí: cómo se arman los Servicios y sus turnos de guardia, qué
    signos vitales se toman. */
 export function ConfiguracionCuidado() {
+  const { t } = useLocale();
   return (
     <div className="config-grilla">
       <TabServicios />
@@ -38,6 +40,17 @@ export function ConfiguracionCuidado() {
       <LaFirmaDelResponsableDePagos />
       <ElCalculoDeCandidatos />
       <TurnosGuardiaSinCubrirTab />
+      <ListaPropiaDeLaPrestadora
+        ruta="/motivos-viatico-turno-guardia"
+        prefijoDeFrases={PREFIJO_DE_LA_FRASE}
+        textos={{
+          titulo: t.configuracion.motivos_viatico.titulo,
+          agregar: t.configuracion.motivos_viatico.agregar,
+          vacio: t.configuracion.motivos_viatico.vacio,
+          confirmar_borrar: t.configuracion.motivos_viatico.confirmar_borrar,
+          col_nombre: t.configuracion.motivos_viatico.col_nombre,
+        }}
+      />
       <TabVitales />
     </div>
   );

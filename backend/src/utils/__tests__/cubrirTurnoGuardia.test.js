@@ -105,7 +105,7 @@ describe('cubrir una guardia con un sustituto', () => {
   });
 
   it('le pasa a la base el turno, el sustituto y por qué lo hace otro', async () => {
-    await cubrir({ motivoDetalle: 'se quedó sin transporte', costoAdicional: '1500' });
+    await cubrir({ motivoDetalle: 'se quedó sin transporte', viaticos: [{ motivo: 'traslado', importe: 1500, moneda: 'ARS' }] });
 
     const pedido = pedidoA(RPC, 'POST');
     assert.deepEqual(pedido.cuerpo, {
@@ -115,7 +115,7 @@ describe('cubrir una guardia con un sustituto', () => {
       p_cobertura_de_ausencia: null,
       p_motivo: 'emergencia',
       p_motivo_detalle: 'se quedó sin transporte',
-      p_costo_adicional: '1500',
+      p_viaticos: [{ motivo: 'traslado', importe: 1500, moneda: 'ARS' }],
     });
   });
 

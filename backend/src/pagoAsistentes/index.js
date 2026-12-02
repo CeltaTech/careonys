@@ -77,6 +77,7 @@ export {
 } from './logica/liquidacionDelPeriodo.js';
 export {
   importeDeLaSuplencia,
+  importeDelViatico,
   MODOS,
   reglaEncendida,
   sumarRenglones,

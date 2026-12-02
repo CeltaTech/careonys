@@ -436,12 +436,11 @@ apagada; los revisa la publicación.
 - Decidir si se sacan los 4 grupos de datos personales que nadie usa.
 - Revisar si las llaves de los dos depósitos de respaldo tienen permiso de borrar.
 - Autorizar la pantalla de seguridad de la cuenta en la aplicación del Cliente.
-- Autorizar los botones de compra y de baja del acceso de Match en la aplicación del Cliente.
 - Decidir si las cuatro secciones de Match y su columna en el Directorio de Clientes se quitan.
 
 ## Los pasos que no se hicieron
 
-**Esperan una decisión suya.** Son 45 pasos. Cada uno dice en el plan qué pregunta espera.
+**Esperan una decisión suya.** Son 44 pasos. Cada uno dice en el plan qué pregunta espera.
 
 **Dependen de un paso suyo o de algo de afuera.** Por ejemplo, los contratos con los
 proveedores esperan que CeltaTech esté constituida. El registro de accesos holandés pasó al Legajo

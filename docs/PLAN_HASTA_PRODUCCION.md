@@ -85,12 +85,18 @@ si hay que sacarlas.
 
 ### La modalidad Match de cara al Cliente
 
-**140. Usted** — Los botones de compra y de baja del acceso en la aplicación del Cliente. El
+**140.** Los botones de compra y de baja del acceso en la aplicación del Cliente. El
 backend ya recibe, firmado, el aviso del software de cobranzas por cada acceso de Match: anota el
 pago, suma los contactos de un paquete y pone el acceso vigente, en gracia, suspendido o de baja
 (`backend/src/routes/avisoDeAccesoDeMatch.js`). Falta dónde el Cliente compra y da de baja, en
-`pwa-clientes/src/pages/AccesoIntermediacion.jsx`. Espera que usted autorice pantallas nuevas en
-las aplicaciones.
+`pwa-clientes/src/pages/AccesoIntermediacion.jsx`. **Match se vende llave en mano**
+(`celtatech/docs/MODELO_COMERCIAL_CELTATECH.md` §2.7): la aplicación de los Clientes suma una
+entrada pública, con un enlace propio de cada Prestadora, donde cualquiera busca Asistentes sin
+cuenta, se registra al contratar y paga en la ventana de cobranzas. Hoy la búsqueda sólo existe
+con sesión iniciada (`pwa-clientes/src/App.jsx:205-217`). Y la aplicación arranca siempre en la
+lista de Pacientes, que es de prestación directa (`pwa-clientes/src/App.jsx:80` y `:89`): para la
+Prestadora que tiene sólo Match tiene que arrancar en la búsqueda de Asistentes. Se construye en la
+mudanza de Match.
 
 ### Los carteles y el texto visible del Panel
 

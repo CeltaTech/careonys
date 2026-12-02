@@ -3,6 +3,12 @@
 > Registra por qué cambió una regla vigente de `CLAUDE.md`. La regla vigente en sí vive solo en `CLAUDE.md` (§9, «Protocolo de sesión») — este archivo guarda el "antes" y el motivo, no vuelve a describir el estado actual en detalle.
 
 
+## El que cubre al titular es el suplente, no el relevo
+
+- **Antes:** el Panel, los avisos de la convocatoria y el plan llamaban «relevo» también al Asistente que cubre el turno de guardia de un titular que no llegó, se fue o pidió un relevo de emergencia.
+- **Ahora:** ese Asistente es el «suplente», y la sección de Configuración se llama «Suplencias». «Relevo» queda sólo para quien llega a hacer el turno siguiente y recibe la guardia de quien sale. Un turno de guardia que hace un suplente se muestra como «Cubierta por suplente».
+- **Motivo:** el Desarrollador lo corrigió, textual: «relevo es toda persona que toma la guardia de otra».
+
 ## El reclutamiento va dentro de Careonys
 
 - **Antes:** el plan trataba el reclutamiento como un módulo común aparte, y dejaba abierta la pregunta de dónde iba a correr y contra qué base.

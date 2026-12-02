@@ -58,14 +58,11 @@ de una Prestadora no lee nada de otra.
 
 ### El Paciente nunca queda solo
 
-**32.** **Lo que queda del relevo.** Dos cosas esperan una decisión del Desarrollador, y se
-construyen en cuanto la tome. La palabra con que el Panel muestra el turno que se cubrió con un
-relevo, que hoy vuelve a figurar como programado. Y las dos opciones de penalizar al titular y
-compensar al relevo, que todavía no tienen definición: qué se le descuenta a uno y qué se le paga
-al otro.
+**32.** **Lo que queda de la suplencia.** Las dos opciones de penalizar al titular y compensar al
+suplente esperan una decisión del Desarrollador, y se construyen en cuanto la tome: todavía no
+tienen definición, ni qué se le descuenta a uno ni qué se le paga al otro.
 
-**Comprobación:** el turno cubierto se ve con su palabra en el Panel, y cada opción hace lo que
-dice su definición.
+**Comprobación:** cada opción hace lo que dice su definición.
 
 ### La entrada y el restablecimiento de la contraseña
 
@@ -799,11 +796,11 @@ contratantes. Qué se delega en la aplicación del Contratante se evalúa en la 
 - **El sistema junta información y sugiere; decide el Coordinador**, y cada Prestadora ajusta todo
   a su forma de trabajar.
   - **Titular que avisa que se demora:** el GPS calcula cuánto le falta. Dentro del margen de
-    espera toma el turno con llegada tarde registrada. Fuera del margen se pregunta a los relevos;
-    si llega antes el titular, se cancela la búsqueda; si llega antes un relevo, la guardia pasa a
+    espera toma el turno con llegada tarde registrada. Fuera del margen se pregunta a los posibles suplentes;
+    si llega antes el titular, se cancela la búsqueda; si llega antes un suplente, la guardia pasa a
     él y al titular se le avisa que no vaya.
   - **Titular que no avisa:** si el GPS no lo muestra en camino a tiempo, el Coordinador recibe un
-    preaviso y pone en marcha el reemplazo. Si el titular aparece tarde, esté el relevo trabajando
+    preaviso y pone en marcha el reemplazo. Si el titular aparece tarde, esté el suplente trabajando
     o en camino, el Coordinador decide quién se queda.
   - **Las cuatro alertas tempranas** —aviso telefónico previo, aviso de demora del Asistente,
     llegada tardía calculada y sin aviso ni salida— las enciende o apaga cada Prestadora, una por
@@ -811,14 +808,14 @@ contratantes. Qué se delega en la aplicación del Contratante se evalúa en la 
 - **Si el relevo no llega**, el Asistente se queda y el tiempo de más cuenta como horas extra. Al
   abrirse la alarma el sistema busca en todo el Padrón y le muestra al Coordinador en Guardias,
   en la vista Continuidad, la lista ordenada, con lo que cada uno tiene a favor y en contra, sin escribirle a nadie. Los
-  pedidos a los relevos los dispara el Coordinador, marcando a quiénes. A cada relevo se le
+  pedidos a los posibles suplentes los dispara el Coordinador, marcando a quiénes. A cada uno se le
   pregunta si está disponible y cuánto tarda, también al personal de emergencia: escribe su tiempo
   y el GPS calcula otro, y el Coordinador los ve juntos, compara y elige. El turno se asigna
   siempre a uno solo. El pedido se cierra como resuelto también cuando el Coordinador elige entre
-  el titular y el relevo, y a todos los que se les preguntó se les avisa que quedó resuelto, hayan
+  el titular y el suplente, y a todos los que se les preguntó se les avisa que quedó resuelto, hayan
   contestado o no.
 - **Una guardia cubierta nunca figura ausente**, tampoco la que cubrió el Coordinador en persona.
-- **Penalizar al titular y compensar al relevo** son dos opciones separadas que cada Prestadora usa
+- **Penalizar al titular y compensar al suplente** son dos opciones separadas que cada Prestadora usa
   o no.
 - **La convocatoria automática** es un automatismo que cada Prestadora enciende o apaga, y viene
   apagada. Si la enciende, elige cuándo arranca: **siempre**, junto con la alarma; o **sólo si el

@@ -57,6 +57,7 @@ import {
 } from '../lib/agendaTurnosGuardia';
 import { textoDelHorario } from '../lib/horarioDeTurnoGuardia';
 import { aplicarAccionesMasivas } from '../lib/aplicarAccionesMasivas';
+import { cargarTurnosCubiertosPorSuplente } from '../lib/turnosCubiertosPorSuplente';
 import './listadosMaqueta.css';
 import './turnos_guardia/guardias.css';
 import { FICHA_NOMBRE, conSusFichas } from '../lib/fichaDelPaciente';
@@ -78,6 +79,7 @@ const VISTAS_DE_TURNOS = ['semana', 'lista'];
 const SIN_COBERTURA = { estado: 'sin_cobertura', tono: TONO.CRITICO };
 const EN_RIESGO = { estado: 'en_riesgo', tono: TONO.ATENCION };
 const CUBIERTA = { estado: 'cubierta', tono: TONO.EXITO };
+const CUBIERTA_POR_SUPLENTE = { estado: 'cubierta_por_suplente', tono: TONO.EXITO };
 
 const LECTURA_DE_SITUACION = {
   [SITUACION.HUECO_URGENTE]: SIN_COBERTURA,
@@ -89,7 +91,9 @@ const LECTURA_DE_SITUACION = {
 };
 
 function lecturaDeTurnoGuardia(turno_guardia, ctx) {
-  return LECTURA_DE_SITUACION[situacionDeTurnoGuardia(turno_guardia, ctx)] ?? CUBIERTA;
+  const lectura = LECTURA_DE_SITUACION[situacionDeTurnoGuardia(turno_guardia, ctx)];
+  if (lectura) return lectura;
+  return turno_guardia.cubierta_por_suplente ? CUBIERTA_POR_SUPLENTE : CUBIERTA;
 }
 
 export function TurnosGuardia() {
@@ -240,11 +244,13 @@ export function TurnosGuardia() {
     // Y a quién se espera en cada turno asignado que todavía no se aceptó.
     let pacientesPorTurnoGuardia;
     let pendientes;
+    let cubiertosPorSuplente;
     try {
       const ids = (turnosGuardiaData ?? []).map((g) => g.id);
-      [pacientesPorTurnoGuardia, pendientes] = await Promise.all([
+      [pacientesPorTurnoGuardia, pendientes, cubiertosPorSuplente] = await Promise.all([
         cargarPacientesDeTurnosGuardia(ids),
         cargarAsignacionesPendientes(turnosGuardiaData ?? []),
+        cargarTurnosCubiertosPorSuplente(turnosGuardiaData ?? []),
       ]);
     } catch (errorPacientes) {
       setError(mensajeDeError(errorPacientes, t));
@@ -259,6 +265,7 @@ export function TurnosGuardia() {
       pendiente_asistente_id: pendientes.get(g.id) ?? null,
       pendiente_nombre: pendientes.has(g.id) ? asistentesPorId[pendientes.get(g.id)] || '—' : null,
       servicio_etiqueta: serviciosPorId[g.servicio_id] || '',
+      cubierta_por_suplente: cubiertosPorSuplente.has(g.id),
     }));
 
     setFilas(filasConNombres);

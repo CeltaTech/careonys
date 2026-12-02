@@ -7,7 +7,8 @@ import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { TiposAsistenteTab } from './TiposAsistenteTab';
 import { AusenciasTab } from './AusenciasTab';
-import { PagoAsistentesTab } from './PagoAsistentesTab';
+import { PagoAsistentesTab } from '../../pagoAsistentes/index.js';
+import { AjusteDelLegajoTab } from './AjusteDelLegajoTab';
 import { ListaPropiaDeLaPrestadora } from './ListaPropiaDeLaPrestadora';
 import { InterruptorDeFila, Numero } from './Interruptor';
 import { mensajeDeError } from '../../lib/errores';
@@ -41,6 +42,7 @@ export function ConfiguracionAsistentes() {
         }}
       />
       <PagoAsistentesTab />
+      <AjusteDelLegajoTab />
     </div>
   );
 }

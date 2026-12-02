@@ -20,7 +20,7 @@
    guardia. Por eso el sustituto puede ser de otra zona sin que haga falta otra credencial.
 
    POR QUÉ ESTO DEJA BIEN LO QUE SE PAGA. La liquidación agrupa por Asistente y paga con el valor
-   de cada uno —`routes/panelLiquidaciones.js`—. Con el turno de guardia a nombre del sustituto, la cobra
+   de cada uno —la pieza del pago a los Asistentes, `pagoAsistentes/`—. Con el turno de guardia a nombre del sustituto, la cobra
    él, con su propio valor, que puede no ser el del titular; y al titular ese turno no le suma
    nada. Lo que se informa al Pagador tampoco cambia: sigue siendo un turno, contado una vez.
 

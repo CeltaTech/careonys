@@ -1,17 +1,18 @@
 /**
- * La lógica de tres piezas: qué Especialidad pide cada tarea, el ajuste por índice guardado en la
- * regla de pago y las propuestas de ajuste del valor del Legajo.
+ * La lógica de tres piezas: qué Especialidad pide cada tarea, el ajuste por índice del valor del
+ * Legajo y las propuestas de ajuste del valor del Legajo.
  *
  *   npx vitest run src/lib/__tests__/ajusteDelLegajoYEspecialidades.test.js
  *
  * Qué daría con el sistema roto: si una tarea prohibida pidiera Especialidad, si un rechazo de la
- * base quedara sin su frase, si al guardar la regla de pago se perdiera el prorrateo o el índice,
+ * base quedara sin su frase, si el ajuste se leyera o guardara en otra dirección,
  * si se guardaran los meses sin índice o si una propuesta mostrara valores que no cambia, alguna
  * de estas falla.
  */
 import { describe, expect, it, vi } from 'vitest';
 
 const llamadasAlBackend = vi.hoisted(() => []);
+const respuestaDelBackend = vi.hoisted(() => ({ valor: {} }));
 // Cualquier escritura directa en la base rompe la prueba: el guardado es uno solo, por el backend.
 vi.mock('../supabaseClient', () => ({
   supabase: { from: () => { throw new Error('el guardado no va directo a la base'); } },
@@ -19,13 +20,13 @@ vi.mock('../supabaseClient', () => ({
 vi.mock('../apiConfiguracion', () => ({
   llamarApiConfiguracion: async (ruta, opciones) => {
     llamadasAlBackend.push({ ruta, opciones });
-    return {};
+    return respuestaDelBackend.valor;
   },
 }));
 
 const { clasePideEspecialidad, motivoDeLaEspecialidadDeLaTarea, especialidadPorTarea } = await import('../tiposAsistente.js');
 const { ajusteDeLaRegla, ajusteDeLaReglaQueSePuedeGuardar } = await import('../ajustePorIndice.js');
-const { reglaConAjuste, guardarConfiguracionDePago } = await import('../configuracionDePagoAsistentes.js');
+const { RUTA_DEL_AJUSTE_DEL_LEGAJO, guardarAjusteDelLegajo, leerAjusteDelLegajo } = await import('../ajusteDelLegajo.js');
 const { COLUMNAS_DE_LA_PROPUESTA, motivoDeLaRevisionDelLegajo, valoresDeLaPropuesta } = await import('../propuestasDelLegajo.js');
 
 describe('la Especialidad que pide cada tarea', () => {
@@ -83,38 +84,29 @@ describe('el ajuste por índice guardado en la regla', () => {
     });
   });
 
-  it('la regla de pago conserva el prorrateo y suma el ajuste', () => {
-    expect(reglaConAjuste({ prorratear_monto_fijo: false, otra: 1 }, { indice_de_actualizacion: 'ipc' })).toEqual({
-      prorratear_monto_fijo: false,
-      indice_de_actualizacion: 'ipc',
-    });
-    expect(reglaConAjuste({ prorratear_monto_fijo: true }, null)).toEqual({});
-  });
-
-  it('el ajuste que regía al abrir no pisa al que quedó en los casilleros', () => {
-    // La regla leída trae el índice de antes; el ajuste nuevo dice «ninguno», que no se escribe.
-    expect(reglaConAjuste({ prorratear_monto_fijo: true, indice_de_actualizacion: 'ipc' }, {})).toEqual({});
-  });
-
-  it('guarda en un solo pedido al backend, con el prorrateo, el ajuste y la frecuencia', async () => {
+  it('lee el ajuste de su propia dirección, y null lo que falta', async () => {
     llamadasAlBackend.length = 0;
-    await guardarConfiguracionDePago({
-      regla: { prorratear_monto_fijo: false, indice_de_actualizacion: 'viejo' },
-      frecuencia: { cada_cuanto: 'mensual' },
-      ajuste: { indice_de_actualizacion: 'ipc', meses_entre_actualizaciones: 3, ajuste_por_indice: 'automatico' },
+    respuestaDelBackend.valor = { condiciones: { indice_de_actualizacion: 'ipc' } };
+    expect(await leerAjusteDelLegajo()).toEqual({
+      indice_de_actualizacion: 'ipc',
+      meses_entre_actualizaciones: null,
+      ajuste_por_indice: null,
     });
+    expect(llamadasAlBackend).toEqual([{ ruta: '/ajuste-del-legajo', opciones: undefined }]);
+    respuestaDelBackend.valor = {};
+    expect((await leerAjusteDelLegajo()).indice_de_actualizacion).toBeNull();
+  });
+
+  it('guarda en un solo pedido al backend, sólo el ajuste y aparte de la regla de pago', async () => {
+    llamadasAlBackend.length = 0;
+    await guardarAjusteDelLegajo({ indice_de_actualizacion: 'ipc', meses_entre_actualizaciones: 3, ajuste_por_indice: 'automatico' });
     expect(llamadasAlBackend).toHaveLength(1);
     const [{ ruta, opciones }] = llamadasAlBackend;
-    expect(ruta).toBe('/pago-asistentes');
+    expect(ruta).toBe(RUTA_DEL_AJUSTE_DEL_LEGAJO);
+    expect(ruta).toBe('/ajuste-del-legajo');
     expect(opciones.method).toBe('PUT');
     expect(JSON.parse(opciones.body)).toEqual({
-      regla: {
-        prorratear_monto_fijo: false,
-        indice_de_actualizacion: 'ipc',
-        meses_entre_actualizaciones: 3,
-        ajuste_por_indice: 'automatico',
-      },
-      frecuencia: { cada_cuanto: 'mensual' },
+      condiciones: { indice_de_actualizacion: 'ipc', meses_entre_actualizaciones: 3, ajuste_por_indice: 'automatico' },
     });
   });
 });

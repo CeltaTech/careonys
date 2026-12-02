@@ -20,18 +20,20 @@ import {
   DIA_DE_CORTE_DEL_CLIENTE,
   FRECUENCIAS,
   FRECUENCIAS_POSIBLES,
-  FRECUENCIA_DE_PAGO,
   diaDeLaSemanaDe,
+  periodoDeCobroQueContiene,
+  ultimoDiaDelMesDe,
+} from '../frecuenciaDePago';
+import {
+  FRECUENCIA_DE_PAGO,
   fechaDePagoDe,
   frecuenciaDePagoDe,
-  periodoDeCobroQueContiene,
   periodoQueContiene,
   periodoSiguienteA,
   periodosQueTocan,
   revisarFrecuenciaDePago,
   soloLoQueCorreDeLaFrecuencia,
-  ultimoDiaDelMesDe,
-} from '../frecuenciaDePago';
+} from '../../pagoAsistentes/index.js';
 
 const POR_SEMANA = { cada_cuanto: FRECUENCIAS.SEMANA, dia_de_corte: DIAS_DE_LA_SEMANA.VIERNES };
 const POR_QUINCENA = { cada_cuanto: FRECUENCIAS.QUINCENA };

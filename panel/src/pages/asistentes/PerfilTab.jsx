@@ -11,13 +11,7 @@ import {
   mensajeDeModalidad,
 } from '../../lib/modalidades';
 import { COLUMNA_DEL_VALOR, UNIDADES_POSIBLES, unidadDeMedicionDe } from '../../lib/formaDePago';
-import {
-  FRECUENCIAS_POSIBLES,
-  FRECUENCIA_DE_PAGO,
-  FRECUENCIA_QUE_SE_PUEDE_TOCAR,
-  usaDiaDeCorte,
-  soloLoQueCorreDeLaFrecuencia,
-} from '../../lib/frecuenciaDePago';
+import { CamposDeLaFrecuenciaDelAsistente, useFrecuenciaDelAsistente } from '../../pagoAsistentes/index.js';
 import { nombreTipo } from '../../lib/tiposAsistente';
 import { useTiposAsistente } from '../../hooks/useTiposAsistente';
 import { useListaDeOpciones } from '../../hooks/useListaDeOpciones';
@@ -140,16 +134,12 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
     relacion_laboral_id: asistente.relacion_laboral_id || '',
     modalidades: modalidadesDelAsistente(asistente),
     disponibilidad: Array.isArray(asistente.disponibilidad) ? asistente.disponibilidad : [],
-    // Cada cuánto cobra esta persona. Vacío es lo normal y quiere decir «lo que diga la
-    // Prestadora»: acá se guarda solamente lo que se arregló distinto con ella. Los campos
-    // arrancan en el valor de fábrica para que, al encender el arreglo propio, no haya que
-    // completar de cero tres cosas para cambiar una.
-    frecuencia_propia: Object.keys(asistente.frecuencia_pago ?? {}).length > 0,
-    frecuencia: { ...FRECUENCIA_DE_PAGO, ...(asistente.frecuencia_pago ?? {}) },
   });
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
   const [guardado, setGuardado] = useState(false);
+  // Cada cuánto cobra esta persona la lee y la guarda la pieza del pago a los Asistentes.
+  const frecuenciaDelAsistente = useFrecuenciaDelAsistente(asistente.id, vePagos, () => setGuardado(false));
   // Hasta que se aprieta Guardar no se avisa nada; después los avisos se recalculan solos.
   const [intentado, setIntentado] = useState(false);
   // Lo que rechazó la base: [casillero, motivo]. Se olvida en cuanto se toca la identidad.
@@ -371,11 +361,6 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
     setGuardado(false);
   }
 
-  function setFrecuencia(clave, valor) {
-    setForm((f) => ({ ...f, frecuencia: { ...f.frecuencia, [clave]: valor } }));
-    setGuardado(false);
-  }
-
   function alternarDisponibilidad(clave) {
     setForm((f) => ({
       ...f,
@@ -520,9 +505,6 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
           escrito: form,
           rigeDesde: form.rige_desde,
           cambio: cambiaElValor(asistente, form),
-          // Sin arreglo propio, vacío: hereda lo de la Prestadora y sigue heredándolo el día
-          // que ella lo cambie. Con arreglo propio, sólo lo que difiere de fábrica.
-          frecuenciaPago: form.frecuencia_propia ? soloLoQueCorreDeLaFrecuencia(form.frecuencia) : {},
         }),
         { onConflict: 'asistente_id' },
       );
@@ -534,6 +516,13 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
           return;
         }
         setError(mensajeDeError(errorRemuneracion, t));
+        return;
+      }
+      // Cada cuánto cobra se guarda en la pieza del pago, sólo si se pudo leer.
+      const errorFrecuencia = await frecuenciaDelAsistente.guardar();
+      if (errorFrecuencia) {
+        setGuardando(false);
+        setError(mensajeDeError(errorFrecuencia, t));
         return;
       }
     }
@@ -833,61 +822,7 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
                 propio bloque. Lo normal es que cobre cada cuánto cobra el resto; esto está acá
                 porque con cada persona se arregla distinto, y hasta hoy no había dónde anotarlo.
                 No cambia ni un centavo: sólo desde qué día hasta qué día va su período. */}
-            <div className="molde-ancho">
-              <FormField
-                label={t.asistentes.frecuencia_pago_propia}
-                name="frecuencia_propia"
-                type="checkbox"
-                checked={form.frecuencia_propia}
-                onChange={(e) => set('frecuencia_propia', e.target.checked)}
-              />
-            </div>
-
-            {form.frecuencia_propia && (
-              <>
-                <FormField
-                  label={t.asistentes.frecuencia_pago_cada_cuanto}
-                  name="frecuencia_cada_cuanto"
-                  type="select"
-                  value={form.frecuencia.cada_cuanto}
-                  onChange={(e) => setFrecuencia('cada_cuanto', e.target.value)}
-                >
-                  {FRECUENCIAS_POSIBLES.map((cual) => (
-                    <option key={cual} value={cual}>
-                      {t.configuracion.condiciones_cliente.valores.frecuencia_de_cobro[cual]}
-                    </option>
-                  ))}
-                </FormField>
-
-                {usaDiaDeCorte(form.frecuencia.cada_cuanto) && (
-                  <FormField
-                    label={t.asistentes.frecuencia_pago_dia_de_corte}
-                    name="frecuencia_dia_de_corte"
-                    type="select"
-                    value={form.frecuencia.dia_de_corte}
-                    onChange={(e) => setFrecuencia('dia_de_corte', Number(e.target.value))}
-                  >
-                    {[1, 2, 3, 4, 5, 6, 7].map((dia) => (
-                      <option key={dia} value={dia}>
-                        {t.configuracion.frecuencia_pago_dias[dia]}
-                      </option>
-                    ))}
-                  </FormField>
-                )}
-
-                <FormField
-                  label={t.asistentes.frecuencia_pago_dias_hasta_el_pago}
-                  name="frecuencia_dias_hasta_el_pago"
-                  type="number"
-                  min={FRECUENCIA_QUE_SE_PUEDE_TOCAR.dias_hasta_el_pago.minimo}
-                  max={FRECUENCIA_QUE_SE_PUEDE_TOCAR.dias_hasta_el_pago.maximo}
-                  value={form.frecuencia.dias_hasta_el_pago}
-                  onChange={(e) =>
-                    setFrecuencia('dias_hasta_el_pago', e.target.value === '' ? '' : Number(e.target.value))
-                  }
-                />
-              </>
-            )}
+            <CamposDeLaFrecuenciaDelAsistente frecuenciaDelAsistente={frecuenciaDelAsistente} />
             </>
             )}
           </div>

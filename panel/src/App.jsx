@@ -41,7 +41,7 @@ import { SaludDelPaciente } from './pages/SaludDelPaciente';
 import { PaginaNoEncontrada } from './pages/PaginaNoEncontrada';
 import { Comunicacion } from './pages/Comunicacion';
 import { Facturacion } from './pages/Facturacion';
-import { PagosAsistentes } from './pages/PagosAsistentes';
+import { PagosAsistentes } from './pagoAsistentes/index.js';
 import { Documentacion } from './pages/Documentacion';
 import { ListaPrecios } from './pages/ListaPrecios';
 import { AjustesPorIndice } from './pages/AjustesPorIndice';

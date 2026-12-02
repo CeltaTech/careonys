@@ -10,6 +10,8 @@ on:
     branches: [main]
     paths:
       - 'backend/**'
+      # La prueba de la frontera de la pieza del pago a los Asistentes también revisa su parte del Panel.
+      - 'panel/src/pagoAsistentes/**'
       - '.github/workflows/deploy-backend.yml'
   # También se puede disparar a mano, igual que `publicar-pantallas.yml`. Hace falta cuando el
   # push no llega a convertirse en despliegue: el 2026-08-06 GitHub tardó media hora en procesar

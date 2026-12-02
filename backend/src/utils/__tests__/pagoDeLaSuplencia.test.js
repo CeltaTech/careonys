@@ -1,15 +1,15 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
+import { turnosCubiertos } from '../pagoDeLaSuplencia.js';
 import {
   importeDeLaSuplencia,
   reglaEncendida,
   sumarRenglones,
-  turnosCubiertos,
   unidadDelRenglonDeSuplencia,
   valorDelTurno,
   valorDeSuplencia,
   valoresDeLaSuplencia,
-} from '../pagoDeLaSuplencia.js';
+} from '../../pagoAsistentes/index.js';
 
 const TURNO = { id: 'g-1', fecha: '2026-08-10', estado: 'completada', hora_inicio: '08:00:00', hora_fin: '16:00:00', asistente_id: 'a-2' };
 const NO_LLEGO = [{ turno_guardia_id: 'g-1', asistente_anterior_id: 'a-1', created_at: '2026-08-10T11:30:00Z' }];

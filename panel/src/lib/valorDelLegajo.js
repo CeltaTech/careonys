@@ -61,15 +61,13 @@ export function revisarRigeDesde(fecha) {
 
 /**
  * La fila que se guarda en `remuneraciones_asistente`. La fecha va sólo si cambió el valor.
- * `frecuenciaPago` llega ya resuelta por quien llama.
  */
-export function filaDelValorDelLegajo({ asistenteId, prestadoraId, escrito, rigeDesde, cambio, frecuenciaPago }) {
+export function filaDelValorDelLegajo({ asistenteId, prestadoraId, escrito, rigeDesde, cambio }) {
   return {
     asistente_id: asistenteId,
     prestadora_id: prestadoraId,
     unidad_medicion: unidadDeMedicionDe(escrito),
     ...Object.fromEntries(IMPORTES.map((campo) => [campo, importe(escrito?.[campo])])),
-    frecuencia_pago: frecuenciaPago,
     ...(cambio && { rige_desde: rigeDesde }),
     updated_at: new Date().toISOString(),
   };

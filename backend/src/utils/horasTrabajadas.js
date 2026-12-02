@@ -1,5 +1,5 @@
 import { finDeTurnoGuardiaEnLaZona, inicioDeTurnoGuardiaEnLaZona } from './relojDeLaPrestadora.js';
-import { reglaDePagoDe } from './formaDePago.js';
+import { reglaDePagoDe } from '../pagoAsistentes/index.js';
 
 /* Las horas que de verdad trabajó un Asistente en un turno de guardia.
    ==========================================================================

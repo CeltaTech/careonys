@@ -12,7 +12,7 @@ import { fechaVisible } from '../../lib/fechaVisible';
 import { PerfilTab } from './PerfilTab';
 import { VerificacionTab } from './VerificacionTab';
 import { CertificadoTab } from './CertificadoTab';
-import { DatosBancariosTab } from './DatosBancariosTab';
+import { DatosBancariosTab } from '../../pagoAsistentes/index.js';
 import { TurnosGuardiaTab } from './TurnosGuardiaTab';
 import { EvaluacionesTab } from './EvaluacionesTab';
 import { AusenciasCoberturaTab } from './AusenciasCoberturaTab';

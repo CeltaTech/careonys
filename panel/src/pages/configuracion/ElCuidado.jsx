@@ -19,7 +19,7 @@ import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { ElCalculoDeCandidatos } from './ElCalculoDeCandidatos';
 import { LaFirmaDelResponsableDePagos } from './LaFirmaDelResponsableDePagos';
 import { TurnosGuardiaSinCubrirTab } from './TurnosGuardiaSinCubrirTab';
-import { PagoDeLasSuplencias } from './PagoDeLasSuplencias';
+import { PagoDeLasSuplencias } from '../../pagoAsistentes/index.js';
 import { AutorizacionSignosVitales } from './AutorizacionSignosVitales';
 import { ListaPropiaDeLaPrestadora } from './ListaPropiaDeLaPrestadora';
 import { informacionDeSalud } from '../../lib/informacionDeSalud';

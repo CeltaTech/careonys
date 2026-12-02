@@ -20,7 +20,7 @@
  */
 
 /** Lo que hay que agregar al `select` para que la base traiga también los importes. */
-export const CAMPOS_PAGO = 'remuneraciones_asistente(unidad_medicion, valor_hora, valor_turno_guardia, valor_semana, valor_mes, valor_hora_extra, valor_suplencia, frecuencia_pago, moneda, rige_desde)';
+export const CAMPOS_PAGO = 'remuneraciones_asistente(unidad_medicion, valor_hora, valor_turno_guardia, valor_semana, valor_mes, valor_hora_extra, valor_suplencia, moneda, rige_desde)';
 
 /** Lo que hay que agregar al `select` para que la base traiga también lo reservado. */
 export const CAMPOS_RESERVADOS = 'datos_reservados_asistente(motivo_exclusion_directo, motivo_exclusion_intermediacion)';
@@ -67,9 +67,6 @@ export function conDatosAparte(asistente) {
     // porque `moneda` y `rige_desde` sueltos se leerían como datos del Asistente.
     moneda_pago: pago?.moneda ?? null,
     rige_desde_pago: pago?.rige_desde ?? null,
-    // Cada cuánto cobra esta persona. Vacío quiere decir «lo que diga la Prestadora», y es lo
-    // normal: sólo se guarda acá lo que se arregló distinto con ella.
-    frecuencia_pago: pago?.frecuencia_pago ?? {},
     motivo_exclusion_directo: reservado?.motivo_exclusion_directo ?? null,
     motivo_exclusion_intermediacion: reservado?.motivo_exclusion_intermediacion ?? null,
   };

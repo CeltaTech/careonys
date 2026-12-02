@@ -1,11 +1,11 @@
 // ---------------------------------------------------------------------------
-// ajusteDelPagoPorIndice.js — el ajuste por índice del valor del Legajo, en la configuración
-// del pago a los Asistentes
+// ajusteDelPagoPorIndice.js — el ajuste por índice del valor del Legajo
 //
 // Son las mismas tres decisiones que la Prestadora toma para el precio de las prestaciones: con
 // qué índice se actualiza, cada cuántos meses, y si el valor nuevo se aplica solo o queda
-// propuesto para que la administración lo revise. Viven en la regla del pago a los Asistentes,
-// con las mismas claves, y la base las lee con la misma función que las de las prestaciones.
+// propuesto para que la administración lo revise. Es de Careonys, porque el Legajo es de
+// Careonys: se guarda en la configuración del ajuste del Legajo, con las mismas claves, y la base
+// las lee con la misma función que las de las prestaciones.
 //
 // Por eso no hay validación propia: se revisan con la de las condiciones de cobro al Cliente,
 // limitada a estas tres claves. Dos validaciones para las mismas claves terminarían aceptando

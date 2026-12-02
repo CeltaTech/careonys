@@ -61,7 +61,6 @@ describe('filaDelValorDelLegajo', () => {
     prestadoraId: 'p-1',
     escrito: { unidad_medicion: 'turno_guardia', valor_hora: '', valor_turno_guardia: '30000', valor_semana: '', valor_hora_extra: '2500', valor_suplencia: '32000' },
     rigeDesde: '2027-05-01',
-    frecuenciaPago: {},
   };
 
   it('con un valor nuevo manda la fecha y los importes como número', () => {
@@ -75,10 +74,10 @@ describe('filaDelValorDelLegajo', () => {
       valor_semana: null,
       valor_hora_extra: 2500,
       valor_suplencia: 32000,
-      frecuencia_pago: {},
       rige_desde: '2027-05-01',
     });
     expect(typeof fila.updated_at).toBe('string');
+    expect(fila).not.toHaveProperty('frecuencia_pago');
   });
 
   it('sin cambio de valor no manda la fecha', () => {

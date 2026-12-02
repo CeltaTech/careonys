@@ -123,9 +123,9 @@ export const GRUPOS = [
     copias: ['backend/src/utils/modalidades.js'],
   },
   {
-    que: 'qué escala legal estaba vigente a la fecha del hecho',
-    original: 'panel/src/lib/escalasLegales.js',
-    copias: ['backend/src/utils/escalasLegales.js'],
+    que: 'qué escala legal estaba vigente a la fecha del hecho, para el pago a los Asistentes',
+    original: 'panel/src/pagoAsistentes/logica/escalasLegales.js',
+    copias: ['backend/src/pagoAsistentes/logica/escalasLegales.js'],
   },
   {
     que: 'el domicilio en un renglón, armado a partir de sus partes',
@@ -140,10 +140,43 @@ export const GRUPOS = [
   {
     que: 'con qué se mide el trabajo de cada Asistente, y qué es una hora extra',
     original: 'panel/src/lib/formaDePago.js',
-    copias: ['backend/src/utils/formaDePago.js'],
+    copias: [
+      'backend/src/utils/formaDePago.js',
+      'panel/src/pagoAsistentes/comun/formaDePago.js',
+      'backend/src/pagoAsistentes/comun/formaDePago.js',
+    ],
+  },
+  {
+    que: 'las cuentas de fechas y de períodos que comparten el pago a los Asistentes y el cobro a los Clientes',
+    original: 'panel/src/lib/cuentasDelPeriodo.js',
+    copias: [
+      'panel/src/pagoAsistentes/comun/cuentasDelPeriodo.js',
+      'backend/src/pagoAsistentes/comun/cuentasDelPeriodo.js',
+      'backend/src/utils/cuentasDelPeriodo.js',
+    ],
+  },
+  {
+    que: 'el valor del Legajo que regía cada día, para el pago a los Asistentes',
+    original: 'backend/src/utils/valorDelLegajoEnLaFecha.js',
+    copias: ['backend/src/pagoAsistentes/comun/valorDelLegajoEnLaFecha.js'],
+  },
+  {
+    que: 'cómo cuenta cada Prestadora las horas que le paga a un Asistente',
+    original: 'panel/src/pagoAsistentes/logica/reglaDePago.js',
+    copias: ['backend/src/pagoAsistentes/logica/reglaDePago.js'],
   },
   {
     que: 'cada cuánto cobra cada Asistente, y desde qué día hasta qué día va su período',
+    original: 'panel/src/pagoAsistentes/logica/frecuenciaDelPago.js',
+    copias: ['backend/src/pagoAsistentes/logica/frecuenciaDelPago.js'],
+  },
+  {
+    que: 'cuánto se le paga a un Asistente por un período',
+    original: 'panel/src/pagoAsistentes/logica/liquidacionDelAsistente.js',
+    copias: ['backend/src/pagoAsistentes/logica/liquidacionDelAsistente.js'],
+  },
+  {
+    que: 'cada cuánto se le cobra a un Cliente, y desde qué día hasta qué día va su período',
     original: 'panel/src/lib/frecuenciaDePago.js',
     copias: ['backend/src/utils/frecuenciaDePago.js'],
   },
@@ -173,7 +206,7 @@ export const GRUPOS = [
     copias: ['backend/src/utils/precioDeLaPrestacion.js'],
   },
   {
-    que: 'cuánto se le paga a un Asistente por un período y cuánto se le cobra a un Cliente',
+    que: 'cuánto se le cobra a un Cliente por un Servicio en un período',
     original: 'panel/src/lib/calcularLiquidacion.js',
     copias: ['backend/src/utils/calcularLiquidacion.js'],
   },

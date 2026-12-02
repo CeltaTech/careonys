@@ -14,7 +14,7 @@ describe('conDatosAparte: valor del Legajo', () => {
       id: 'a-1',
       nombre: 'Ana Prueba',
       remuneraciones_asistente: [
-        { unidad_medicion: 'hora', valor_hora: 1500, valor_suplencia: 1800, moneda: 'ARS', rige_desde: '2027-02-01', frecuencia_pago: {} },
+        { unidad_medicion: 'hora', valor_hora: 1500, valor_suplencia: 1800, moneda: 'ARS', rige_desde: '2027-02-01' },
       ],
     });
     expect(asistente).toMatchObject({

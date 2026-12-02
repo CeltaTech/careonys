@@ -11,20 +11,17 @@ import { describe, expect, it } from 'vitest';
 import {
   COLUMNA_DEL_VALOR,
   DIAS_DE_UNA_SEMANA,
-  REGLA_DE_PAGO,
   UNIDADES,
   diasCubiertos,
   diasEntre,
   esMontoFijo,
   mesesCubiertos,
-  reglaDePagoDe,
-  revisarReglaDePago,
-  soloLoQueCorreDelPago,
   unidadDeMedicionDe,
   unidadesDelPeriodo,
   valorDeLaHoraExtra,
   valorDeLaUnidad,
 } from '../formaDePago';
+import { REGLA_DE_PAGO, reglaDePagoDe, revisarReglaDePago, soloLoQueCorreDelPago } from '../../pagoAsistentes/index.js';
 
 describe('con qué se le mide el trabajo a cada persona', () => {
   it('usa la unidad que se eligió en el Legajo del Asistente', () => {

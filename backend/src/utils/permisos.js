@@ -50,7 +50,7 @@ export async function tienePermiso({ db, accion }) {
 //
 // Vive acá y no en cada archivo de rutas por la regla 12 del §7 de CLAUDE.md. Hasta hoy
 // estaba escrito cuatro veces, palabra por palabra, en panelCuentas.js, panelImportacion.js,
-// panelLiquidaciones.js y panelInformesObraSocial.js. Cuatro copias de la misma decisión son
+// la pieza del pago a los Asistentes y panelInformesObraSocial.js. Cuatro copias de la misma decisión son
 // cuatro lugares donde corregirla, y basta con que alguien arregle tres para que la cuarta
 // ruta quede contestando otra cosa.
 //

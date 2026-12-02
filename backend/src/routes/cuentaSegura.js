@@ -96,8 +96,11 @@ export function escribirMiCuenta(cuenta, cambios) {
  * - `soloElDuenoDelTelefono`: comprobaciones extra para verificar y cambiar el número. El Panel
  *   pone acá la que cierra esas puertas a la cuenta del Administrador; las aplicaciones no ponen
  *   nada.
+ * - `muestraLosEquipos`: si la respuesta trae la lista de equipos desde los que se entró a la
+ *   cuenta. Sólo el Panel la pide. En las aplicaciones no viaja: el teléfono puede estar en manos
+ *   de otra persona, y esa lista dice desde dónde se usó la cuenta.
  */
-export function rutasDeLaCuentaSegura({ requiereSesion, quienPide, soloElDuenoDelTelefono = [] }) {
+export function rutasDeLaCuentaSegura({ requiereSesion, quienPide, soloElDuenoDelTelefono = [], muestraLosEquipos = false }) {
   if (typeof requiereSesion !== 'function' || typeof quienPide !== 'function') {
     throw new Error('rutasDeLaCuentaSegura: faltan la comprobación de sesión o quién pide');
   }
@@ -118,16 +121,19 @@ export function rutasDeLaCuentaSegura({ requiereSesion, quienPide, soloElDuenoDe
       const db = clienteDelPedido(req);
       const cuenta = await cuentaDelPedido(req, db);
 
-      res.json({
+      const estado = {
         telefonoCargado: Boolean(cuenta.telefono),
         telefonoVerificado: Boolean(cuenta.telefono_verificado_en),
         viaDeTelefono: await hayViaDeTelefono(cuenta.prestadora_id),
-        equipos: (await equiposDe(cuenta.id, cuenta.prestadora_id, db)).map((equipo) => ({
+      };
+      if (muestraLosEquipos) {
+        estado.equipos = (await equiposDe(cuenta.id, cuenta.prestadora_id, db)).map((equipo) => ({
           id: equipo.id,
           desde: equipo.primera_entrada_en,
           ultima: equipo.ultima_entrada_en,
-        })),
-      });
+        }));
+      }
+      res.json(estado);
     } catch (err) {
       responderError(res, err);
     }

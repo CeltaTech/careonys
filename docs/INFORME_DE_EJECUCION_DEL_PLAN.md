@@ -10,6 +10,14 @@ del paso 27, y la de los datos bancarios del Asistente, del paso 40, que usted a
 
 ## Lo que se hizo
 
+**Paso 37, la seguridad de la cuenta en la aplicación del Asistente.** En Mi Perfil hay un botón
+«Seguridad». Ahí el Asistente ve si su teléfono está verificado y, si no lo está, pide el código y
+lo confirma. También cambia el número, con su contraseña actual, y el sistema le manda un código al
+número nuevo. Y cierra todas las sesiones de su cuenta, con su contraseña actual: la aplicación
+vuelve a la entrada y el acceso guardado con la huella en ese teléfono se descarta. La lista de
+equipos no está en la aplicación: se ve sólo desde el Panel, y el backend no se la manda. La parte
+del Cliente sigue en el plan.
+
 **Paso 40, los datos bancarios en la aplicación del Asistente.** El Asistente ve sus cuentas
 bancarias en Mi Perfil, en «Datos bancarios», al lado de Documentos. Ahí carga una cuenta, la
 corrige o la quita. Las clases de cuenta que se le ofrecen son las del país de su Prestadora. El
@@ -427,7 +435,7 @@ apagada; los revisa la publicación.
 - Aprobar las 43 fichas de redacción.
 - Decidir si se sacan los 4 grupos de datos personales que nadie usa.
 - Revisar si las llaves de los dos depósitos de respaldo tienen permiso de borrar.
-- Autorizar las pantallas de seguridad de la cuenta en las dos aplicaciones.
+- Autorizar la pantalla de seguridad de la cuenta en la aplicación del Cliente.
 - Autorizar los botones de compra y de baja del acceso de Match en la aplicación del Cliente.
 - Decidir si las cuatro secciones de Match y su columna en el Directorio de Clientes se quitan.
 

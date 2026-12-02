@@ -58,12 +58,12 @@ de una Prestadora no lee nada de otra.
 
 ### La entrada y el restablecimiento de la contraseña
 
-**37. Usted** — Las pantallas de la seguridad de la cuenta en las dos aplicaciones de teléfono.
-El backend ya atiende al Asistente y al Cliente igual que al Panel: mandar y comprobar el código de
-verificación, cambiar el número, reconocer el equipo, confirmar el equipo nuevo y cerrar la sesión
-de todos los equipos (`backend/src/routes/cuentaSegura.js`). Falta la pantalla donde cada uno lo
-hace, en la aplicación del Asistente y en la del Cliente. Espera que usted autorice pantallas
-nuevas en las aplicaciones.
+**37. Usted** — La pantalla de la seguridad de la cuenta en la aplicación del Cliente. La del
+Asistente ya está hecha y ésta se arma igual: verificar el teléfono con un código, cambiar el
+número pidiendo la contraseña actual y cerrar todas las sesiones pidiendo la contraseña actual.
+La lista de equipos no va en ninguna aplicación: se ve sólo desde el Panel, porque puede mostrar
+aparatos de otras personas, y el backend no se la manda a las aplicaciones. Espera que usted
+autorice la pantalla nueva en la aplicación del Cliente.
 
 ### El dinero
 

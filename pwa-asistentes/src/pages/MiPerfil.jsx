@@ -274,6 +274,9 @@ export default function MiPerfil() {
         <Link to="/mi-clave" className="btn btn-full">
           {t.auth.mi_clave_titulo}
         </Link>
+        <Link to="/seguridad" className="btn btn-full pwa-card-pie">
+          {t.cuenta_segura.titulo}
+        </Link>
       </section>
 
       {/* Las llaves son una copia compartida con la otra aplicación: la tarjeta que las envuelve

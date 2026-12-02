@@ -154,8 +154,18 @@ export function AuthProvider({ children }) {
   const logout = () => cerrarSesion(CAUSAS_DE_FIN_DE_SESION.A_MANO);
   const cerrarPorInactividad = () => cerrarSesion(CAUSAS_DE_FIN_DE_SESION.POR_INACTIVIDAD);
 
+  // Después de cerrar todas las sesiones de la cuenta. El backend ya las revocó y dejó su
+  // constancia, así que acá no se anota nada ni se guarda nada bajo la huella: el acceso guardado
+  // en este teléfono también quedó sin valor y se descarta. La salida es sólo local, porque la
+  // sesión ya no existe del otro lado.
+  async function salirTrasCerrarTodas() {
+    descartarSesionGuardada();
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    await olvidarMarca();
+  }
+
   return (
-    <AuthContext.Provider value={{ session, usuario, estado, cargando, login, logout, cerrarPorInactividad }}>
+    <AuthContext.Provider value={{ session, usuario, estado, cargando, login, logout, cerrarPorInactividad, salirTrasCerrarTodas }}>
       {children}
     </AuthContext.Provider>
   );

@@ -16,6 +16,7 @@
  *   4. Que sin persona en el pedido se conteste «no encontrado»: falla cerrado.
  *   5. Que la comprobación extra del Panel alcance sólo a las rutas del número.
  *   6. Que las tres puertas tengan las mismas rutas, y la contraseña propia sólo en el Panel.
+ *   7. Que la lista de equipos salga sólo en el Panel: en las aplicaciones ni se lee.
  *
  * La base es de mentira y contesta por HTTP como la de verdad. Datos inventados.
  */
@@ -104,6 +105,7 @@ const { rutasDeLaCuentaSegura } = await import('../cuentaSegura.js');
 const { appAsistentesCuentaSeguraRouter } = await import('../appAsistentesCuentaSegura.js');
 const { appClientesCuentaSeguraRouter } = await import('../appClientesCuentaSegura.js');
 const { panelCuentaSeguraRouter } = await import('../panelCuentaSegura.js');
+const { requiereRolAsistente } = await import('../../middleware/requiereRolAsistente.js');
 
 // Una comprobación de sesión de mentira que abre la sesión pero no deja a nadie en el pedido.
 async function sesionSinPersona(req, res, next) {
@@ -124,6 +126,11 @@ app.use('/con-extra', rutasDeLaCuentaSegura({
   requiereSesion: sesionSinPersona,
   quienPide: () => null,
   soloElDuenoDelTelefono: [siempreCierra],
+}));
+app.use('/con-equipos', rutasDeLaCuentaSegura({
+  requiereSesion: requiereRolAsistente,
+  quienPide: (req) => req.usuarioAsistente,
+  muestraLosEquipos: true,
 }));
 const backend = app.listen(0, '127.0.0.1');
 await new Promise((listo) => backend.on('listening', listo));
@@ -160,7 +167,6 @@ describe('cada aplicación deja pasar sólo a su gente', () => {
     assert.equal(estado, 200);
     assert.equal(cuerpo.telefonoCargado, true);
     assert.equal(cuerpo.telefonoVerificado, false);
-    assert.deepEqual(cuerpo.equipos, []);
   });
 
   it('el Cliente ve cómo está su cuenta', async () => {
@@ -208,6 +214,28 @@ describe('la propia cuenta, con la credencial de quien pide', () => {
     const { estado, cuerpo } = await pedir('POST', '/clientes/cerrar-sesiones', { cuenta: CUENTA_CLIENTE, cuerpo: {} });
     assert.equal(estado, 400);
     assert.equal(cuerpo.error, 'faltan_datos');
+  });
+});
+
+describe('la lista de equipos sólo se ve desde el Panel', () => {
+  it('el Asistente no la recibe y la base ni se consulta', async () => {
+    const { estado, cuerpo } = await pedir('GET', '/asistentes', { cuenta: CUENTA_ASISTENTE });
+    assert.equal(estado, 200);
+    assert.ok(!('equipos' in cuerpo));
+    assert.ok(!llamadas.some((l) => l.clave === 'GET /rest/v1/equipos_conocidos'));
+  });
+
+  it('el Cliente no la recibe', async () => {
+    const { estado, cuerpo } = await pedir('GET', '/clientes', { cuenta: CUENTA_CLIENTE });
+    assert.equal(estado, 200);
+    assert.ok(!('equipos' in cuerpo));
+  });
+
+  it('quien la pide la recibe', async () => {
+    const { estado, cuerpo } = await pedir('GET', '/con-equipos', { cuenta: CUENTA_ASISTENTE });
+    assert.equal(estado, 200);
+    assert.deepEqual(cuerpo.equipos, []);
+    assert.ok(llamadas.some((l) => l.clave === 'GET /rest/v1/equipos_conocidos'));
   });
 });
 

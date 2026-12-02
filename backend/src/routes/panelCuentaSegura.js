@@ -30,6 +30,7 @@ export const panelCuentaSeguraRouter = rutasDeLaCuentaSegura({
   requiereSesion: requiereRolPanel,
   quienPide: (req) => req.usuarioPanel,
   soloElDuenoDelTelefono: [noParaLaAdministracion],
+  muestraLosEquipos: true,
 });
 
 // Cambiar la contraseña propia.

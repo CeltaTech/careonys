@@ -16,6 +16,7 @@ import TurnoGuardiaActivo from './pages/TurnoGuardiaActivo';
 import Reporte from './pages/Reporte';
 import MiPerfil from './pages/MiPerfil';
 import MiClave from './pages/MiClave';
+import Seguridad from './pages/Seguridad';
 import TextoDeConsentimiento from './pages/TextoDeConsentimiento';
 import MisCalificaciones from './pages/MisCalificaciones';
 import DatosBancarios from './pages/DatosBancarios';
@@ -114,6 +115,7 @@ function Rutas() {
         {/* Cambiar la propia clave estando adentro. No lleva guardián más allá de la sesión:
             cualquiera que entró puede cambiar la suya, y la pantalla pide la actual antes. */}
         <Route path="mi-clave" element={<MiClave />} />
+        <Route path="seguridad" element={<Seguridad />} />
         {/* Las calificaciones que le pusieron y el descargo que puede dejar ante cada una
             (pendiente #85). Cuelga de Mi Perfil y no de la barra de abajo: la barra es para el
             trabajo del día, y esto se mira cada tanto. */}

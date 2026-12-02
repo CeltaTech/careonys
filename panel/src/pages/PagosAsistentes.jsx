@@ -102,24 +102,26 @@ function tramoDelPeriodo(liquidacion, locale) {
 }
 
 /**
- * Qué se pagó en un renglón que no viene de un concepto: la base o las horas extra.
+ * Qué se pagó en un renglón que no viene de un concepto: la base o las horas adicionales.
  *
- * Cuando el valor del Legajo cambió dentro del período, hay un renglón por cada tramo, cada uno
- * con su valor. El backend deja escrito en el detalle del renglón con qué columna se pagó y, si
- * hay tramos, desde qué día hasta qué día: de ahí sale la etiqueta traducida y el tramo.
+ * El backend deja escrito en el detalle del renglón con qué columna del Legajo se pagó y, cuando
+ * el renglón es de un turno de guardia, cuál. De ahí sale la descripción traducida:
+ *   - el turno de guardia pagado por hora o por turno, «Turno de guardia», con su fecha al lado;
+ *   - los renglones guardados antes de que hubiera uno por turno, que juntan varios, «Turnos de
+ *     guardia»;
+ *   - el pago por semana o por mes, el suyo.
  */
-const TRAMO_DEL_RENGLON = /(\d{4}-\d{2}-\d{2}) a (\d{4}-\d{2}-\d{2})$/;
+const COLUMNAS_POR_TURNO = new Set(['valor_hora', 'valor_turno_guardia']);
 
-function etiquetaDelRenglon(item, liquidacion, textos, locale) {
+export function etiquetaDelRenglon(item, liquidacion, textos) {
+  if (item.unidad !== 'base') return textos.horas_extra;
   const detalle = String(item.descripcion ?? '');
-  const columna = detalle.split(' ')[0];
-  const etiqueta =
-    item.unidad === 'base'
-      ? traducirValor(textos, `base_${columna.startsWith('valor_') ? columna : liquidacion.base_unidad}`)
-      : textos.horas_extra;
-  const tramo = TRAMO_DEL_RENGLON.exec(detalle);
-  if (!tramo) return etiqueta;
-  return `${etiqueta} · ${tramoDelPeriodo({ periodo_desde: tramo[1], periodo_hasta: tramo[2] }, locale)}`;
+  const primera = detalle.split(' ')[0];
+  const columna = primera.startsWith('valor_') ? primera : liquidacion.base_unidad;
+  if (COLUMNAS_POR_TURNO.has(columna)) {
+    return / turno_guardia \S+$/.test(detalle) ? textos.renglon_turno_guardia : textos.renglon_turnos_guardia;
+  }
+  return traducirValor(textos, `renglon_${columna}`);
 }
 
 /**
@@ -321,8 +323,7 @@ function LiquidacionesTab({ esAdmin }) {
               <th>{t.pagos_asistentes.col_tramo}</th>
               <th>{t.pagos_asistentes.col_relacion_laboral}</th>
               <th>{t.pagos_asistentes.col_horas}</th>
-              <th>{t.pagos_asistentes.col_bruto}</th>
-              <th>{t.pagos_asistentes.col_neto}</th>
+              <th>{t.pagos_asistentes.col_total}</th>
               <th>{t.pagos_asistentes.col_moneda}</th>
               <th>{t.pagos_asistentes.col_estado}</th>
             </tr>
@@ -345,7 +346,6 @@ function LiquidacionesTab({ esAdmin }) {
                     {formatearHoras(l.horas, locale)}
                   </button>
                 </td>
-                <td>{formatearImporte(l.bruto, l.moneda, locale)}</td>
                 <td>{formatearImporte(l.neto, l.moneda, locale)}</td>
                 {/* La moneda va también en su propia columna, escrita como se guarda. El
                     símbolo del importe se repite entre países —el peso argentino y el uruguayo
@@ -618,33 +618,27 @@ function DetalleLiquidacion({ id, esAdmin, onCerrar, onCambio }) {
               <table className="panel-tabla">
                 <thead>
                   <tr>
-                    <th>{t.pagos_asistentes.col_concepto}</th>
-                    <th>{t.pagos_asistentes.col_unidad}</th>
-                    <th>{t.pagos_asistentes.col_valor_aplicado}</th>
+                    <th>{t.pagos_asistentes.col_fecha}</th>
+                    <th>{t.pagos_asistentes.col_descripcion}</th>
                     <th>{t.pagos_asistentes.col_importe}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {items.map((item) => (
                     <tr key={item.id}>
+                      <td>{item.fecha ? fechaVisible(item.fecha, locale) : '—'}</td>
                       <td>
                         {item.unidad === 'base' || item.unidad === 'horas_extra'
-                          ? etiquetaDelRenglon(item, liquidacion, t.pagos_asistentes, locale)
+                          ? etiquetaDelRenglon(item, liquidacion, t.pagos_asistentes)
                           : item.descripcion}
                       </td>
-                      <td>{traducirValor(t.pagos_asistentes, `unidad_${item.unidad}`)}</td>
-                      <td>{formatearValor(item.valor_aplicado, item.unidad, item.moneda, locale)}</td>
                       <td>{formatearImporte(conSigno(item.monto, item.signo), item.moneda, locale)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
                   <tr>
-                    <td colSpan={3}>{t.pagos_asistentes.total_bruto}</td>
-                    <td>{formatearImporte(liquidacion.bruto, liquidacion.moneda, locale)}</td>
-                  </tr>
-                  <tr>
-                    <td colSpan={3}>
+                    <td colSpan={2}>
                       <strong>{t.pagos_asistentes.total_neto}</strong>
                     </td>
                     <td>

@@ -1238,6 +1238,7 @@ describe('el pago de las suplencias al generar el mes', () => {
       [['monto_por_turno_guardia', 5000, 5000]]
     );
     assert.match(descuentos(titular)[0].descripcion, /10\/8\/2026/);
+    assert.equal(descuentos(titular)[0].fecha, '2026-08-10', 'la deducción lleva la fecha del turno de guardia');
     assert.equal(titular.cabecera.total_restas, 5000);
     assert.equal(titular.cabecera.neto, titular.cabecera.bruto - 5000);
     assert.equal(descuentos(loGuardado().get(SUPLENTE)).length, 0, 'al suplente no se le descuenta nada');
@@ -1303,6 +1304,7 @@ describe('el pago de las suplencias al generar el mes', () => {
       adicionales(suplente).map((r) => [r.unidad, r.valor_aplicado, r.monto]),
       [['monto_por_turno_guardia', 2000, 2000]]
     );
+    assert.equal(adicionales(suplente)[0].fecha, '2026-08-10', 'el pago por suplencia lleva la fecha del turno de guardia');
     assert.equal(suplente.cabecera.bruto, 8000, 'el turno se le paga con su valor de siempre');
     assert.equal(suplente.cabecera.neto, 10000);
     assert.equal(adicionales(loGuardado().get(TITULAR)).length, 0);
@@ -1328,7 +1330,8 @@ describe('el pago de las suplencias al generar el mes', () => {
     assert.equal(adicionales(suplente).length, 0);
     const deSuplencia = suplente.renglones.filter((r) => r.unidad === UNIDAD_SUPLENCIA_POR_HORA);
     assert.deepEqual(deSuplencia.map((r) => [r.valor_aplicado, r.monto]), [[1800, 14400]]);
-    assert.match(deSuplencia[0].descripcion, /8/);
+    // Un renglón por turno de guardia, con la fecha del turno al lado.
+    assert.equal(deSuplencia[0].fecha, '2026-08-10');
     assert.equal(suplente.cabecera.bruto, 14400);
     // La cabecera guarda el valor del Legajo, nunca el de la suplencia.
     assert.equal(suplente.cabecera.base_unidad, 'valor_hora');

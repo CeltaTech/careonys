@@ -64,6 +64,31 @@ describe('la liquidación de un Asistente por tramos', () => {
     expect(items.map((item) => item.orden)).toEqual([0, 1]);
   });
 
+  it('por hora, cada turno de guardia lleva su renglón con su fecha, y los renglones suman lo mismo', () => {
+    const acumulado = {
+      turnos_guardia: 3,
+      horas: 20,
+      horasExtra: 0,
+      detalle: [
+        { turno_guardia_id: 'g-1', fecha: '2026-08-03', minutos: 400 },
+        { turno_guardia_id: 'g-2', fecha: '2026-08-10', minutos: 400 },
+        { turno_guardia_id: 'g-3', fecha: '2026-08-17', minutos: 400 },
+      ],
+    };
+    const conDetalle = liquidar({ asistente: { ...ASISTENTE, unidad_medicion: 'hora', valor_hora: 1000 }, acumulado });
+    const base = conDetalle.items.filter((item) => item.unidad === 'base');
+    expect(base.map((item) => item.fecha)).toEqual(['2026-08-03', '2026-08-10', '2026-08-17']);
+    expect(base.reduce((suma, item) => suma + item.monto, 0)).toBe(conDetalle.liquidacion.bruto);
+    expect(conDetalle.liquidacion.bruto).toBe(20000);
+    expect(base[0].descripcion).toMatch(/ turno_guardia g-1$/);
+  });
+
+  it('por mes, la base va en un solo renglón con la fecha del cierre del período', () => {
+    const { items } = liquidar({ asistente: { ...ASISTENTE, unidad_medicion: 'mes', valor_mes: 300000 } });
+    const base = items.filter((item) => item.unidad === 'base');
+    expect(base.map((item) => item.fecha)).toEqual(['2026-08-31']);
+  });
+
   it('por semana, un cambio el día 16 de agosto prorratea los días de cada tramo', () => {
     const { liquidacion, items } = liquidar({
       tramos: [

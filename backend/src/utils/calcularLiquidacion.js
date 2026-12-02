@@ -171,24 +171,26 @@ export function calcularLiquidacion({ asistente, acumulado, tramos, conceptos, e
   const horas = redondear(total.horas ?? 0);
 
   // El renglón de la base va primero y no viene de ningún concepto. La descripción se escribe
-  // con datos y no con una frase: la etiqueta que lee la Coordinadora sale de `base_unidad`,
-  // que la pantalla traduce a los tres idiomas, mientras que esto es el detalle que permite
-  // volver a explicar el importe años después sin depender del idioma en que se generó.
-  // Con varios tramos va un renglón por tramo, con sus días al final; el tramo que no pagó nada
-  // no lleva renglón, salvo que ninguno haya pagado nada.
+  // con datos y no con una frase: la etiqueta que lee la Coordinadora la arma la pantalla en los
+  // tres idiomas, mientras que esto es el detalle que permite volver a explicar el importe años
+  // después sin depender del idioma en que se generó.
+  //
+  // UN RENGLÓN POR TURNO DE GUARDIA. Quien cobra por hora o por turno de guardia ve cada turno con
+  // su fecha y su importe. La suma de los renglones de un tramo da exactamente lo que paga el
+  // tramo: si el redondeo de cada turno deja un centavo de diferencia, lo absorbe el último.
+  // Quien cobra por semana o por mes ve un solo renglón por tramo, con la fecha del cierre.
+  // El tramo que no pagó nada no lleva renglón, salvo que ninguno haya pagado nada.
   const conPago = variosTramos ? pagos.filter((pago) => pago.cuantas > 0) : pagos;
   const renglonesDeLaBase = conPago.length > 0 ? conPago : [pagos[pagos.length - 1]];
-  const items = renglonesDeLaBase.map((pago) => ({
-    concepto_id: null,
-    descripcion:
-      `${pago.columna} ${pago.valor.toFixed(2)} × ${pago.cuantas.toFixed(2)} ${pago.unidad}` +
-      (variosTramos ? ` ${pago.tramo.desde} a ${pago.tramo.hasta}` : ''),
-    signo: 'suma',
-    unidad: 'base',
-    valor_aplicado: pago.valor,
-    monto: pago.monto,
-    orden: 0,
-  }));
+  const items = [];
+  const tramoDeCadaRenglon = [];
+  for (const pago of renglonesDeLaBase) {
+    const indiceDelTramo = pagos.indexOf(pago);
+    for (const renglon of renglonesDeUnPago(pago, variosTramos)) {
+      items.push(renglon);
+      tramoDeCadaRenglon.push(indiceDelTramo);
+    }
+  }
   const montoBase = redondear(pagos.reduce((suma, pago) => suma + pago.monto, 0));
   // La cabecera guarda un solo valor de la base: el del último tramo que pagó, que es el que
   // rige al cierre. El detalle de cada tramo queda en los renglones.
@@ -212,8 +214,10 @@ export function calcularLiquidacion({ asistente, acumulado, tramos, conceptos, e
     extras.push({ pago, horasExtra: horasExtraDelTramo, valor: valorHoraExtra, monto: redondear(horasExtraDelTramo * valorHoraExtra) });
   }
   for (const extra of extras) {
+    tramoDeCadaRenglon.push(pagos.indexOf(extra.pago));
     items.push({
       concepto_id: null,
+      fecha: extra.pago.tramo.hasta,
       descripcion:
         `valor_hora_extra ${extra.valor.toFixed(2)} × ${extra.horasExtra.toFixed(2)} h` +
         (variosTramos ? ` ${extra.pago.tramo.desde} a ${extra.pago.tramo.hasta}` : ''),
@@ -273,8 +277,10 @@ export function calcularLiquidacion({ asistente, acumulado, tramos, conceptos, e
     if (concepto.signo === 'resta') totalRestas += monto;
     else totalSumas += monto;
 
+    tramoDeCadaRenglon.push(null);
     items.push({
       concepto_id: concepto.id,
+      fecha: hasta,
       // El nombre se copia, no se busca: si mañana la Prestadora le cambia el nombre al
       // concepto, el mes de marzo tiene que seguir diciendo lo que decía en marzo.
       descripcion: concepto.nombre,
@@ -326,8 +332,63 @@ export function calcularLiquidacion({ asistente, acumulado, tramos, conceptos, e
       neto: redondear(bruto + totalSumas - totalRestas),
     },
     items,
+    // De qué tramo salió cada renglón, en el mismo orden que `items`: el número del tramo en
+    // `tramos`, o `null` para los conceptos. Va aparte y no adentro de cada renglón porque los
+    // renglones se guardan tal cual y la base no tiene dónde ponerlo.
+    tramoDeCadaRenglon,
     sinEscala,
   };
+}
+
+const UNIDADES_POR_TURNO = new Set([UNIDADES.HORA, UNIDADES.TURNO_GUARDIA]);
+
+/**
+ * Los renglones de la base de un tramo.
+ *
+ * Por hora o por turno de guardia, uno por cada turno de guardia del detalle, con su fecha. Por
+ * hora, el turno que no tiene ninguna hora pagada no lleva renglón. El último renglón se ajusta
+ * para que la suma dé exactamente el monto del tramo. Sin detalle, o por semana o por mes, un solo
+ * renglón con la fecha del cierre del tramo.
+ */
+function renglonesDeUnPago(pago, variosTramos) {
+  const cuandoDelTramo = variosTramos ? ` ${pago.tramo.desde} a ${pago.tramo.hasta}` : '';
+  const unSoloRenglon = () => [
+    {
+      concepto_id: null,
+      fecha: pago.tramo.hasta,
+      descripcion: `${pago.columna} ${pago.valor.toFixed(2)} × ${pago.cuantas.toFixed(2)} ${pago.unidad}${cuandoDelTramo}`,
+      signo: 'suma',
+      unidad: 'base',
+      valor_aplicado: pago.valor,
+      monto: pago.monto,
+      orden: 0,
+    },
+  ];
+  const detalle = Array.isArray(pago.delTramo?.detalle) ? pago.delTramo.detalle : [];
+  if (!UNIDADES_POR_TURNO.has(pago.unidad) || detalle.length === 0 || !(pago.monto > 0)) return unSoloRenglon();
+
+  const porHora = pago.unidad === UNIDADES.HORA;
+  const turnos = detalle
+    .map((turno) => {
+      const cuantas = porHora ? (turno.minutos ?? 0) / 60 : 1;
+      return { turno, cuantas, monto: redondear(cuantas * pago.valor) };
+    })
+    .filter((uno) => !porHora || uno.monto > 0);
+  if (turnos.length === 0) return unSoloRenglon();
+
+  const yaPuesto = redondear(turnos.slice(0, -1).reduce((suma, uno) => suma + uno.monto, 0));
+  turnos[turnos.length - 1].monto = redondear(pago.monto - yaPuesto);
+
+  return turnos.map(({ turno, cuantas, monto }) => ({
+    concepto_id: null,
+    fecha: turno.fecha ?? pago.tramo.hasta,
+    descripcion: `${pago.columna} ${pago.valor.toFixed(2)} × ${cuantas.toFixed(2)} ${pago.unidad} turno_guardia ${turno.turno_guardia_id ?? ''}`.trim(),
+    signo: 'suma',
+    unidad: 'base',
+    valor_aplicado: pago.valor,
+    monto,
+    orden: 0,
+  }));
 }
 
 /* ==========================================================================

@@ -485,7 +485,16 @@ export function tramosDeLasSuplencias(turnosDelPeriodo, conValorDeSuplencia, asi
       desde: periodo.desde,
       hasta: periodo.hasta,
       valores,
-      acumulado: { ...acumulado, minutos, minutosExtra: 0, horas: minutos / 60, horasExtra: 0 },
+      acumulado: {
+        ...acumulado,
+        minutos,
+        minutosExtra: 0,
+        horas: minutos / 60,
+        horasExtra: 0,
+        // Cada turno lleva también sus minutos de más, igual que el total: así el renglón de cada
+        // turno de guardia suma lo mismo que el tramo.
+        detalle: acumulado.detalle.map((renglon) => ({ ...renglon, minutos: renglon.minutos + renglon.minutos_extra, minutos_extra: 0 })),
+      },
     });
   }
   return tramos;
@@ -494,28 +503,27 @@ export function tramosDeLasSuplencias(turnosDelPeriodo, conValorDeSuplencia, asi
 /**
  * Les pone a los renglones de los turnos pagados con el valor de suplencia su unidad y su frase.
  *
- * La cuenta pone primero un renglón de la base por cada tramo que pagó algo, en el orden de los
- * tramos, y los de suplencia van delante: son los primeros. La cabecera guarda el valor de la base
- * del Legajo, nunca el de la suplencia.
+ * Los tramos de suplencia van delante en `tramos`, así que son los primeros `tramosDeSuplencia.length`.
+ * La cuenta dice de qué tramo salió cada renglón, y cada renglón de la base de uno de esos tramos
+ * —uno por turno de guardia— se rotula como suplencia. La cabecera guarda el valor de la base del
+ * Legajo, nunca el de la suplencia.
  */
 export function rotularLasSuplencias(calculada, tramosDeSuplencia, tramosReales, idioma, prestadoraId) {
-  const pagaron = tramosDeSuplencia.filter((tramo) =>
-    tramo.valores.unidad_medicion === UNIDADES.HORA ? tramo.acumulado.horas > 0 : tramo.acumulado.turnos_guardia > 0
-  );
-  if (pagaron.length === 0) return calculada;
-  const items = calculada.items.map((item) => ({ ...item }));
-  let cual = 0;
-  for (const item of items) {
-    if (cual >= pagaron.length) break;
-    if (item.unidad !== 'base') continue;
-    const tramo = pagaron[cual];
-    item.unidad = unidadDelRenglonDeSuplencia(tramo.valores);
-    item.descripcion =
-      tramo.valores.unidad_medicion === UNIDADES.HORA
-        ? frase('liquidacion.suplencias_por_hora', idioma, { horas: tramo.acumulado.horas.toLocaleString(idioma, { maximumFractionDigits: 2 }) }, prestadoraId)
-        : frase('liquidacion.suplencias_por_turno', idioma, { turnos: tramo.acumulado.turnos_guardia }, prestadoraId);
-    cual += 1;
-  }
+  if (tramosDeSuplencia.length === 0) return calculada;
+  const deCadaRenglon = calculada.tramoDeCadaRenglon ?? [];
+  const items = calculada.items.map((item, posicion) => {
+    const indice = deCadaRenglon[posicion];
+    if (item.unidad !== 'base' || indice === null || indice === undefined || indice >= tramosDeSuplencia.length) return { ...item };
+    const tramo = tramosDeSuplencia[indice];
+    return {
+      ...item,
+      unidad: unidadDelRenglonDeSuplencia(tramo.valores),
+      descripcion:
+        tramo.valores.unidad_medicion === UNIDADES.HORA
+          ? frase('liquidacion.suplencias_por_hora', idioma, {}, prestadoraId)
+          : frase('liquidacion.suplencias_por_turno', idioma, {}, prestadoraId),
+    };
+  });
   let liquidacion = calculada.liquidacion;
   if (!items.some((item) => item.unidad === 'base') && tramosReales.length > 0) {
     const ultimo = tramosReales[tramosReales.length - 1].valores;
@@ -841,6 +849,7 @@ panelLiquidacionesRouter.post('/generar', requiereRolPanel, requierePermiso(PERM
           }
           renglonesDeSuplencia.push({
             concepto_id: null,
+            fecha: g.fecha,
             descripcion: frase(caso.clave, idioma, { fecha }, prestadora.id),
             signo: caso.signo,
             ...importe,
@@ -905,7 +914,7 @@ panelLiquidacionesRouter.get('/:id', requiereRolPanel, requierePermiso(PERMISO_L
     .eq('id', req.params.id)
     .maybeSingle();
   if (error) return responderError(res, error);
-  if (!liquidacion) return res.status(404).json({ error: 'Liquidación no encontrada' });
+  if (!liquidacion) return res.status(404).json({ error: 'Resumen de pago no encontrado' });
 
   const { data: items, error: errorItems } = await db
     .from('liquidaciones_asistente_items')
@@ -948,7 +957,7 @@ panelLiquidacionesRouter.post('/:id/pagar', requiereRolPanel, requierePermiso(PE
     .eq('id', req.params.id)
     .maybeSingle();
   if (error) return responderError(res, error);
-  if (!liquidacion) return res.status(404).json({ error: 'Liquidación no encontrada' });
+  if (!liquidacion) return res.status(404).json({ error: 'Resumen de pago no encontrado' });
   if (liquidacion.estado === 'pagada') return res.status(400).json({ error: 'Esta liquidación ya figura pagada' });
 
   if (medioAnotado !== null) {
@@ -994,7 +1003,7 @@ panelLiquidacionesRouter.delete('/:id', requiereRolPanel, requierePermiso(PERMIS
     .eq('id', req.params.id)
     .maybeSingle();
   if (error) return responderError(res, error);
-  if (!liquidacion) return res.status(404).json({ error: 'Liquidación no encontrada' });
+  if (!liquidacion) return res.status(404).json({ error: 'Resumen de pago no encontrado' });
   // Una liquidación pagada es el registro de una plata que ya salió: borrarla sería borrar la
   // única explicación de ese pago.
   if (liquidacion.estado === 'pagada') {

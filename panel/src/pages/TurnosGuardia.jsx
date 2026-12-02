@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useFiltros } from '../hooks/useFiltros';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { Button } from '../components/ui/Button';
+import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
 import { Alert } from '../components/ui/Alert';
 import { NuevoTurnoGuardiaModal } from './turnos_guardia/NuevoTurnoGuardiaModal';
 import { PanelDelTurnoGuardia } from './turnos_guardia/PanelDelTurnoGuardia';
@@ -626,7 +627,6 @@ export function TurnosGuardia() {
                     <th>{tl.col_responsable}</th>
                     <th>{tl.col_asignacion}</th>
                     <th>{tl.col_estado}</th>
-                    <th>{tl.col_accion}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -634,7 +634,15 @@ export function TurnosGuardia() {
                     const lectura = lecturaDeTurnoGuardia(g, ctx);
                     const servicio = [g.servicio_etiqueta, g.paciente_nombre].filter(Boolean).join(' · ') || '—';
                     return (
-                      <tr key={g.id}>
+                      <tr
+                        key={g.id}
+                        {...propsDeFilaQueAbre(() =>
+                          // Si alguien espera en la puerta, tocar el renglón abre eso primero.
+                          pedidoPorTurnoGuardia.has(g.id)
+                            ? setSolicitudAbierta(pedidoPorTurnoGuardia.get(g.id))
+                            : abrirTurno(g),
+                        )}
+                      >
                         <td>
                           <input
                             type="checkbox"
@@ -654,18 +662,10 @@ export function TurnosGuardia() {
                               : tl.sin_asignar}
                         </td>
                         <td>
-                          <span className={claseBadgeTono(lectura.tono)}>{textoDelEstado(lectura.estado)}</span>
-                        </td>
-                        <td>
-                          {/* Un solo botón por fila. Si alguien espera en la puerta, eso va primero. */}
                           {pedidoPorTurnoGuardia.has(g.id) ? (
-                            <Button onClick={() => setSolicitudAbierta(pedidoPorTurnoGuardia.get(g.id))}>
-                              {tl.solicitud_de_ingreso}
-                            </Button>
+                            <span className={claseBadgeTono(TONO.ATENCION)}>{tl.solicitud_de_ingreso}</span>
                           ) : (
-                            <Button variant="secondary" onClick={() => abrirTurno(g)}>
-                              {tl.accion_abrir}
-                            </Button>
+                            <span className={claseBadgeTono(lectura.tono)}>{textoDelEstado(lectura.estado)}</span>
                           )}
                         </td>
                       </tr>

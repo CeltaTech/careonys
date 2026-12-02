@@ -10,6 +10,7 @@ import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { fechaVisible } from '../../lib/fechaVisible';
 import { avisar } from '../../lib/mensajeEmergente';
+import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import '../../styles/molde-paginas.css';
 import './configuracion.css';
 
@@ -226,21 +227,18 @@ function LasBases({ bases, alCambiar }) {
                 </td>
               </tr>
             ) : (
-              <tr key={base.id}>
+              <tr
+                key={base.id}
+                {...propsDelRenglonQueActua(
+                  editando !== null || borrando === base.id ? null : () => setEditando(base.id),
+                )}
+              >
                 <td><b>{base.nombre}</b></td>
                 <td>{base.numero_de_inscripcion || '—'}</td>
                 <td>{fechaVisible(base.inscripta_el, locale)}</td>
                 <td>{fechaVisible(base.ultima_modificacion_el, locale)}</td>
                 <td>
                   <div className="molde-acciones">
-                    <Button
-                      variant="secondary"
-                      onClick={() => setEditando(base.id)}
-                      disabled={editando !== null || borrando === base.id}
-                      aria-label={con(t.comun.campo_de_fila, { campo: t.comun.editar, nombre: base.nombre })}
-                    >
-                      {t.comun.editar}
-                    </Button>
                     <Button
                       variant="secondary"
                       onClick={() => borrar(base)}

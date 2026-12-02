@@ -27,6 +27,7 @@ import { LaTomoYo } from './LaTomoYo';
 import { TIPOS_DE_ALARMA } from '../../lib/alarmasTomadas';
 import { ORIGENES } from '../../lib/pacienteSolo';
 import { LoQuePasoEnLaCasa } from './LoQuePasoEnLaCasa';
+import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import '../../pages/seguimientoDeTurnosGuardia.css';
 import { FICHA_NOMBRE, conSusFichas } from '../../lib/fichaDelPaciente';
 import { AsignarTurnoGuardiaModal } from '../turnos_guardia/AsignarTurnoGuardiaModal';
@@ -144,7 +145,20 @@ export function TurnosGuardiaSinCubrirAbiertos() {
         mensajeVacio={t.continuidad.turnos_guardia_vacios_vacio}
       >
         {abiertos.map((i) => (
-          <div key={i.id} id={idDelRenglon(i.id)} className={claseDelRenglon('panel-fila-alerta seguimiento-fila', i.id, senalada)}>
+          <div
+            key={i.id}
+            id={idDelRenglon(i.id)}
+            {...propsDelRenglonQueActua(
+              tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, i.id) || tomas.trabajando === i.id
+                ? null
+                : () => {
+                    if (i.turno_guardia) setAsignando(i);
+                    else setCerrando(i);
+                    tomas.tomarAlActuar(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, i.id);
+                  },
+              claseDelRenglon('panel-fila-alerta seguimiento-fila', i.id, senalada),
+            )}
+          >
             <div>
               <b>
                 {i.turno_guardia ? `${i.turno_guardia.fecha} · ${i.turno_guardia.hora_inicio} – ${i.turno_guardia.hora_fin}` : '—'}
@@ -170,12 +184,10 @@ export function TurnosGuardiaSinCubrirAbiertos() {
               </span>
             </div>
             <div className="seguimiento-acciones">
-              {/* Asignarlo desde acá, con quien está libre primero. El turno sigue abierto hasta
-                  que el Asistente lo acepte, y ahí lo cierra el backend. */}
+              {/* Tocar el texto del renglón abre la asignación, con quien está libre primero. El
+                  turno sigue abierto hasta que el Asistente lo acepte, y ahí lo cierra el backend.
+                  Cerrarlo sin cubrir es la otra salida y conserva su botón. */}
               {i.turno_guardia && !tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, i.id) && (
-                <Button onClick={() => { setAsignando(i); tomas.tomarAlActuar(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, i.id); }} disabled={tomas.trabajando === i.id}>{t.documentos_asistente.asignar}</Button>
-              )}
-              {!tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, i.id) && (
                 <Button variant="secondary" onClick={() => { setCerrando(i); tomas.tomarAlActuar(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, i.id); }} disabled={tomas.trabajando === i.id}>{t.continuidad.turnos_guardia_vacios_cerrar}</Button>
               )}
               {/* Asignarlo o cerrarlo toma la alarma: mientras tanto el recordatorio no le llega a

@@ -13,6 +13,7 @@ import { mensajeDeError } from '../../lib/errores';
 import { avisar } from '../../lib/mensajeEmergente';
 import { esMotivoDeFabrica, nombreMotivo } from '../../lib/motivoDeCierre';
 import { con } from '../../lib/textos';
+import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { ElCalculoDeCandidatos } from './ElCalculoDeCandidatos';
@@ -205,24 +206,13 @@ function TabServicios() {
             </thead>
             <tbody>
               {niveles.map((n) => (
-                <tr key={n.id}>
+                <tr key={n.id} {...propsDelRenglonQueActua(actualizandoId === n.id ? null : () => setNivelEditando(n))}>
                   <td>{n.nivel}</td>
                   <td>{n.minutos_demora ?? '—'}</td>
                   <td>{(n.orden_prioridad || []).map((r) => t.configuracion[`escalada_rol_${r}`]).join(' → ') || '—'}</td>
                   <td>{n.plantilla_mensaje}</td>
                   <td>
-                    {/* Cada botón dice a qué nivel se refiere: fuera del renglón, «Editar» solo
-                        no dice nada, y esta tabla se lee con lector de pantalla igual que las
-                        demás del Panel. */}
                     <div className="config-acciones-en-fila">
-                      <Button
-                        variant="secondary"
-                        onClick={() => setNivelEditando(n)}
-                        disabled={actualizandoId === n.id}
-                        aria-label={con(t.configuracion.escalada_editar_nivel_numero, { nivel: n.nivel })}
-                      >
-                        {t.comun.editar}
-                      </Button>
                       <Button variant="secondary" onClick={() => borrar(n)} disabled={actualizandoId === n.id}>{t.comun.borrar}</Button>
                     </div>
                   </td>

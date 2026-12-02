@@ -10,6 +10,7 @@ import { diaDelMomento, horaDelMomento } from '../../lib/horarios';
 import { textoDePacientes } from '../../lib/pacientesDeTurnoGuardia';
 import { mensajeDeError } from '../../lib/errores';
 import { cargarAlarmasDePresenciaAbiertas } from '../../lib/alarmasDePresencia';
+import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import '../../pages/seguimientoDeTurnosGuardia.css';
 
 /* LAS ALARMAS DE PRESENCIA ABIERTAS
@@ -62,7 +63,16 @@ export function AlarmasDePresencia() {
         mensajeVacio={tp.vacio}
       >
         {filas.map((f) => (
-          <div key={f.id} id={idDelRenglon(f.id)} className={claseDelRenglon('panel-fila-alerta seguimiento-fila', f.id, senalada)}>
+          <div
+            key={f.id}
+            id={idDelRenglon(f.id)}
+            {...propsDelRenglonQueActua(
+              tomas.tomaDe(TIPOS_DE_ALARMA.ALARMA_DE_PRESENCIA, f.id) || tomas.trabajando === f.id
+                ? null
+                : () => tomas.tomarAlActuar(TIPOS_DE_ALARMA.ALARMA_DE_PRESENCIA, f.id),
+              claseDelRenglon('panel-fila-alerta seguimiento-fila', f.id, senalada),
+            )}
+          >
             <div>
               <b>
                 {f.turno_guardia ? `${f.turno_guardia.fecha} · ${f.turno_guardia.hora_inicio} – ${f.turno_guardia.hora_fin}` : '—'}
@@ -79,7 +89,7 @@ export function AlarmasDePresencia() {
               </span>
             </div>
             <div className="seguimiento-acciones">
-              <LaTomoYo tipo={TIPOS_DE_ALARMA.ALARMA_DE_PRESENCIA} referenciaId={f.id} {...tomas} conBoton />
+              <LaTomoYo tipo={TIPOS_DE_ALARMA.ALARMA_DE_PRESENCIA} referenciaId={f.id} {...tomas} />
             </div>
           </div>
         ))}

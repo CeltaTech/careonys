@@ -3,7 +3,7 @@ import { useLocale } from '../i18n/LocaleContext';
 import { llamarApiCobros } from '../lib/apiCobros';
 import { formatearImporte } from '../lib/dinero';
 import { mensajeDeError } from '../lib/errores';
-import { Button } from '../components/ui/Button';
+import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
 import { Alert } from '../components/ui/Alert';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { fechaVisible } from '../lib/fechaVisible';
@@ -70,23 +70,17 @@ export function AvisosBajaConDeuda() {
               <th>{a.col_responsable_de_pagos}</th>
               <th>{a.col_contratante}</th>
               <th>{t.facturacion.col_aviso_fecha}</th>
-              <th></th>
             </tr>
           </thead>
           <tbody>
             {avisos.map((aviso) => (
-              <tr key={aviso.id}>
+              <tr key={aviso.id} {...(marcandoId !== aviso.id ? propsDeFilaQueAbre(() => marcarVisto(aviso)) : {})}>
                 <td>{aviso.servicio_etiqueta || '—'}</td>
                 <td>{formatearImporte(aviso.importe, aviso.moneda, locale)}</td>
                 <td>{aviso.dias_de_atraso ?? '—'}</td>
                 <td>{(aviso.responsables_de_pagos_nombres ?? []).join(', ') || '—'}</td>
                 <td>{aviso.contratante_nombre || '—'}</td>
                 <td>{fechaVisible(aviso.created_at, locale)}</td>
-                <td>
-                  <Button variant="secondary" onClick={() => marcarVisto(aviso)} disabled={marcandoId === aviso.id}>
-                    {a.marcar_visto}
-                  </Button>
-                </td>
               </tr>
             ))}
           </tbody>

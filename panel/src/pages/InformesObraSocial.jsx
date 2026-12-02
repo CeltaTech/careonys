@@ -15,6 +15,7 @@ import { mensajeDeError, errorDeLaRespuesta } from '../lib/errores';
 import { hoyISO } from '../lib/horarios';
 import { fechaVisible } from '../lib/fechaVisible';
 import { avisar } from '../lib/mensajeEmergente';
+import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
 import { useModalAccesible } from '../hooks/useModalAccesible';
 import '../styles/molde-paginas.css';
 import './informesObraSocial.css';
@@ -406,7 +407,7 @@ export function InformesObraSocial() {
               </thead>
               <tbody>
                 {historial.map((informe) => (
-                  <tr key={informe.id}>
+                  <tr key={informe.id} {...propsDeFilaQueAbre(() => handleAbrirInforme(informe.id))}>
                     <td>
                       <b>{t.informesObraSocial[`tipo_${informe.tipo}`]}</b>
                     </td>
@@ -418,7 +419,6 @@ export function InformesObraSocial() {
                     </td>
                     <td>
                       <div className="informes-os-acciones">
-                        <Button variant="secondary" onClick={() => handleAbrirInforme(informe.id)}>{t.informesObraSocial.imprimir}</Button>
                         {informe.estado === 'validado' && cargado && puede('validar_informe_obra_social') && (
                           <Button variant="secondary" onClick={() => setInformeAAnular(informe)} disabled={anulandoId === informe.id}>
                             {anulandoId === informe.id ? t.comun.guardando : t.informesObraSocial.anular}

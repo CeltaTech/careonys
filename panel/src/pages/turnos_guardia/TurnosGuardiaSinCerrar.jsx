@@ -4,7 +4,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { supabase } from '../../lib/supabaseClient';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { CerrarTurnoGuardiaModal } from '../../components/turnos_guardia/CerrarTurnoGuardiaModal';
-import { Button } from '../../components/ui/Button';
+import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import { ESTADO_EN_CURSO, turnosGuardiaSinCerrar } from '../../lib/turnoGuardiaSinCerrar';
 import { diasDeEspera, hoyISO } from '../../lib/horarios';
 import { cargarPacientesDeTurnosGuardia, conPacientes, textoDePacientes } from '../../lib/pacientesDeTurnoGuardia';
@@ -111,8 +111,8 @@ export function TurnosGuardiaSinCerrar({ onCerrada }) {
     }
   }, [hash, estadoCarga]);
 
-  // Un solo botón por renglón: abre la ventana de cierre y, si nadie la tenía, toma la alarma a
-  // nombre de quien apretó, así los demás dejan de recibir el aviso mientras la cierra.
+  // Tocar el renglón abre la ventana de cierre y, si nadie la tenía, toma la alarma a
+  // nombre de quien lo tocó, así los demás dejan de recibir el aviso mientras la cierra.
   async function abrirElCierre(g) {
     setErrorDeLaToma(null);
     setACerrar(g);
@@ -154,12 +154,20 @@ export function TurnosGuardiaSinCerrar({ onCerrada }) {
                 <th>{t.turnos_guardia_sin_cerrar.col_asistente}</th>
                 <th>{t.turnos_guardia_sin_cerrar.col_paciente}</th>
                 <th>{t.turnos_guardia_sin_cerrar.col_espera}</th>
-                <th>{t.turnos_guardia_sin_cerrar.col_accion}</th>
+                <th aria-hidden="true" />
               </tr>
             </thead>
             <tbody>
               {filas.map((g) => (
-                <tr key={g.id}>
+                <tr
+                  key={g.id}
+                  {...propsDelRenglonQueActua(
+                    tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CERRAR, g.id) || tomas.trabajando === g.id
+                      ? null
+                      : () => abrirElCierre(g),
+                    '',
+                  )}
+                >
                   <td>{g.fecha}</td>
                   <td>{horaCorta(g.hora_inicio)} – {horaCorta(g.hora_fin)}</td>
                   <td>{g.asistente_nombre}</td>
@@ -172,11 +180,6 @@ export function TurnosGuardiaSinCerrar({ onCerrada }) {
                     </span>
                   </td>
                   <td>
-                    {!tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CERRAR, g.id) && (
-                      <Button onClick={() => abrirElCierre(g)} disabled={tomas.trabajando === g.id}>
-                        {t.turnos_guardia_sin_cerrar.cerrar}
-                      </Button>
-                    )}
                     {/* Tomada, el renglón dice quién la atiende y cuánto falta para que vuelva. */}
                     {tomas.tomaDe(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CERRAR, g.id) && (
                       <LaTomoYo

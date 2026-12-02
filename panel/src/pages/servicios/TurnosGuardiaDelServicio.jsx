@@ -7,6 +7,7 @@ import { claseBadge } from '../../lib/tonos';
 import { con } from '../../lib/textos';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
+import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import { AsignarTurnoGuardiaModal } from '../../components/turnos_guardia/AsignarTurnoGuardiaModal';
 import { NuevoTurnoGuardiaModal } from '../turnos_guardia/NuevoTurnoGuardiaModal';
 import { AsignarConDocumentosModal } from '../turnos_guardia/AsignarConDocumentosModal';
@@ -110,7 +111,13 @@ export function TurnosGuardiaDelServicio({
               </thead>
               <tbody>
                 {visibles.map((g) => (
-                  <tr key={g.id}>
+                  <tr
+                    key={g.id}
+                    {...propsDelRenglonQueActua(
+                      !g.asistente_id && esperaAsistente(g) && vigente ? () => setAsignando(g) : null,
+                      '',
+                    )}
+                  >
                     <td>{fechaVisible(g.fecha, locale)}</td>
                     <td>{g.hora_inicio?.slice(0, 5)} – {g.hora_fin?.slice(0, 5)}</td>
                     <td>{nombresPaciente[g.paciente_id] || '—'}</td>
@@ -118,14 +125,7 @@ export function TurnosGuardiaDelServicio({
                       {g.asistente_id ? (
                         nombresAsistente[g.asistente_id] || '—'
                       ) : esperaAsistente(g) ? (
-                        <>
-                          {d.sin_cubrir}{' '}
-                          {vigente && (
-                            <Button variant="secondary" onClick={() => setAsignando(g)}>
-                              {t.documentos_asistente.asignar}
-                            </Button>
-                          )}
-                        </>
+                        d.sin_cubrir
                       ) : (
                         '—'
                       )}

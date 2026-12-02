@@ -25,3 +25,12 @@ export function propsDeFilaQueAbre(abrir) {
     },
   };
 }
+
+// El renglón de una alarma: tocar su texto hace la tarea, sin un botón aparte. Se suma a la clase
+// que el renglón ya tenía. Sin tarea —otra persona la está atendiendo, o quien mira no puede—, el
+// renglón queda como texto y no responde al clic.
+export function propsDelRenglonQueActua(actuar, claseBase) {
+  if (!actuar) return { className: claseBase };
+  const fila = propsDeFilaQueAbre(actuar);
+  return { ...fila, className: `${claseBase} ${fila.className}` };
+}

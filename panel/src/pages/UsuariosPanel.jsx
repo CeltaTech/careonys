@@ -19,7 +19,7 @@ import { nombreDeLaAccion, queCambio } from '../lib/registroDeActividad';
 import { AusenciasDelCoordinador } from './AusenciasDelCoordinador';
 import { TurnosGuardiaQueTraban } from '../components/cuenta/TurnosGuardiaQueTraban';
 import '../styles/molde-paginas.css';
-import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
+import { propsDeFilaQueAbre, propsDelRenglonQueActua } from '../lib/filaQueAbre';
 import { fechaYHoraDelMomento } from '../lib/horarios';
 import { claseDelEstado } from './auditoria/estadoConPunto';
 import './administracion.css';
@@ -118,12 +118,11 @@ function CuentasActivas({ filtro }) {
                 <th>{t.usuarios_panel.col_telefono}</th>
                 <th>{t.configuracion.lugares_alcance_titulo}</th>
                 <th>{t.usuarios_panel.col_estado}</th>
-                <th></th>
               </tr>
             </thead>
             <tbody>
               {usuarios.map((u) => (
-                <tr key={u.id}>
+                <tr key={u.id} {...propsDelRenglonQueActua(puedeEditar(u) ? () => setEditando(u) : null)}>
                   <td>
                     <b>{u.nombre}</b>
                     {u.nombre_de_usuario && <span className="adm-segunda-linea">{u.nombre_de_usuario}</span>}
@@ -134,11 +133,6 @@ function CuentasActivas({ filtro }) {
                       no le dice nada: es la coordinación la que se acota. */}
                   <td>{u.rol === 'coordinador' ? (u.lugares === 1 ? t.configuracion.lugares_elegidos_uno : con(t.configuracion.lugares_elegidos, { cantidad: u.lugares ?? 0 })) : '—'}</td>
                   <td><span className={claseDelEstado('exito')}>{t.usuarios_panel.estado_activa}</span></td>
-                  <td className="adm-accion">
-                    {puedeEditar(u) && (
-                      <Button variant="secondary" onClick={() => setEditando(u)}>{t.comun.editar}</Button>
-                    )}
-                  </td>
                 </tr>
               ))}
             </tbody>

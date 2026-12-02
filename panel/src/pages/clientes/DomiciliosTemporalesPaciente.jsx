@@ -9,6 +9,7 @@ import { fechaVisible } from '../../lib/fechaVisible';
 import { conMotivoDeDomicilioTemporal } from '../../lib/domiciliosTemporales';
 import { TONO, claseBadgeTono } from '../../lib/tonos';
 import { Button } from '../../components/ui/Button';
+import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { mensajeDeError } from '../../lib/errores';
@@ -496,7 +497,14 @@ export function DomiciliosTemporalesPaciente({ paciente, puedeEditar, onClose })
                   <tbody>
                     {periodos.map((p) => (
                       <Fragment key={p.id}>
-                        <tr>
+                        <tr
+                          {...propsDelRenglonQueActua(
+                            puedeEditar && !(filaEnCurso === p.id || guardando || editandoId === p.id)
+                              ? () => abrirEditar(p)
+                              : null,
+                            '',
+                          )}
+                        >
                           <td>{fechaVisible(p.fecha_inicio, locale)}</td>
                           <td>{p.fecha_fin ? fechaVisible(p.fecha_fin, locale) : t.domicilios_temporales.sin_fecha_fin}</td>
                           <td>
@@ -511,22 +519,13 @@ export function DomiciliosTemporalesPaciente({ paciente, puedeEditar, onClose })
                           <td>{p.motivo}</td>
                           <td>
                             {puedeEditar && (
-                              <>
-                                <Button
-                                  variant="secondary"
-                                  onClick={() => abrirEditar(p)}
-                                  disabled={filaEnCurso === p.id || guardando || editandoId === p.id}
-                                >
-                                  {t.comun.editar}
-                                </Button>{' '}
-                                <Button
-                                  variant="secondary"
-                                  onClick={() => abrirTerminar(p)}
-                                  disabled={filaEnCurso === p.id || terminandoId === p.id}
-                                >
-                                  {t.domicilios_temporales.terminar}
-                                </Button>
-                              </>
+                              <Button
+                                variant="secondary"
+                                onClick={() => abrirTerminar(p)}
+                                disabled={filaEnCurso === p.id || terminandoId === p.id}
+                              >
+                                {t.domicilios_temporales.terminar}
+                              </Button>
                             )}
                           </td>
                         </tr>

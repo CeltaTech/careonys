@@ -99,7 +99,7 @@ describe('La página de decisiones vetadas del Coordinador', () => {
     expect(html).toContain('href="/servicios/s-1"');
     expect(html).toContain(T['es-AR'].decisiones.clase_asignacion);
     expect(html).toContain('El horario es el pactado');
-    expect(html).toContain(T['es-AR'].decisiones.marcar_visto);
+    expect(html).toContain('listado-fila-abre');
   });
 
   it('sin decisiones vetadas, dice que no hay', () => {

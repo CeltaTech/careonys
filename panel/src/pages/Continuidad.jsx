@@ -7,6 +7,7 @@ import { useConfirmarDestructivo } from '../context/ConfirmacionContext';
 import { supabase } from '../lib/supabaseClient';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { Button } from '../components/ui/Button';
+import { propsDelRenglonQueActua } from '../lib/filaQueAbre';
 import { FormField } from '../components/ui/FormField';
 import { ElegirAsistente } from '../components/turnos_guardia/ElegirAsistente';
 import { Alert } from '../components/ui/Alert';
@@ -299,6 +300,7 @@ export function Continuidad({ incrustada = false }) {
 
   async function resolverAlerta(alerta) {
     if (!(await confirmarDestructivo(t.continuidad.confirmar_resolver_alerta))) return;
+    if (await tomas.tomarAlActuar(TIPOS_DE_ALARMA.ALERTA_TEMPRANA, alerta.id)) return;
     setActualizandoId(alerta.id);
     try {
       const { error: errorUpdate } = await supabase
@@ -374,7 +376,15 @@ export function Continuidad({ incrustada = false }) {
       >
         {incidentes.map((i) => (
           <Fragment key={i.id}>
-          <div id={idDelRenglon(i.id)} className={claseDelRenglon('panel-fila-alerta seguimiento-fila', i.id, senalada)}>
+          <div
+            id={idDelRenglon(i.id)}
+            {...propsDelRenglonQueActua(
+              i.turno_guardia && puedeResolverAlTomar(i, usuario, serviciosQueCoordino, tomas) && actualizandoId !== i.id && tomas.trabajando !== i.id
+                ? () => abrirLaResolucion(i)
+                : null,
+              claseDelRenglon('panel-fila-alerta seguimiento-fila', i.id, senalada),
+            )}
+          >
             <div>
               <b>{i.paciente_nombre}</b>
               <span className="panel-mini">
@@ -390,13 +400,6 @@ export function Continuidad({ incrustada = false }) {
               <span className="panel-mini">{haceCuanto(i.iniciado_at, t)}</span>
             </div>
             <div className="seguimiento-acciones">
-              {/* Resolver toma la alarma si nadie la tenía: así los demás dejan de recibir el
-                  aviso, y quien no coordina ese Servicio recibe con la toma la mano para resolverlo. */}
-              {i.turno_guardia && puedeResolverAlTomar(i, usuario, serviciosQueCoordino, tomas) && (
-                <Button onClick={() => abrirLaResolucion(i)} disabled={actualizandoId === i.id || tomas.trabajando === i.id}>
-                  {t.continuidad.resolver}
-                </Button>
-              )}
               <LaTomoYo tipo={TIPOS_DE_ALARMA.INCIDENTE_RELEVO} referenciaId={i.id} {...tomas} />
             </div>
           </div>
@@ -423,7 +426,15 @@ export function Continuidad({ incrustada = false }) {
         mensajeVacio={t.continuidad.alertas_tempranas_vacio}
       >
         {alertas.map((a) => (
-          <div key={a.id} className="panel-fila-alerta seguimiento-fila">
+          <div
+            key={a.id}
+            {...propsDelRenglonQueActua(
+              !tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.ALERTA_TEMPRANA, a.id) && actualizandoId !== a.id
+                ? () => resolverAlerta(a)
+                : null,
+              'panel-fila-alerta seguimiento-fila',
+            )}
+          >
             <div>
               <b>{a.fecha} · {a.horario}</b>
               <span className="panel-mini">{t.continuidad.col_paciente}: {a.paciente_nombre}</span>
@@ -456,11 +467,6 @@ export function Continuidad({ incrustada = false }) {
               {a.motivo && <span className="panel-mini">{t.continuidad.col_motivo}: {t.continuidad[`motivo_demora_${a.motivo}`] || a.motivo}</span>}
             </div>
             <div className="seguimiento-acciones">
-              {!tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.ALERTA_TEMPRANA, a.id) && (
-                <Button onClick={() => resolverAlerta(a)} disabled={actualizandoId === a.id}>
-                  {t.continuidad.resolver_alerta}
-                </Button>
-              )}
               <LaTomoYo tipo={TIPOS_DE_ALARMA.ALERTA_TEMPRANA} referenciaId={a.id} {...tomas} />
             </div>
           </div>
@@ -480,18 +486,16 @@ export function Continuidad({ incrustada = false }) {
         mensajeVacio={t.continuidad.notificaciones_cierre_vacio}
       >
         {notificacionesCierre.map((n) => (
-          <div key={n.id} className="panel-fila-alerta seguimiento-fila">
+          <div
+            key={n.id}
+            {...propsDelRenglonQueActua(actualizandoId !== n.id ? () => marcarVistaNotificacion(n) : null, 'panel-fila-alerta seguimiento-fila')}
+          >
             <div>
               <b>{t.continuidad.col_paciente}: {n.paciente_nombre}</b>
               <span className="panel-mini">{t.continuidad.col_ausente}: {n.asistente_nombre}</span>
               <span className="panel-mini">{t.continuidad.notificaciones_cierre_cerrado_por}: {n.cerrado_por_nombre}</span>
               <span className="panel-mini">{t.continuidad.col_motivo}: {nombreMotivoGuardado(n.motivo, t)}</span>
               {n.motivo_detalle && <p className="seguimiento-texto">{n.motivo_detalle}</p>}
-            </div>
-            <div className="seguimiento-acciones">
-              <Button onClick={() => marcarVistaNotificacion(n)} disabled={actualizandoId === n.id}>
-                {t.continuidad.notificaciones_cierre_marcar_visto}
-              </Button>
             </div>
           </div>
         ))}
@@ -523,7 +527,10 @@ export function Continuidad({ incrustada = false }) {
         mensajeVacio={t.continuidad.excepciones_vacio}
       >
         {excepciones.map((e) => (
-          <div key={e.id} className="panel-fila-alerta seguimiento-fila">
+          <div
+            key={e.id}
+            {...propsDelRenglonQueActua(actualizandoId !== e.id ? () => cerrarExcepcion(e) : null, 'panel-fila-alerta seguimiento-fila')}
+          >
             <div>
               <b>{t.continuidad.col_paciente}: {e.paciente_nombre}</b>
               <span className="panel-mini">{t.continuidad.excepciones_col_quien_se_quedo}: {e.quien_se_quedo_nombre || '—'}</span>
@@ -545,11 +552,6 @@ export function Continuidad({ incrustada = false }) {
                     : con(t.continuidad.excepciones_abierta_dias, { n: e.dias_abierta })}
               </div>
               {e.motivo && <span className="panel-mini">{t.continuidad.col_motivo}: {e.motivo}</span>}
-            </div>
-            <div className="seguimiento-acciones">
-              <Button onClick={() => cerrarExcepcion(e)} disabled={actualizandoId === e.id}>
-                {t.continuidad.excepciones_cerrar}
-              </Button>
             </div>
           </div>
         ))}

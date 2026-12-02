@@ -8,6 +8,7 @@ import { avisar } from '../../lib/mensajeEmergente';
 import { hoyISO } from '../../lib/horarios';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
+import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import { FormField } from '../../components/ui/FormField';
 import { SelectorDePersona } from '../../components/personas/SelectorDePersona';
 import { TIPOS_DE_PAGADOR, TIPOS_DE_PAGADOR_POSIBLES } from '../../lib/facturacionDeClientes';
@@ -172,7 +173,18 @@ export function ResponsablesDePagosDelServicio({ servicioId, puedeEditar, alCamb
   function filaDe(responsable, editable) {
     const editaEste = editable && editandoHasta?.id === responsable.id;
     return (
-      <tr key={responsable.id}>
+      <tr
+        key={responsable.id}
+        {...propsDelRenglonQueActua(
+          editable && !editaEste && !trabajando
+            ? () => {
+                setEditandoHasta({ id: responsable.id, valor: responsable.vigente_hasta ?? '' });
+                setHastaMal(false);
+              }
+            : null,
+          '',
+        )}
+      >
         <td><b>{nombres[responsable.pagador_persona_id] ?? '—'}</b></td>
         <td>{tipoDe(responsable.pagador_tipo)}</td>
         <td>{fecha(responsable.vigente_desde, locale)}</td>
@@ -211,21 +223,9 @@ export function ResponsablesDePagosDelServicio({ servicioId, puedeEditar, alCamb
                 </Button>
               </>
             ) : (
-              <>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setEditandoHasta({ id: responsable.id, valor: responsable.vigente_hasta ?? '' });
-                    setHastaMal(false);
-                  }}
-                  disabled={trabajando}
-                >
-                  {textos.cambiar_hasta}
-                </Button>{' '}
-                <Button variant="secondary" onClick={() => cambiarMarca(responsable)} disabled={trabajando}>
-                  {responsable.factura_al_responsable ? textos.dejar_de_facturarle : textos.facturarle}
-                </Button>
-              </>
+              <Button variant="secondary" onClick={() => cambiarMarca(responsable)} disabled={trabajando}>
+                {responsable.factura_al_responsable ? textos.dejar_de_facturarle : textos.facturarle}
+              </Button>
             )}
           </td>
         )}

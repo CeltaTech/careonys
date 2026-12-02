@@ -32,7 +32,7 @@ import { FormField } from '../components/ui/FormField';
 import { useModalAccesible } from '../hooks/useModalAccesible';
 import '../styles/molde-paginas.css';
 import './tarjetas.css';
-import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
+import { propsDeFilaQueAbre, propsDelRenglonQueActua } from '../lib/filaQueAbre';
 import { DetalleDeHoras } from '../components/DetalleDeHoras';
 import { formatearHoras } from '../lib/formatoDeHoras';
 
@@ -796,7 +796,7 @@ function ConceptosTab() {
           </thead>
           <tbody>
             {conceptos.map((c) => (
-              <tr key={c.id}>
+              <tr key={c.id} {...propsDelRenglonQueActua(ocupadoId === c.id ? null : () => setEditando(c))}>
                 <td>
                   <b>{c.nombre}</b>
                 </td>
@@ -813,9 +813,6 @@ function ConceptosTab() {
                   </span>
                 </td>
                 <td>
-                  <Button variant="secondary" onClick={() => setEditando(c)} disabled={ocupadoId === c.id}>
-                    {t.comun.editar}
-                  </Button>{' '}
                   <Button variant="secondary" onClick={() => alternarActivo(c)} disabled={ocupadoId === c.id}>
                     {c.activo ? t.pagos_asistentes.dar_de_baja : t.pagos_asistentes.reactivar}
                   </Button>

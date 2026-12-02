@@ -18,6 +18,7 @@ import {
 } from '../../lib/tiposAsistente';
 import { TareaConDetalle } from '../../components/ui/TareaConDetalle';
 import { mensajeDeError } from '../../lib/errores';
+import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { useAuth } from '../../context/AuthContext';
@@ -361,7 +362,10 @@ function EspecialidadesDelTipo({ tipo, prestadoraId, onCambio }) {
                 onCancelar={() => setEditandoId(null)}
               />
             ) : (
-              <div key={especialidad.id} className="panel-fila-alerta">
+              <div
+                key={especialidad.id}
+                {...propsDelRenglonQueActua(ocupado ? null : () => setEditandoId(especialidad.id), 'panel-fila-alerta')}
+              >
                 <div>
                   <b>{especialidad.nombre}</b>
                   {especialidad.tipo_matricula && (
@@ -371,9 +375,6 @@ function EspecialidadesDelTipo({ tipo, prestadoraId, onCambio }) {
                   )}
                 </div>
                 <div className="panel-fila-acciones">
-                  <Button variant="secondary" onClick={() => setEditandoId(especialidad.id)} disabled={ocupado}>
-                    {t.comun.editar}
-                  </Button>
                   <Button variant="secondary" onClick={() => borrar(especialidad)} disabled={ocupado}>
                     {t.comun.borrar}
                   </Button>
@@ -644,7 +645,13 @@ export function ListaDeClase({ clase, tareas, tipo, prestadoraId, especialidades
               onCancelar={() => setEditandoId(null)}
             />
           ) : (
-            <div key={tarea.id} className="panel-fila-alerta">
+            <div
+              key={tarea.id}
+              {...propsDelRenglonQueActua(
+                !tarea.prestadora_id || ocupado ? null : () => setEditandoId(tarea.id),
+                'panel-fila-alerta',
+              )}
+            >
               <TareaConDetalle tarea={tarea} t={t} />
               {clasePideEspecialidad(clase) && (
                 <FormField
@@ -670,9 +677,6 @@ export function ListaDeClase({ clase, tareas, tipo, prestadoraId, especialidades
                 <Candado etiqueta={t.configuracion.candado} />
               ) : (
                 <div className="panel-fila-acciones">
-                  <Button variant="secondary" onClick={() => setEditandoId(tarea.id)} disabled={ocupado}>
-                    {t.comun.editar}
-                  </Button>
                   <Button variant="secondary" onClick={() => borrar(tarea)} disabled={ocupado}>
                     {t.comun.borrar}
                   </Button>

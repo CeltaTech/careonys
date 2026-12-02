@@ -5,6 +5,7 @@ import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
+import { propsDeFilaQueAbre } from '../../lib/filaQueAbre';
 import { useConfirmarDestructivo } from '../../context/ConfirmacionContext';
 import {
   cargarUnTelefono,
@@ -136,7 +137,15 @@ export function TelefonosDeLaPersona({ personaId, puedeEditar }) {
       >
         <ul className="panel-telefonos-lista">
           {filas.map((fila) => (
-            <li key={fila.id}>
+            <li
+              key={fila.id}
+              {...(puedeEditar && corrigiendo !== fila.id && operando === null
+                ? propsDeFilaQueAbre(() => {
+                    setCorrigiendo(fila.id);
+                    setTextoCorregido(fila.telefono);
+                  })
+                : {})}
+            >
               {corrigiendo === fila.id ? (
                 <form onSubmit={guardarCorreccion}>
                   <FormField
@@ -168,16 +177,6 @@ export function TelefonosDeLaPersona({ personaId, puedeEditar }) {
                   )}
                   {puedeEditar && (
                     <>
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          setCorrigiendo(fila.id);
-                          setTextoCorregido(fila.telefono);
-                        }}
-                        disabled={operando !== null}
-                      >
-                        {t.comun.editar}
-                      </Button>
                       {fila.fuera_de_uso_at ? (
                         <Button
                           variant="secondary"

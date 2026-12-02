@@ -22,6 +22,7 @@ import {
 import { useMonedaActual } from '../../hooks/useMonedaActual';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
+import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import { FormField } from '../../components/ui/FormField';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import '../../styles/molde-paginas.css';
@@ -169,22 +170,16 @@ export function ValoresAcordadosDelServicio({ servicio }) {
                 <th>{v.col_unidad}</th>
                 <th>{v.col_moneda}</th>
                 <th>{v.col_rige_desde}</th>
-                <th />
               </tr>
             </thead>
             <tbody>
               {renglones.map((r) => (
-                <tr key={r.asistente_id}>
+                <tr key={r.asistente_id} {...propsDelRenglonQueActua(guardando ? null : () => abrir(r.asistente_id), '')}>
                   <td>{r.nombre}</td>
                   <td>{r.vigente ? formatearImporte(r.vigente.valor, r.vigente.moneda, locale) : v.sin_valor}</td>
                   <td>{r.vigente ? t.asistentes[`unidad_${r.vigente.unidad_medicion}`] ?? r.vigente.unidad_medicion : '—'}</td>
                   <td>{r.vigente?.moneda ?? '—'}</td>
                   <td>{r.vigente ? fechaVisible(r.vigente.rige_desde, locale) : '—'}</td>
-                  <td>
-                    <Button variant="secondary" onClick={() => abrir(r.asistente_id)} disabled={guardando}>
-                      {v.nuevo_valor}
-                    </Button>
-                  </td>
                 </tr>
               ))}
             </tbody>

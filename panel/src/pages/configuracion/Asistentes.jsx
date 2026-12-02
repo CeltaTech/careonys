@@ -16,6 +16,7 @@ import { useTiposAsistente } from '../../hooks/useTiposAsistente';
 import { nombreTipo } from '../../lib/tiposAsistente';
 import { supabase } from '../../lib/supabaseClient';
 import { con } from '../../lib/textos';
+import { propsDeFilaQueAbre } from '../../lib/filaQueAbre';
 import '../../styles/molde-paginas.css';
 
 /* Cómo es el Padrón: qué tipos de Asistente existen —con sus tareas—, qué documentos
@@ -125,12 +126,11 @@ function TabDocumentos() {
                 <th>{tc.documentos_tipos_col_nombre}</th>
                 <th>{tc.documentos_tipos_col_vencimiento}</th>
                 <th>{tc.documentos_tipos_col_activo}</th>
-                <th></th>
               </tr>
             </thead>
             <tbody>
               {tipos.map((tipo) => (
-                <tr key={tipo.id}>
+                <tr key={tipo.id} {...propsDeFilaQueAbre(() => setEditando(tipo))}>
                   <td><b>{tipo.nombre}</b></td>
                   <td>{tc[`documentos_tipos_vencimiento_${tipo.vencimiento}`] ?? '—'}</td>
                   <td>
@@ -139,11 +139,6 @@ function TabDocumentos() {
                       valor={tipo.activo}
                       guardar={(activo) => guardarActivo(tipo, activo)}
                     />
-                  </td>
-                  <td>
-                    <button type="button" className="panel-enlace" onClick={() => setEditando(tipo)}>
-                      {t.comun.editar}
-                    </button>
                   </td>
                 </tr>
               ))}

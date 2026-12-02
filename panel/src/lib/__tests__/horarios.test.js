@@ -161,7 +161,6 @@ describe('los textos de las casas donde se quedó el Cliente o una persona autor
       'excepciones_abierta_hoy',
       'excepciones_abierta_un_dia',
       'excepciones_abierta_dias',
-      'excepciones_cerrar',
       'excepciones_confirmar_cerrar',
     ]) {
       expect(typeof textos[clave], `falta ${clave} en ${idioma}`).toBe('string');

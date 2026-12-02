@@ -6,7 +6,7 @@ import { nombreDeLaClase } from '../lib/decisionesDeCoordinacion';
 import { mensajeDeError } from '../lib/errores';
 import { fechaVisible } from '../lib/fechaVisible';
 import { Alert } from '../components/ui/Alert';
-import { Button } from '../components/ui/Button';
+import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
 import { Cabecera } from '../components/ui/Cabecera';
 import { EstadoLista } from '../components/layout/EstadoLista';
 
@@ -48,12 +48,11 @@ export function DecisionesVetadas() {
                 <th>{d.col_fecha}</th>
                 <th>{d.col_vetada}</th>
                 <th>{d.col_motivo}</th>
-                <th></th>
               </tr>
             </thead>
             <tbody>
               {vetadas.map((v) => (
-                <tr key={v.id}>
+                <tr key={v.id} {...(marcandoId !== v.id ? propsDeFilaQueAbre(() => marcar(v)) : {})}>
                   <td>
                     <Link to={`/servicios/${v.servicio_id}`}>{v.servicio_etiqueta || '—'}</Link>
                   </td>
@@ -61,11 +60,6 @@ export function DecisionesVetadas() {
                   <td>{fechaVisible(v.decidida_at, locale)}</td>
                   <td>{fechaVisible(v.vetada_at, locale)}</td>
                   <td>{v.motivo_del_veto || '—'}</td>
-                  <td>
-                    <Button variant="secondary" onClick={() => marcar(v)} disabled={marcandoId === v.id}>
-                      {d.marcar_visto}
-                    </Button>
-                  </td>
                 </tr>
               ))}
             </tbody>

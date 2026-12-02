@@ -4,12 +4,12 @@ import { claseDelRenglon, idDelRenglon, useAlarmaSenalada } from '../../hooks/us
 import { useAuth } from '../../context/AuthContext';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { EstadoLista } from '../layout/EstadoLista';
-import { Button } from '../ui/Button';
 import { Alert } from '../ui/Alert';
 import { diaDelMomento, horaDelMomento } from '../../lib/horarios';
 import { textoDePacientes } from '../../lib/pacientesDeTurnoGuardia';
 import { mensajeDeError } from '../../lib/errores';
 import { atenderEgresoSinRelevo, cargarEgresosSinAtender } from '../../lib/egresosSinRelevo';
+import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import '../../pages/seguimientoDeTurnosGuardia.css';
 
 /* LOS EGRESOS SIN RELEVO QUE NADIE ATENDIÓ
@@ -76,7 +76,14 @@ export function EgresosSinRelevo() {
         mensajeVacio={te.egresos_vacio}
       >
         {filas.map((f) => (
-          <div key={f.id} id={idDelRenglon(f.id)} className={claseDelRenglon('panel-fila-alerta seguimiento-fila', f.id, senalada)}>
+          <div
+            key={f.id}
+            id={idDelRenglon(f.id)}
+            {...propsDelRenglonQueActua(
+              atendiendoId === f.id ? null : () => atender(f),
+              claseDelRenglon('panel-fila-alerta seguimiento-fila', f.id, senalada),
+            )}
+          >
             <div>
               <b>
                 {f.turno_guardia ? `${f.turno_guardia.fecha} · ${f.turno_guardia.hora_inicio} – ${f.turno_guardia.hora_fin}` : '—'}
@@ -96,11 +103,6 @@ export function EgresosSinRelevo() {
                   {te.egresos_cliente_avisado}: {horaDelMomento(f.cliente_avisado_at) || '—'}
                 </span>
               )}
-            </div>
-            <div className="seguimiento-acciones">
-              <Button onClick={() => atender(f)} disabled={atendiendoId === f.id}>
-                {te.egresos_atender}
-              </Button>
             </div>
           </div>
         ))}

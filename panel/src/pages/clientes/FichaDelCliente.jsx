@@ -12,6 +12,7 @@ import { esAdminOSuperior } from '../../lib/roles';
 import { linkWhatsapp } from '../../lib/telefono';
 import { supabase } from '../../lib/supabaseClient';
 import { Button } from '../../components/ui/Button';
+import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import { Alert } from '../../components/ui/Alert';
 import { PrestacionesPaciente } from './PrestacionesPaciente';
 import { EditarPacienteModal } from './EditarPacienteModal';
@@ -375,7 +376,7 @@ export function FichaDelCliente({ id, onCerrar }) {
                 </thead>
                 <tbody>
                   {cliente.pacientes.map((p) => (
-                    <tr key={p.id}>
+                    <tr key={p.id} {...propsDelRenglonQueActua(puedeEditarPaciente ? () => setPacienteAEditar(p) : null, '')}>
                       <td><b>{p.nombre}</b></td>
                       <td>{p.fecha_nacimiento ? fechaVisible(p.fecha_nacimiento, locale) : '—'}</td>
                       <td>
@@ -389,13 +390,6 @@ export function FichaDelCliente({ id, onCerrar }) {
                       </td>
                       <td>{p.domicilio || '—'}</td>
                       <td>
-                        {puedeEditarPaciente && (
-                          <>
-                            <Button variant="secondary" onClick={() => setPacienteAEditar(p)}>
-                              {t.comun.editar}
-                            </Button>{' '}
-                          </>
-                        )}
                         <Button variant="secondary" onClick={() => setPacienteSeleccionado(p)}>
                           {t.prestaciones.titulo}
                         </Button>{' '}
@@ -466,27 +460,17 @@ export function FichaDelCliente({ id, onCerrar }) {
                     <th>{t.clientes.personas_autorizadas.col_nombre}</th>
                     <th>{t.clientes.personas_autorizadas.col_email}</th>
                     <th>{t.clientes.personas_autorizadas.col_que_ve}</th>
-                    <th></th>
+                    {puedeEditarCliente && <th></th>}
                   </tr>
                 </thead>
                 <tbody>
                   {personas_autorizadas.map((m) => (
-                    <tr key={m.usuarioId}>
+                    <tr key={m.usuarioId} {...propsDelRenglonQueActua(() => setAccesosDe(m.usuarioId), '')}>
                       <td><b>{m.nombre || '—'}</b></td>
                       <td>{m.email || '—'}</td>
                       <td>{resumenDeAccesos(m.accesos, t)}</td>
-                      <td>
-                        <Button
-                          variant="secondary"
-                          onClick={() => setAccesosDe(m.usuarioId)}
-                          aria-label={con(t.comun.campo_de_fila, {
-                            campo: t.clientes.personas_autorizadas.accesos_boton,
-                            nombre: m.nombre || m.email || '',
-                          })}
-                        >
-                          {t.clientes.personas_autorizadas.accesos_boton}
-                        </Button>{' '}
-                        {puedeEditarCliente && (
+                      {puedeEditarCliente && (
+                        <td>
                           <Button
                             variant="secondary"
                             onClick={() => quitarPersonaAutorizada(m.usuarioId)}
@@ -494,8 +478,8 @@ export function FichaDelCliente({ id, onCerrar }) {
                           >
                             {t.clientes.personas_autorizadas.quitar}
                           </Button>
-                        )}
-                      </td>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

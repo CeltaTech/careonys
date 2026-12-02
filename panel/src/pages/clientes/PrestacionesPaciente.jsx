@@ -6,6 +6,7 @@ import { esAdminOSuperior } from '../../lib/roles';
 import { supabase } from '../../lib/supabaseClient';
 import { TONO, claseBadge, claseBadgeTono } from '../../lib/tonos';
 import { Button } from '../../components/ui/Button';
+import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { mensajeDeError } from '../../lib/errores';
@@ -823,12 +824,19 @@ export function PrestacionesPaciente({ paciente, onClose }) {
                     <tr>
                       <th>{t.prestaciones.aviso_asistente_col_asistente}</th>
                       <th>{t.prestaciones.aviso_asistente_col_estado}</th>
-                      <th></th>
                     </tr>
                   </thead>
                   <tbody>
                     {asistentesAviso.map((fila) => (
-                      <tr key={fila.id}>
+                      <tr
+                        key={fila.id}
+                        {...propsDelRenglonQueActua(
+                          !fila.avisado_verbalmente_at && marcandoAvisoId !== fila.id
+                            ? () => handleMarcarAvisadoVerbalmente(fila.id)
+                            : null,
+                          '',
+                        )}
+                      >
                         <td><b>{fila.asistentes?.nombre || '—'}</b></td>
                         <td>
                           {fila.avisado_verbalmente_at ? (
@@ -837,17 +845,6 @@ export function PrestacionesPaciente({ paciente, onClose }) {
                             <span className={claseBadgeTono(TONO.INFO)}>{t.prestaciones.aviso_asistente_aviso_automatico_enviado}</span>
                           ) : (
                             <span className={claseBadgeTono(TONO.ATENCION)}>{t.prestaciones.aviso_asistente_pendiente}</span>
-                          )}
-                        </td>
-                        <td>
-                          {!fila.avisado_verbalmente_at && (
-                            <Button
-                              variant="secondary"
-                              onClick={() => handleMarcarAvisadoVerbalmente(fila.id)}
-                              disabled={marcandoAvisoId === fila.id}
-                            >
-                              {t.prestaciones.aviso_asistente_marcar_avisado}
-                            </Button>
                           )}
                         </td>
                       </tr>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { llamarApiPanel } from '../../lib/apiPanel';
 import { Button } from '../../components/ui/Button';
+import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { PieDeFirmas } from '../../components/ui/PieDeFirmas';
@@ -279,12 +280,20 @@ export function EstadoDelPagador({ servicioId, clienteId, puedeRegistrar, esAdmi
                 <th>{textos.documento_nombre}</th>
                 <th>{textos.documento_estado}</th>
                 <th>{textos.documento_vencimiento}</th>
-                <th>{textos.documento_acciones}</th>
+                {puedeRegistrar && <th>{textos.documento_acciones}</th>}
               </tr>
             </thead>
             <tbody>
               {documentos.map((documento) => (
-                <tr key={documento.tipoId}>
+                <tr
+                  key={documento.tipoId}
+                  {...propsDelRenglonQueActua(
+                    documento.cargado
+                      ? () => verArchivo(`/cuentas/servicio/${servicioId}/pagador/documento/${documento.documentoId}/archivo`)
+                      : null,
+                    '',
+                  )}
+                >
                   <td><b>{documento.nombre}</b></td>
                   <td>
                     {!documento.cargado ? (
@@ -300,27 +309,13 @@ export function EstadoDelPagador({ servicioId, clienteId, puedeRegistrar, esAdmi
                       ? fechaVisible(documento.fechaVencimiento, locale)
                       : '—'}
                   </td>
-                  <td>
-                    {documento.cargado && (
-                      <>
-                        <Button
-                          variant="secondary"
-                          onClick={() =>
-                            verArchivo(
-                              `/cuentas/servicio/${servicioId}/pagador/documento/${documento.documentoId}/archivo`,
-                            )
-                          }
-                        >
-                          {textos.documento_ver}
-                        </Button>{' '}
-                      </>
-                    )}
-                    {puedeRegistrar && (
+                  {puedeRegistrar && (
+                    <td>
                       <Button variant="secondary" onClick={() => setDocumentoACargar(documento)}>
                         {documento.cargado ? textos.documento_reemplazar : textos.documento_cargar}
                       </Button>
-                    )}
-                  </td>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

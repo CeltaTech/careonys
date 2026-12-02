@@ -25,6 +25,7 @@ import {
   traerPacientes,
 } from '../../lib/incidentesDeSeguridad';
 import { claseDelEstado } from './estadoConPunto';
+import { propsDeFilaQueAbre } from '../../lib/filaQueAbre';
 
 /* LOS INCIDENTES DE SEGURIDAD de la Prestadora: se registran en una fila, se ven con la cuenta
    regresiva del aviso cuando el país fija plazo, y al abrir uno se completa en la misma pantalla:
@@ -205,27 +206,19 @@ export function TablaDeIncidentes({ t, locale, incidentes, abierto, alAbrir, aho
           <th>{textos.col_descripcion}</th>
           <th>{textos.col_estado}</th>
           <th>{textos.col_plazo}</th>
-          <th aria-label={textos.col_acciones} />
         </tr>
       </thead>
       <tbody>
         {incidentes.map((incidente) => {
           const situacion = situacionDelIncidente(incidente);
           return (
-            <tr key={incidente.id}>
+            <tr key={incidente.id} {...propsDeFilaQueAbre(() => alAbrir(incidente.id))} aria-expanded={abierto === incidente.id}>
               <td>{fechaYHoraDelMomento(incidente.ocurrido_at, locale)}</td>
               <td>{incidente.descripcion}</td>
               <td>
                 <span className={claseDelEstado(TONO_DE_LA_SITUACION[situacion])}>{textos[`situacion_${situacion}`]}</span>
               </td>
               <td><EtiquetaDelPlazo t={t} incidente={incidente} plazos={incidente.plazos} ahora={ahora} /></td>
-              <td className="adm-accion">
-                <div className="panel-fila-acciones">
-                  <Button variant="secondary" aria-expanded={abierto === incidente.id} onClick={() => alAbrir(incidente.id)}>
-                    {abierto === incidente.id ? t.comun.cerrar : t.comun.detalle}
-                  </Button>
-                </div>
-              </td>
             </tr>
           );
         })}

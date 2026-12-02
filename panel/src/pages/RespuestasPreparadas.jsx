@@ -9,6 +9,7 @@ import { Cabecera } from '../components/ui/Cabecera';
 import { FormField } from '../components/ui/FormField';
 import { llamadorDe } from '../lib/apiPanel';
 import { mensajeDeError } from '../lib/errores';
+import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
 import '../styles/molde-paginas.css';
 import './respuestasPreparadas.css';
 
@@ -280,7 +281,7 @@ export function RespuestasPreparadas() {
               </thead>
               <tbody>
                 {visibles.map((respuesta) => (
-                  <tr key={respuesta.id}>
+                  <tr key={respuesta.id} {...(enCurso === null && editando === null ? propsDeFilaQueAbre(() => abrirCorreccion(respuesta)) : {})}>
                     <td>
                       <b>{respuesta.nombre_interno}</b>
                       <div className="respuestas-insignias">
@@ -298,13 +299,6 @@ export function RespuestasPreparadas() {
                     <td>{respuesta.i18n?.['es-AR']}</td>
                     <td>
                       <div className="respuestas-acciones">
-                        <Button
-                          variant="secondary"
-                          onClick={() => abrirCorreccion(respuesta)}
-                          disabled={enCurso !== null || editando !== null}
-                        >
-                          {tr.corregir}
-                        </Button>
                         {respuesta.aprobada_at ? (
                           <Button
                             variant="secondary"

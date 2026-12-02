@@ -83,11 +83,6 @@ alguien y se sube a mano a otro software, y en ese camino nadie controla por dó
 cuando está escrito, con la norma a la vista, si se pueden usar tal como están, con qué recaudos, o
 si hay que sacarlas.
 
-**40.** La pantalla de los datos bancarios del Asistente. El dato lo informa él, así que él lo
-carga y él lo corrige: la base ya lo deja escribir su propia fila y ninguna otra, y el backend ya
-tiene por dónde —cargar, corregir y sacar la cuenta—, con lo que entra validado y con el cambio
-anotado. Falta la pantalla donde lo hace, en la aplicación del Asistente.
-
 ### La modalidad Match de cara al Cliente
 
 **140. Usted** — Los botones de compra y de baja del acceso en la aplicación del Cliente. El

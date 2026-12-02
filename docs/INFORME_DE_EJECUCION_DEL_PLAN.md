@@ -5,10 +5,15 @@ terminados ya no están en el plan. Los que quedan dicen qué esperan. Cada paso
 agrega acá, hasta que el plan quede vacío.
 
 Se hicieron todos los pasos que no esperaban una decisión suya ni algo de afuera, salvo los que
-necesitaban una pantalla nueva. La única pantalla nueva que salió es la del veto de la
-administración, del paso 27.
+necesitaban una pantalla nueva. Salieron dos pantallas nuevas: la del veto de la administración,
+del paso 27, y la de los datos bancarios del Asistente, del paso 40, que usted autorizó.
 
 ## Lo que se hizo
+
+**Paso 40, los datos bancarios en la aplicación del Asistente.** El Asistente ve sus cuentas
+bancarias en Mi Perfil, en «Datos bancarios», al lado de Documentos. Ahí carga una cuenta, la
+corrige o la quita. Las clases de cuenta que se le ofrecen son las del país de su Prestadora. El
+número de la cuenta se comprueba antes de guardarse, y cada cambio queda anotado sin el número.
 
 **Paso 13, las contraseñas de las cuentas automáticas.** La base de datos crea sola las tres
 cuentas automáticas de cada Prestadora en el momento del alta. Cada una tiene una contraseña al
@@ -437,7 +442,6 @@ para el futuro.
 **Los que no esperan nada, pero necesitan pantallas nuevas.** No se hicieron, porque usted pidió
 que no saliera ninguna pantalla nueva:
 
-- Paso 40, los datos bancarios en la aplicación del Asistente.
 - Paso 141, los tres gráficos de Inicio.
 - Paso 80, el Panel instalable en el teléfono.
 - Paso 160, cuántos correos mandó cada Prestadora contra el tope del proveedor de correo.

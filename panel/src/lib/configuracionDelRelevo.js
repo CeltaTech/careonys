@@ -28,6 +28,14 @@ export const ETIQUETA_DEL_GRUPO = {
   padron: (t) => t.configuracion.relevo_grupo_padron,
 };
 
+/** Los niveles de escalada guardan el grupo con otro nombre: «suplente» es el grupo de los demás
+    del Padrón. Es la misma equivalencia que usa el backend al convocar. */
+export const ROLES_DE_LA_ESCALADA = ['suplente', 'franquero', 'emergencia'];
+const GRUPO_DEL_ROL = { suplente: 'padron', franquero: 'franquero', emergencia: 'emergencia' };
+
+/** El texto de un rol guardado en un nivel de escalada: el mismo del grupo que representa. */
+export const etiquetaDelRol = (t, rol) => ETIQUETA_DEL_GRUPO[GRUPO_DEL_ROL[rol]]?.(t) ?? '—';
+
 /** Los bordes de cualquier espera en minutos: los mismos que mira el backend (un día). */
 export const MINUTOS_DEL_RELEVO = { minimo: 1, maximo: 1440 };
 

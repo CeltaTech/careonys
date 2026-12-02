@@ -878,11 +878,6 @@ Reporte.
 **Cada pantalla nueva espera su sí para tocar la interfaz, y cada texto visible su aprobación,
 uno por uno.**
 
-**35.** **Suplente sale de la interfaz.** La configuración del relevo todavía ofrece y muestra
-«Suplente» en el orden de llamado.
-
-**Comprobación:** «Suplente» no aparece en ninguna pantalla del Panel.
-
 ---
 
 ## La entrada y el restablecimiento de la contraseña

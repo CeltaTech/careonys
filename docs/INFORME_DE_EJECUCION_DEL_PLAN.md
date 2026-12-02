@@ -314,6 +314,12 @@ ve sólo su propia foto, y el Panel la muestra con un enlace temporal. Los géne
 los tres idiomas, y los avisos de error del formulario están traducidos. Con esto también quedó contestado el paso 151: la lista de opciones
 vieja de las postulaciones se borró, y quedan sólo las listas de Configuración.
 
+**Paso 35, «Suplente» salió del orden de llamado.** Los niveles del orden de llamado en
+Configuración mostraban «Suplente» para el grupo que el sistema convoca como los demás Asistentes
+del Padrón. Ahora la lista para elegir y la tabla de niveles dicen «Los demás del Padrón», el
+mismo texto de la configuración del relevo, en los tres idiomas. «Suplente» queda sólo para la
+persona que cubre un turno de guardia en lugar de su titular.
+
 ## Cómo se comprobó
 
 El veto del paso 27: pasaron las 2743 pruebas del backend y las 1072 del Panel, y el Panel
@@ -385,7 +391,6 @@ para el futuro.
 **Los que no esperan nada, pero necesitan pantallas nuevas.** No se hicieron, porque usted pidió
 que no saliera ninguna pantalla nueva:
 
-- Paso 35, sacar «Suplente» de la configuración del relevo.
 - Paso 40, los datos bancarios en la aplicación del Asistente.
 - Paso 141, los tres gráficos de Inicio.
 - Paso 80, el Panel instalable en el teléfono.

@@ -23,6 +23,7 @@ import { AutorizacionSignosVitales } from './AutorizacionSignosVitales';
 import { ListaPropiaDeLaPrestadora } from './ListaPropiaDeLaPrestadora';
 import { informacionDeSalud } from '../../lib/informacionDeSalud';
 import { Interruptor, InterruptorDeFila, Numero, Paso } from './Interruptor';
+import { ROLES_DE_LA_ESCALADA as ROLES_RELEVO, etiquetaDelRol } from '../../lib/configuracionDelRelevo';
 import '../../styles/molde-paginas.css';
 import './configuracion.css';
 
@@ -39,8 +40,6 @@ export function ConfiguracionCuidado() {
     </div>
   );
 }
-
-const ROLES_RELEVO = ['suplente', 'franquero', 'emergencia'];
 
 const TIPOS_PERSONAL_EMERGENCIA = ['franquero', 'emergencia'];
 
@@ -209,7 +208,7 @@ function TabServicios() {
                 <tr key={n.id} {...propsDelRenglonQueActua(actualizandoId === n.id ? null : () => setNivelEditando(n))}>
                   <td>{n.nivel}</td>
                   <td>{n.minutos_demora ?? '—'}</td>
-                  <td>{(n.orden_prioridad || []).map((r) => t.configuracion[`escalada_rol_${r}`]).join(' → ') || '—'}</td>
+                  <td>{(n.orden_prioridad || []).map((r) => etiquetaDelRol(t, r)).join(' → ') || '—'}</td>
                   <td>{n.plantilla_mensaje}</td>
                   <td>
                     <div className="config-acciones-en-fila">
@@ -813,7 +812,7 @@ function NivelEscalada({ nivelExistente, onClose, onGuardado }) {
             >
               <option value="">{t.configuracion.escalada_prioridad_vacio}</option>
               {ROLES_RELEVO.map((rol) => (
-                <option key={rol} value={rol}>{t.configuracion[`escalada_rol_${rol}`]}</option>
+                <option key={rol} value={rol}>{etiquetaDelRol(t, rol)}</option>
               ))}
             </FormField>
           ))}

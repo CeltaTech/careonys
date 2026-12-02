@@ -18,6 +18,7 @@ import MiPerfil from './pages/MiPerfil';
 import MiClave from './pages/MiClave';
 import TextoDeConsentimiento from './pages/TextoDeConsentimiento';
 import MisCalificaciones from './pages/MisCalificaciones';
+import DatosBancarios from './pages/DatosBancarios';
 import Documentos from './pages/Documentos';
 import Documento from './pages/Documento';
 import Contenidos from './pages/Contenidos';
@@ -119,6 +120,8 @@ function Rutas() {
         <Route path="calificaciones" element={<MisCalificaciones />} />
         <Route path="contenidos" element={<Contenidos />} />
         <Route path="documentos" element={<Documentos />} />
+        {/* Adónde se le paga. Cuelga de Mi Perfil, junto a Documentos. */}
+        <Route path="datos-bancarios" element={<DatosBancarios />} />
         <Route path="documentos/:tipoId" element={<Documento />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -167,6 +167,13 @@ export const api = {
   // descargo se carga una sola vez y no se edita nunca: la base lo sostiene con la policy
   // `asistente_carga_su_descargo`, que sólo deja escribir mientras el campo esté vacío.
   calificaciones: () => pedido('/calificaciones'),
+  // Adónde se le paga. La clase de la cuenta —CBU, CVU, alias— va en la dirección; el número va
+  // siempre en el cuerpo, porque una dirección queda anotada en registros que no son de él.
+  datosBancarios: () => pedido('/pago-asistentes/v1/datos-bancarios'),
+  guardarCuentaBancaria: (clase, datos) =>
+    pedido(`/pago-asistentes/v1/datos-bancarios/${encodeURIComponent(clase)}`, { method: 'PUT', body: JSON.stringify(datos) }),
+  quitarCuentaBancaria: (clase) =>
+    pedido(`/pago-asistentes/v1/datos-bancarios/${encodeURIComponent(clase)}`, { method: 'DELETE' }),
   cargarDescargo: (id, descargo) =>
     pedido(`/calificaciones/${id}/descargo`, { method: 'PATCH', body: JSON.stringify({ descargo }) }),
   suscribirPush: (suscripcion) => pedido('/push/suscribir', { method: 'POST', body: JSON.stringify(suscripcion) }),

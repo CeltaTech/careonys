@@ -333,6 +333,16 @@ function siglasDeLasCuentas(db, paises) {
   return db.from('catalogo_identificadores_de_cuenta').select('pais, codigo, sigla').in('pais', paises);
 }
 
+/** Las clases de cuenta que se usan en ese país, para que el Asistente elija con cuál la informa. */
+function clasesDeCuentaDelPais(db, pais) {
+  return db
+    .from('catalogo_identificadores_de_cuenta')
+    .select('codigo, sigla')
+    .eq('pais', pais)
+    .eq('activo', true)
+    .order('codigo');
+}
+
 /** Si esa clase de cuenta se usa en ese país. Si no se usa, no viene. */
 function claseDeCuentaAdmitida(db, pais, clase) {
   return db
@@ -386,6 +396,7 @@ export function puertoDelProducto() {
     mediosDePagoAlAsistente,
     siglasDeLasCuentas,
     claseDeCuentaAdmitida,
+    clasesDeCuentaDelPais,
     idiomaDe: idiomaDePais,
     frase,
     fechaParaLeer,

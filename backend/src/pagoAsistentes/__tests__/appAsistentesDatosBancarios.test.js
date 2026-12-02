@@ -194,12 +194,36 @@ describe('el Asistente mira adónde se le paga', () => {
     assert.equal(cuerpo.cuentas.find((c) => c.clase === 'alias').sigla, 'Alias');
   });
 
-  it('sin ninguna cuenta cargada contesta la lista vacía, y no le pregunta al catálogo', async () => {
+  it('sin ninguna cuenta cargada contesta la lista vacía, y sólo pregunta qué clases puede cargar', async () => {
     cuentas = [];
     const { estado, cuerpo } = await pedirCuentas();
     assert.equal(estado, 200);
     assert.deepEqual(cuerpo.cuentas, []);
-    assert.equal(consultasA('catalogo_identificadores_de_cuenta').length, 0);
+    assert.equal(consultasA('catalogo_identificadores_de_cuenta').length, 1);
+    assert.equal(cuerpo.clases.length, 3);
+  });
+
+  // Sin la lista, la aplicación no tendría con qué ofrecer la elección; escrita en la aplicación,
+  // cada país nuevo sería una publicación.
+  it('dice con qué clases puede informar una cuenta: las activas del país de su Prestadora', async () => {
+    const { cuerpo } = await pedirCuentas();
+    assert.deepEqual(
+      cuerpo.clases.map((c) => c.codigo).sort(),
+      ['alias', 'cbu', 'cvu'],
+    );
+    assert.equal(cuerpo.clases.find((c) => c.codigo === 'cbu').sigla, 'CBU');
+
+    const pedidoDeClases = consultasA('catalogo_identificadores_de_cuenta').find((u) => !u.includes('pais=in.'));
+    assert.ok(pedidoDeClases.includes('pais=eq.AR'), 'las clases no se acotan al país de la Prestadora');
+    assert.ok(pedidoDeClases.includes('activo=eq.true'), 'las clases dadas de baja también se ofrecen');
+  });
+
+  it('sin país configurado no ofrece ninguna clase, y las cuentas se ven igual', async () => {
+    respuestas.set('GET /rest/v1/prestadoras', () => [{ id: PRESTADORA, pais: null }]);
+    const { estado, cuerpo } = await pedirCuentas();
+    assert.equal(estado, 200);
+    assert.deepEqual(cuerpo.clases, []);
+    assert.equal(cuerpo.cuentas.length, 2);
   });
 
   // ESTO ES LO QUE SEPARA A UN ASISTENTE DE OTRO: el filtro por su Legajo, y la credencial de

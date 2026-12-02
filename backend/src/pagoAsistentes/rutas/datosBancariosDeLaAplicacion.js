@@ -67,7 +67,23 @@ export function crearRutasDeDatosBancariosDeLaAplicacion(producto) {
       siglas = new Map((catalogo || []).map((f) => [`${f.pais}:${f.codigo}`, f.sigla]));
     }
 
+    // Con qué clases puede informar una cuenta nueva: las que se usan en el país de su Prestadora.
+    // Sin país configurado la lista va vacía, y la aplicación no ofrece cargar ninguna.
+    const { data: prestadora, error: errorPrestadora } = await producto.prestadoraDelAsistente(db);
+    if (errorPrestadora) {
+      return res.status(500).json({ error: 'No se pudieron leer los datos bancarios' });
+    }
+    let clases = [];
+    if (prestadora?.pais) {
+      const { data: delPais, error: errorClases } = await producto.clasesDeCuentaDelPais(db, prestadora.pais);
+      if (errorClases) {
+        return res.status(500).json({ error: 'No se pudieron leer los datos bancarios' });
+      }
+      clases = (delPais || []).map((f) => ({ codigo: f.codigo, sigla: f.sigla }));
+    }
+
     res.json({
+      clases,
       cuentas: (cuentas || []).map((cuenta) => ({
         pais: cuenta.pais,
         clase: cuenta.identificador_clase,

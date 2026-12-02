@@ -238,6 +238,9 @@ export default function MiPerfil() {
         <Link to="/documentos" className="btn btn-full">
           {t.documentos.titulo}
         </Link>
+        <Link to="/datos-bancarios" className="btn btn-full pwa-card-pie">
+          {t.datos_bancarios.titulo}
+        </Link>
       </section>
 
       <section className="pwa-card">

@@ -339,6 +339,21 @@ automática lo comprueba antes de cada publicación. Así queda lista para vende
 en Careonys el valor del Legajo con su ajuste por índice y la factura al Cliente. Para quien usa el
 Panel no cambió nada: las mismas pantallas, los mismos importes y los mismos textos.
 
+**Ningún importe en otra moneda se deja de pagar.** Antes, tres casos dejaban un importe afuera
+del resumen de pago: el viático en otra moneda, el adicional o el descuento de una suplencia en otra
+moneda, y el Legajo con valores en dos monedas dentro del mismo período. Ahora cada moneda tiene su
+propio resumen de pago, del mismo Asistente y del mismo período, con sus renglones y su «Total a
+pagar». Ese segundo resumen de pago nace pendiente, igual que el principal: generarlo no es
+pagarlo, y queda pagado sólo cuando se registra el pago. Si la Prestadora prefiere sumarlo al
+resumen de pago principal, escribe el tipo de cambio en un solo casillero, «Tipo de cambio». Lo
+tiene en el aviso que aparece al generar los resúmenes de pago y en el detalle del resumen de pago
+en la otra moneda, y se guarda al apretar Enter o al salir del casillero. El importe se convierte
+y se suma al resumen de pago principal. Cada renglón convertido muestra el importe original, su
+moneda y el tipo de cambio. El tipo de cambio queda guardado con el renglón y anotado en el
+registro de actividad, así que generar de nuevo da el mismo número. Un resumen de pago ya pagado no
+se toca nunca. Si el principal ya está pagado, el importe en la otra moneda sale en su propio
+resumen de pago. Los avisos viejos que decían que un importe no se aplicó se borraron.
+
 ## Cómo se comprobó
 
 El veto del paso 27: pasaron las 2743 pruebas del backend y las 1072 del Panel, y el Panel
@@ -393,6 +408,13 @@ El pago a los Asistentes como pieza aparte, del paso 165: pasaron las 3486 prueb
 entre ellas la de la separación, y las 1436 del Panel. La migración está aplicada en la base en la nube, y antes y
 después se contaron las filas de cada dato movido: no se perdió ninguna. El Panel publicado
 responde y muestra los resúmenes de pago.
+
+Los resúmenes de pago en otra moneda: pasaron las 3516 pruebas del backend y las 1454 del Panel,
+y el Panel construye sin error. Las pruebas cubren los tres casos: el viático, la suplencia y el
+Legajo con dos monedas terminan cada uno en un resumen de pago pendiente, el total con tipo de
+cambio es exacto, y generar de nuevo da el mismo resultado. La migración está aplicada en la base
+en la nube. Los textos guardados en la base no se revisaron acá, porque la base local estaba
+apagada; los revisa la publicación.
 
 ## Lo que le toca a usted
 

@@ -647,7 +647,7 @@ describe('quién puede mirar y quién puede tocar', () => {
 });
 
 describe('generar el mes', () => {
-  function prepararLaBase({ liquidacionesExistentes = [], remuneracion, anteriores = [], configuracionPago = [], turnos_guardia, elecciones = [] } = {}) {
+  function prepararLaBase({ liquidacionesExistentes = [], remuneracion, anteriores = [], configuracionPago = [], turnos_guardia, elecciones = [], tiposDeCambio = [], renglonesPagados = [] } = {}) {
     respuestas.set('GET /rest/v1/prestadoras', () => [{ id: PRESTADORA, pais: 'AR', moneda: 'ARS', zona_horaria: ZONA }]);
     // La fecha del turno de guardia importa: desde que el período puede ser una semana, cada uno se
     // queda con los turnos de guardia que caen adentro de sus bordes.
@@ -676,6 +676,9 @@ describe('generar el mes', () => {
     respuestas.set('POST /rest/v1/liquidaciones_asistente', () => ({ id: 'liq-nueva', moneda: 'ARS' }));
     respuestas.set('POST /rest/v1/liquidaciones_asistente_items', () => null);
     respuestas.set('DELETE /rest/v1/liquidaciones_asistente', () => null);
+    // Los tipos de cambio que cargó la Prestadora, y los renglones convertidos de lo ya pagado.
+    respuestas.set('GET /rest/v1/tipos_de_cambio_del_resumen_de_pago', () => tiposDeCambio);
+    respuestas.set('GET /rest/v1/liquidaciones_asistente_items', () => renglonesPagados);
     // Sin suplencias: ningún turno cubierto.
     respuestas.set('GET /rest/v1/auditoria_reasignaciones_por_emergencia', () => []);
     respuestas.set('GET /rest/v1/turnos_guardia_cobertura', () => []);
@@ -1101,7 +1104,7 @@ describe('generar el mes', () => {
     const { cuerpo } = await pedir('POST', '/generar', { periodo: '2026-08' });
     assert.equal(cuerpo.generadas, 1);
     assert.equal('cambio_de_valor_en_el_periodo' in cuerpo, false);
-    assert.deepEqual(cuerpo.varias_monedas_en_el_periodo, []);
+    assert.deepEqual(cuerpo.resumenes_en_otra_moneda, []);
     const escritura = llamadas.find((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente');
     // Ocho horas a 1500 antes del cambio y ocho a 2000 después.
     assert.equal(escritura.cuerpo.bruto, 28000);
@@ -1117,15 +1120,84 @@ describe('generar el mes', () => {
     );
   });
 
-  it('con valores en dos monedas dentro del período, no se suma: queda afuera y se avisa', async () => {
+  // El Legajo cambió de pesos a dólares el 15 de agosto: ocho horas a 1500 pesos el 10 y ocho
+  // horas a 20 dólares el 20.
+  const DOS_MONEDAS = {
+    remuneracion: { asistente_id: 'a-1', valor_hora: 20, moneda: 'USD', rige_desde: '2026-08-15' },
+    anteriores: [{ asistente_id: 'a-1', valor_hora: 1500, moneda: 'ARS', rige_desde: '2026-01-01' }],
+    turnos_guardia: [turnoGuardiaDe('g-1', '2026-08-10'), turnoGuardiaDe('g-2', '2026-08-20')],
+  };
+  const cabecerasGuardadas = () => llamadas.filter((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente').map((l) => l.cuerpo);
+  const renglonesGuardados = () => llamadas.filter((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente_items').map((l) => l.cuerpo);
+
+  it('con valores en dos monedas dentro del período, cada moneda tiene su resumen de pago y nada queda afuera', async () => {
+    prepararLaBase(DOS_MONEDAS);
+    const { estado, cuerpo } = await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(estado, 200);
+    assert.equal(cuerpo.generadas, 2);
+    const cabeceras = cabecerasGuardadas();
+    assert.deepEqual(
+      cabeceras.map((c) => [c.moneda, c.neto, c.moneda_del_resumen_principal]),
+      [
+        ['USD', 160, null],
+        ['ARS', 12000, 'USD'],
+      ]
+    );
+    // Generar no es pagar: los dos nacen sin pagar.
+    assert.equal(cabeceras.some((c) => c.estado === 'pagada'), false);
+    assert.deepEqual(
+      cuerpo.resumenes_en_otra_moneda.map((r) => [r.moneda, r.neto, r.moneda_del_resumen_principal]),
+      [['ARS', 12000, 'USD']]
+    );
+  });
+
+  it('con el tipo de cambio que cargó la Prestadora, se suma al principal con el total exacto', async () => {
+    const tiposDeCambio = [{ asistente_id: 'a-1', periodo_desde: '2026-08-01', moneda_origen: 'ARS', moneda_destino: 'USD', tipo_de_cambio: 0.001 }];
+    prepararLaBase({ ...DOS_MONEDAS, tiposDeCambio });
+    const { cuerpo } = await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(cuerpo.generadas, 1);
+    assert.deepEqual(cuerpo.resumenes_en_otra_moneda, []);
+    const [cabecera] = cabecerasGuardadas();
+    assert.deepEqual([cabecera.moneda, cabecera.bruto, cabecera.total_sumas, cabecera.neto, cabecera.horas], ['USD', 160, 12, 172, 16]);
+    const convertidos = renglonesGuardados()[0].filter((r) => r.moneda_original);
+    assert.deepEqual(
+      convertidos.map((r) => [r.importe_original, r.moneda_original, r.tipo_de_cambio, r.monto]),
+      [[12000, 'ARS', 0.001, 12]]
+    );
+
+    // Volver a generar da el mismo resultado.
+    const antes = { cabecera, renglones: renglonesGuardados()[0] };
+    llamadas.length = 0;
+    prepararLaBase({ ...DOS_MONEDAS, tiposDeCambio, liquidacionesExistentes: [{ id: 'liq-1', asistente_id: 'a-1', periodo_desde: '2026-08-01', estado: 'pendiente', moneda: 'USD' }] });
+    const otra = await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(otra.cuerpo.rehechas, 1);
+    assert.deepEqual(cabecerasGuardadas()[0], antes.cabecera);
+    assert.deepEqual(renglonesGuardados()[0], antes.renglones);
+  });
+
+  it('un resumen de pago ya pagado no se toca: la otra moneda sale aparte, sin pagar', async () => {
     prepararLaBase({
-      remuneracion: { asistente_id: 'a-1', valor_hora: 20, moneda: 'USD', rige_desde: '2026-08-15' },
-      anteriores: [{ asistente_id: 'a-1', valor_hora: 1500, moneda: 'ARS', rige_desde: '2026-01-01' }],
-      turnos_guardia: [turnoGuardiaDe('g-1', '2026-08-10'), turnoGuardiaDe('g-2', '2026-08-20')],
+      ...DOS_MONEDAS,
+      tiposDeCambio: [{ asistente_id: 'a-1', periodo_desde: '2026-08-01', moneda_origen: 'ARS', moneda_destino: 'USD', tipo_de_cambio: 0.001 }],
+      liquidacionesExistentes: [{ id: 'liq-pagada', asistente_id: 'a-1', periodo_desde: '2026-08-01', estado: 'pagada', moneda: 'USD' }],
+    });
+    const { cuerpo } = await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(llamadas.some((l) => l.clave === 'DELETE /rest/v1/liquidaciones_asistente'), false);
+    assert.deepEqual(cuerpo.omitidas_ya_pagadas, ['Asistente de prueba']);
+    assert.deepEqual(
+      cabecerasGuardadas().map((c) => [c.moneda, c.neto, c.moneda_del_resumen_principal]),
+      [['ARS', 12000, null]]
+    );
+  });
+
+  it('lo que ya se sumó convertido a un resumen pagado no se vuelve a poner en ningún resumen', async () => {
+    prepararLaBase({
+      ...DOS_MONEDAS,
+      liquidacionesExistentes: [{ id: 'liq-pagada', asistente_id: 'a-1', periodo_desde: '2026-08-01', estado: 'pagada', moneda: 'USD' }],
+      renglonesPagados: [{ liquidacion_id: 'liq-pagada', moneda_original: 'ARS' }],
     });
     const { cuerpo } = await pedir('POST', '/generar', { periodo: '2026-08' });
     assert.equal(cuerpo.generadas, 0);
-    assert.deepEqual(cuerpo.varias_monedas_en_el_periodo, ['Asistente de prueba']);
     assert.equal(llamadas.some((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente'), false);
   });
 
@@ -1137,7 +1209,7 @@ describe('generar el mes', () => {
       turnos_guardia: [turnoGuardiaDe('g-1', '2026-08-10'), turnoGuardiaDe('g-2', '2026-08-18')],
     });
     const { cuerpo } = await pedir('POST', '/generar', { periodo: '2026-08' });
-    assert.deepEqual(cuerpo.varias_monedas_en_el_periodo, []);
+    assert.deepEqual(cuerpo.resumenes_en_otra_moneda, []);
     const brutos = llamadas
       .filter((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente')
       .map((e) => [e.cuerpo.periodo_desde, e.cuerpo.bruto]);
@@ -1154,6 +1226,58 @@ describe('generar el mes', () => {
 
     const escritura = llamadas.find((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente');
     assert.equal(escritura.cuerpo.periodo_hasta, '2026-08-31');
+  });
+
+  describe('el tipo de cambio de un resumen de pago en otra moneda', () => {
+    const EN_PESOS = { id: 'liq-ars', estado: 'pendiente', asistente_id: 'a-1', periodo_desde: '2026-08-01', periodo_hasta: '2026-08-31', moneda: 'ARS', moneda_del_resumen_principal: 'USD' };
+
+    /** La base de generar, más las dos lecturas del resumen que pide la ruta. */
+    function prepararLaRuta({ resumen = EN_PESOS, principalPagado = null, tiposDeCambio = [] } = {}) {
+      prepararLaBase({ ...DOS_MONEDAS, tiposDeCambio, liquidacionesExistentes: [{ ...resumen }, { id: 'liq-usd', asistente_id: 'a-1', periodo_desde: '2026-08-01', estado: 'pendiente', moneda: 'USD' }] });
+      respuestas.set('GET /rest/v1/liquidaciones_asistente', (filtros) => {
+        if (filtros.has('id')) return resumen ? [resumen] : [];
+        if (filtros.get('estado') === 'eq.pagada') return principalPagado ? [principalPagado] : [];
+        return [{ ...EN_PESOS }, { id: 'liq-usd', asistente_id: 'a-1', periodo_desde: '2026-08-01', estado: 'pendiente', moneda: 'USD' }];
+      });
+      respuestas.set('POST /rest/v1/tipos_de_cambio_del_resumen_de_pago', () => ({ id: 'tc-1' }));
+      respuestas.set('POST /rest/v1/registro_actividad', () => null);
+    }
+
+    it('un tipo de cambio que no es un número mayor que cero no se guarda', async () => {
+      prepararLaRuta();
+      for (const tipo of [0, -3, 'abc', null]) {
+        const { estado } = await pedir('POST', '/liq-ars/tipo-de-cambio', { tipo_de_cambio: tipo });
+        assert.equal(estado, 400, String(tipo));
+      }
+      assert.equal(llamadas.some((l) => l.clave === 'POST /rest/v1/tipos_de_cambio_del_resumen_de_pago'), false);
+    });
+
+    it('un resumen de pago pagado no se toca', async () => {
+      prepararLaRuta({ resumen: { ...EN_PESOS, estado: 'pagada' } });
+      assert.equal((await pedir('POST', '/liq-ars/tipo-de-cambio', { tipo_de_cambio: 0.001 })).estado, 409);
+      llamadas.length = 0;
+      prepararLaRuta({ principalPagado: { id: 'liq-usd' } });
+      assert.equal((await pedir('POST', '/liq-ars/tipo-de-cambio', { tipo_de_cambio: 0.001 })).estado, 409);
+      assert.equal(llamadas.some((l) => l.clave === 'POST /rest/v1/tipos_de_cambio_del_resumen_de_pago'), false);
+      assert.equal(llamadas.some((l) => l.clave === 'DELETE /rest/v1/liquidaciones_asistente'), false);
+    });
+
+    it('guarda el tipo de cambio y rehace el período con el resumen en pesos sumado al de dólares', async () => {
+      const tiposDeCambio = [{ asistente_id: 'a-1', periodo_desde: '2026-08-01', moneda_origen: 'ARS', moneda_destino: 'USD', tipo_de_cambio: 0.001 }];
+      prepararLaRuta({ tiposDeCambio });
+      const { estado, cuerpo } = await pedir('POST', '/liq-ars/tipo-de-cambio', { tipo_de_cambio: 0.001 });
+      assert.equal(estado, 200);
+      const guardado = llamadas.find((l) => l.clave === 'POST /rest/v1/tipos_de_cambio_del_resumen_de_pago').cuerpo;
+      assert.deepEqual(
+        [guardado.asistente_id, guardado.periodo_desde, guardado.moneda_origen, guardado.moneda_destino, guardado.tipo_de_cambio],
+        ['a-1', '2026-08-01', 'ARS', 'USD', 0.001]
+      );
+      // Se borran los dos resúmenes sin pagar y queda uno solo, en dólares, sin pagar.
+      assert.equal(llamadas.filter((l) => l.clave === 'DELETE /rest/v1/liquidaciones_asistente').length, 2);
+      assert.equal(cuerpo.rehechas, 1);
+      const cabeceras = cabecerasGuardadas();
+      assert.deepEqual(cabeceras.map((c) => [c.moneda, c.neto, c.estado ?? null]), [['USD', 172, null]]);
+    });
   });
 });
 
@@ -1183,7 +1307,7 @@ describe('el pago de las suplencias al generar el mes', () => {
    * @param {object[]} [opciones.justificadas]  ausencias justificadas del titular
    * @param {object} [opciones.suplente]  lo que cambia en el Legajo del suplente
    */
-  function prepararLaSuplencia({ configuracion = {}, camino = 'no_llegada', tipoDeAusencia = 'ausencia_no_justificada', justificadas = [], suplente = {}, viaticos = [] } = {}) {
+  function prepararLaSuplencia({ configuracion = {}, camino = 'no_llegada', tipoDeAusencia = 'ausencia_no_justificada', justificadas = [], suplente = {}, viaticos = [], tiposDeCambio = [] } = {}) {
     respuestas.set('GET /rest/v1/prestadoras', () => [{ id: PRESTADORA, pais: 'AR', moneda: 'ARS', zona_horaria: ZONA }]);
     respuestas.set('GET /rest/v1/turnos_guardia', () => [CUBIERTO]);
     respuestas.set('GET /rest/v1/asistentes', () => [
@@ -1203,6 +1327,9 @@ describe('el pago de las suplencias al generar el mes', () => {
     respuestas.set('GET /rest/v1/liquidaciones_asistente', () => []);
     respuestas.set('POST /rest/v1/liquidaciones_asistente', () => ({ id: 'liq-nueva', moneda: 'ARS' }));
     respuestas.set('POST /rest/v1/liquidaciones_asistente_items', () => null);
+    respuestas.set('DELETE /rest/v1/liquidaciones_asistente', () => null);
+    respuestas.set('GET /rest/v1/liquidaciones_asistente_items', () => []);
+    respuestas.set('GET /rest/v1/tipos_de_cambio_del_resumen_de_pago', () => tiposDeCambio);
     respuestas.set('GET /rest/v1/auditoria_reasignaciones_por_emergencia', () =>
       camino === 'no_llegada' ? [{ turno_guardia_id: 'g-1', asistente_anterior_id: TITULAR, created_at: '2026-08-10T11:30:00Z' }] : []
     );
@@ -1220,12 +1347,19 @@ describe('el pago de las suplencias al generar el mes', () => {
     );
   }
 
-  /** Lo que se guardó para cada Asistente: la cabecera y sus renglones. */
-  function loGuardado() {
+  /** Cada resumen de pago que se guardó, con su cabecera y sus renglones, en orden. */
+  function losResumenes() {
     const cabeceras = llamadas.filter((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente').map((l) => l.cuerpo);
     const renglones = llamadas.filter((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente_items').map((l) => l.cuerpo);
+    return cabeceras.map((cabecera, i) => ({ cabecera, renglones: renglones[i] }));
+  }
+
+  /** El resumen de pago principal de cada Asistente: el primero que se guardó. */
+  function loGuardado() {
     const porAsistente = new Map();
-    cabeceras.forEach((cabecera, i) => porAsistente.set(cabecera.asistente_id, { cabecera, renglones: renglones[i] }));
+    for (const resumen of losResumenes()) {
+      if (!porAsistente.has(resumen.cabecera.asistente_id)) porAsistente.set(resumen.cabecera.asistente_id, resumen);
+    }
     return porAsistente;
   }
 
@@ -1366,12 +1500,36 @@ describe('el pago de las suplencias al generar el mes', () => {
     assert.equal(suplente.cabecera.base_unidad, 'valor_mes');
   });
 
-  it('una suma fija en otra moneda no se aplica, y se avisa', async () => {
+  it('una suma fija en otra moneda va a un resumen de pago aparte en esa moneda, sin pagar', async () => {
     prepararLaSuplencia({ configuracion: { compensar_suplente_activa: true, compensar_suplente_modo: 'suma_fija', compensar_suplente_valor: 20, compensar_suplente_moneda: 'USD' } });
     const { cuerpo } = await pedir('POST', '/generar', { periodo: '2026-08' });
-    assert.equal(adicionales(loGuardado().get(SUPLENTE)).length, 0);
-    assert.equal(cuerpo.suplencias_sin_aplicar.length, 1);
-    assert.match(cuerpo.suplencias_sin_aplicar[0], /Suplente de prueba/);
+    assert.deepEqual(cuerpo.suplencias_sin_aplicar, []);
+    const delSuplente = losResumenes().filter((r) => r.cabecera.asistente_id === SUPLENTE);
+    assert.deepEqual(
+      delSuplente.map((r) => [r.cabecera.moneda, r.cabecera.neto, r.cabecera.moneda_del_resumen_principal]),
+      [
+        ['ARS', 8000, null],
+        ['USD', 20, 'ARS'],
+      ]
+    );
+    assert.deepEqual(adicionales(delSuplente[1]).map((r) => [r.valor_aplicado, r.monto]), [[20, 20]]);
+    assert.equal('moneda' in adicionales(delSuplente[1])[0], false);
+    assert.deepEqual(cuerpo.resumenes_en_otra_moneda.map((r) => [r.asistente_nombre, r.moneda, r.neto]), [['Suplente de prueba', 'USD', 20]]);
+  });
+
+  it('con un tipo de cambio, la suma fija en otra moneda se convierte y se suma al resumen principal', async () => {
+    const tiposDeCambio = [{ asistente_id: SUPLENTE, periodo_desde: '2026-08-01', moneda_origen: 'USD', moneda_destino: 'ARS', tipo_de_cambio: 1234.567 }];
+    prepararLaSuplencia({ configuracion: { compensar_suplente_activa: true, compensar_suplente_modo: 'suma_fija', compensar_suplente_valor: 20, compensar_suplente_moneda: 'USD' }, tiposDeCambio });
+    const { cuerpo } = await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.deepEqual(cuerpo.resumenes_en_otra_moneda, []);
+    const delSuplente = losResumenes().filter((r) => r.cabecera.asistente_id === SUPLENTE);
+    assert.equal(delSuplente.length, 1);
+    // 20 dólares a 1234,567 son 24691,34 pesos.
+    assert.deepEqual(
+      delSuplente[0].renglones.filter((r) => r.moneda_original).map((r) => [r.importe_original, r.moneda_original, r.tipo_de_cambio, r.monto]),
+      [[20, 'USD', 1234.567, 24691.34]]
+    );
+    assert.equal(delSuplente[0].cabecera.neto, 8000 + 24691.34);
   });
 
   it('cada viático cargado al cubrir el turno es un renglón que se le suma al suplente', async () => {
@@ -1397,13 +1555,22 @@ describe('el pago de las suplencias al generar el mes', () => {
     assert.equal(adicionales(loGuardado().get(TITULAR)).length, 0, 'el viático no es del titular');
   });
 
-  it('un viático en otra moneda que el resumen de pago no se aplica, y se avisa', async () => {
+  it('un viático en otra moneda va a un resumen de pago aparte en esa moneda, sin pagar', async () => {
     prepararLaSuplencia({ camino: 'ausencia', viaticos: [{ motivo: 'comida', importe: '20.00', moneda: 'USD' }] });
     const { cuerpo } = await pedir('POST', '/generar', { periodo: '2026-08' });
-    assert.equal(adicionales(loGuardado().get(SUPLENTE)).length, 0);
-    assert.equal(cuerpo.suplencias_sin_aplicar.length, 1);
-    assert.match(cuerpo.suplencias_sin_aplicar[0], /Suplente de prueba.*10\/8\/2026/);
+    assert.deepEqual(cuerpo.suplencias_sin_aplicar, []);
+    const delSuplente = losResumenes().filter((r) => r.cabecera.asistente_id === SUPLENTE);
+    assert.deepEqual(
+      delSuplente.map((r) => [r.cabecera.moneda, r.cabecera.neto, r.cabecera.moneda_del_resumen_principal]),
+      [
+        ['ARS', 8000, null],
+        ['USD', 20, 'ARS'],
+      ]
+    );
+    assert.match(adicionales(delSuplente[1])[0].descripcion, /Viático por comida/);
+    assert.equal(delSuplente.some((r) => r.cabecera.estado === 'pagada'), false);
   });
+
 });
 
 // ---------------------------------------------------------------------------------------

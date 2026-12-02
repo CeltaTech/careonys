@@ -47,40 +47,39 @@ export function valorDelTurno(fila, minutosProgramados) {
  * El renglón de un viático que la Prestadora cargó al cubrir un turno de guardia, sin la
  * descripción. Va entero al suplente, que es quien lo gastó.
  *
- * Devuelve `{ unidad, valor_aplicado, monto }`, `{ problema: 'otra_moneda' }` cuando el viático no
- * está en la moneda de la liquidación, o `null` cuando no hay importe.
+ * Devuelve `{ unidad, valor_aplicado, monto, moneda }`, o `null` cuando no hay importe. La moneda
+ * es la del viático, o la de la liquidación si el viático no trae ninguna: el renglón va al resumen
+ * de pago de esa moneda, y nunca queda afuera.
  */
-export function importeDelViatico(viatico, monedaDeLaLiquidacion) {
+export function importeDelViatico(viatico, monedaPorDefecto) {
   const valor = Number(viatico?.importe);
   if (!(valor > 0)) return null;
-  if (viatico.moneda && monedaDeLaLiquidacion && viatico.moneda !== monedaDeLaLiquidacion) return { problema: 'otra_moneda' };
-  return { unidad: UNIDAD_POR_TURNO_GUARDIA, valor_aplicado: valor, monto: redondear(valor) };
+  return { unidad: UNIDAD_POR_TURNO_GUARDIA, valor_aplicado: valor, monto: redondear(valor), moneda: viatico.moneda || monedaPorDefecto || null };
 }
 
 /**
  * El renglón de un descuento o de un adicional por un turno, sin la descripción.
  *
- * Devuelve `{ unidad, valor_aplicado, monto }`, `{ problema: 'otra_moneda' }` cuando la suma fija o
- * el valor del turno no están en la moneda de la liquidación, `{ problema: 'sin_valor' }` cuando el
- * porcentaje no tiene sobre qué calcularse, o `null` cuando no hay nada que aplicar.
+ * Devuelve `{ unidad, valor_aplicado, monto, moneda }`, `{ problema: 'sin_valor' }` cuando el
+ * porcentaje no tiene sobre qué calcularse, o `null` cuando no hay nada que aplicar. La moneda es
+ * la de la suma fija, o la del valor del turno para el porcentaje, o la de la liquidación si no
+ * traen ninguna: el renglón va al resumen de pago de esa moneda, y nunca queda afuera.
  *
  * @param {object} regla  `{ modo, valor, moneda }` de la configuración
  * @param {object|null} fila  la fila del Legajo de quien da el valor del turno, en el día del turno
  */
-export function importeDeLaSuplencia(regla, { fila, minutosProgramados, monedaDeLaLiquidacion }) {
+export function importeDeLaSuplencia(regla, { fila, minutosProgramados, monedaPorDefecto }) {
   const valor = Number(regla?.valor);
   if (!regla?.modo || !(valor > 0)) return null;
   if (regla.modo === MODOS.SUMA_FIJA) {
-    if (regla.moneda && monedaDeLaLiquidacion && regla.moneda !== monedaDeLaLiquidacion) return { problema: 'otra_moneda' };
-    return { unidad: UNIDAD_POR_TURNO_GUARDIA, valor_aplicado: valor, monto: redondear(valor) };
+    return { unidad: UNIDAD_POR_TURNO_GUARDIA, valor_aplicado: valor, monto: redondear(valor), moneda: regla.moneda || monedaPorDefecto || null };
   }
   if (regla.modo === MODOS.PORCENTAJE) {
     const delTurno = valorDelTurno(fila, minutosProgramados);
     if (delTurno === null) return { problema: 'sin_valor' };
-    if (fila?.moneda && monedaDeLaLiquidacion && fila.moneda !== monedaDeLaLiquidacion) return { problema: 'otra_moneda' };
     const monto = redondear((delTurno * valor) / 100);
     if (!(monto > 0)) return null;
-    return { unidad: UNIDAD_PORCENTAJE, valor_aplicado: valor, monto };
+    return { unidad: UNIDAD_PORCENTAJE, valor_aplicado: valor, monto, moneda: fila?.moneda || monedaPorDefecto || null };
   }
   return null;
 }

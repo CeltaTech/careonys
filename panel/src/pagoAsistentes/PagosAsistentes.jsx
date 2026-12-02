@@ -283,7 +283,16 @@ function LiquidacionesTab({ esAdmin }) {
         )}
       </div>
       {estado !== 'error' && error && <Alert variant="error">{error}</Alert>}
-      {resultado && <ResultadoGeneracion resultado={resultado} />}
+      {resultado && (
+        <ResultadoGeneracion
+          resultado={resultado}
+          esAdmin={esAdmin}
+          onTipoDeCambio={async (nuevo) => {
+            setResultado(nuevo);
+            await recargar();
+          }}
+        />
+      )}
 
       <div className="panel-filtros">
         <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
@@ -386,13 +395,12 @@ function LiquidacionesTab({ esAdmin }) {
  * apellido, porque cada una tiene un arreglo distinto —cargar el valor en el Legajo del Asistente, cargar la
  * escala— y sin el nombre hay que salir a buscarlo.
  */
-function ResultadoGeneracion({ resultado }) {
-  const { t } = useLocale();
+function ResultadoGeneracion({ resultado, esAdmin, onTipoDeCambio }) {
+  const { t, locale } = useLocale();
   const lista = (valor) => (Array.isArray(valor) ? valor : []);
   const conNombres = [
     { texto: t.pagos_asistentes.resultado_ya_pagadas, nombres: lista(resultado.omitidas_ya_pagadas) },
     { texto: t.pagos_asistentes.resultado_sin_dato_base, nombres: lista(resultado.sin_dato_base) },
-    { texto: t.pagos_asistentes.resultado_varias_monedas, nombres: lista(resultado.varias_monedas_en_el_periodo) },
     // El backend explica cada salteo en una línea que empieza con el nombre del concepto. Acá se
     // muestra el nombre y el porqué lo pone la frase traducida: la explicación del backend está
     // escrita en un solo idioma y nombra unidades internas, así que no se le pasa a nadie.
@@ -405,6 +413,10 @@ function ResultadoGeneracion({ resultado }) {
   // Cada aviso de suplencia llega del backend como una frase entera, ya traducida, que nombra al
   // Asistente y el dato que falta. Por eso va una por renglón y no unida a las demás.
   const suplenciasSinAplicar = lista(resultado.suplencias_sin_aplicar);
+  // Un resumen de pago en otra moneda queda pendiente aparte. Si la Prestadora decide un tipo de
+  // cambio, se carga acá mismo y el período se vuelve a generar: el importe pasa convertido al
+  // resumen de pago principal. Ninguno de los dos queda pagado por eso.
+  const enOtraMoneda = lista(resultado.resumenes_en_otra_moneda);
 
   return (
     <Alert variant="info">
@@ -431,7 +443,86 @@ function ResultadoGeneracion({ resultado }) {
           </ul>
         </>
       )}
+      {enOtraMoneda.length > 0 && (
+        <>
+          <p>{t.pagos_asistentes.resultado_otra_moneda.replace('{n}', String(enOtraMoneda.length))}</p>
+          <ul>
+            {enOtraMoneda.map((resumen) => (
+              <li key={resumen.id}>
+                {resumen.asistente_nombre || '—'} · {tramoDelPeriodo(resumen, locale)} ·{' '}
+                {formatearImporte(resumen.neto, resumen.moneda, locale)}
+                {esAdmin && resumen.moneda_del_resumen_principal && (
+                  <CasilleroTipoDeCambio resumen={resumen} onGuardado={onTipoDeCambio} />
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </Alert>
+  );
+}
+
+/**
+ * El tipo de cambio de un resumen de pago en otra moneda.
+ *
+ * Un solo casillero, que se guarda al apretar Enter o al salir de él. Vacío, no se manda nada y
+ * el resumen de pago en la otra moneda sigue aparte. Guardado, el backend convierte el importe,
+ * lo suma al resumen de pago principal y devuelve cómo quedó el período.
+ */
+function CasilleroTipoDeCambio({ resumen, onGuardado }) {
+  const { t } = useLocale();
+  const [valor, setValor] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function guardar() {
+    const numero = Number(String(valor).replace(',', '.'));
+    if (guardando || String(valor).trim() === '') return;
+    if (!Number.isFinite(numero) || numero <= 0) {
+      setError(t.pagos_asistentes.tipo_de_cambio_invalido);
+      return;
+    }
+    setGuardando(true);
+    setError(null);
+    try {
+      const nuevo = await llamarApiLiquidaciones(`/${resumen.id}/tipo-de-cambio`, {
+        method: 'POST',
+        body: JSON.stringify({ tipo_de_cambio: numero }),
+      });
+      await onGuardado(nuevo);
+    } catch (e) {
+      setError(mensajeDeError(e, t, 'tipo de cambio'));
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <FormField
+      label={t.pagos_asistentes.tipo_de_cambio}
+      name={`tipo_de_cambio_${resumen.id}`}
+      type="number"
+      inputMode="decimal"
+      step="any"
+      min="0"
+      value={valor}
+      disabled={guardando}
+      unidad={t.pagos_asistentes.tipo_de_cambio_unidad
+        .replace('{destino}', resumen.moneda_del_resumen_principal)
+        .replace('{origen}', resumen.moneda)}
+      error={error}
+      onChange={(e) => {
+        setValor(e.target.value);
+        setError(null);
+      }}
+      onBlur={guardar}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          guardar();
+        }
+      }}
+    />
   );
 }
 
@@ -609,6 +700,10 @@ function DetalleLiquidacion({ id, esAdmin, onCerrar, onCambio }) {
 
               {verHoras && <DetalleDeHoras detalle={liquidacion.detalle_horas} />}
 
+              {pendiente && esAdmin && liquidacion.moneda_del_resumen_principal && (
+                <CasilleroTipoDeCambio resumen={liquidacion} onGuardado={onCambio} />
+              )}
+
               {/* Horas anotadas que no se pagaron porque el Legajo del Asistente no tiene cargado cuánto vale
                   la hora extra. Sin esta advertencia, el recibo sale más chico de lo que corresponde y
                   nadie tiene por dónde enterarse. */}
@@ -632,6 +727,13 @@ function DetalleLiquidacion({ id, esAdmin, onCerrar, onCambio }) {
                         {item.unidad === 'base' || item.unidad === 'horas_extra'
                           ? etiquetaDelRenglon(item, liquidacion, t.pagos_asistentes)
                           : item.descripcion}
+                        {item.tipo_de_cambio != null && item.moneda_original && (
+                          <div className="panel-explicacion">
+                            {t.pagos_asistentes.renglon_convertido
+                              .replace('{importe}', formatearImporte(conSigno(item.importe_original, item.signo), item.moneda_original, locale))
+                              .replace('{tipo}', Number(item.tipo_de_cambio).toLocaleString(locale, { maximumFractionDigits: 6 }))}
+                          </div>
+                        )}
                       </td>
                       <td>{formatearImporte(conSigno(item.monto, item.signo), item.moneda, locale)}</td>
                     </tr>

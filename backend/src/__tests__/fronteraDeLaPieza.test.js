@@ -38,6 +38,7 @@ const TABLAS_DE_LA_PIEZA = new Set([
   'liquidaciones_asistente_items',
   'datos_bancarios_asistente',
   'frecuencia_pago_asistente',
+  'tipos_de_cambio_del_resumen_de_pago',
 ]);
 
 const ES_CODIGO = /\.(js|jsx|mjs)$/;

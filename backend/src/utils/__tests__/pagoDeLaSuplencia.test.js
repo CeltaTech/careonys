@@ -94,36 +94,42 @@ describe('cuánto vale el turno', () => {
 
 describe('el importe del descuento o del adicional', () => {
   const fila = { unidad_medicion: 'hora', valor_hora: 1500, moneda: 'ARS' };
-  const datos = { fila, minutosProgramados: 480, monedaDeLaLiquidacion: 'ARS' };
+  const datos = { fila, minutosProgramados: 480, monedaPorDefecto: 'ARS' };
 
   it('suma fija', () => {
-    assert.deepEqual(importeDeLaSuplencia({ modo: 'suma_fija', valor: 5000, moneda: 'ARS' }, datos), { unidad: 'monto_por_turno_guardia', valor_aplicado: 5000, monto: 5000 });
+    assert.deepEqual(importeDeLaSuplencia({ modo: 'suma_fija', valor: 5000, moneda: 'ARS' }, datos), { unidad: 'monto_por_turno_guardia', valor_aplicado: 5000, monto: 5000, moneda: 'ARS' });
   });
   it('porcentaje del valor del turno', () => {
-    assert.deepEqual(importeDeLaSuplencia({ modo: 'porcentaje', valor: 50 }, datos), { unidad: 'porcentaje', valor_aplicado: 50, monto: 6000 });
+    assert.deepEqual(importeDeLaSuplencia({ modo: 'porcentaje', valor: 50 }, datos), { unidad: 'porcentaje', valor_aplicado: 50, monto: 6000, moneda: 'ARS' });
   });
   it('sin modo o sin valor no hay nada que aplicar', () => {
     assert.equal(importeDeLaSuplencia({ modo: null, valor: 10 }, datos), null);
     assert.equal(importeDeLaSuplencia({ modo: 'suma_fija', valor: 0 }, datos), null);
     assert.equal(importeDeLaSuplencia(null, datos), null);
   });
-  it('en otra moneda o sin valor del turno, avisa el problema', () => {
-    assert.deepEqual(importeDeLaSuplencia({ modo: 'suma_fija', valor: 20, moneda: 'USD' }, datos), { problema: 'otra_moneda' });
-    assert.deepEqual(importeDeLaSuplencia({ modo: 'porcentaje', valor: 10 }, { ...datos, fila: { ...fila, moneda: 'USD' } }), { problema: 'otra_moneda' });
+  it('en otra moneda, sale con su moneda para ir al resumen de pago de esa moneda', () => {
+    assert.deepEqual(importeDeLaSuplencia({ modo: 'suma_fija', valor: 20, moneda: 'USD' }, datos), { unidad: 'monto_por_turno_guardia', valor_aplicado: 20, monto: 20, moneda: 'USD' });
+    assert.deepEqual(importeDeLaSuplencia({ modo: 'porcentaje', valor: 10 }, { ...datos, fila: { ...fila, moneda: 'USD' } }), { unidad: 'porcentaje', valor_aplicado: 10, monto: 1200, moneda: 'USD' });
+  });
+  it('sin moneda propia, toma la de la liquidación', () => {
+    assert.equal(importeDeLaSuplencia({ modo: 'suma_fija', valor: 20 }, datos).moneda, 'ARS');
+  });
+  it('sin valor del turno, avisa el problema', () => {
     assert.deepEqual(importeDeLaSuplencia({ modo: 'porcentaje', valor: 10 }, { ...datos, fila: null }), { problema: 'sin_valor' });
   });
 });
 
 describe('el importe de un viático', () => {
   it('va entero, por turno de guardia', () => {
-    assert.deepEqual(importeDelViatico({ motivo: 'traslado', importe: 1500, moneda: 'ARS' }, 'ARS'), { unidad: 'monto_por_turno_guardia', valor_aplicado: 1500, monto: 1500 });
+    assert.deepEqual(importeDelViatico({ motivo: 'traslado', importe: 1500, moneda: 'ARS' }, 'ARS'), { unidad: 'monto_por_turno_guardia', valor_aplicado: 1500, monto: 1500, moneda: 'ARS' });
   });
   it('sin importe no hay renglón', () => {
     assert.equal(importeDelViatico({ motivo: 'comida', importe: 0, moneda: 'ARS' }, 'ARS'), null);
     assert.equal(importeDelViatico(null, 'ARS'), null);
   });
-  it('en otra moneda que la liquidación, avisa el problema', () => {
-    assert.deepEqual(importeDelViatico({ motivo: 'comida', importe: 10, moneda: 'USD' }, 'ARS'), { problema: 'otra_moneda' });
+  it('en otra moneda, sale con su moneda para ir al resumen de pago de esa moneda', () => {
+    assert.deepEqual(importeDelViatico({ motivo: 'comida', importe: 10, moneda: 'USD' }, 'ARS'), { unidad: 'monto_por_turno_guardia', valor_aplicado: 10, monto: 10, moneda: 'USD' });
+    assert.equal(importeDelViatico({ motivo: 'comida', importe: 10 }, 'ARS').moneda, 'ARS');
   });
 });
 

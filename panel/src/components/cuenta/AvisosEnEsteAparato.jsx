@@ -9,8 +9,7 @@ import {
   suscripcionDeEsteAparato,
 } from '../../lib/avisosAlTelefono';
 import { EstadoLista } from '../layout/EstadoLista';
-import { Alert } from '../ui/Alert';
-import { FormField } from '../ui/FormField';
+import { Interruptor, errorConTexto } from '../../pages/configuracion/Interruptor';
 
 const llamarApi = llamadorDe('/avisos-al-telefono');
 
@@ -26,8 +25,6 @@ export function AvisosEnEsteAparato() {
   const [errorDeCarga, setErrorDeCarga] = useState(null);
   const [clavePublica, setClavePublica] = useState(null);
   const [encendido, setEncendido] = useState(false);
-  const [trabajando, setTrabajando] = useState(false);
-  const [error, setError] = useState(null);
   const soporta = soportaAvisos();
 
   const cargar = useCallback(async () => {
@@ -48,19 +45,14 @@ export function AvisosEnEsteAparato() {
     cargar();
   }, [cargar]);
 
-  async function cambiar(evento) {
-    const encender = evento.target.checked;
-    setTrabajando(true);
-    setError(null);
+  async function cambiar(encender) {
     try {
       if (encender) await encenderAvisos(llamarApi, clavePublica);
       else await apagarAvisos(llamarApi);
-      setEncendido(encender);
     } catch (err) {
-      setError(err?.bloqueados ? tc.avisos_bloqueados : mensajeDeError(err, t));
-    } finally {
-      setTrabajando(false);
+      throw err?.bloqueados ? errorConTexto(tc.avisos_bloqueados) : err;
     }
+    setEncendido(encender);
   }
 
   if (estado === 'listo' && !clavePublica) return null;
@@ -73,17 +65,7 @@ export function AvisosEnEsteAparato() {
       <EstadoLista estado={estado} error={errorDeCarga} vacio={false} recargar={() => cargar()}>
         {!soporta && <span className="panel-mini">{tc.avisos_no_soportado}</span>}
         {soporta && (
-          <>
-            {error && <Alert variant="error">{error}</Alert>}
-            <FormField
-              label={tc.avisos_recibir}
-              name="avisos_en_este_aparato"
-              type="checkbox"
-              checked={encendido}
-              disabled={trabajando}
-              onChange={cambiar}
-            />
-          </>
+          <Interruptor etiqueta={tc.avisos_recibir} valor={encendido} guardar={cambiar} />
         )}
       </EstadoLista>
     </section>

@@ -8,6 +8,7 @@ import { EstadoLista } from '../../components/layout/EstadoLista';
 import { Cabecera } from '../../components/ui/Cabecera';
 import { mensajeDeError } from '../../lib/errores';
 import { llamarApiDeMatch } from './llamarApiDeMatch';
+import { InterruptorDeFila, errorConTexto } from '../configuracion/Interruptor';
 import '../../styles/molde-paginas.css';
 import { fechaYHoraDelMomento } from '../../lib/horarios';
 
@@ -29,7 +30,6 @@ export function IntermediacionFuncionesConRiesgoLegal() {
   const [funciones, setFunciones] = useState([]);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  const [cambiando, setCambiando] = useState(null);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -48,31 +48,24 @@ export function IntermediacionFuncionesConRiesgoLegal() {
     recargar();
   }, [recargar]);
 
+  // Devuelve `false` si la persona cancela la advertencia: el interruptor vuelve a como estaba.
+  // Un error queda al pie del interruptor de esa fila.
   async function cambiar(funcion, activa) {
     // La advertencia va antes de pedir el cambio: sirve para decidir, y después de encendida ya no
     // hay nada que decidir. Si la persona lo cancela, no se enciende nada.
     if (activa) {
       const respuesta = await verificarAntesDeActivar(prestadoraId, funcion.clave);
       // No se pudo consultar si hay advertencia que mostrar: se lo dice y no se enciende nada.
-      if (respuesta === 'error') {
-        setError(t.comun.error_generico);
-        return;
-      }
-      if (respuesta !== 'seguir') return;
+      if (respuesta === 'error') throw errorConTexto(t.comun.error_generico);
+      if (respuesta !== 'seguir') return false;
     }
-    setCambiando(funcion.clave);
-    setError(null);
-    try {
-      await llamarApiDeMatch(`/funciones-riesgo/${funcion.clave}`, {
-        method: 'PUT',
-        body: JSON.stringify({ activa }),
-      });
-      await recargar();
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setCambiando(null);
-    }
+    await llamarApiDeMatch(`/funciones-riesgo/${funcion.clave}`, {
+      method: 'PUT',
+      body: JSON.stringify({ activa }),
+    });
+    setFunciones((filas) => filas.map((f) => (f.clave === funcion.clave ? { ...f, activa } : f)));
+    recargar();
+    return true;
   }
 
   return (
@@ -93,21 +86,17 @@ export function IntermediacionFuncionesConRiesgoLegal() {
               {funciones.map((f) => (
                 <tr key={f.clave}>
                   <td>
-                    <input
-                      id={`funcion-${f.clave}`}
-                      type="checkbox"
-                      checked={f.activa}
-                      // Se apaga mientras el cambio está en curso, para que no salgan dos
-                      // pedidos por un doble clic; y para el Coordinador queda de sólo lectura,
-                      // igual que el candado del backend y el de la base.
-                      disabled={!esAdmin || cambiando === f.clave}
-                      onChange={(e) => cambiar(f, e.target.checked)}
+                    {/* Para el Coordinador queda de sólo lectura, igual que el candado del backend
+                        y el de la base. */}
+                    <InterruptorDeFila
+                      etiqueta={t.intermediacion[`funcion_${f.clave}`] || f.clave}
+                      valor={f.activa}
+                      deshabilitado={!esAdmin}
+                      guardar={(activa) => cambiar(f, activa)}
                     />
                   </td>
                   <td>
-                    <label htmlFor={`funcion-${f.clave}`}>
-                      <b>{t.intermediacion[`funcion_${f.clave}`] || f.clave}</b>
-                    </label>
+                    <b>{t.intermediacion[`funcion_${f.clave}`] || f.clave}</b>
                   </td>
                   <td>
                     {f.advertida_en ? (

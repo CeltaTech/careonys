@@ -22,7 +22,7 @@ import {
 import { Button } from '../../components/ui/Button';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
-import { Interruptor, Numero } from './Interruptor';
+import { BotonInterruptor, Interruptor, Numero } from './Interruptor';
 import '../../styles/molde-paginas.css';
 import './configuracion.css';
 
@@ -257,17 +257,12 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
         campo.clave,
         etiqueta,
         false,
-        <button
+        <BotonInterruptor
           {...accesibilidad}
-          type="button"
-          role="switch"
-          aria-checked={valor === true}
-          className={`config-interruptor ${valor === true ? 'config-interruptor-encendido' : ''}`}
-          disabled={guardando}
-          onClick={() => set(campo.clave, !(valor === true))}
-        >
-          <span className="config-interruptor-perilla" />
-        </button>,
+          valor={valor === true}
+          apagado={guardando}
+          alTocar={() => set(campo.clave, !(valor === true))}
+        />,
         problema,
       );
     }

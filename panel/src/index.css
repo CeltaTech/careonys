@@ -1404,8 +1404,9 @@ a:hover {
 }
 
 /* Sólo los botones sueltos. Los del componente `Button` traen su variante, y esta regla les pisaba
-   el fondo y no la letra: el principal quedaba con letra clara sobre fondo claro. */
-.panel-tabla button:not(.btn) {
+   el fondo y no la letra: el principal quedaba con letra clara sobre fondo claro. Los
+   interruptores traen su propio dibujo: esta regla los dejaba blancos, encendidos o apagados. */
+.panel-tabla button:not(.btn):not([role='switch']) {
   background: var(--superficie);
   border: 1px solid var(--borde-card);
   color: var(--texto-principal);
@@ -1417,7 +1418,7 @@ a:hover {
   cursor: pointer;
 }
 
-.panel-tabla button:not(.btn):hover:not(:disabled) {
+.panel-tabla button:not(.btn):not([role='switch']):hover:not(:disabled) {
   background: var(--superficie-hover);
 }
 

@@ -94,7 +94,9 @@ function ErrorAlPie({ id, error }) {
   );
 }
 
-function BotonInterruptor({ valor, apagado, alTocar, ...aria }) {
+/* El dibujo del interruptor, sin guardado propio. Lo usa directamente sólo un formulario que
+   maneja su propio guardado; todo lo demás usa Interruptor o InterruptorDeFila. */
+export function BotonInterruptor({ valor, apagado, alTocar, ...aria }) {
   return (
     <button
       type="button"

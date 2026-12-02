@@ -55,6 +55,16 @@ Servicio. El Reporte pendiente no traba el cierre. Cuando el Paciente queda solo
 lo aceptó se elige de Contactos: tiene que ser una persona física, con documento, y nunca un
 nombre escrito a mano. Se usaron las pantallas que ya existían, sin agregar ninguna.
 
+**Paso 32, el pago de las suplencias.** En Configuración, en la parte del cuidado, cada Prestadora
+tiene dos interruptores. El primero descuenta al titular cuando no llegó a su turno de guardia o
+faltó sin justificar, y otro Asistente lo cubrió. Nunca descuenta por enfermedad, accidente ni
+licencia. El segundo paga un adicional al suplente por cada turno de guardia que cubrió. En los
+dos, la Prestadora elige una suma fija o un porcentaje del valor del turno de guardia. Al encender
+el descuento, el Panel muestra antes la advertencia legal del país. En el Legajo, la Prestadora ve
+y cambia si el Asistente acepta suplencias y urgencias, y puede cargarle un valor por suplencia.
+Con ese valor cargado, el suplente cobra con él el turno de guardia que cubrió y no recibe el
+adicional. El descuento y el adicional salen como renglones propios en el pago del mes.
+
 **Paso 27, las sugerencias al armar el equipo del Servicio.** Al sumar a alguien al equipo de un
 Servicio, la lista de Asistentes viene ordenada por lugar, tareas, Especialidades, antecedentes y
 acuerdo económico, con los mismos criterios que la asignación de turnos de guardia. Si el Servicio

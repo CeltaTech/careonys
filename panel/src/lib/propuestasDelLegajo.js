@@ -6,7 +6,7 @@
    valor de hoy—. Lo hace la base con `revisar_propuesta_de_ajuste_del_legajo`. */
 
 // Los valores del Legajo, con la palabra que ya usa el Legajo en la pantalla.
-export const VALORES_DEL_LEGAJO = Object.freeze(['valor_hora', 'valor_turno_guardia', 'valor_semana', 'valor_mes', 'valor_hora_extra']);
+export const VALORES_DEL_LEGAJO = Object.freeze(['valor_hora', 'valor_turno_guardia', 'valor_semana', 'valor_mes', 'valor_hora_extra', 'valor_suplencia']);
 
 // Lo que se lee de la base para cada propuesta pendiente.
 export const COLUMNAS_DE_LA_PROPUESTA = [

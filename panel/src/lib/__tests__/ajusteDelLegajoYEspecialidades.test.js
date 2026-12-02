@@ -124,6 +124,8 @@ describe('las propuestas de ajuste del valor del Legajo', () => {
     expect(COLUMNAS_DE_LA_PROPUESTA).toContain('asistente:asistentes(nombre)');
     expect(COLUMNAS_DE_LA_PROPUESTA).toContain('valor_hora_actual');
     expect(COLUMNAS_DE_LA_PROPUESTA).toContain('valor_hora_extra_propuesto');
+    expect(COLUMNAS_DE_LA_PROPUESTA).toContain('valor_suplencia_actual');
+    expect(COLUMNAS_DE_LA_PROPUESTA).toContain('valor_suplencia_propuesto');
   });
 
   it('muestra sólo los valores que tienen un número de algún lado', () => {

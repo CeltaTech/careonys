@@ -23,7 +23,11 @@ import './configuracion.css';
    queda al pie del renglón; el casillero de texto, en cambio, conserva lo escrito para que se lo
    corrija. Si `guardar` devuelve `false`, la persona se arrepintió (por ejemplo, canceló una
    confirmación): el control vuelve a como estaba sin error y sin mensaje. Si el error trae su
-   propia frase para la pantalla (`errorConTexto`), se muestra esa. */
+   propia frase para la pantalla (`errorConTexto`), se muestra esa. Si devuelve `SIN_GUARDAR`,
+   el control se queda como lo dejó la persona pero no se guardó nada todavía, y no hay mensaje:
+   pasa cuando falta completar algo más para poder guardarlo. */
+
+export const SIN_GUARDAR = 'sin_guardar';
 
 /* Un error que ya trae su frase para la pantalla: lo que se comprobó antes de mandar. */
 export function errorConTexto(texto) {
@@ -51,10 +55,12 @@ function useGuardadoAlTocar(valorGuardado, guardar, { volverAlFallar = true } = 
     setGuardando(true);
     setError(null);
     try {
-      if ((await guardar(nuevo)) === false) {
+      const resultado = await guardar(nuevo);
+      if (resultado === false) {
         setValor(valorGuardado);
         return false;
       }
+      if (resultado === SIN_GUARDAR) return true;
       avisar(t.configuracion.interruptor_guardado);
       return true;
     } catch (err) {
@@ -203,7 +209,9 @@ export function Numero({
     if (fuera || (entero && !Number.isInteger(numero))) {
       // Con decimales el texto no habla de «entero».
       const plantilla = sinTope
-        ? t.configuracion.numero_desde_minimo
+        ? entero
+          ? t.configuracion.numero_desde_minimo
+          : t.configuracion.numero_decimal_desde_minimo
         : entero
           ? t.configuracion.numero_fuera_de_borde
           : t.configuracion.numero_fuera_de_rango;

@@ -53,7 +53,8 @@ const baseFalsa = createServer((req, res) => {
     });
 
     const preparada = respuestas.get(clave);
-    const valor = typeof preparada === 'function' ? preparada() : preparada;
+    // Los filtros van a la respuesta: la misma tabla se lee con preguntas distintas.
+    const valor = typeof preparada === 'function' ? preparada(new URL(req.url, 'http://interno').searchParams) : preparada;
     if (valor === undefined) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ message: `la prueba no preparó respuesta para ${clave}` }));
@@ -85,6 +86,12 @@ const {
   ultimoDia,
   vinculoVigenteEnElPeriodo,
 } = await import('../panelLiquidaciones.js');
+
+// Las frases de los renglones salen de la siembra de verdad: una clave que el código pide y la base
+// no trae rompe acá.
+const { sembrarMensajesDelSistema } = await import('../../i18n/mensajesDelSistema.js');
+const { filasSembradas } = await import('../../i18n/__tests__/mensajesSembrados.js');
+sembrarMensajesDelSistema(filasSembradas());
 
 const app = express();
 app.use(express.json());
@@ -664,6 +671,10 @@ describe('generar el mes', () => {
     respuestas.set('POST /rest/v1/liquidaciones_asistente', () => ({ id: 'liq-nueva', moneda: 'ARS' }));
     respuestas.set('POST /rest/v1/liquidaciones_asistente_items', () => null);
     respuestas.set('DELETE /rest/v1/liquidaciones_asistente', () => null);
+    // Sin suplencias: la configuración de fábrica y ningún turno cubierto.
+    respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', () => []);
+    respuestas.set('GET /rest/v1/auditoria_reasignaciones_por_emergencia', () => []);
+    respuestas.set('GET /rest/v1/turnos_guardia_cobertura', () => []);
   }
 
   it('una liquidación vieja da el mismo número después de que cambió la elección de horas', async () => {
@@ -1143,6 +1154,220 @@ describe('generar el mes', () => {
 });
 
 // ---------------------------------------------------------------------------------------
+// El pago de las suplencias
+//
+// El titular faltó y el suplente hizo su turno de guardia: el turno ya está a nombre del
+// suplente. Lo que se prueba es lo que decide la Prestadora sobre ese turno.
+// ---------------------------------------------------------------------------------------
+
+describe('el pago de las suplencias al generar el mes', () => {
+  const TITULAR = 'a-1';
+  const SUPLENTE = 'a-2';
+  // Ocho horas, del 10 de agosto, ya a nombre del suplente.
+  const CUBIERTO = { id: 'g-1', fecha: '2026-08-10', estado: 'completada', hora_inicio: '08:00:00', hora_fin: '16:00:00', checkin_at: '2026-08-10T11:00:00Z', checkout_at: '2026-08-10T19:00:00Z', asistente_id: SUPLENTE };
+
+  const APAGADA = {
+    penalizar_titular_activa: false, penalizar_titular_modo: null, penalizar_titular_valor: null, penalizar_titular_moneda: 'ARS',
+    compensar_suplente_activa: false, compensar_suplente_modo: null, compensar_suplente_valor: null, compensar_suplente_moneda: 'ARS',
+  };
+
+  /**
+   * @param {object} opciones
+   * @param {object} [opciones.configuracion]  lo que cambia respecto de todo apagado
+   * @param {'no_llegada'|'ausencia'} [opciones.camino]
+   * @param {string} [opciones.tipoDeAusencia]
+   * @param {object[]} [opciones.justificadas]  ausencias justificadas del titular
+   * @param {object} [opciones.suplente]  lo que cambia en el Legajo del suplente
+   */
+  function prepararLaSuplencia({ configuracion = {}, camino = 'no_llegada', tipoDeAusencia = 'ausencia_no_justificada', justificadas = [], suplente = {} } = {}) {
+    respuestas.set('GET /rest/v1/prestadoras', () => [{ id: PRESTADORA, pais: 'AR', moneda: 'ARS', zona_horaria: ZONA }]);
+    respuestas.set('GET /rest/v1/turnos_guardia', () => [CUBIERTO]);
+    respuestas.set('GET /rest/v1/asistentes', () => [
+      { id: TITULAR, nombre: 'Titular de prueba', estado: 'activo', relacion_laboral_asistente: null, fecha_alta: '2020-01-01', fecha_baja: null },
+      { id: SUPLENTE, nombre: 'Suplente de prueba', estado: 'activo', relacion_laboral_asistente: null, fecha_alta: '2020-01-01', fecha_baja: null },
+    ]);
+    respuestas.set('GET /rest/v1/remuneraciones_asistente', () => [
+      { asistente_id: TITULAR, valor_hora: 1500, moneda: 'ARS' },
+      { asistente_id: SUPLENTE, valor_hora: 1000, moneda: 'ARS', ...suplente },
+    ]);
+    respuestas.set('GET /rest/v1/remuneraciones_asistente_anteriores', () => []);
+    respuestas.set('GET /rest/v1/configuracion_pago_asistentes', () => []);
+    respuestas.set('GET /rest/v1/elecciones_de_horas', () => []);
+    respuestas.set('GET /rest/v1/conceptos_liquidacion', () => []);
+    respuestas.set('GET /rest/v1/escalas_legales', () => []);
+    respuestas.set('GET /rest/v1/liquidaciones_asistente', () => []);
+    respuestas.set('POST /rest/v1/liquidaciones_asistente', () => ({ id: 'liq-nueva', moneda: 'ARS' }));
+    respuestas.set('POST /rest/v1/liquidaciones_asistente_items', () => null);
+    respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', () => [{ ...APAGADA, ...configuracion }]);
+    respuestas.set('GET /rest/v1/auditoria_reasignaciones_por_emergencia', () =>
+      camino === 'no_llegada' ? [{ turno_guardia_id: 'g-1', asistente_anterior_id: TITULAR, created_at: '2026-08-10T11:30:00Z' }] : []
+    );
+    respuestas.set('GET /rest/v1/turnos_guardia_cobertura', () =>
+      camino === 'ausencia'
+        ? [{ turno_guardia_original_id: 'g-1', ausencia_id: null, cobertura_de_ausencia_id: 'ca-1', asistente_titular_id: TITULAR, created_at: '2026-08-09T10:00:00Z' }]
+        : []
+    );
+    respuestas.set('GET /rest/v1/coberturas_de_ausencia', () => [{ id: 'ca-1', ausencia_id: 'au-1' }]);
+    // La misma tabla contesta dos preguntas: el tipo de una ausencia por su id, y las ausencias
+    // justificadas de los titulares.
+    respuestas.set('GET /rest/v1/ausencias', (filtros) =>
+      filtros.has('id') ? [{ id: 'au-1', tipo: tipoDeAusencia }] : justificadas
+    );
+  }
+
+  /** Lo que se guardó para cada Asistente: la cabecera y sus renglones. */
+  function loGuardado() {
+    const cabeceras = llamadas.filter((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente').map((l) => l.cuerpo);
+    const renglones = llamadas.filter((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente_items').map((l) => l.cuerpo);
+    const porAsistente = new Map();
+    cabeceras.forEach((cabecera, i) => porAsistente.set(cabecera.asistente_id, { cabecera, renglones: renglones[i] }));
+    return porAsistente;
+  }
+
+  const descuentos = (guardado) => guardado.renglones.filter((r) => r.signo === 'resta' && r.concepto_id === null);
+  const adicionales = (guardado) => guardado.renglones.filter((r) => r.signo === 'suma' && r.unidad !== 'base' && r.concepto_id === null && r.unidad !== UNIDAD_SUPLENCIA_POR_HORA);
+  const UNIDAD_SUPLENCIA_POR_HORA = 'monto_por_hora';
+
+  it('al titular que no llegó se le descuenta la suma fija', async () => {
+    prepararLaSuplencia({ configuracion: { penalizar_titular_activa: true, penalizar_titular_modo: 'suma_fija', penalizar_titular_valor: 5000 } });
+    const { estado } = await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(estado, 200);
+    const titular = loGuardado().get(TITULAR);
+    assert.deepEqual(
+      descuentos(titular).map((r) => [r.unidad, r.valor_aplicado, r.monto]),
+      [['monto_por_turno_guardia', 5000, 5000]]
+    );
+    assert.match(descuentos(titular)[0].descripcion, /10\/8\/2026/);
+    assert.equal(titular.cabecera.total_restas, 5000);
+    assert.equal(titular.cabecera.neto, titular.cabecera.bruto - 5000);
+    assert.equal(descuentos(loGuardado().get(SUPLENTE)).length, 0, 'al suplente no se le descuenta nada');
+  });
+
+  it('el porcentaje se calcula sobre el valor del turno en el Legajo del titular', async () => {
+    prepararLaSuplencia({ configuracion: { penalizar_titular_activa: true, penalizar_titular_modo: 'porcentaje', penalizar_titular_valor: 50 } });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    // Ocho horas programadas a 1500 son 12000; la mitad, 6000.
+    assert.deepEqual(
+      descuentos(loGuardado().get(TITULAR)).map((r) => [r.unidad, r.valor_aplicado, r.monto]),
+      [['porcentaje', 50, 6000]]
+    );
+  });
+
+  it('al titular que faltó sin justificar se le descuenta', async () => {
+    prepararLaSuplencia({
+      camino: 'ausencia',
+      configuracion: { penalizar_titular_activa: true, penalizar_titular_modo: 'suma_fija', penalizar_titular_valor: 5000 },
+    });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(descuentos(loGuardado().get(TITULAR)).length, 1);
+  });
+
+  it('una ausencia justificada no lleva descuento', async () => {
+    prepararLaSuplencia({
+      camino: 'ausencia',
+      tipoDeAusencia: 'enfermedad_inculpable',
+      configuracion: { penalizar_titular_activa: true, penalizar_titular_modo: 'suma_fija', penalizar_titular_valor: 5000 },
+    });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(descuentos(loGuardado().get(TITULAR)).length, 0);
+  });
+
+  it('la no llegada tapada por una ausencia justificada del titular no lleva descuento', async () => {
+    prepararLaSuplencia({
+      configuracion: { penalizar_titular_activa: true, penalizar_titular_modo: 'suma_fija', penalizar_titular_valor: 5000 },
+      justificadas: [{ asistente_id: TITULAR, fecha_inicio: '2026-08-09', fecha_fin: '2026-08-12', fecha_vuelta_real: null }],
+    });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(descuentos(loGuardado().get(TITULAR)).length, 0);
+  });
+
+  it('con las dos decisiones apagadas no hay renglones de suplencia ni se leen las ausencias', async () => {
+    prepararLaSuplencia();
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    const guardado = loGuardado();
+    assert.equal(descuentos(guardado.get(TITULAR)).length, 0);
+    assert.equal(adicionales(guardado.get(SUPLENTE)).length, 0);
+    assert.equal(guardado.get(SUPLENTE).cabecera.bruto, 8000);
+    assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/ausencias'), false);
+  });
+
+  it('el suplente recibe el adicional de suma fija, por cualquier tipo de ausencia', async () => {
+    prepararLaSuplencia({
+      camino: 'ausencia',
+      tipoDeAusencia: 'enfermedad_inculpable',
+      configuracion: { compensar_suplente_activa: true, compensar_suplente_modo: 'suma_fija', compensar_suplente_valor: 2000 },
+    });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    const suplente = loGuardado().get(SUPLENTE);
+    assert.deepEqual(
+      adicionales(suplente).map((r) => [r.unidad, r.valor_aplicado, r.monto]),
+      [['monto_por_turno_guardia', 2000, 2000]]
+    );
+    assert.equal(suplente.cabecera.bruto, 8000, 'el turno se le paga con su valor de siempre');
+    assert.equal(suplente.cabecera.neto, 10000);
+    assert.equal(adicionales(loGuardado().get(TITULAR)).length, 0);
+  });
+
+  it('el adicional en porcentaje se calcula sobre el valor del turno en el Legajo del suplente', async () => {
+    prepararLaSuplencia({ configuracion: { compensar_suplente_activa: true, compensar_suplente_modo: 'porcentaje', compensar_suplente_valor: 10 } });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    // Ocho horas a 1000 son 8000; el diez por ciento, 800.
+    assert.deepEqual(
+      adicionales(loGuardado().get(SUPLENTE)).map((r) => [r.unidad, r.valor_aplicado, r.monto]),
+      [['porcentaje', 10, 800]]
+    );
+  });
+
+  it('con el valor de suplencia cargado, el turno se paga a ese valor y no hay adicional', async () => {
+    prepararLaSuplencia({
+      suplente: { valor_suplencia: 1800 },
+      configuracion: { compensar_suplente_activa: true, compensar_suplente_modo: 'suma_fija', compensar_suplente_valor: 2000 },
+    });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    const suplente = loGuardado().get(SUPLENTE);
+    assert.equal(adicionales(suplente).length, 0);
+    const deSuplencia = suplente.renglones.filter((r) => r.unidad === UNIDAD_SUPLENCIA_POR_HORA);
+    assert.deepEqual(deSuplencia.map((r) => [r.valor_aplicado, r.monto]), [[1800, 14400]]);
+    assert.match(deSuplencia[0].descripcion, /8/);
+    assert.equal(suplente.cabecera.bruto, 14400);
+    // La cabecera guarda el valor del Legajo, nunca el de la suplencia.
+    assert.equal(suplente.cabecera.base_unidad, 'valor_hora');
+    assert.equal(suplente.cabecera.base_valor, 1000);
+  });
+
+  it('quien cobra por turno de guardia cobra el turno cubierto al valor de suplencia por turno', async () => {
+    prepararLaSuplencia({ suplente: { unidad_medicion: 'turno_guardia', valor_hora: null, valor_turno_guardia: 9000, valor_suplencia: 11000 } });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    const suplente = loGuardado().get(SUPLENTE);
+    assert.deepEqual(
+      suplente.renglones.filter((r) => r.unidad === 'monto_por_turno_guardia').map((r) => [r.valor_aplicado, r.monto]),
+      [[11000, 11000]]
+    );
+    assert.equal(suplente.cabecera.bruto, 11000);
+  });
+
+  it('quien cobra por mes cobra su mes entero y además el turno cubierto, al valor de suplencia por turno', async () => {
+    prepararLaSuplencia({ suplente: { unidad_medicion: 'mes', valor_hora: null, valor_mes: 300000, valor_suplencia: 11000 } });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    const suplente = loGuardado().get(SUPLENTE);
+    assert.deepEqual(
+      suplente.renglones.filter((r) => r.unidad === 'monto_por_turno_guardia').map((r) => [r.valor_aplicado, r.monto]),
+      [[11000, 11000]]
+    );
+    assert.equal(suplente.cabecera.bruto, 311000);
+    assert.equal(suplente.cabecera.base_unidad, 'valor_mes');
+  });
+
+  it('una suma fija en otra moneda no se aplica, y se avisa', async () => {
+    prepararLaSuplencia({ configuracion: { compensar_suplente_activa: true, compensar_suplente_modo: 'suma_fija', compensar_suplente_valor: 20, compensar_suplente_moneda: 'USD' } });
+    const { cuerpo } = await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(adicionales(loGuardado().get(SUPLENTE)).length, 0);
+    assert.equal(cuerpo.suplencias_sin_aplicar.length, 1);
+    assert.match(cuerpo.suplencias_sin_aplicar[0], /Suplente de prueba/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
 // Con qué se le pagó
 // ---------------------------------------------------------------------------------------
 
@@ -1312,6 +1537,9 @@ describe('con qué credencial entra cada ruta', () => {
     respuestas.set('GET /rest/v1/liquidaciones_asistente', () => []);
     respuestas.set('POST /rest/v1/liquidaciones_asistente', () => ({ id: 'liq-nueva', moneda: 'ARS' }));
     respuestas.set('POST /rest/v1/liquidaciones_asistente_items', () => null);
+    respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', () => []);
+    respuestas.set('GET /rest/v1/auditoria_reasignaciones_por_emergencia', () => []);
+    respuestas.set('GET /rest/v1/turnos_guardia_cobertura', () => []);
 
     const { estado, cuerpo } = await pedir('POST', '/generar', { periodo: '2026-08' });
     assert.equal(estado, 200);

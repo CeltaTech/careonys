@@ -26,6 +26,7 @@ describe('cambiaElValor', () => {
   it('otro importe es un cambio', () => {
     expect(cambiaElValor(GUARDADO, { ...GUARDADO, valor_hora: '1600' })).toBe(true);
     expect(cambiaElValor(GUARDADO, { ...GUARDADO, valor_hora_extra: '' })).toBe(true);
+    expect(cambiaElValor(GUARDADO, { ...GUARDADO, valor_suplencia: '35000' })).toBe(true);
   });
 
   it('otra unidad es un cambio', () => {
@@ -58,7 +59,7 @@ describe('filaDelValorDelLegajo', () => {
   const base = {
     asistenteId: 'a-1',
     prestadoraId: 'p-1',
-    escrito: { unidad_medicion: 'turno_guardia', valor_hora: '', valor_turno_guardia: '30000', valor_semana: '', valor_hora_extra: '2500' },
+    escrito: { unidad_medicion: 'turno_guardia', valor_hora: '', valor_turno_guardia: '30000', valor_semana: '', valor_hora_extra: '2500', valor_suplencia: '32000' },
     rigeDesde: '2027-05-01',
     frecuenciaPago: {},
   };
@@ -73,6 +74,7 @@ describe('filaDelValorDelLegajo', () => {
       valor_turno_guardia: 30000,
       valor_semana: null,
       valor_hora_extra: 2500,
+      valor_suplencia: 32000,
       frecuencia_pago: {},
       rige_desde: '2027-05-01',
     });
@@ -95,7 +97,7 @@ describe('valorDeLaFila', () => {
 describe('historiaDelValor', () => {
   const anteriores = [
     { id: 'v-1', unidad_medicion: 'hora', valor_hora: 1000, valor_hora_extra: 1200, moneda: 'ARS', rige_desde: '2026-01-01', rige_hasta: '2026-06-30' },
-    { id: 'v-2', unidad_medicion: 'hora', valor_hora: 1200, valor_hora_extra: 1500, moneda: 'ARS', rige_desde: '2026-07-01', rige_hasta: '2026-12-31' },
+    { id: 'v-2', unidad_medicion: 'hora', valor_hora: 1200, valor_hora_extra: 1500, valor_suplencia: 1400, moneda: 'ARS', rige_desde: '2026-07-01', rige_hasta: '2026-12-31' },
   ];
 
   it('pone primero el vigente y después los anteriores, del más reciente al más viejo', () => {
@@ -105,7 +107,8 @@ describe('historiaDelValor', () => {
     });
     expect(historia.map((r) => r.clave)).toEqual(['vigente', 'v-2', 'v-1']);
     expect(historia[0]).toMatchObject({ vigente: true, valor: 1500, valor_hora_extra: 2000, rige_hasta: null });
-    expect(historia[1]).toMatchObject({ vigente: false, valor: 1200, rige_desde: '2026-07-01', rige_hasta: '2026-12-31' });
+    expect(historia[0].valor_suplencia).toBeNull();
+    expect(historia[1]).toMatchObject({ vigente: false, valor: 1200, valor_suplencia: 1400, rige_desde: '2026-07-01', rige_hasta: '2026-12-31' });
   });
 
   it('sin fecha del vigente muestra sólo los anteriores', () => {

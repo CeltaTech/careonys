@@ -19,6 +19,7 @@ import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { ElCalculoDeCandidatos } from './ElCalculoDeCandidatos';
 import { LaFirmaDelResponsableDePagos } from './LaFirmaDelResponsableDePagos';
 import { TurnosGuardiaSinCubrirTab } from './TurnosGuardiaSinCubrirTab';
+import { PagoDeLasSuplencias } from './PagoDeLasSuplencias';
 import { AutorizacionSignosVitales } from './AutorizacionSignosVitales';
 import { ListaPropiaDeLaPrestadora } from './ListaPropiaDeLaPrestadora';
 import { informacionDeSalud } from '../../lib/informacionDeSalud';
@@ -33,6 +34,7 @@ export function ConfiguracionCuidado() {
   return (
     <div className="config-grilla">
       <TabServicios />
+      <PagoDeLasSuplencias />
       <LaFirmaDelResponsableDePagos />
       <ElCalculoDeCandidatos />
       <TurnosGuardiaSinCubrirTab />

@@ -72,10 +72,11 @@ export function FichaDelAsistente({ id, tiposPorId, estadoDeDocumentacion, onDes
       return;
     }
     // La vista del Coordinador no trae la cuenta. Con el permiso de dar de baja la necesita para
-    // saber si hay qué desactivar; si la consulta falla, el botón no aparece.
+    // saber si hay qué desactivar, y si acepta suplencias y urgencias, que también puede cambiar;
+    // si la consulta falla, el botón no aparece.
     let cuenta = {};
     if (!esAdmin && puedeDarDeBaja) {
-      const { data: deLaCuenta } = await supabase.from('asistentes').select('usuario_id, cuenta_desactivada').eq('id', id).maybeSingle();
+      const { data: deLaCuenta } = await supabase.from('asistentes').select('usuario_id, cuenta_desactivada, disponible_urgencias').eq('id', id).maybeSingle();
       cuenta = deLaCuenta ?? {};
     }
     // El domicilio y la relación laboral, sólo si la Prestadora le dio el permiso de verlos.

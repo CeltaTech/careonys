@@ -56,14 +56,6 @@ guarda la base sola. Quedan dos cosas.
 repositorio, de GitHub ni del backend alcanza a más de una Prestadora; un pase pedido con la cuenta
 de una Prestadora no lee nada de otra.
 
-### El Paciente nunca queda solo
-
-**32.** **Lo que queda de la suplencia.** Las dos opciones de penalizar al titular y compensar al
-suplente esperan una decisión del Desarrollador, y se construyen en cuanto la tome: todavía no
-tienen definición, ni qué se le descuenta a uno ni qué se le paga al otro.
-
-**Comprobación:** cada opción hace lo que dice su definición.
-
 ### La entrada y el restablecimiento de la contraseña
 
 **37. Usted** — Las pantallas de la seguridad de la cuenta en las dos aplicaciones de teléfono.

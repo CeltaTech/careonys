@@ -401,6 +401,9 @@ function ResultadoGeneracion({ resultado }) {
     },
     { texto: t.pagos_asistentes.resultado_turnos_sin_marca, nombres: lista(resultado.turnos_sin_marca) },
   ];
+  // Cada aviso de suplencia llega del backend como una frase entera, ya traducida, que nombra al
+  // Asistente y el dato que falta. Por eso va una por renglón y no unida a las demás.
+  const suplenciasSinAplicar = lista(resultado.suplencias_sin_aplicar);
 
   return (
     <Alert variant="info">
@@ -414,6 +417,18 @@ function ResultadoGeneracion({ resultado }) {
             {texto.replace('{n}', String(nombres.length))} {nombres.join(' · ')}
           </p>
         )
+      )}
+      {suplenciasSinAplicar.length > 0 && (
+        <>
+          <p>
+            {t.pagos_asistentes.resultado_suplencias_sin_aplicar.replace('{n}', String(suplenciasSinAplicar.length))}
+          </p>
+          <ul>
+            {suplenciasSinAplicar.map((frase) => (
+              <li key={frase}>{frase}</li>
+            ))}
+          </ul>
+        </>
       )}
     </Alert>
   );

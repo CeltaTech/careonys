@@ -2,16 +2,28 @@ import { Router } from 'express';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { clienteDelPedido } from '../db/connection.js';
 import { requierePermiso } from '../utils/permisos.js';
-import { horasAPagarDelTurnoGuardia, QUE_SE_ELIGE } from '../utils/eleccionesDeHoras.js';
+import { horasAPagarDelTurnoGuardia, minutosProgramados, QUE_SE_ELIGE } from '../utils/eleccionesDeHoras.js';
 import { momentoEnLaZona, zonaDeLaPrestadora } from '../utils/relojDeLaPrestadora.js';
-import { sumarDias } from '../utils/fechas.js';
+import { fechaParaLeer, sumarDias } from '../utils/fechas.js';
 import { fechaDeLiquidacion } from '../utils/reporteTardio.js';
 import { resolverEscalasVigentes } from '../utils/escalasLegales.js';
 import { exigirAdministracion } from '../middleware/exigirAdministracion.js';
 import { responderError } from '../utils/errorConMotivo.js';
 import { bordesDelPeriodo, calcularLiquidacion, esPeriodoValido, primerDia, ultimoDia } from '../utils/calcularLiquidacion.js';
 import { diaCorrido, frecuenciaDePagoDe, periodosQueCierranEn } from '../utils/frecuenciaDePago.js';
-import { filasDelLegajoPorAsistente, tramosDelLegajoEnElPeriodo } from '../utils/valorDelLegajoEnLaFecha.js';
+import { filasDelLegajoPorAsistente, tramosDelLegajoEnElPeriodo, valorDelLegajoEnLaFecha } from '../utils/valorDelLegajoEnLaFecha.js';
+import { COLUMNA_DEL_VALOR, UNIDADES, unidadDeMedicionDe, valorDeLaUnidad } from '../utils/formaDePago.js';
+import {
+  AUSENCIAS_JUSTIFICADAS,
+  importeDeLaSuplencia,
+  reglaEncendida,
+  sumarRenglones,
+  turnosCubiertos,
+  unidadDelRenglonDeSuplencia,
+  valoresDeLaSuplencia,
+} from '../utils/pagoDeLaSuplencia.js';
+import { frase } from '../i18n/mensajesDelSistema.js';
+import { idiomaDePais } from '../i18n/idiomas.js';
 import {
   LISTA_DE_MEDIOS_DE_PAGO_AL_ASISTENTE,
   mediosDePagoDeLaPrestadora,
@@ -375,6 +387,144 @@ panelLiquidacionesRouter.get('/', requiereRolPanel, requierePermiso(PERMISO_LECT
   res.json((data || []).map((l) => ({ ...l, asistente_nombre: nombres.get(l.asistente_id) ?? null })));
 });
 
+// ---------------------------------------------------------------------------------------
+// El pago de las suplencias
+//
+// Un turno de guardia cubierto queda a nombre del suplente, así que se le paga a él como a
+// cualquier otro turno suyo. Lo que se agrega acá es lo que decide la Prestadora sobre ese
+// turno: el descuento al titular, el adicional al suplente y el valor de suplencia del Legajo.
+// Las cuentas sin base de datos viven en `utils/pagoDeLaSuplencia.js`.
+// ---------------------------------------------------------------------------------------
+
+const COLUMNAS_DEL_PAGO_DE_LAS_SUPLENCIAS =
+  'penalizar_titular_activa, penalizar_titular_modo, penalizar_titular_valor, penalizar_titular_moneda, ' +
+  'compensar_suplente_activa, compensar_suplente_modo, compensar_suplente_valor, compensar_suplente_moneda';
+
+// Los identificadores viajan en la dirección del pedido, que tiene un largo máximo: se piden de a
+// tandas para que un mes con muchos turnos de guardia no deje la dirección cortada.
+const TANDA_DE_IDS = 150;
+
+async function leerEnTandas(ids, armarConsulta) {
+  const filas = [];
+  const unicos = [...new Set(ids.filter(Boolean))];
+  for (let i = 0; i < unicos.length; i += TANDA_DE_IDS) {
+    const { data, error } = await armarConsulta(unicos.slice(i, i + TANDA_DE_IDS));
+    if (error) throw new Error(error.message);
+    filas.push(...(data || []));
+  }
+  return filas;
+}
+
+/**
+ * Los turnos de guardia completados del tramo que hizo un suplente en lugar de su titular.
+ *
+ * El tipo de la ausencia y las ausencias justificadas de los titulares sólo hacen falta para el
+ * descuento: con el descuento apagado no se leen.
+ */
+async function leerLosTurnosCubiertos(db, turnos_guardia, { conTipoDeAusencia, hasta }) {
+  const ids = turnos_guardia.filter((g) => g.estado === ESTADO_HECHA).map((g) => g.id);
+  if (ids.length === 0) return [];
+  const reasignaciones = await leerEnTandas(ids, (tanda) =>
+    db.from('auditoria_reasignaciones_por_emergencia').select('turno_guardia_id, asistente_anterior_id, created_at').in('turno_guardia_id', tanda)
+  );
+  const coberturas = await leerEnTandas(ids, (tanda) =>
+    db
+      .from('turnos_guardia_cobertura')
+      .select('turno_guardia_original_id, ausencia_id, cobertura_de_ausencia_id, asistente_titular_id, created_at')
+      .in('turno_guardia_original_id', tanda)
+  );
+  if (reasignaciones.length === 0 && coberturas.length === 0) return [];
+
+  let coberturasDeAusencia = new Map();
+  let ausenciasPorId = new Map();
+  let ausenciasJustificadas = [];
+  if (conTipoDeAusencia) {
+    const deAusencia = await leerEnTandas(
+      coberturas.map((c) => c.cobertura_de_ausencia_id),
+      (tanda) => db.from('coberturas_de_ausencia').select('id, ausencia_id').in('id', tanda)
+    );
+    coberturasDeAusencia = new Map(deAusencia.map((c) => [c.id, c]));
+    const idsDeAusencia = coberturas.map((c) => c.ausencia_id ?? coberturasDeAusencia.get(c.cobertura_de_ausencia_id)?.ausencia_id);
+    const ausencias = await leerEnTandas(idsDeAusencia, (tanda) => db.from('ausencias').select('id, tipo').in('id', tanda));
+    ausenciasPorId = new Map(ausencias.map((a) => [a.id, a]));
+    const titulares = [...reasignaciones.map((r) => r.asistente_anterior_id), ...coberturas.map((c) => c.asistente_titular_id)];
+    ausenciasJustificadas = await leerEnTandas(titulares, (tanda) =>
+      db
+        .from('ausencias')
+        .select('asistente_id, fecha_inicio, fecha_fin, fecha_vuelta_real')
+        .in('tipo', AUSENCIAS_JUSTIFICADAS)
+        .in('asistente_id', tanda)
+        .lte('fecha_inicio', sumarDias(hasta, 1))
+    );
+  }
+  return turnosCubiertos({ turnos_guardia, reasignaciones, coberturas, coberturasDeAusencia, ausenciasPorId, ausenciasJustificadas });
+}
+
+/**
+ * Los tramos de la cuenta para los turnos de guardia que se pagan con el valor de suplencia.
+ *
+ * Un tramo por cada valor distinto, con los turnos que se pagan con él. La hora del turno cubierto
+ * se paga entera al valor de suplencia, aunque pase del horario: no hay valor de suplencia para la
+ * hora extra, y pagarla al valor de la hora extra común sería mezclar dos acuerdos.
+ */
+export function tramosDeLasSuplencias(turnosDelPeriodo, conValorDeSuplencia, asistenteId, periodo, { zona, reglaDePago, eleccionesDeHoras }) {
+  const grupos = new Map();
+  for (const g of turnosDelPeriodo) {
+    const valores = conValorDeSuplencia.get(g.id);
+    if (!valores) continue;
+    const llave = JSON.stringify(valores);
+    if (!grupos.has(llave)) grupos.set(llave, { valores, turnos: [] });
+    grupos.get(llave).turnos.push(g);
+  }
+  const tramos = [];
+  for (const { valores, turnos } of grupos.values()) {
+    const acumulado = acumularTurnosGuardia(turnos, zona, reglaDePago, eleccionesDeHoras).get(asistenteId);
+    if (!acumulado) continue;
+    const minutos = acumulado.minutos + acumulado.minutosExtra;
+    tramos.push({
+      desde: periodo.desde,
+      hasta: periodo.hasta,
+      valores,
+      acumulado: { ...acumulado, minutos, minutosExtra: 0, horas: minutos / 60, horasExtra: 0 },
+    });
+  }
+  return tramos;
+}
+
+/**
+ * Les pone a los renglones de los turnos pagados con el valor de suplencia su unidad y su frase.
+ *
+ * La cuenta pone primero un renglón de la base por cada tramo que pagó algo, en el orden de los
+ * tramos, y los de suplencia van delante: son los primeros. La cabecera guarda el valor de la base
+ * del Legajo, nunca el de la suplencia.
+ */
+export function rotularLasSuplencias(calculada, tramosDeSuplencia, tramosReales, idioma, prestadoraId) {
+  const pagaron = tramosDeSuplencia.filter((tramo) =>
+    tramo.valores.unidad_medicion === UNIDADES.HORA ? tramo.acumulado.horas > 0 : tramo.acumulado.turnos_guardia > 0
+  );
+  if (pagaron.length === 0) return calculada;
+  const items = calculada.items.map((item) => ({ ...item }));
+  let cual = 0;
+  for (const item of items) {
+    if (cual >= pagaron.length) break;
+    if (item.unidad !== 'base') continue;
+    const tramo = pagaron[cual];
+    item.unidad = unidadDelRenglonDeSuplencia(tramo.valores);
+    item.descripcion =
+      tramo.valores.unidad_medicion === UNIDADES.HORA
+        ? frase('liquidacion.suplencias_por_hora', idioma, { horas: tramo.acumulado.horas.toLocaleString(idioma, { maximumFractionDigits: 2 }) }, prestadoraId)
+        : frase('liquidacion.suplencias_por_turno', idioma, { turnos: tramo.acumulado.turnos_guardia }, prestadoraId);
+    cual += 1;
+  }
+  let liquidacion = calculada.liquidacion;
+  if (!items.some((item) => item.unidad === 'base') && tramosReales.length > 0) {
+    const ultimo = tramosReales[tramosReales.length - 1].valores;
+    const unidad = unidadDeMedicionDe(ultimo);
+    liquidacion = { ...liquidacion, base_unidad: COLUMNA_DEL_VALOR[unidad], base_valor: valorDeLaUnidad(ultimo, unidad) };
+  }
+  return { ...calculada, items, liquidacion };
+}
+
 panelLiquidacionesRouter.post('/generar', requiereRolPanel, requierePermiso(PERMISO_LECTURA), soloAdministracion, async (req, res) => {
   const tramo = tramoPedido(req.body?.periodo);
   if (!tramo) return res.status(400).json({ error: MENSAJE_TRAMO_INVALIDO });
@@ -484,19 +634,32 @@ panelLiquidacionesRouter.post('/generar', requiereRolPanel, requierePermiso(PERM
   const remuneraciones = await traerPaginado(() =>
     db
       .from('remuneraciones_asistente')
-      .select('asistente_id, unidad_medicion, valor_hora, valor_turno_guardia, valor_semana, valor_mes, valor_hora_extra, moneda, frecuencia_pago, rige_desde')
+      .select('asistente_id, unidad_medicion, valor_hora, valor_turno_guardia, valor_semana, valor_mes, valor_hora_extra, valor_suplencia, moneda, frecuencia_pago, rige_desde')
       .order('asistente_id', { ascending: true })
   );
   const anteriores = await traerPaginado(() =>
     db
       .from('remuneraciones_asistente_anteriores')
-      .select('asistente_id, unidad_medicion, valor_hora, valor_turno_guardia, valor_semana, valor_mes, valor_hora_extra, moneda, rige_desde')
+      .select('asistente_id, unidad_medicion, valor_hora, valor_turno_guardia, valor_semana, valor_mes, valor_hora_extra, valor_suplencia, moneda, rige_desde')
       .gte('rige_hasta', lecturaDesde)
       .order('asistente_id', { ascending: true })
       .order('rige_desde', { ascending: true })
   );
   const pagoPorAsistente = new Map(remuneraciones.map((r) => [r.asistente_id, r]));
   const filasDelLegajo = filasDelLegajoPorAsistente(remuneraciones, anteriores);
+
+  // El pago de las suplencias: qué turnos de guardia cubrió otro Asistente en lugar de su
+  // titular, y qué decidió la Prestadora sobre el descuento al titular y el adicional al
+  // suplente. Que la fila de la configuración no exista quiere decir que las dos están apagadas.
+  const { data: configuracionDeLasSuplencias, error: errorConfigSuplencias } = await db
+    .from('configuracion_escalada_coordinador')
+    .select(COLUMNAS_DEL_PAGO_DE_LAS_SUPLENCIAS)
+    .maybeSingle();
+  if (errorConfigSuplencias) return responderError(res, errorConfigSuplencias);
+  const reglaDelDescuento = reglaEncendida(configuracionDeLasSuplencias, 'penalizar_titular');
+  const reglaDelAdicional = reglaEncendida(configuracionDeLasSuplencias, 'compensar_suplente');
+  const cubiertos = await leerLosTurnosCubiertos(db, turnos_guardia, { conTipoDeAusencia: Boolean(reglaDelDescuento), hasta });
+  const idioma = idiomaDePais(prestadora.pais);
 
   const { data: conceptos, error: errorConceptos } = await db
     .from('conceptos_liquidacion')
@@ -545,6 +708,8 @@ panelLiquidacionesRouter.post('/generar', requiereRolPanel, requierePermiso(PERM
     // Quien tiene turnos de guardia cerrados sin la marca de llegada o de cierre: esas horas no
     // se cuentan hasta que se corrijan las marcas.
     turnos_sin_marca: [],
+    // El descuento o el adicional de una suplencia que no se pudo aplicar, con el motivo.
+    suplencias_sin_aplicar: new Set(),
   };
 
   // La escala vigente no depende de la persona sino del tramo de días, y con frecuencia mensual
@@ -593,16 +758,32 @@ panelLiquidacionesRouter.post('/generar', requiereRolPanel, requierePermiso(PERM
       // Cada día se paga con el valor del Legajo que regía ese día. El período se parte en los
       // tramos en que rigió cada valor, y cada tramo lleva el trabajo hecho en sus días. Sin
       // ningún valor cargado no hay tramos, y la cuenta lo dice como falta de la base.
-      const tramos = tramosDelLegajoEnElPeriodo(filasDelLegajo.get(asistente.id) || [], unPeriodo).map((tramo) => ({
+      //
+      // Los turnos de guardia que este Asistente cubrió como suplente, con un valor de suplencia
+      // cargado en su Legajo el día del turno, salen de esos tramos y se pagan aparte con ese
+      // valor: van en tramos propios, delante, y la cuenta los paga como a cualquier otro.
+      const filasPropias = filasDelLegajo.get(asistente.id) || [];
+      const conValorDeSuplencia = new Map();
+      for (const cubierto of cubiertos) {
+        const g = cubierto.turno;
+        if (cubierto.suplenteId !== asistente.id || g.dia_de_pago < unPeriodo.desde || g.dia_de_pago > unPeriodo.hasta) continue;
+        const valores = valoresDeLaSuplencia(valorDelLegajoEnLaFecha(filasPropias, g.fecha));
+        if (valores) conValorDeSuplencia.set(g.id, valores);
+      }
+      const turnosComunes = turnosDelPeriodo.filter((g) => !conValorDeSuplencia.has(g.id));
+      const tramosReales = tramosDelLegajoEnElPeriodo(filasPropias, unPeriodo).map((tramo) => ({
         desde: tramo.desde,
         hasta: tramo.hasta,
         valores: tramo.fila,
         acumulado:
-          acumularTurnosGuardia(turnosDelPeriodo.filter((g) => g.dia_de_pago >= tramo.desde && g.dia_de_pago <= tramo.hasta), zona, reglaDePago, eleccionesDeHoras).get(asistente.id) ||
+          acumularTurnosGuardia(turnosComunes.filter((g) => g.dia_de_pago >= tramo.desde && g.dia_de_pago <= tramo.hasta), zona, reglaDePago, eleccionesDeHoras).get(asistente.id) ||
           SIN_TRABAJO,
       }));
+      const tramosDeSuplencia =
+        tramosReales.length > 0 ? tramosDeLasSuplencias(turnosDelPeriodo, conValorDeSuplencia, asistente.id, unPeriodo, { zona, reglaDePago, eleccionesDeHoras }) : [];
+      const tramos = [...tramosDeSuplencia, ...tramosReales];
 
-      const calculada = calcularLiquidacion({
+      const calculadaSola = calcularLiquidacion({
         asistente: { ...asistente, frecuencia_pago: pago.frecuencia_pago },
         acumulado: acumuladoDelPeriodo,
         tramos,
@@ -614,16 +795,60 @@ panelLiquidacionesRouter.post('/generar', requiereRolPanel, requierePermiso(PERM
         reglaDePago,
       });
 
-      if (calculada.variasMonedas) {
+      if (calculadaSola.variasMonedas) {
         if (!resultado.varias_monedas_en_el_periodo.includes(asistente.nombre)) {
           resultado.varias_monedas_en_el_periodo.push(asistente.nombre);
         }
         continue;
       }
-      if (calculada.faltaBase) {
+      if (calculadaSola.faltaBase) {
         if (!resultado.sin_dato_base.includes(asistente.nombre)) resultado.sin_dato_base.push(asistente.nombre);
         continue;
       }
+
+      // Las suplencias: los turnos pagados con el valor de suplencia llevan su propio renglón, y
+      // al final van el descuento al titular que faltó y el adicional al suplente.
+      const conSusSuplencias = rotularLasSuplencias(calculadaSola, tramosDeSuplencia, tramosReales, idioma, prestadora.id);
+      const renglonesDeSuplencia = [];
+      for (const cubierto of cubiertos) {
+        const g = cubierto.turno;
+        if (g.dia_de_pago < unPeriodo.desde || g.dia_de_pago > unPeriodo.hasta) continue;
+        const casos = [];
+        // El descuento es del titular, y el valor del turno que no hizo sale de su Legajo.
+        if (reglaDelDescuento && cubierto.penaliza && cubierto.titularId === asistente.id) {
+          casos.push({ regla: reglaDelDescuento, signo: 'resta', clave: 'liquidacion.descuento_por_inasistencia_del_titular' });
+        }
+        // El adicional es del suplente que cobró el turno con su valor de siempre: quien lo cobró
+        // con el valor de suplencia ya cobró la suplencia.
+        if (reglaDelAdicional && cubierto.suplenteId === asistente.id && !conValorDeSuplencia.has(g.id)) {
+          casos.push({ regla: reglaDelAdicional, signo: 'suma', clave: 'liquidacion.adicional_por_suplencia' });
+        }
+        const fecha = fechaParaLeer(g.fecha, idioma);
+        for (const caso of casos) {
+          const importe = importeDeLaSuplencia(caso.regla, {
+            fila: valorDelLegajoEnLaFecha(filasPropias, g.fecha),
+            minutosProgramados: minutosProgramados(g, zona),
+            monedaDeLaLiquidacion: conSusSuplencias.liquidacion.moneda,
+          });
+          if (!importe) continue;
+          if (importe.problema) {
+            resultado.suplencias_sin_aplicar.add(
+              importe.problema === 'otra_moneda'
+                ? frase('liquidacion.suplencia_en_otra_moneda', idioma, { nombre: asistente.nombre }, prestadora.id)
+                : frase('liquidacion.suplencia_sin_valor_del_turno', idioma, { nombre: asistente.nombre, fecha }, prestadora.id)
+            );
+            continue;
+          }
+          renglonesDeSuplencia.push({
+            concepto_id: null,
+            descripcion: frase(caso.clave, idioma, { fecha }, prestadora.id),
+            signo: caso.signo,
+            ...importe,
+            orden: 0,
+          });
+        }
+      }
+      const calculada = sumarRenglones(conSusSuplencias, renglonesDeSuplencia);
       for (const alerta of calculada.sinEscala) resultado.sin_escala.add(alerta);
       if (acumuladoDelPeriodo.sinMarca > 0 && !resultado.turnos_sin_marca.includes(asistente.nombre)) {
         resultado.turnos_sin_marca.push(asistente.nombre);
@@ -669,7 +894,7 @@ panelLiquidacionesRouter.post('/generar', requiereRolPanel, requierePermiso(PERM
     }
   }
 
-  res.json({ ...resultado, sin_escala: [...resultado.sin_escala] });
+  res.json({ ...resultado, sin_escala: [...resultado.sin_escala], suplencias_sin_aplicar: [...resultado.suplencias_sin_aplicar] });
 });
 
 panelLiquidacionesRouter.get('/:id', requiereRolPanel, requierePermiso(PERMISO_LECTURA), async (req, res) => {

@@ -27,6 +27,7 @@ import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
+import { Interruptor } from '../configuracion/Interruptor';
 import { DocumentosDelAsistente } from './DocumentosDelAsistente';
 import { ElegirLugares } from '../../components/lugares/ElegirLugares';
 import { CamposDeDomicilio } from '../../components/domicilio/CamposDeDomicilio';
@@ -131,6 +132,7 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
     valor_semana: asistente.valor_semana || '',
     valor_mes: asistente.valor_mes || '',
     valor_hora_extra: asistente.valor_hora_extra || '',
+    valor_suplencia: asistente.valor_suplencia || '',
     // Desde qué fecha rige un valor nuevo. Arranca en hoy, en el día de la Prestadora, y sólo se
     // guarda si cambió el valor.
     rige_desde: hoyISO(),
@@ -392,6 +394,17 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
         : [...f.modalidades, modalidad],
     }));
     setGuardado(false);
+  }
+
+  // Si acepta suplencias y urgencias se guarda al tocarlo, sin esperar al botón Guardar.
+  const [urgencias, setUrgencias] = useState(asistente.disponible_urgencias === true);
+  async function guardarUrgencias(acepta) {
+    const { error: errorUrgencias } = await supabase
+      .from('asistentes')
+      .update({ disponible_urgencias: acepta })
+      .eq('id', asistente.id);
+    if (errorUrgencias) throw errorUrgencias;
+    setUrgencias(acepta);
   }
 
   async function guardar() {
@@ -736,6 +749,15 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
             ))}
           </div>
         </EstadoLista>
+        {/* Se guarda al tocarlo, aparte del botón Guardar del Legajo. Lo ve sólo quien puede
+            cambiarlo: la vista del Coordinador sin ese permiso no trae el dato. */}
+        {puedeEditarIdentidad && (
+          <Interruptor
+            etiqueta={t.asistentes.acepta_suplencias_y_urgencias}
+            valor={urgencias}
+            guardar={guardarUrgencias}
+          />
+        )}
       </section>
 
       <section className="panel-tarjeta">
@@ -790,6 +812,11 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
                 se paga igual midan el trabajo como lo midan. Vacío quiere decir que no está
                 cargado, y entonces la liquidación avisa en vez de estimarlo. */}
             <FormField label={t.asistentes.valor_hora_extra} name="valor_hora_extra" type="number" value={form.valor_hora_extra} onChange={(e) => set('valor_hora_extra', e.target.value)} />
+
+            {/* Vacío quiere decir que el turno de guardia cubierto como suplente se paga a su valor
+                de siempre, más el adicional que fije la Prestadora. Cargado, se paga a este valor
+                y sin adicional. */}
+            <FormField label={t.asistentes.valor_suplencia} name="valor_suplencia" type="number" value={form.valor_suplencia} onChange={(e) => set('valor_suplencia', e.target.value)} />
 
             <FormField
               label={t.asistentes.rige_desde}
@@ -885,6 +912,7 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
                     <th>{t.asistentes.historia_valor.col_unidad}</th>
                     <th>{t.asistentes.historia_valor.col_valor}</th>
                     <th>{t.asistentes.historia_valor.col_hora_extra}</th>
+                    <th>{t.asistentes.historia_valor.col_suplencia}</th>
                     <th>{t.asistentes.historia_valor.col_moneda}</th>
                     <th>{t.asistentes.historia_valor.col_desde}</th>
                     <th>{t.asistentes.historia_valor.col_hasta}</th>
@@ -896,6 +924,7 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
                       <td>{t.asistentes[`unidad_${renglon.unidad_medicion}`]}</td>
                       <td>{renglon.valor === null ? '—' : formatearImporte(renglon.valor, renglon.moneda, locale)}</td>
                       <td>{renglon.valor_hora_extra === null ? '—' : formatearImporte(renglon.valor_hora_extra, renglon.moneda, locale)}</td>
+                      <td>{renglon.valor_suplencia === null ? '—' : formatearImporte(renglon.valor_suplencia, renglon.moneda, locale)}</td>
                       <td>{renglon.moneda ?? '—'}</td>
                       <td>{fechaVisible(renglon.rige_desde, locale)}</td>
                       <td>{renglon.vigente ? t.asistentes.historia_valor.vigente : fechaVisible(renglon.rige_hasta, locale)}</td>

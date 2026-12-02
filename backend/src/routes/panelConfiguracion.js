@@ -3671,6 +3671,88 @@ panelConfiguracionRouter.patch('/alertas-tempranas', async (req, res) => {
   res.json({ ok: true });
 });
 
+// --- El pago de las suplencias: descontar al titular que faltó y compensar al suplente ---
+//
+// Dos decisiones con la misma forma: un interruptor, una forma de cálculo y un importe. Cada envío
+// trae sólo lo que cambió —el interruptor solo, o la forma con el importe, o las tres cosas al
+// encender por primera vez— y se guarda sólo eso: el resto de la fila es la escalada y no se pisa.
+// La moneda de la suma fija no viaja: la pone la base con la de la Prestadora.
+const PREFIJOS_DEL_PAGO_DE_LAS_SUPLENCIAS = ['penalizar_titular', 'compensar_suplente'];
+const MODOS_DEL_IMPORTE_DE_LA_SUPLENCIA = ['suma_fija', 'porcentaje'];
+const TOPE_DEL_PORCENTAJE = 100;
+
+/** Lo que el envío cambia de las dos decisiones, o el motivo por el que no se acepta. */
+export function cambiosDelPagoDeLasSuplencias(cuerpo) {
+  const permitidos = new Set(PREFIJOS_DEL_PAGO_DE_LAS_SUPLENCIAS.flatMap((p) => [`${p}_activa`, `${p}_modo`, `${p}_valor`]));
+  const desconocidos = Object.keys(cuerpo).filter((campo) => !permitidos.has(campo));
+  if (desconocidos.length) return { problema: new ErrorConMotivo('dato_invalido', `campos no admitidos: ${desconocidos.join(', ')}`) };
+
+  const cambios = {};
+  for (const prefijo of PREFIJOS_DEL_PAGO_DE_LAS_SUPLENCIAS) {
+    const activa = cuerpo[`${prefijo}_activa`];
+    const modo = cuerpo[`${prefijo}_modo`];
+    const valor = cuerpo[`${prefijo}_valor`];
+    if (activa !== undefined) {
+      if (typeof activa !== 'boolean') return { problema: new ErrorConMotivo('dato_invalido', `${prefijo}_activa no es encendido ni apagado`) };
+      cambios[`${prefijo}_activa`] = activa;
+    }
+    // La forma y el importe viajan juntos: cambiar uno solo haría que 5000 pesos pasen a querer
+    // decir 5000 por ciento.
+    if ((modo === undefined) !== (valor === undefined)) {
+      return { problema: new ErrorConMotivo('faltan_datos', `${prefijo}: la forma de cálculo y el importe van juntos`) };
+    }
+    if (modo !== undefined) {
+      if (!MODOS_DEL_IMPORTE_DE_LA_SUPLENCIA.includes(modo)) return { problema: new ErrorConMotivo('dato_invalido', `${prefijo}_modo desconocido`) };
+      const numero = typeof valor === 'number' ? valor : NaN;
+      // Un importe en cero no descuenta ni paga nada: para eso está el interruptor.
+      if (!Number.isFinite(numero) || numero <= 0) return { problema: new ErrorConMotivo('dato_invalido', `${prefijo}_valor tiene que ser mayor que cero`) };
+      if (modo === 'porcentaje' && numero > TOPE_DEL_PORCENTAJE) return { problema: new ErrorConMotivo('dato_invalido', `${prefijo}_valor pasa del ${TOPE_DEL_PORCENTAJE} por ciento`) };
+      cambios[`${prefijo}_modo`] = modo;
+      cambios[`${prefijo}_valor`] = numero;
+    }
+  }
+  if (Object.keys(cambios).length === 0) return { problema: new ErrorConMotivo('faltan_datos', 'no vino ningún dato del pago de las suplencias') };
+  return { cambios };
+}
+
+/** La decisión que quedaría encendida sin forma de cálculo o sin importe, contando los guardados. */
+export function encendidaSinImporte(cambios, actual) {
+  return PREFIJOS_DEL_PAGO_DE_LAS_SUPLENCIAS.find((prefijo) => {
+    const valorQueQueda = (campo) => (cambios[`${prefijo}_${campo}`] !== undefined ? cambios[`${prefijo}_${campo}`] : actual?.[`${prefijo}_${campo}`] ?? null);
+    return valorQueQueda('activa') === true && (!valorQueQueda('modo') || valorQueQueda('valor') === null);
+  }) ?? null;
+}
+
+panelConfiguracionRouter.patch('/pago-de-las-suplencias', async (req, res) => {
+  const { cambios, problema } = cambiosDelPagoDeLasSuplencias(req.body ?? {});
+  if (problema) return responderError(res, problema);
+
+  const db = clienteDelPedido(req);
+  const prestadoraId = await prestadoraVisibleOContestar(db, res);
+  if (!prestadoraId) return;
+  const columnas = PREFIJOS_DEL_PAGO_DE_LAS_SUPLENCIAS.flatMap((p) => [`${p}_activa`, `${p}_modo`, `${p}_valor`]);
+  const { data: actual, error: errorActual } = await db
+    .from('configuracion_escalada_coordinador')
+    .select(columnas.join(', '))
+    .maybeSingle();
+  if (errorActual) return responderError(res, errorActual);
+  // Encendida, la decisión necesita su forma y su importe: los del envío o los ya guardados.
+  const incompleta = encendidaSinImporte(cambios, actual);
+  if (incompleta) return responderError(res, new ErrorConMotivo('faltan_datos', `${incompleta}: encendida sin forma de cálculo o sin importe`));
+
+  const { error } = await db
+    .from('configuracion_escalada_coordinador')
+    .upsert({ prestadora_id: prestadoraId, ...cambios, updated_at: new Date().toISOString() }, { onConflict: 'prestadora_id' });
+  if (error) return responderError(res, error);
+
+  await registrarActividad(req.usuarioPanel, ACCION_MODIFICACION_CRITICA, {
+    tablaAfectada: 'configuracion_escalada_coordinador',
+    registroId: prestadoraId,
+    camposCambiados: Object.keys(cambios),
+  });
+  res.json({ ok: true });
+});
+
 // ============================================================================
 // El consentimiento del Pagador: el texto y los documentos que se exigen
 // ============================================================================

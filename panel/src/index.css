@@ -2884,6 +2884,19 @@ button.panel-kpi-card[aria-pressed='true'] {
   outline-offset: -2px;
 }
 
+/* Al tocarlo con el dedo o hacer clic, el renglón se tiñe mientras dura la presión: en la tablet y
+   el celular no hay puntero que lo marque antes, y así se ve que el toque llegó. Se reemplaza el
+   resaltado propio del navegador para que no se sumen los dos. No se tiñe cuando lo apretado es un
+   botón o un enlace de adentro del renglón, que tienen su propia respuesta. */
+.listado-fila-abre {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.listado-fila-abre:active:not(:has(button:active, a:active)),
+.panel-tabla tbody tr.listado-fila-abre:active:not(:has(button:active, a:active)) {
+  background: var(--tono-info-fondo);
+}
+
 .panel-mini {
   font-size: 11px;
   color: var(--texto-secundario);

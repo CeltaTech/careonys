@@ -330,6 +330,15 @@ del Padrón. Ahora la lista para elegir y la tabla de niveles dicen «Los demás
 mismo texto de la configuración del relevo, en los tres idiomas. «Suplente» queda sólo para la
 persona que cubre un turno de guardia en lugar de su titular.
 
+**Paso 165, el pago a los Asistentes como pieza aparte.** Todo el pago a los Asistentes quedó
+separado del resto de Careonys: las escalas legales, los conceptos que suman o restan, la regla y
+la frecuencia de pago, el cálculo y el registro de cada pago, los resúmenes de pago y los datos
+bancarios. Careonys le entrega las horas trabajadas de cada Asistente con su valor, y la pieza le
+informa qué períodos ya se pagaron. La pieza no usa nada de Careonys por dentro, y una prueba
+automática lo comprueba antes de cada publicación. Así queda lista para venderse sola. Se quedaron
+en Careonys el valor del Legajo con su ajuste por índice y la factura al Cliente. Para quien usa el
+Panel no cambió nada: las mismas pantallas, los mismos importes y los mismos textos.
+
 ## Cómo se comprobó
 
 El veto del paso 27: pasaron las 2743 pruebas del backend y las 1072 del Panel, y el Panel
@@ -380,6 +389,11 @@ Panel, y el Panel construye sin error. Las cinco migraciones están aplicadas en
 y en ella se probó cargar una postulación como trabajo sin persona. No hay todavía ninguna
 postulación real ni ninguna foto cargada en la base en la nube.
 
+El pago a los Asistentes como pieza aparte, del paso 165: pasaron las 3486 pruebas del backend,
+entre ellas la de la separación, y las 1436 del Panel. La migración está aplicada en la base en la nube, y antes y
+después se contaron las filas de cada dato movido: no se perdió ninguna. El Panel publicado
+responde y muestra los resúmenes de pago.
+
 ## Lo que le toca a usted
 
 - Lo que tiene contratado cada Prestadora y la región de cada país.
@@ -392,7 +406,7 @@ postulación real ni ninguna foto cargada en la base en la nube.
 
 ## Los pasos que no se hicieron
 
-**Esperan una decisión suya.** Son 46 pasos. Cada uno dice en el plan qué pregunta espera.
+**Esperan una decisión suya.** Son 45 pasos. Cada uno dice en el plan qué pregunta espera.
 
 **Dependen de un paso suyo o de algo de afuera.** Por ejemplo, los contratos con los
 proveedores esperan que CeltaTech esté constituida. El registro de accesos holandés pasó al Legajo

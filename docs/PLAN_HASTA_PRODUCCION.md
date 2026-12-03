@@ -349,10 +349,8 @@ renglón por renglón.
 
 ### 6. Cómo se elige construir, que no se ve en ninguna pantalla
 
-Las tres deciden con qué criterio se elige, no qué se construye. Por eso van juntas: o valen las
-tres o no vale ninguna.
+Las dos deciden con qué criterio se elige, no qué se construye.
 
-- `docs/claude_history.md:456` — que la arquitectura se elija pensando en que dure, no en lo más rápido de hacer.
 - `docs/claude_history.md:411-415` — que la empresa tenga que poder operar con poca gente.
 - `docs/claude_history.md:469-472` — que el nivel visual del producto tenga que superar al de la competencia.
 

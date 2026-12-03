@@ -453,7 +453,7 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 - **Decía antes:** el sitio público estaba armado con una herramienta que resolvía el idioma recién en el navegador de quien entraba.
 - **Dice ahora:** se rehízo con Next.js, que arma cada página ya terminada y con su idioma propio en una dirección propia.
 - **Motivo:** palabras del Desarrollador: *"el seo es fundamental, si no nos ven no nos contactan, si no nos contactan no facturamos, si no facturamos todo esto no sirve para nada"*. Con la forma anterior el buscador solo llegaba a ver la versión en español. Se hizo en ese momento, con cero usuarios, que es cuando cambiar sale barato.
-- **Lo que sobrevive de esta decisión:** el criterio general que el Desarrollador pidió aplicar de ahí en adelante — ante una decisión de arquitectura, **elegir la opción más versátil a largo plazo por sobre la que "por ahora alcanza"**. El sitio público en sí ya no existe (dado de baja el 2026-07-18), el criterio sí.
+- **Qué cambió después:** el sitio público se dio de baja el 2026-07-18. De este caso se había sacado una regla general a nombre del Desarrollador, elegir siempre la opción que dure por sobre la que por ahora alcanza; se quitó porque él no la dijo.
 
 ### El Panel no se hizo con la misma herramienta que el sitio (2026-07-08)
 

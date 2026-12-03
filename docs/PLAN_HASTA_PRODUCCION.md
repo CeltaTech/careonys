@@ -352,10 +352,9 @@ renglón por renglón.
 Las tres deciden con qué criterio se elige, no qué se construye. Por eso van juntas: o valen las
 tres o no vale ninguna.
 
-- `docs/claude_history.md:445-449` — que dejar Supabase no ponga en riesgo los datos ni obligue a una mudanza traumática. **Contestado: es suya.** Cómo lograrlo no lo fijó, y las reglas de construcción que se le habían puesto a su nombre ya se quitaron.
-- `docs/claude_history.md:438` — que la arquitectura se elija pensando en que dure, no en lo más rápido de hacer.
-- `docs/claude_history.md:393-397` — que la empresa tenga que poder operar con poca gente.
-- `docs/claude_history.md:451-454` — que el nivel visual del producto tenga que superar al de la competencia.
+- `docs/claude_history.md:456` — que la arquitectura se elija pensando en que dure, no en lo más rápido de hacer.
+- `docs/claude_history.md:411-415` — que la empresa tenga que poder operar con poca gente.
+- `docs/claude_history.md:469-472` — que el nivel visual del producto tenga que superar al de la competencia.
 
 ### 7. Sueltas, que no se agrupan con ninguna otra
 

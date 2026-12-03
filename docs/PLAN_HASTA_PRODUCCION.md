@@ -67,8 +67,8 @@ autorice la pantalla nueva en la aplicación del Cliente.
 
 ### El dinero
 
-**39.** Escribir la conexión de ida con el software de facturación de la primera Prestadora, cuando
-haya una y ella lo elija. **No se escribe antes**: se miraron los cinco que más se usan en
+**39.** Escribir la conexión de ida con un software de facturación, cuando el Desarrollador tenga
+uno. Las primeras pruebas se hacen con la Prestadora ficticia. **No se escribe antes**: se miraron los cinco que más se usan en
 Argentina y se conectan todos parecido pero con datos distintos, así que escribir uno a ciegas es
 acertar con suerte. Lo investigado está en `docs/FACTURADORES_Y_COMO_SE_CONECTAN.md`. **Cada
 software es una pieza aparte** y agregar la segunda no puede obligar a tocar la primera. Las otras

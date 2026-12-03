@@ -726,3 +726,9 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 - **Qué decía antes:** la administración recibía el aviso de una alarma sin resolver recién después de los minutos que fijaba cada Prestadora. Las dos Prestadoras ficticias tenían 90 minutos.
 - **Qué dice ahora:** la administración recibe el aviso en el mismo momento en que sale la primera alarma, por correo y al teléfono. Ese plazo ya no existe ni en la base ni en el Panel. Los Coordinadores siguen recibiendo el aviso en el minuto que fija la Prestadora.
 - **Motivo:** el Desarrollador ordenó que la administración se entere de una alarma desde el principio, y no después de una hora y media de problema sin resolver.
+
+## No hay informe de lo hecho
+
+- **Qué decía antes:** un paso terminado se borraba del plan y lo hecho se escribía en un informe de la ejecución del plan, en el mismo commit.
+- **Qué dice ahora:** un paso terminado se borra del plan. Un paso terminado en parte se edita y queda sólo lo que falta. El informe se borró y no se lleva otro.
+- **Motivo:** el Desarrollador ordenó cerrar temas sin agregar documentos: el informe complicaba en vez de simplificar.

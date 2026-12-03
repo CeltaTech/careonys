@@ -1240,7 +1240,8 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 ## Módulos
 
 **101.** Pasar a `careonys` los dos depósitos de respaldo, que son los únicos nombres de afuera que
-todavía no lo llevan.
+todavía no lo llevan. Antes, el Desarrollador revisa si los accesos de esos dos depósitos tienen permiso
+de borrar.
 
 Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
 

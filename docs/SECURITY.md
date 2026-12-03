@@ -72,6 +72,13 @@ de secretos de la base (Vault). Sólo la cuenta de la copia de esa misma Prestad
 pide; ninguna cuenta alcanza la clave de otra Prestadora. Cada entrega de la privada queda anotada,
 y al borrarse la Prestadora se borra su clave.
 
+**Cada respaldo se revisa antes y después de subir** (`backend/src/utils/respaldoDeLosDatos.js`).
+Antes de subirlo, el respaldo nocturno lo abre con la clave privada de esa Prestadora y lo compara,
+byte por byte, con los datos que acaba de leer: si no se abre o no coincide, no se sube. Después de
+subirlo, lo vuelve a bajar de cada depósito y lo compara con lo que subió: si no quedó igual, lo
+borra de ese depósito, para que no cuente como el respaldo del día. Cualquiera de las dos hace
+fallar el respaldo de esa Prestadora esa noche.
+
 **Un respaldo se abre con `backend/scripts/abrir_respaldo.mjs`**, que pide la clave privada a la
 base con la cuenta de la copia de esa Prestadora. Baja el más nuevo, lo abre y contesta `bien`, `roto` o `no_probado`: `roto` si es de
 otra Prestadora o trae alguna fila de otra, y `no_probado` si estaba en orden pero no traía una sola

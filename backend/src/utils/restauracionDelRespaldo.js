@@ -6,7 +6,7 @@
    cero con las migraciones —la estructura no viaja en el respaldo—, carga adentro las filas del
    respaldo de cada Prestadora y revisa lo que quedó. Lo corre `scripts/restaurar_respaldo.mjs`,
    todas las semanas, porque el art. 51 del DS 016-2024-JUS peruano exige copias semanales con
-   verificación de integridad (paso 126 de docs/PLAN_HASTA_PRODUCCION.md).
+   verificación de integridad.
 
    QUÉ SE REVISA EN LA BASE RESTAURADA, y cualquiera de las cuatro cosas la rompe:
      1. que cada tabla tenga exactamente las filas que traía el respaldo;

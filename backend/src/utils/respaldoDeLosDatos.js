@@ -15,6 +15,12 @@
    a los dos depósitos de respaldo: `datos/<prestadora>/<código>_datos_<fecha>.json.gz.age`. Una
    Prestadora sin clave no se respalda, y el respaldo termina con error.
 
+   CADA ARCHIVO SE REVISA ANTES Y DESPUÉS DE SUBIR. Antes: se abre con la mitad privada de la clave
+   de esa Prestadora y tiene que dar, letra por letra, lo mismo que se leyó de la base. Un archivo
+   que no abre o que no trae todo no sube, y esa Prestadora queda fallada. Después: se baja de cada
+   depósito y tiene que ser idéntico al que se subió. Si no lo es, se borra de ese depósito —para
+   que el próximo respaldo no lo dé por hecho— y esa Prestadora queda fallada.
+
    UNO POR DÍA. Corre al arrancar el backend y después una vez por día; si los dos depósitos ya
    tienen el de hoy de una Prestadora, esa Prestadora no se vuelve a leer.
 
@@ -23,10 +29,11 @@
 
    EN EL REGISTRO, CANTIDADES. Ninguna fila, ningún nombre. */
 
-import { gzipSync } from 'node:zlib';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { paraCadaPrestadora } from '../db/connection.js';
 import { IDENTIDAD } from '../config/identidadProducto.js';
-import { cifradorDeLaPrestadora } from './cifradoDeLosRespaldos.js';
+import { cifradorDeLaPrestadora, clavePrivadaDeLaPrestadora } from './cifradoDeLosRespaldos.js';
+import { descifrarElArchivo } from './restauracionDelRespaldo.js';
 import { losDestinos } from './copiaDeLosArchivos.js';
 import { borrarLosVencidos } from './retencionDeRespaldos.js';
 
@@ -56,6 +63,40 @@ export async function leerLosDatos(conexion) {
 function claveDelRespaldo(prestadoraId, ahora) {
   const fecha = ahora.toISOString().replace(/[:.]/g, '-');
   return `datos/${prestadoraId}/${IDENTIDAD.codigo}_datos_${fecha}.json.gz.age`;
+}
+
+/**
+ * Abre el archivo cifrado con la mitad privada de la clave y lo compara con lo que se quiso guardar.
+ * Falla si no abre o si no es idéntico: un archivo así no sube.
+ */
+export async function revisarAntesDeSubir(cuerpo, original, privada) {
+  let abierto;
+  try {
+    abierto = gunzipSync(await descifrarElArchivo(cuerpo, [privada]));
+  } catch {
+    throw new Error('El respaldo recién armado no se pudo abrir: no se sube.');
+  }
+  if (!abierto.equals(original)) throw new Error('El respaldo recién armado no coincide con los datos leídos: no se sube.');
+}
+
+/**
+ * Baja de un depósito lo que se acaba de subir y lo compara con lo subido. Si no es idéntico, lo
+ * borra de ese depósito y falla.
+ */
+async function revisarDespuesDeSubir(destino, clave, cuerpo) {
+  let bajado = null;
+  try {
+    bajado = await destino.bajar(clave);
+  } catch {
+    // Sin poder bajarlo no hay revisión: cuenta como distinto.
+  }
+  if (bajado && Buffer.from(bajado).equals(cuerpo)) return;
+  try {
+    await destino.borrar(clave);
+  } catch {
+    // Si tampoco se puede borrar, el error de abajo ya deja a la Prestadora fallada.
+  }
+  throw new Error('El respaldo subido no quedó igual en un depósito: se borró de ahí.');
 }
 
 async function yaEstaElDeHoy(destinos, prestadoraId, ahora) {
@@ -90,9 +131,14 @@ export async function respaldarLosDatos({ destinos = losDestinos(), avisar = (t)
         hecho_en: ahora.toISOString(),
         tablas: datos,
       };
-      const cuerpo = await cifrar(gzipSync(Buffer.from(JSON.stringify(contenido))));
+      const original = Buffer.from(JSON.stringify(contenido));
+      const cuerpo = await cifrar(gzipSync(original));
+      await revisarAntesDeSubir(cuerpo, original, await clavePrivadaDeLaPrestadora(conexion));
       const clave = claveDelRespaldo(prestadoraId, ahora);
-      for (const destino of destinos) await destino.subir(clave, cuerpo);
+      for (const destino of destinos) {
+        await destino.subir(clave, cuerpo);
+        await revisarDespuesDeSubir(destino, clave, cuerpo);
+      }
       total.respaldadas += 1;
       total.filas += Object.values(datos).reduce((n, filas) => n + filas.length, 0);
 

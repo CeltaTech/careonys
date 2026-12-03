@@ -13,7 +13,7 @@
    guarda aparte el tamaño y la fecha del original y compara contra eso. Una copia que quedó de
    antes, sin cifrar, no tiene esa marca: se vuelve a subir cifrada, en el mismo lugar. */
 
-import { S3Client, PutObjectCommand, HeadObjectCommand, ListObjectsV2Command, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { paraCadaPrestadora } from '../db/connection.js';
 import { copiarDepositos, depositosDeSupabase } from './copiaDeDepositos.js';
 import { cifradorDeLaPrestadora } from './cifradoDeLosRespaldos.js';
@@ -58,6 +58,10 @@ export function destinoS3(cliente, bucket) {
       if (archivo.tamano != null) marca.tamano = String(archivo.tamano);
       if (archivo.actualizado) marca.actualizado = archivo.actualizado;
       await cliente.send(new PutObjectCommand({ Bucket: bucket, Key: clave, Body: cuerpo, Metadata: marca }));
+    },
+    async bajar(clave) {
+      const objeto = await cliente.send(new GetObjectCommand({ Bucket: bucket, Key: clave }));
+      return Buffer.from(await objeto.Body.transformToByteArray());
     },
     async listar(prefijo) {
       const claves = [];

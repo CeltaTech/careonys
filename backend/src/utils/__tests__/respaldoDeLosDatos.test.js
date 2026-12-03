@@ -57,6 +57,10 @@ const base = createServer((req, res) => {
       res.end(JSON.stringify(guardadas[pase.prestadora_id]?.publica ?? null));
       return;
     }
+    if (ruta === '/rest/v1/rpc/clave_privada_del_respaldo') {
+      res.end(JSON.stringify(privadaEquivocada.get(pase.prestadora_id) ?? guardadas[pase.prestadora_id]?.privada ?? null));
+      return;
+    }
     if (ruta === '/rest/v1/rpc/guardar_la_clave_del_respaldo') {
       guardadas[pase.prestadora_id] ??= { publica: pedido.cuerpo.p_publica, privada: pedido.cuerpo.p_privada };
       res.end(JSON.stringify(guardadas[pase.prestadora_id].publica));
@@ -86,6 +90,8 @@ const { respaldarLosDatos } = await import('../respaldoDeLosDatos.js');
 // Las claves que guarda la base de mentira, como la de verdad en su caja de secretos.
 let guardadas = {};
 let sinClave = new Set();
+// La base entrega una mitad privada que no es la pareja de la pública: el archivo armado no abre.
+let privadaEquivocada = new Map();
 async function conClave() {
   const privada = await generateIdentity();
   return { publica: await identityToRecipient(privada), privada };
@@ -102,15 +108,21 @@ beforeEach(async () => {
   pedidos = [];
   guardadas = { [UNA]: await conClave(), [OTRA]: await conClave() };
   sinClave = new Set();
+  privadaEquivocada = new Map();
 });
 
 const leyoLosDatosDe = (prestadora) => pedidos.some((p) => /\/(tablas|filas)_del_respaldo$/.test(p.ruta) && contenidoDe(p.credencial).prestadora_id === prestadora);
 
-function destino(yaHabia = []) {
+function destino(yaHabia = [], { estropea = false } = {}) {
   const guardado = new Map(yaHabia.map((k) => [k, Buffer.from('viejo')]));
   return {
     guardado,
-    async subir(clave, cuerpo) { guardado.set(clave, cuerpo); },
+    // `estropea`: el depósito guarda algo distinto de lo que recibió.
+    async subir(clave, cuerpo) { guardado.set(clave, estropea ? Buffer.concat([cuerpo, Buffer.from('x')]) : cuerpo); },
+    async bajar(clave) {
+      if (!guardado.has(clave)) throw new Error('no existe');
+      return guardado.get(clave);
+    },
     async listar(prefijo) { return [...guardado.keys()].filter((k) => k.startsWith(prefijo)); },
     async borrar(clave) { guardado.delete(clave); },
   };
@@ -190,5 +202,36 @@ describe('el respaldo de los datos', () => {
     assert.ok(uno.guardado.has(mensual));
     assert.ok(uno.guardado.has(reciente));
     assert.equal(lineas.some((l) => l.includes('11111111')), false, 'el registro nombró una Prestadora');
+  });
+
+  it('un archivo que no se puede abrir con la clave de la Prestadora no se sube, y el respaldo termina con error', async () => {
+    privadaEquivocada.set(UNA, (await conClave()).privada);
+    const uno = destino();
+    await assert.rejects(
+      respaldarLosDatos({ destinos: [uno], avisar: () => {}, ahora: AHORA }),
+      /1 Prestadoras no se pudieron respaldar/,
+    );
+    assert.equal(archivoDe(uno, UNA), undefined);
+    assert.ok(archivoDe(uno, OTRA));
+  });
+
+  it('si un depósito no guardó lo mismo que se subió, se borra de ahí y el respaldo termina con error', async () => {
+    const sano = destino();
+    const roto = destino([], { estropea: true });
+    await assert.rejects(
+      respaldarLosDatos({ destinos: [sano, roto], avisar: () => {}, ahora: AHORA }),
+      /2 Prestadoras no se pudieron respaldar/,
+    );
+    for (const prestadora of [UNA, OTRA]) {
+      assert.equal(archivoDe(roto, prestadora), undefined, 'quedó el archivo estropeado');
+      assert.ok(archivoDe(sano, prestadora));
+    }
+  });
+
+  it('pide la mitad privada sólo con la cuenta de la copia de respaldo de cada Prestadora', async () => {
+    await respaldarLosDatos({ destinos: [destino()], avisar: () => {}, ahora: AHORA });
+    const entregas = pedidos.filter((p) => p.ruta === '/rest/v1/rpc/clave_privada_del_respaldo');
+    assert.deepEqual(entregas.map((p) => contenidoDe(p.credencial).prestadora_id).sort(), [UNA, OTRA].sort());
+    assert.ok(entregas.every((p) => contenidoDe(p.credencial).role === 'copia_de_respaldo'));
   });
 });

@@ -468,8 +468,9 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 
 ### La apariencia tiene que superar a la de la competencia, no empatarla (2026-07-07)
 
-- **Qué se decidió:** que el listón visual del producto se fija mirando a los competidores del rubro y quedando claramente por encima, no solo igualando sus prestaciones. De ese estudio salieron recomendaciones concretas que quedaron en `docs/DESIGN_SYSTEM.md`: fondos de color completo, fotografía propia con dirección de arte, micro-interacciones e iconografía propia. Se sumó además la identidad visual para redes sociales, que ningún PRD contemplaba.
-- **Motivo:** pedido explícito del Desarrollador — superar ampliamente a los competidores desde lo estético, no solo desde lo que el producto hace.
+- **Qué se decidió:** que el listón visual del producto se fija mirando a los competidores del rubro y quedando claramente por encima, no solo igualando sus prestaciones. De ese estudio salieron cinco recomendaciones: fondos de color pleno, fotografía propia con dirección de arte, pequeñas animaciones, íconos propios e identidad visual para las redes sociales. Están en `docs/DESIGN_SYSTEM.md`, sección «Nivel visual».
+- **Motivo:** el Desarrollador no recordaba haberlo pedido, y al revisarlo lo hizo suyo: *«No recuerdo haberlo dicho, pero lo subscribo, estoy de acuerdo con eso»*.
+- **Qué cambió después:** las recomendaciones se habían borrado del documento de diseño y ninguna se cumplía en las pantallas. Se volvieron a escribir ahí.
 
 ### Todo importe se guarda con su moneda, y el financiador tiene su lugar reservado (2026-08-20)
 

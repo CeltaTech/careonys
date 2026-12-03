@@ -6,6 +6,20 @@
 > escritos componente por componente, para que un cambio de marca no obligue a tocar los
 > componentes uno por uno.
 
+## Nivel visual
+
+La apariencia de Careonys tiene que superar ampliamente a la de la competencia del rubro, no
+solamente igualarla. Vale para el Panel y para las dos aplicaciones. Cinco recomendaciones
+fijan ese nivel:
+
+- **Fondos de color pleno.**
+- **Fotografía propia**, con dirección de arte.
+- **Pequeñas animaciones.**
+- **Íconos propios.**
+- **Identidad visual para las redes sociales.**
+
+Cada cambio visible se aprueba de a uno, como cualquier otro cambio de la interfaz.
+
 ## Paleta y tokens del Panel
 
 **El archivo manda, no este documento.** Los valores exactos viven en

@@ -476,6 +476,11 @@ export const GRUPOS = [
     copias: ['pwa-asistentes/src/pages/MiClave.jsx'],
   },
   {
+    que: 'la seguridad de la propia cuenta: verificar el teléfono, cambiarlo y cerrar todas las sesiones',
+    original: 'pwa-asistentes/src/pages/Seguridad.jsx',
+    copias: ['pwa-clientes/src/pages/Seguridad.jsx'],
+  },
+  {
     que: 'la «i» al lado de la etiqueta de un casillero',
     original: 'pwa-clientes/src/components/InfoDelCampo.jsx',
     copias: ['pwa-asistentes/src/components/InfoDelCampo.jsx'],

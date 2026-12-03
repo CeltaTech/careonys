@@ -24,6 +24,7 @@ import Medicacion from './pages/Medicacion';
 import Contenidos from './pages/Contenidos';
 import MiPerfil from './pages/MiPerfil';
 import MiClave from './pages/MiClave';
+import Seguridad from './pages/Seguridad';
 import FirmarInstruccion from './pages/FirmarInstruccion';
 import AgregarPersonaAutorizada from './pages/AgregarPersonaAutorizada';
 import CodigoParaElAsistente from './pages/CodigoParaElAsistente';
@@ -244,6 +245,9 @@ function Rutas() {
         {/* Cambiar la propia clave estando adentro. No lleva guardián más allá de la sesión:
             cualquiera que entró puede cambiar la suya, y la pantalla pide la actual antes. */}
         <Route path="mi-clave" element={<MiClave />} />
+        {/* La seguridad de la propia cuenta: vale para el titular y para cada persona autorizada,
+            y cada una cuida la suya. Sin guardián más allá de la sesión. */}
+        <Route path="seguridad" element={<Seguridad />} />
         {/* No lleva guardián: quién tiene una instrucción para firmar lo contesta el backend, y
             quien no tiene ninguna ve que no hay ninguna. Adivinarlo acá dejaría al titular
             afuera de su propia pantalla mientras el perfil todavía viaja. */}

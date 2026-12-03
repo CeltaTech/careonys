@@ -32,6 +32,16 @@ export const api = {
   perfil: () => pedido('/perfil'),
   // La constancia de que la sesión se cierra, a mano o por inactividad. Va antes del cierre.
   finDeSesion: (causa) => pedido('/cuenta-segura/fin-de-sesion', { method: 'POST', body: JSON.stringify({ causa }) }),
+  // La seguridad de la propia cuenta: el teléfono con que se verifica la identidad y la salida de
+  // todas las sesiones. La lista de equipos no llega acá: se ve sólo desde el Panel.
+  cuentaSegura: () => pedido('/cuenta-segura'),
+  pedirCodigoAlTelefono: () => pedido('/cuenta-segura/telefono/codigo', { method: 'POST' }),
+  confirmarTelefono: (codigo) =>
+    pedido('/cuenta-segura/telefono/confirmar', { method: 'POST', body: JSON.stringify({ codigo }) }),
+  cambiarTelefono: (claveActual, telefono) =>
+    pedido('/cuenta-segura/telefono/cambiar', { method: 'POST', body: JSON.stringify({ claveActual, telefono }) }),
+  cerrarTodasLasSesiones: (claveActual) =>
+    pedido('/cuenta-segura/cerrar-sesiones', { method: 'POST', body: JSON.stringify({ claveActual }) }),
   misPacientes: () => pedido('/pacientes'),
   paciente: (id) => pedido(`/pacientes/${id}`),
   // El día que se manda es el de este teléfono: el backend devuelve la semana que lo contiene.

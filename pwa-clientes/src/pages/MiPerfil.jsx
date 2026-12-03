@@ -264,6 +264,9 @@ export default function MiPerfil() {
           <Link to="/mi-clave" className="btn">
             {t.auth.mi_clave}
           </Link>
+          <Link to="/seguridad" className="btn">
+            {t.cuenta_segura.titulo}
+          </Link>
           <button type="button" className="btn" onClick={logout}>
             {t.nav.cerrar_sesion}
           </button>

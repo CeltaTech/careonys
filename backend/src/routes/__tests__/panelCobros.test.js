@@ -53,16 +53,19 @@ const baseFalsa = createServer((req, res) => {
   req.on('end', () => {
     const ruta = new URL(req.url, 'http://interno').pathname;
     const clave = `${req.method} ${ruta}`;
+    // Lo que se sube al depósito de archivos llega crudo, no como JSON.
+    const esJson = (req.headers['content-type'] || '').includes('json');
+    const cuerpo = crudo && esJson ? JSON.parse(crudo) : null;
     llamadas.push({
       clave,
       url: req.url,
-      cuerpo: crudo ? JSON.parse(crudo) : null,
+      cuerpo,
       credencial: req.headers.authorization,
     });
 
     const preparada = respuestas.get(clave);
     const valor = typeof preparada === 'function'
-      ? preparada(crudo ? JSON.parse(crudo) : null, new URL(req.url, 'http://interno').searchParams)
+      ? preparada(cuerpo, new URL(req.url, 'http://interno').searchParams)
       : preparada;
     if (valor === undefined) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -809,6 +812,88 @@ describe('anotar lo que se emitió por una factura', () => {
       comprobante_tipo: 'Factura B',
     });
     assert.equal(estado, 403);
+  });
+});
+
+describe('queda anotado quién trae lo que emitió el software de facturación', () => {
+  /** Las filas que el registro recibió, una por factura marcada. */
+  function anotadas() {
+    return llamadas.filter((l) => l.clave === 'POST /rest/v1/registro_actividad').map((l) => l.cuerpo);
+  }
+
+  beforeEach(() => {
+    respuestas.set('POST /rest/v1/registro_actividad', () => []);
+    respuestas.set('PATCH /rest/v1/facturas_cliente', () => []);
+  });
+
+  it('marcado a mano: quién, sobre qué factura y qué columnas, sin importes', async () => {
+    respuestas.set('GET /rest/v1/saldos_cliente', () => [saldoConCobrado(0, 'pendiente', [], 121000)]);
+    const { estado } = await pedir('PUT', `/facturas/${FACTURA}/facturado`, {
+      monto_facturado: 121000,
+      comprobante_tipo: 'Factura B',
+      comprobante_numero: '0001-00000123',
+    });
+    assert.equal(estado, 200);
+    const [fila, ...demas] = anotadas();
+    assert.equal(demas.length, 0);
+    assert.equal(fila.usuario_id, USUARIO);
+    assert.equal(fila.prestadora_id, PRESTADORA);
+    assert.equal(fila.tabla_afectada, 'facturas_cliente');
+    assert.equal(fila.registro_id, FACTURA);
+    assert.deepEqual(fila.detalle, { via: 'a_mano' });
+    assert.ok(fila.campos_cambiados.includes('monto_facturado'));
+    assert.ok(!JSON.stringify(fila).includes('121000'), 'el registro no lleva importes');
+    assert.ok(!JSON.stringify(fila).includes('0001-00000123'), 'el registro no lleva el número del comprobante');
+  });
+
+  it('si no se pudo marcar, no queda anotado nada', async () => {
+    respuestas.set('GET /rest/v1/facturas_cliente', () => []);
+    const { estado } = await pedir('PUT', `/facturas/${FACTURA}/facturado`, {
+      monto_facturado: 121000,
+      comprobante_tipo: 'Factura B',
+    });
+    assert.equal(estado, 404);
+    assert.equal(anotadas().length, 0);
+  });
+
+  it('subido en archivo: una fila por factura marcada, y ninguna por las rechazadas', async () => {
+    respuestas.set('GET /rest/v1/facturas_cliente', () => [{ id: FACTURA, facturado_at: null }]);
+    const { estado, cuerpo } = await pedir('POST', '/facturado/importar', {
+      filas: [
+        { factura_id: FACTURA, monto_facturado: '121000', comprobante_tipo: 'Factura B' },
+        { factura_id: 'no-es-una-factura', monto_facturado: '5', comprobante_tipo: 'Factura B' },
+      ],
+    });
+    assert.equal(estado, 200, JSON.stringify(cuerpo));
+    assert.equal(cuerpo.anotadas, 1);
+    const filas = anotadas();
+    assert.equal(filas.length, 1);
+    assert.equal(filas[0].usuario_id, USUARIO);
+    assert.equal(filas[0].registro_id, FACTURA);
+    assert.deepEqual(filas[0].detalle, { via: 'archivo' });
+    assert.ok(!JSON.stringify(filas[0]).includes('121000'), 'el registro no lleva importes');
+  });
+
+  it('el comprobante subido a mano también queda anotado', async () => {
+    // El nombre del archivo en el depósito se arma en el momento, así que la base de mentira
+    // contesta a cualquier subida a ese depósito.
+    const leer = respuestas.get.bind(respuestas);
+    respuestas.get = (clave) =>
+      clave.startsWith('POST /storage/v1/object/comprobantes-cliente/') ? { Key: 'subido' } : leer(clave);
+    try {
+      const respuesta = await fetch(`${DIRECCION}/facturas/${FACTURA}/comprobante`, {
+        method: 'POST',
+        headers: { Authorization: sesionDePrueba(USUARIO), 'Content-Type': 'application/pdf' },
+        body: Buffer.from('%PDF-1.7 de mentira', 'ascii'),
+      });
+      assert.equal(respuesta.status, 200, JSON.stringify(await respuesta.json()));
+      const [fila] = anotadas();
+      assert.equal(fila.registro_id, FACTURA);
+      assert.deepEqual(fila.detalle, { via: 'a_mano' });
+      assert.deepEqual(fila.campos_cambiados, ['comprobante_archivo', 'comprobante_subido_at']);
+    } finally {
+      respuestas.get = leer;
+    }
   });
 });
 
@@ -2028,6 +2113,20 @@ describe('a nombre de quién sale lo que se manda a facturar', () => {
     const { estado, cuerpo } = await pedir('GET', '/para-facturar?periodo=2026-08');
     assert.equal(estado, 200, JSON.stringify(cuerpo));
     assert.equal(cuerpo[0].facturar_a_nombre, 'Responsable de pagos de prueba');
+  });
+
+  it('queda anotado quién bajó lo pendiente de facturar, sin ningún dato de lo que se bajó', async () => {
+    prepararParaFacturar([]);
+    respuestas.set('POST /rest/v1/registro_actividad', () => []);
+    const { estado } = await pedir('GET', '/para-facturar?periodo=2026-08');
+    assert.equal(estado, 200);
+    const anotada = llamadas.find((l) => l.clave === 'POST /rest/v1/registro_actividad');
+    assert.ok(anotada, 'la entrega de los datos tiene que quedar anotada');
+    assert.equal(anotada.cuerpo.accion, 'exportacion');
+    assert.equal(anotada.cuerpo.usuario_id, USUARIO);
+    assert.equal(anotada.cuerpo.detalle.metodo, 'GET');
+    assert.ok(anotada.cuerpo.detalle.ruta.includes('/para-facturar'));
+    assert.ok(!JSON.stringify(anotada.cuerpo).includes('10000'), 'el registro no lleva importes');
   });
 
   it('sin Contratante en el Servicio, la factura sale a nombre del Contratante del Cliente', async () => {

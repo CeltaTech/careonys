@@ -24,7 +24,12 @@ import {
   queHacerConLaFilaFacturada,
 } from '../utils/intercambioDeFacturacion.js';
 import { laCobranzaLaLlevaOtroSoftware } from '../utils/seguimientoDeLaCobranza.js';
-import { anotarLoFacturado, facturaParaAnotar } from '../utils/anotarLoFacturado.js';
+import { anotarLoFacturado, cambiosDeLoFacturado, facturaParaAnotar } from '../utils/anotarLoFacturado.js';
+import {
+  ACCION_MODIFICACION_CRITICA,
+  anotarExportacion,
+  registrarActividad,
+} from '../utils/registroDeActividad.js';
 import { guardarComprobante, loQueEstaMalEnElComprobante } from '../utils/comprobanteDeLaFactura.js';
 import {
   aNombreDeQuienSaleLaFactura,
@@ -907,6 +912,25 @@ panelCobrosRouter.put(
 // ---------------------------------------------------------------------------------------
 
 /**
+ * Quién marcó que el software de facturación emitió, sobre qué factura y por qué vía.
+ *
+ * POR QUÉ SE ANOTA. Careonys no factura: le pasa los datos a un software de facturación aparte
+ * y recibe lo que ese software emitió. Lo que sí le toca es poder decir quién entregó esos datos
+ * y quién trajo la respuesta (Ley 25.326, artículos 9 y 10). La entrega queda anotada como
+ * exportación en la ruta que baja lo pendiente; acá queda la vuelta, una fila por factura.
+ *
+ * SIN IMPORTES. El registro dice qué columnas cambiaron, nunca con qué valores.
+ */
+function registrarLoFacturado(usuarioPanel, facturaId, cambios, via) {
+  return registrarActividad(usuarioPanel, ACCION_MODIFICACION_CRITICA, {
+    tablaAfectada: 'facturas_cliente',
+    registroId: facturaId,
+    camposCambiados: Object.keys(cambios),
+    detalle: { via },
+  });
+}
+
+/**
  * Anotar lo que se emitió por esta factura: el monto, el comprobante y el vencimiento.
  *
  * SE ANOTA A MANO Y TAMBIÉN LO VA A ESCRIBIR LA CONEXIÓN. Quien hoy factura por afuera —con el
@@ -941,6 +965,7 @@ panelCobrosRouter.put('/facturas/:facturaId/facturado', requiereRolPanel, veLaFa
   // informa el software de facturación.
   const { error } = await anotarLoFacturado(prestadoraId, factura.id, cuerpo);
   if (error) return responderError(res, error, 400);
+  await registrarLoFacturado(req.usuarioPanel, factura.id, cambiosDeLoFacturado(cuerpo), 'a_mano');
 
   let saldo;
   try {
@@ -990,6 +1015,12 @@ panelCobrosRouter.post(
       bytes: req.body,
     });
     if (error) return responderError(res, error);
+    await registrarLoFacturado(
+      req.usuarioPanel,
+      factura.id,
+      { comprobante_archivo: true, comprobante_subido_at: true },
+      'a_mano',
+    );
 
     res.json({ ok: true });
   }
@@ -1014,7 +1045,7 @@ panelCobrosRouter.post(
  * UNA FACTURA YA FACTURADA NO SALE. Lo que se manda a facturar es lo que todavía no se facturó;
  * volver a mandar lo emitido llevaría a emitirlo dos veces.
  */
-panelCobrosRouter.get('/para-facturar', requiereRolPanel, veLaFacturacion, async (req, res) => {
+panelCobrosRouter.get('/para-facturar', requiereRolPanel, veLaFacturacion, anotarExportacion(), async (req, res) => {
   const tramo = tramoPedido(req.query);
   if (!tramo) {
     return res.status(400).json({ error: 'Falta el período. Indique un mes, o las fechas desde y hasta, e intente nuevamente.' });
@@ -1105,6 +1136,7 @@ panelCobrosRouter.post('/facturado/importar', requiereRolPanel, veLaFacturacion,
 
     const { error } = await anotarLoFacturado(prestadoraId, factura.id, facturado);
     if (error) return responderError(res, error, 400);
+    await registrarLoFacturado(req.usuarioPanel, factura.id, cambiosDeLoFacturado(facturado), 'archivo');
 
     yaVistas.add(facturado.factura_id);
     resultados.push({ ...renglon, resultado: 'anotado' });

@@ -77,12 +77,6 @@ mano, o se baja un archivo con todo lo que falta facturar y se sube el que el so
 está en el estante**, en `Codigos-utiles/eleccion-del-software-de-facturacion-y-cobranzas/`, y vuelve
 con la primera conexión, con ese programa solo en la lista.
 
-**Esas dos maneras indirectas se revisan antes contra la norma de protección de datos.** El
-Desarrollador duda de que sean seguras: el archivo sale de Careonys, queda en la computadora de
-alguien y se sube a mano a otro software, y en ese camino nadie controla por dónde anda. Se cierra
-cuando está escrito, con la norma a la vista, si se pueden usar tal como están, con qué recaudos, o
-si hay que sacarlas.
-
 ### La modalidad Match de cara al Cliente
 
 **140. Usted** — Los botones de compra y de baja del acceso en la aplicación del Cliente. El

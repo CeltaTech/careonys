@@ -23,6 +23,15 @@ bancarias en Mi Perfil, en «Datos bancarios», al lado de Documentos. Ahí carg
 corrige o la quita. Las clases de cuenta que se le ofrecen son las del país de su Prestadora. El
 número de la cuenta se comprueba antes de guardarse, y cada cambio queda anotado sin el número.
 
+**Las dos maneras indirectas de pasarle los datos al software de facturación, revisadas contra la
+ley de protección de datos.** Careonys no factura: entrega los datos de cada factura y anota lo que
+el software de facturación emitió. La ley argentina de protección de datos, en sus artículos 9 y 10,
+pide que quien guarda los datos sepa quién los entregó y quién los trajo. Por eso las dos maneras
+siguen como están, y ahora dejan constancia en el registro de actividad. Queda anotado quién bajó el
+archivo con las facturas pendientes, quién subió el archivo que devuelve el software, quién marcó a
+mano una factura como emitida y quién subió a mano el comprobante en PDF. Cada constancia dice sobre
+qué factura fue y por cuál de las dos maneras. Ninguna lleva importes ni números de comprobante.
+
 **Paso 13, las contraseñas de las cuentas automáticas.** La base de datos crea sola las tres
 cuentas automáticas de cada Prestadora en el momento del alta. Cada una tiene una contraseña al
 azar, que la base guarda en su caja de secretos y que nadie ve. El servidor la pide cuando la

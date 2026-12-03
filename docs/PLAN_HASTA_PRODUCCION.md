@@ -328,38 +328,20 @@ cuenta.
 ## Lo que se dijo que decidió usted
 
 **Va primero porque condiciona todo lo demás.** Una revisión de los documentos del producto
-encontró decisiones escritas como suyas que no traen ninguna cita suya. Varias ya están
-construidas. Si alguna no es suya y se cambia, lo que se levante encima mientras tanto se tira.
+encontró decisiones escritas como suyas. Las que no traían ninguna cita suya ya están contestadas.
+Si alguna de las que quedan no es suya y se cambia, lo que se levante encima mientras tanto se
+tira.
 
 **Salió de dos revisiones que no coincidieron entre sí**, así que la lista es la unión de las dos
-y puede tener alguna de más o de menos. Las marcadas **[ya construido]** tienen código o una
-migración aplicada detrás.
+y puede tener alguna de más o de menos.
 
-**1. Usted** — De cada renglón de abajo: ¿la decisión es suya o no? Si no lo es, ¿se borra, se
-reescribe sin ponerle autor, o la decide ahora? **Se abre un grupo entero por vez**, en el orden en
-que están, y adentro se contesta renglón por renglón.
-
-**2.** Aplicar lo contestado. **Un grupo se aplica cuando está contestado entero**, porque adentro
-de un grupo las respuestas se apoyan unas en otras. Cada renglón se borra de acá al cerrarse.
-
-**Están agrupados por tema, y los grupos van de más grave a menos.** Adentro de un grupo las
-decisiones se sostienen entre sí: contestarlas de a una, salteadas, hace que la respuesta de una
-contradiga la de otra que ya se cerró. **Se contesta grupo por grupo**, y adentro de cada uno,
-renglón por renglón.
-
-### 6. Sueltas, que no se agrupan con ninguna otra
-
-Éstas sí se contestan de a una, en cualquier orden.
-
-- `docs/claude_history.md:338` — **[ya construido]** que una guardia pueda tener más de un Paciente. Sigue en pie con la escala que ahora tiene el glosario: vale para la guardia y también para cada turno adentro de ella, y no traba nada de lo que sigue.
-
-**3.** La segunda etapa: los otros dos grupos de la misma revisión. Veinticuatro renglones que sí
+**1.** Los otros dos grupos de la misma revisión. Veinticuatro renglones que sí
 traen una cita suya —hay que comprobar que la cita sostenga lo que cuelga de ella— y trece donde
 hay comillas pero dicen menos de lo que se les hizo decir. El caso más claro de los trece: todo el
 reemplazo de la identidad visual se apoya en cuatro palabras suyas que expresan disgusto y no
 dicen con qué reemplazarla.
 
-**4.** Lo mismo en los documentos de la empresa, que tienen su propia lista y un caso aparte: el
+**2.** Lo mismo en los documentos de la empresa, que tienen su propia lista y un caso aparte: el
 documento del modelo comercial dice por escrito que usted delegó esas definiciones, pero otros
 documentos ya citan lo que salió de ahí como decidido por usted, sin arrastrar la advertencia.
 

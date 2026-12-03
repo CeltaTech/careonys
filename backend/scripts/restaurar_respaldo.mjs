@@ -5,12 +5,12 @@
  * Docker —construida desde cero con las migraciones, con otro nombre y otros puertos que la base
  * local de trabajo, y sin la siembra de prueba—, carga adentro todas las filas y revisa la base
  * restaurada (`src/utils/restauracionDelRespaldo.js`). Deja la constancia en un archivo y apaga y
- * borra la base aparte al terminar, salga bien o mal. Cada semana el flujo automático
- * `.github/workflows/restauracion-semanal.yml` lo corre con `--generar si`, sin ninguna clave, y
- * guarda la constancia en el registro de esa corrida. Los respaldos reales los restaura cada semana
- * `scripts/restauracion_semanal_real.ps1`, con el entorno del servidor que trae `railway run`: la clave para abrir el respaldo de cada Prestadora la entrega
- * la base, a la cuenta de la copia de respaldo de esa misma Prestadora, de a una por vez. Ninguna
- * clave pasa por un archivo ni por la línea de comandos.
+ * borra la base aparte al terminar, salga bien o mal. Con cada cambio de la base o del código del
+ * respaldo, el flujo automático `.github/workflows/restauracion-de-los-respaldos.yml` lo corre con
+ * `--generar si`, sin ninguna clave, y guarda la constancia en el registro de esa corrida. Un
+ * respaldo real se restaura con el entorno del servidor cargado: la clave para abrir el respaldo de
+ * cada Prestadora la entrega la base, a la cuenta de la copia de respaldo de esa misma Prestadora,
+ * de a una por vez. Ninguna clave pasa por un archivo ni por la línea de comandos.
  *
  * DE DÓNDE SALE EL RESPALDO. Tres formas:
  *

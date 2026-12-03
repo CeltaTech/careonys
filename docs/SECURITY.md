@@ -95,22 +95,18 @@ Prestadora: ni la persona que inició sesión, ni la cuenta de la copia, ni la d
 la de la lista la reciben. Al borrarse la Prestadora se borra su clave. El backend no guarda
 ninguna.
 
-**La restauración se prueba de dos maneras, y ninguna junta las claves privadas.** Juntas serían una
-llave maestra: cada una se pide de a una Prestadora.
+**La restauración se prueba con cada cambio de la base o del código del respaldo, sin ninguna
+clave** (`.github/workflows/restauracion-de-los-respaldos.yml`). Es lo único que puede hacer que un
+respaldo exacto deje de poder cargarse en una base nueva. Levanta una base desde cero con la
+siembra de prueba, arma el respaldo de cada Prestadora con el mismo código que el respaldo
+nocturno, lo cifra con una clave de un solo uso, lo restaura en una base aparte y la revisa: las
+mismas filas, ninguna referencia rota, protección por fila en toda tabla. Deja la constancia en la
+corrida durante 90 días.
 
-- **Cada semana, sola y sin ninguna clave** (`.github/workflows/restauracion-semanal.yml`). Levanta
-  una base desde cero con la siembra de prueba, arma el respaldo de cada Prestadora con el mismo
-  código que el respaldo nocturno, lo cifra con una clave de un solo uso, lo restaura en una base
-  aparte y la revisa: las mismas filas, ninguna referencia rota, protección por fila en toda tabla.
-  Deja la constancia en la corrida durante 90 días. Prueba la cadena entera, no los respaldos reales.
-- **Cada semana, los respaldos reales, de a una Prestadora** (`backend/scripts/restaurar_respaldo.mjs`).
-  Baja el último respaldo de cada Prestadora del depósito, pide a la base la clave de cada una con la
-  cuenta de su copia, lo restaura en una base aparte y deja la misma constancia. Corre solo los
-  lunes a las 10:00 en la máquina del Desarrollador, como tarea programada de Windows
-  (`scripts/restauracion_semanal_real.ps1`), porque ahí está Docker. El entorno del backend lo
-  trae `railway run` en el momento y no se copia a GitHub ni a ningún archivo. La constancia queda
-  en `%LOCALAPPDATA%\Careonys\restauraciones\`, y si no sale `bien`, avisa en la pantalla. Un
-  archivo ya bajado se restaura a mano con `--prestadora` y `--archivo`.
+**Un respaldo real se restaura con `backend/scripts/restaurar_respaldo.mjs`**, con el entorno del
+servidor cargado, de a una Prestadora: pide a la base la clave de cada una con la cuenta de su
+copia, nunca todas juntas, porque juntas serían una llave maestra. Un archivo ya bajado se
+restaura con `--prestadora` y `--archivo`.
 
 **Volver a poner un respaldo en la base de trabajo no devuelve historias clínicas ya borradas.**
 El registro de los borrados por vencimiento no viaja en el respaldo: queda en la base. Un trabajo

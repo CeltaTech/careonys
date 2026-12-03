@@ -71,7 +71,7 @@ describe('el cifrado de los respaldos', () => {
     await assert.rejects(cifradorDeLaPrestadora(conexion), /no tiene clave/);
   });
 
-  it('cifra con una clave dada, para la prueba semanal', async () => {
+  it('cifra con una clave dada, para la prueba de restauración', async () => {
     const propia = await generateIdentity();
     const cuerpo = await cifradorConLaClave(await identityToRecipient(propia))(Buffer.from('y'));
     const abre = new Decrypter();

@@ -54,7 +54,7 @@ export async function cifradorDeLaPrestadora(conexion) {
   return cifradorConLaClave(clave);
 }
 
-/** La función que cifra con una clave pública dada. La usa también la prueba semanal. */
+/** La función que cifra con una clave pública dada. La usa también la prueba de restauración. */
 export function cifradorConLaClave(clavePublica) {
   const cifrador = new Encrypter();
   cifrador.addRecipient(clavePublica);

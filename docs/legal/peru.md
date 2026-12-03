@@ -36,8 +36,9 @@ estructura; **en obra** los textos por país — paso 127.
   parcialmente**: quedan anotadas la entrada al Panel de cada cuenta, cada visualización de
   información de salud (`consultas_a_hce`), cada modificación con su versión y su autor, y cada
   importación con quien la hizo. **En obra** la hora de fin de sesión y las exportaciones — paso
-  125. El art. 51 agrega respaldos **semanales** con verificación de integridad, y el
-  52 exige cifrado en toda transferencia externa. **En obra** — pasos 13 y 126.
+  125. El art. 51 agrega respaldos **semanales** con verificación de integridad: **cumple**, porque
+  el respaldo es diario y cada archivo se compara con los datos antes y después de subirlo. El art.
+  52 exige cifrado en toda transferencia externa. **En obra** — paso 13.
 - **Perú exige representante en el país a quien opera desde afuera.** Art. VII del Título Preliminar
   del DS 016-2024-JUS. Es obligación de CeltaTech, no del producto, y es societaria: hay que
   resolverla antes de vender ahí. Ninguno de los otros nueve países la tiene. **No alcanza** — no

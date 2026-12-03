@@ -53,7 +53,7 @@ function construirAsistente(nombre, idx) {
   const diaAlta = String((idx % 27) + 1).padStart(2, '0');
 
   return {
-    nombre: `DEMO — ${nombre}`,
+    nombre,
     telefono: `+549 11 ${4000 + idx}-${1000 + idx * 7 % 9000}`,
     email: `alas.para.escribir.2026+asistente.demo.${slug(nombre)}@gmail.com`,
     // Los primeros dieciocho nombres de la lista son de mujer.
@@ -112,12 +112,12 @@ async function main() {
   // --- 14 clientes + pacientes nuevos (más la ya existente = 15) ---
   for (const p of PACIENTES) {
     const email = `alas.para.escribir.2026+cliente.demo.${slug(p.nombre)}@gmail.com`;
-    const clienteId = await crearUsuarioAuth(email, `DEMO — Cliente ${p.nombre.split(' ').slice(-1)[0]}`, 'cliente');
+    const clienteId = await crearUsuarioAuth(email, `Cliente ${p.nombre.split(' ').slice(-1)[0]}`, 'cliente');
     await supabase.from('clientes').insert({ id: clienteId, prestadora_id: PRESTADORA_ID }).throwOnError();
     const { data: paciente } = await supabase.from('pacientes').insert({
       prestadora_id: PRESTADORA_ID,
       cliente_id: clienteId,
-      nombre: `DEMO — ${p.nombre}`,
+      nombre: p.nombre,
       fecha_nacimiento: p.fecha_nacimiento,
       domicilio: p.domicilio,
       lat: p.lat,
@@ -180,7 +180,7 @@ async function main() {
     console.log(`asistente OK (${i + 1}/${NOMBRES_ASISTENTES.length}): ${nombre}`);
   }
 
-  // Completar los 2 asistentes DEMO ya existentes (Marta Gómez, Lucía Paredes)
+  // Completar los 2 Asistentes de prueba ya existentes (Marta Gómez, Lucía Paredes)
   await supabase.from('asistentes').update({
     tipo_asistente_id: tipoPorClave.cuidador || null,
     zonas: ['CABA', 'San Isidro'],

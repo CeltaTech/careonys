@@ -25,7 +25,7 @@ async function main() {
   await supabase.from('usuarios').insert({
     id: clienteAuth.user.id,
     rol: 'cliente',
-    nombre: 'DEMO — Cliente Fernández',
+    nombre: 'Cliente Fernández',
     prestadora_id: PRESTADORA_ID,
   }).throwOnError();
 
@@ -37,7 +37,7 @@ async function main() {
     .insert({
       prestadora_id: PRESTADORA_ID,
       cliente_id: clienteAuth.user.id,
-      nombre: 'DEMO — Roberto Fernández',
+      nombre: 'Roberto Fernández',
       fecha_nacimiento: '1938-04-12',
       domicilio: 'Av. Rivadavia 4500, CABA',
     })
@@ -52,12 +52,12 @@ async function main() {
     email_confirm: true,
   });
   await supabase.from('usuarios').insert({
-    id: martaAuth.user.id, rol: 'asistente', nombre: 'DEMO — Marta Gómez', prestadora_id: PRESTADORA_ID,
+    id: martaAuth.user.id, rol: 'asistente', nombre: 'Marta Gómez', prestadora_id: PRESTADORA_ID,
   }).throwOnError();
   await supabase.from('asistentes').insert({
     id: martaAuth.user.id,
     prestadora_id: PRESTADORA_ID,
-    nombre: 'DEMO — Marta Gómez',
+    nombre: 'Marta Gómez',
     telefono: '+5491122334455',
     ...identidadInventada(30499001, 'femenino'),
     estado: 'activo',
@@ -69,12 +69,12 @@ async function main() {
     email_confirm: true,
   });
   await supabase.from('usuarios').insert({
-    id: luciaAuth.user.id, rol: 'asistente', nombre: 'DEMO — Lucía Paredes', prestadora_id: PRESTADORA_ID,
+    id: luciaAuth.user.id, rol: 'asistente', nombre: 'Lucía Paredes', prestadora_id: PRESTADORA_ID,
   }).throwOnError();
   await supabase.from('asistentes').insert({
     id: luciaAuth.user.id,
     prestadora_id: PRESTADORA_ID,
-    nombre: 'DEMO — Lucía Paredes',
+    nombre: 'Lucía Paredes',
     telefono: '+5491133445566',
     ...identidadInventada(30499002, 'femenino'),
     estado: 'activo',
@@ -106,7 +106,7 @@ async function main() {
       tipo: 'ausencia_no_justificada',
       fecha_inicio: new Date().toISOString().slice(0, 10),
       turnos_guardia_afectados: [turno_guardia.id],
-      observaciones: 'DEMO — No se presentó a la guardia de las 06:00. Ausente sin relevo previo (primera guardia del día del Paciente).',
+      observaciones: 'No se presentó a la guardia de las 06:00. Ausente sin relevo previo (primera guardia del día del Paciente).',
     })
     .select().single().throwOnError();
 

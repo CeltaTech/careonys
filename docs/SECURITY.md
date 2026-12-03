@@ -101,9 +101,17 @@ llave maestra: cada una se pide de a una Prestadora.
   clave de cada Prestadora con la cuenta de su copia y deja la misma constancia.
 
 **Volver a poner un respaldo en la base de trabajo no devuelve historias clínicas ya borradas.**
-El registro de los borrados por vencimiento no viaja en el respaldo. Con las filas cargadas, se corre
-`interno.reaplicar_borrados_de_historia_clinica('<Prestadora>')` por cada Prestadora restaurada, y
-vuelve a borrar lo que ya se había borrado. Lo escrito después del borrado se queda.
+El registro de los borrados por vencimiento no viaja en el respaldo: queda en la base. Un trabajo
+automático del backend, cada hora y al arrancar, recorre las Prestadoras de a una, con la cuenta
+del trabajo de cada una, y vuelve a borrar lo que un respaldo trajo de vuelta
+(`reaplicar_borrados_de_historia_clinica`). Si volvió a borrar algo, lo anota en el registro de
+actividad con cuántos renglones. Lo escrito después del borrado se queda. Nadie tiene que correr
+nada a mano.
+
+**Límite: si se pierde la base entera**, el registro de los borrados se pierde con ella. Al
+reconstruirla desde los respaldos, vuelven los borrados hechos después del último respaldo
+nocturno, que no quedaron anotados en ningún respaldo. Es como máximo un día de borrados, y hay que
+repetirlos a mano desde la sección de conservación del Panel.
 
 ### Si hay que dejar el servicio de identidad de Supabase
 

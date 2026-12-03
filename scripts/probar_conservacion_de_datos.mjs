@@ -18,13 +18,17 @@
 //      congelada, no puede congelar más de diez años, y la borra al levantar el congelamiento;
 //   6. que no alcanza al Paciente de la otra Prestadora;
 //   7. que después del borrado quedan el Paciente y la persona, y la historia de Argentina intacta;
-//   8. que lo borrado que vuelve con un respaldo restaurado se vuelve a borrar.
+//   8. que la historia clínica que vuelve con un respaldo restaurado se vuelve a borrar;
+//   9. que el trabajo automático la vuelve a borrar solo, con la cuenta del trabajo de esa sola
+//      Prestadora, que lo anota en el registro de actividad, y que quien inició sesión no puede
+//      llamarlo.
 //
 // CÓMO ENTRA. Adentro de la base local, como dueño para cargar los datos y como `authenticated` para
 // actuar como la administración. Los datos viejos se cargan sin disparar los
 // controles de alta, porque simulan registros de hace años. No usa contraseñas ni claves, y todo
 // corre adentro de una transacción que se deshace al final. Si la migración del motor todavía no
-// está aplicada en la base local, la corre adentro de esa misma transacción.
+// está aplicada en la base local, la corre adentro de esa misma transacción, y lo mismo con la de
+// la reaplicación de los borrados.
 //
 // POR QUÉ PUEDE FALLAR. Cada comprobación exige un resultado positivo —una fila con la regla, un
 // error con su motivo—, no sólo la ausencia de algo: una base que lo niega todo no pasa.
@@ -60,7 +64,14 @@ if (yaEsta.status !== 0) {
   console.error(`La base local no contestó:\n${yaEsta.stderr || yaEsta.error?.message}`);
   process.exit(1);
 }
-const migracion = yaEsta.stdout.trim() === 't' ? '' : readFileSync(MIGRACION, 'utf8');
+const REAPLICACION = join(RAIZ, 'supabase', 'migrations',
+  '20270601005000_los_borrados_de_historias_clinicas_se_reaplican_solos.sql');
+const yaEstaLaReaplicacion = correr(
+  "SELECT to_regprocedure('public.reaplicar_borrados_de_historia_clinica()') IS NOT NULL;",
+);
+const migracion = (yaEsta.stdout.trim() === 't' ? '' : readFileSync(MIGRACION, 'utf8'))
+  + (yaEstaLaReaplicacion.stdout.trim() === 't' ? '' : `
+${readFileSync(REAPLICACION, 'utf8')}`);
 
 const AR = 'aaaaaaaa-0000-4000-8000-000000000001';
 const ZZ = 'aaaaaaaa-0000-4000-8000-000000000002';
@@ -222,6 +233,50 @@ BEGIN
     RAISE EXCEPTION 'FALLA: no se volvió a borrar lo que trajo el respaldo';
   END IF;
   RAISE NOTICE 'ok: lo que trajo el respaldo se volvió a borrar';
+END $$;
+
+-- 9. El trabajo automático lo hace solo, con la cuenta del trabajo de esa sola Prestadora, y lo
+--    anota. Quien inició sesión no puede llamarlo.
+SET LOCAL session_replication_role = replica;
+INSERT INTO alertas (prestadora_id, paciente_id, nivel, created_at)
+VALUES ('${ZZ}', '${PAC_ZZ}', 'roja', TIMESTAMPTZ '2014-03-10 12:00-03');
+SET LOCAL session_replication_role = origin;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN_ZZ}","role":"authenticated"}', true);
+DO $$ BEGIN
+  PERFORM reaplicar_borrados_de_historia_clinica();
+  RAISE EXCEPTION 'FALLA: quien inició sesión pudo llamar la reaplicación';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'ok: quien inició sesión no puede llamar la reaplicación';
+END $$;
+RESET ROLE;
+SET LOCAL ROLE trabajo_sin_persona;
+SELECT set_config('request.jwt.claims', '{"role":"trabajo_sin_persona","prestadora_id":"${ZZ}"}', true);
+DO $$
+DECLARE v_cuantos integer;
+BEGIN
+  v_cuantos := reaplicar_borrados_de_historia_clinica();
+  IF v_cuantos < 1 THEN
+    RAISE EXCEPTION 'FALLA: el trabajo no volvió a borrar lo que trajo el respaldo';
+  END IF;
+  -- Sin nada que volvió, no borra nada y no anota nada.
+  IF reaplicar_borrados_de_historia_clinica() <> 0 THEN
+    RAISE EXCEPTION 'FALLA: la segunda vuelta borró algo';
+  END IF;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM alertas WHERE prestadora_id = '${ZZ}') THEN
+    RAISE EXCEPTION 'FALLA: quedó en ZZ lo que trajo el respaldo';
+  END IF;
+  IF (SELECT count(*) FROM alertas WHERE prestadora_id = '${AR}') <> 3 THEN
+    RAISE EXCEPTION 'FALLA: el trabajo tocó la historia de AR';
+  END IF;
+  IF (SELECT count(*) FROM registro_actividad
+       WHERE prestadora_id = '${ZZ}' AND accion = 'borrado_de_historia_clinica_reaplicado'
+         AND (detalle->>'renglones')::int >= 1) <> 1 THEN
+    RAISE EXCEPTION 'FALLA: la reaplicación no quedó anotada una sola vez';
+  END IF;
+  RAISE NOTICE 'ok: el trabajo lo volvió a borrar, lo anotó una vez y no tocó AR';
 END $$;
 `;
 

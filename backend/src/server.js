@@ -114,6 +114,7 @@ import { avisarLosDerechosPorVencer } from './utils/avisoDeVencimientoDeDerechos
 import { panelIncidentesDeSeguridadRouter } from './routes/panelIncidentesDeSeguridad.js';
 import { panelConservacionRouter } from './routes/panelConservacion.js';
 import { avisarLasHistoriasClinicasVencidas } from './utils/avisoDeHistoriasClinicasVencidas.js';
+import { reaplicarLosBorradosDeHistoriasClinicas } from './utils/reaplicacionDeBorradosDeHistorias.js';
 import { panelAccesoDeEmergenciaRouter } from './routes/panelAccesoDeEmergencia.js';
 
 const app = express();
@@ -379,6 +380,11 @@ programar(avisarLosPlazosDeUbicacionVencidos, UNA_HORA_MS, { conLaPrestadora: tr
 // El borrado del registro de accesos a la información de salud que ya cumplió el plazo de su país.
 // Se borra de a un año entero, así que alcanza con mirar una vez por día.
 programar(borrarLoVencidoDelRegistroDeAccesos, UN_DIA_MS, { conLaPrestadora: true });
+
+// Lo que un respaldo restaurado trajo de vuelta de una historia clínica ya borrada se vuelve a
+// borrar. Se mira cada hora: mientras no se borra, esa historia se ve en el Panel y en las
+// aplicaciones. Sin respaldo restaurado no hay nada que borrar.
+programar(reaplicarLosBorradosDeHistoriasClinicas, UNA_HORA_MS, { conLaPrestadora: true });
 
 // Los dos correos que avisan ese borrado antes de que ocurra: el preaviso y la notificación. Qué
 // aviso toca hoy lo decide la base; el que no salió hoy sale mañana.

@@ -32,10 +32,9 @@
  *
  * DESPUÉS DE VOLVER A PONER UN RESPALDO EN LA BASE DE TRABAJO. Un respaldo anterior a un borrado
  * por vencimiento trae de vuelta las historias clínicas que ya se habían borrado. El registro de
- * esos borrados no viaja en el respaldo, así que queda en la base. Con las filas ya cargadas se
- * corre, por cada Prestadora restaurada:
- *     SELECT interno.reaplicar_borrados_de_historia_clinica('<identificador de la Prestadora>');
- * Devuelve cuántos renglones volvió a borrar. Lo escrito después del borrado se queda.
+ * esos borrados no viaja en el respaldo, así que queda en la base. No hay que correr nada: un
+ * trabajo automático del backend, cada hora, vuelve a borrar lo que el respaldo trajo de vuelta en
+ * cada Prestadora y lo anota en el registro de actividad. Lo escrito después del borrado se queda.
  *
  * Devuelve 0 sólo si la restauración quedó `bien`.
  */

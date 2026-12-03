@@ -197,9 +197,8 @@ texto opaco. Lo que cada Prestadora tenga hoy en uso se conserva.
 
 ### El cumplimiento que se agrega encima
 
-**122.** **El motor de conservación y borrado.** Falta que, al restaurar un respaldo, se vuelvan a
-aplicar solos los borrados de esa Prestadora; seudonimizar los datos derivados donde la regla lo
-pida; y cargar las reglas de cada país cuando se escriba su documento legal.
+**122.** **El motor de conservación y borrado.** Falta seudonimizar los datos derivados donde la
+regla lo pida, y cargar las reglas de cada país cuando se escriba su documento legal.
 
 **El registro de accesos ya se borra solo** con el plazo de su país, y el resto de los países se
 carga como dato cuando se escriba su documento legal. Lo que ya se sabe: el piso general es de tres

@@ -7,8 +7,8 @@
  * restaurada (`src/utils/restauracionDelRespaldo.js`). Deja la constancia en un archivo y apaga y
  * borra la base aparte al terminar, salga bien o mal. Cada semana el flujo automático
  * `.github/workflows/restauracion-semanal.yml` lo corre con `--generar si`, sin ninguna clave, y
- * guarda la constancia en el registro de esa corrida. Un respaldo real lo restaura quien tiene
- * cargado el entorno del servidor: la clave para abrir el respaldo de cada Prestadora la entrega
+ * guarda la constancia en el registro de esa corrida. Los respaldos reales los restaura cada semana
+ * `scripts/restauracion_semanal_real.ps1`, con el entorno del servidor que trae `railway run`: la clave para abrir el respaldo de cada Prestadora la entrega
  * la base, a la cuenta de la copia de respaldo de esa misma Prestadora, de a una por vez. Ninguna
  * clave pasa por un archivo ni por la línea de comandos.
  *

@@ -287,24 +287,6 @@ vencimiento no lo alcanza, y se conserva hasta diez años.
 **Comprobación:** con dos Prestadoras de países distintos y las mismas fechas cargadas, el motor
 decide distinto en cada una y lo explica citando la regla que aplicó.
 
-**126.** **Respaldos que se probaron.** El 164.308(a)(7)(ii)(A), (B) y (C) son «Required»: copia
-exacta y recuperable, restauración y modo de emergencia. El Decreto 41/2012 chileno lo escribe como
-requisito de la historia clínica, y en Francia la copia de respaldo es una de las actividades
-certificables del référentiel HDS.
-
-**Y hay un país que fija frecuencia:** el art. 51 del DS 016-2024-JUS peruano exige copias
-**semanales** con verificación de integridad. Es el único plazo numérico del relevamiento, así que
-manda.
-
-La restauración probada y con constancia está construida (`backend/scripts/restaurar_respaldo.mjs`).
-Cada lunes, sola y sin ninguna clave, prueba la cadena entera con respaldos armados desde la siembra
-de prueba (`.github/workflows/restauracion-semanal.yml`). Un respaldo real se restaura de a una
-Prestadora, con la clave que la base entrega a la cuenta de la copia de esa Prestadora
-(`backend/scripts/restaurar_respaldo.mjs`). Falta que esa segunda prueba también corra sola.
-
-**Comprobación:** una restauración completa a un entorno aparte, con constancia de fecha y de qué
-se verificó.
-
 **127.** **La configuración por país, cargada.** La estructura existe y tiene un solo país cargado.
 Se carga, por jurisdicción: plazos de conservación con su hecho de inicio, plazo de brecha con su
 destinatario y desde cuándo corre, plazo de respuesta a los derechos, mecanismo de transferencia

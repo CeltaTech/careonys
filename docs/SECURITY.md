@@ -96,9 +96,14 @@ llave maestra: cada una se pide de a una Prestadora.
   código que el respaldo nocturno, lo cifra con una clave de un solo uso, lo restaura en una base
   aparte y la revisa: las mismas filas, ninguna referencia rota, protección por fila en toda tabla.
   Deja la constancia en la corrida durante 90 días. Prueba la cadena entera, no los respaldos reales.
-- **Un respaldo real, de a una Prestadora** (`backend/scripts/restaurar_respaldo.mjs`). Baja los
-  respaldos del depósito, o abre uno ya bajado con `--prestadora` y `--archivo`, pide a la base la
-  clave de cada Prestadora con la cuenta de su copia y deja la misma constancia.
+- **Cada semana, los respaldos reales, de a una Prestadora** (`backend/scripts/restaurar_respaldo.mjs`).
+  Baja el último respaldo de cada Prestadora del depósito, pide a la base la clave de cada una con la
+  cuenta de su copia, lo restaura en una base aparte y deja la misma constancia. Corre solo los
+  lunes a las 10:00 en la máquina del Desarrollador, como tarea programada de Windows
+  (`scripts/restauracion_semanal_real.ps1`), porque ahí está Docker. El entorno del backend lo
+  trae `railway run` en el momento y no se copia a GitHub ni a ningún archivo. La constancia queda
+  en `%LOCALAPPDATA%\Careonys\restauraciones\`, y si no sale `bien`, avisa en la pantalla. Un
+  archivo ya bajado se restaura a mano con `--prestadora` y `--archivo`.
 
 **Volver a poner un respaldo en la base de trabajo no devuelve historias clínicas ya borradas.**
 El registro de los borrados por vencimiento no viaja en el respaldo: queda en la base. Un trabajo

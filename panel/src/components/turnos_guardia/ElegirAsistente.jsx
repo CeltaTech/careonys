@@ -1,6 +1,6 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
-import { con } from '../../lib/textos';
+import { textoDelMotivo } from '../../lib/textoDelMotivo';
 import { claseBadgeTono, TONO } from '../../lib/tonos';
 import { etiquetasDe, filtrarPorNombre } from '../../lib/sugerenciasDeAsistentes';
 import { useNombreConDisponibilidad } from '../../hooks/useNombreConDisponibilidad';
@@ -34,8 +34,12 @@ export function ListaDeAsistentes({
   opcionSinAsignar = null,
   // Lo que vale «nadie». Vacío por defecto; quien guarda otra cosa para «sin asignar» la pasa acá.
   valorSinAsignar = '',
+  // En el alta, «sin asignar» va al final: lo primero que se ve es a quién se propone.
+  sinAsignarAlFinal = false,
+  // Abierta para cubrir un turno, el cursor queda en el buscador apenas llega la lista.
+  enfocarBusqueda = false,
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const nombreConDisponibilidad = useNombreConDisponibilidad();
   const [busqueda, setBusqueda] = useState('');
   const idEtiqueta = useId();
@@ -45,11 +49,34 @@ export function ListaDeAsistentes({
   const visibles = useMemo(() => filtrarPorNombre(candidatos, busqueda), [candidatos, busqueda]);
   const elegir = (id, candidato = null) => onChange?.(id, candidato);
 
+  const buscador = useRef(null);
+  const yaEnfocado = useRef(false);
+  useEffect(() => {
+    if (!enfocarBusqueda || yaEnfocado.current || estado !== 'listo') return;
+    yaEnfocado.current = true;
+    buscador.current?.focus();
+  }, [enfocarBusqueda, estado]);
+
+  const sinAsignar = opcionSinAsignar && (
+    <label>
+      <input
+        type="radio"
+        name={name}
+        value={valorSinAsignar}
+        checked={value === valorSinAsignar}
+        onChange={() => elegir(valorSinAsignar)}
+        disabled={disabled}
+      />
+      <span>{opcionSinAsignar}</span>
+    </label>
+  );
+
   return (
     <div className="form-field">
       <label id={idEtiqueta}>{label}</label>
       <div className="panel-filtros">
         <input
+          ref={buscador}
           type="search"
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
@@ -67,19 +94,7 @@ export function ListaDeAsistentes({
         onLimpiarFiltros={() => setBusqueda('')}
       >
         <div className="panel-lista-pacientes" role="radiogroup" aria-labelledby={idEtiqueta}>
-          {opcionSinAsignar && (
-            <label>
-              <input
-                type="radio"
-                name={name}
-                value={valorSinAsignar}
-                checked={value === valorSinAsignar}
-                onChange={() => elegir(valorSinAsignar)}
-                disabled={disabled}
-              />
-              <span>{opcionSinAsignar}</span>
-            </label>
-          )}
+          {!sinAsignarAlFinal && sinAsignar}
           {visibles.map((c) => {
             const etiquetas = etiquetasDe(c);
             return (
@@ -98,7 +113,7 @@ export function ListaDeAsistentes({
                     <small>
                       {etiquetas.map((m) => (
                         <span key={m.clave}>
-                          <span className={claseBadgeTono(TONO.ATENCION)}>{con(textos[m.clave], m.valores)}</span>{' '}
+                          <span className={claseBadgeTono(TONO.ATENCION)}>{textoDelMotivo(textos, m, locale)}</span>{' '}
                         </span>
                       ))}
                     </small>
@@ -107,6 +122,7 @@ export function ListaDeAsistentes({
               </label>
             );
           })}
+          {sinAsignarAlFinal && sinAsignar}
         </div>
       </EstadoLista>
     </div>

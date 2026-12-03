@@ -157,6 +157,57 @@ export function tramoVisible(tramoDeLaGuardia, t, locale) {
     .replace('{fin}', momentoVisible(tramoDeLaGuardia.fin, t, locale));
 }
 
+/**
+ * Los días de una guardia que se repite, como frase: «Todos los días», «Lunes a viernes»,
+ * «Lunes, miércoles y viernes». Tres o más días seguidos se dicen como rango.
+ */
+export function diasVisibles(dias, t, locale) {
+  const textos = t.turnos_guardia.nuevo_turno_guardia;
+  const indices = DIAS_SEMANA.map((d, i) => ((dias ?? []).includes(d) ? i : -1)).filter((i) => i >= 0);
+  if (indices.length === 0) return '';
+  if (indices.length === 7) return textos.todos_los_dias;
+  const nombre = (i) => textos.dias_en_frase[DIAS_SEMANA[i]];
+  const partes = [];
+  let desde = indices[0];
+  let hasta = indices[0];
+  const cerrar = () => {
+    if (hasta - desde >= 2) {
+      partes.push(textos.rango_de_dias.replace('{desde}', nombre(desde)).replace('{hasta}', nombre(hasta)));
+    } else {
+      for (let i = desde; i <= hasta; i += 1) partes.push(nombre(i));
+    }
+  };
+  for (const i of indices.slice(1)) {
+    if (i === hasta + 1) {
+      hasta = i;
+    } else {
+      cerrar();
+      desde = i;
+      hasta = i;
+    }
+  }
+  cerrar();
+  const frase = new Intl.ListFormat(locale, { type: 'conjunction' }).format(partes);
+  return frase.charAt(0).toLocaleUpperCase(locale) + frase.slice(1);
+}
+
+/**
+ * El horario de una guardia como dato, para elegirla en una lista: «Lunes a viernes, 08:00 – 16:00».
+ * La de una fecha muestra sólo las horas, y la fecha del fin si termina otro día.
+ */
+export function horarioDeLaGuardiaVisible(guardia, t, locale) {
+  const textos = t.turnos_guardia.nuevo_turno_guardia;
+  const inicio = horaCorta(guardia.hora_inicio);
+  const fin = horaCorta(guardia.hora_fin);
+  const dias = Number(guardia.dias_hasta_el_fin ?? 0);
+  if (guardia.fecha) {
+    const finVisible = dias > 0 ? momentoVisible({ fecha: sumarDias(guardia.fecha, dias), hora: fin }, t, locale) : fin;
+    return textos.tramo.replace('{comienzo}', inicio).replace('{fin}', finVisible);
+  }
+  const horario = textos.tramo.replace('{comienzo}', inicio).replace('{fin}', fin);
+  return textos.dias_y_horario.replace('{dias}', diasVisibles(guardia.dias_semana, t, locale)).replace('{horario}', horario);
+}
+
 /** Si la guardia corresponde a esa fecha: por el día de la semana, o por ser de esa fecha. */
 export function guardiaDelDia(guardia, fechaISO) {
   if (!guardia || !fechaISO) return false;

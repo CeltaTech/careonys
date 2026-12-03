@@ -103,6 +103,11 @@ export const MOTIVO = {
   NO_DISPONIBLE: 'motivo_no_disponible',
   DOCUMENTOS_AL_DIA: 'motivo_documentos_al_dia',
   DOCUMENTOS_POR_VENCER: 'motivo_documentos_por_vencer',
+  /**
+   * Un documento ya vencido el día del turno de guardia. La base acepta la asignación, así que no
+   * se bloquea: no se propone y va con los que se asignan con advertencia, como una ausencia.
+   */
+  DOCUMENTOS_VENCIDOS: 'motivo_documentos_vencidos',
   CERCA: 'motivo_cerca',
   LEJOS: 'motivo_lejos',
   HORAS: 'motivo_horas',
@@ -475,14 +480,15 @@ function evaluarAsistente(asistente, ctx) {
   let puntaje = 0;
   /* Las dos clases de «no» y por qué no son la misma.
      ------------------------------------------------------------------------------------------
-     `bloqueado` es el no de la BASE: los documentos y la modalidad de trabajo los hace cumplir un
+     `bloqueado` es el no de la BASE: la modalidad de trabajo la hace cumplir un
      disparador, así que la asignación falla igual, se apriete lo que se apriete. Mostrar un botón
      encendido ahí sería mandar a alguien contra una pared.
 
-     `desaconsejado` es el no de ESTA PANTALLA: que se pise con otro turno de guardia y que haya una
-     ausencia registrada son hechos que el sistema conoce, pero que la base acepta sin decir nada.
-     Y son justo los dos sobre los que quien coordina puede saber algo que el sistema no sabe —que
-     la licencia se cortó antes, que los dos turnos de guardia se están permutando—. Ahí la lista propone
+     `desaconsejado` es el no de ESTA PANTALLA: que se pise con otro turno de guardia, que haya una
+     ausencia registrada o un documento vencido son hechos que el sistema conoce, pero que la base
+     acepta sin decir nada. Y son justo los tres sobre los que quien coordina puede saber algo que el
+     sistema no sabe: que la licencia se cortó antes, que los dos turnos de guardia se están
+     permutando, que el documento ya se renovó y falta cargarlo. Ahí la lista propone
      que no, y quien decide sigue siendo la persona: el botón queda encendido, con el motivo
      delante y dejando constancia de lo que pasó por arriba.
 
@@ -581,7 +587,10 @@ function evaluarAsistente(asistente, ctx) {
   const documento = documentoQueVencePrimero(asistente.id, documentos);
   if (documento) {
     const limiteDePreaviso = sumarDiasISO(hueco.fecha, topes.dias_aviso_vencimiento);
-    if (documento.fecha_vencimiento <= limiteDePreaviso) {
+    if (documento.fecha_vencimiento < hueco.fecha) {
+      desaconsejado = true;
+      suma(enContra, MOTIVO.DOCUMENTOS_VENCIDOS, { fecha: documento.fecha_vencimiento }, pesos.documentos_por_vencer);
+    } else if (documento.fecha_vencimiento <= limiteDePreaviso) {
       suma(enContra, MOTIVO.DOCUMENTOS_POR_VENCER, { fecha: documento.fecha_vencimiento }, pesos.documentos_por_vencer);
     } else {
       suma(aFavor, MOTIVO.DOCUMENTOS_AL_DIA, null, pesos.documentos_al_dia);

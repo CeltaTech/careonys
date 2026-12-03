@@ -21,11 +21,10 @@ import {
   guardiasParaElRecurrente,
   guardiasParaLaFecha,
   horaCorta,
+  horarioDeLaGuardiaVisible,
   horasDelHorario,
   pacientesDeLasGuardias,
   textoDelFaltante,
-  tramosDeLaGuardia,
-  tramoVisible,
 } from '../../lib/cronogramaDeGuardias';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
@@ -38,13 +37,17 @@ const ORDEN_DE_LOS_CASILLEROS = [
   'fecha',
   'vigente_desde',
   'guardias',
-  'modalidad',
   'dias_semana',
   'hora_inicio',
   'dias_hasta_el_fin',
   'fecha_fin',
   'hora_fin',
+  'modalidad',
 ];
+
+// Lo que vale la opción «Todavía sin asignar» de la lista de Asistentes. Mientras no se marque
+// nada, la lista no tiene ninguna opción elegida.
+const SIN_ASIGNAR = 'sin_asignar';
 
 /**
  * El alta de un turno de guardia. Todo turno de guardia nace adentro de una guardia del
@@ -222,6 +225,12 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
     if (esSerie) setDiasSemana(diasDeLasGuardias);
   }, [esSerie, diasDeLasGuardias]);
 
+  // Abierta desde un día, la serie arranca ese día; después se puede cambiar.
+  function cambiarASerie(marcada) {
+    setEsSerie(marcada);
+    if (marcada && !vigenteDesde && fecha) setVigenteDesde(fecha);
+  }
+
   function alternarDia(dia) {
     setDiasSemana((prev) => (prev.includes(dia) ? prev.filter((d) => d !== dia) : [...prev, dia]));
   }
@@ -266,6 +275,7 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
     setGuardando(true);
     // El primero de la lista es el Paciente principal del turno de guardia.
     const [principal, ...resto] = pacienteIds;
+    const asignarA = asistenteId && asistenteId !== SIN_ASIGNAR ? asistenteId : null;
 
     if (esSerie) {
       // La serie, sus Pacientes y sus turnos de guardia los arma la base, todo junto o nada.
@@ -287,7 +297,7 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
       }
       // El turno recurrente ya existe, sin nadie. Se le asigna igual que un turno: queda
       // esperando que el Asistente lo acepte, una sola vez para todos sus días.
-      const { error: errorAsignarSerie } = asistenteId ? await asignarSerie(serieId, asistenteId, t) : { error: null };
+      const { error: errorAsignarSerie } = asignarA ? await asignarSerie(serieId, asignarA, t) : { error: null };
       setGuardando(false);
       onCreada(errorAsignarSerie);
       return;
@@ -333,26 +343,28 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
 
     // El turno ya existe. Si la asignación no pasa, queda sin asignar y se dice por qué: volver a
     // guardar crearía otro igual. Si la frenaron los documentos, se devuelve cómo repetirla.
-    const { error: errorAsignar, documentosPendientes } = asistenteId
-      ? await asignarTurnoGuardia(turnoGuardia.id, asistenteId, t)
+    const { error: errorAsignar, documentosPendientes } = asignarA
+      ? await asignarTurnoGuardia(turnoGuardia.id, asignarA, t)
       : { error: null, documentosPendientes: null };
 
     setGuardando(false);
     onCreada(
       errorAsignar,
       documentosPendientes
-        ? { documentos: documentosPendientes, reintentar: (motivo) => asignarTurnoGuardia(turnoGuardia.id, asistenteId, t, motivo) }
+        ? { documentos: documentosPendientes, reintentar: (motivo) => asignarTurnoGuardia(turnoGuardia.id, asignarA, t, motivo) }
         : null,
     );
   }
 
   const nombreDelPaciente = (id) => pacientePorId.get(id)?.nombre ?? '—';
-  // Cada guardia con su comienzo y su fin —uno por día marcado— y cuánto dura.
+  // Cada guardia con sus días, su horario y cuánto dura. Si todas son del mismo Paciente, no se
+  // repite su nombre en cada renglón.
+  const unSoloPaciente = new Set(disponibles.map((g) => g.prestaciones?.paciente_id)).size <= 1;
   const renglonDeGuardia = (g) =>
-    textos.renglon_de_guardia
+    (unSoloPaciente ? textos.renglon_de_guardia_sin_paciente : textos.renglon_de_guardia)
       .replace('{paciente}', nombreDelPaciente(g.prestaciones?.paciente_id))
       .replace('{prestacion}', g.prestaciones?.tipo_servicio ?? '—')
-      .replace('{tramos}', tramosDeLaGuardia(g).map((tr) => tramoVisible(tr, t, locale)).join(', '))
+      .replace('{horario}', horarioDeLaGuardiaVisible(g, t, locale))
       .replace('{duracion}', duracionVisible(horasDelHorario(g), t));
 
   // Sin el día elegido todavía no hay qué mostrar: la lista de guardias depende de él.
@@ -369,28 +381,6 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
 
         <EstadoLista estado={estadoListas} error={errorListas} recargar={cargarListas}>
           <form onSubmit={handleSubmit} noValidate>
-            <FormField
-              label={textos.es_serie}
-              name="es_serie"
-              type="checkbox"
-              checked={esSerie}
-              onChange={(e) => setEsSerie(e.target.checked)}
-              disabled={guardando}
-            />
-
-            {/* El Asistente no es obligatorio: se sabe que el martes hay que cubrir a este
-                Paciente antes de saber quién lo va a hacer. */}
-            <ElegirAsistente
-              huecos={huecoQueSeCrea}
-              servicioId={servicioId || null}
-              label={textos.asistente}
-              name="asistente_id"
-              value={asistenteId}
-              onChange={(id) => setAsistenteId(id)}
-              disabled={guardando}
-              opcionSinAsignar={textos.sin_asistente}
-            />
-
             <FormField
               label={textos.servicio}
               name="servicio_id"
@@ -409,7 +399,7 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
 
             {!esSerie && (
               <FormField
-                label={textos.fecha_inicio}
+                label={textos.fecha}
                 name="fecha"
                 type="date"
                 required
@@ -419,6 +409,15 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
                 disabled={guardando}
               />
             )}
+
+            <FormField
+              label={textos.es_serie}
+              name="es_serie"
+              type="checkbox"
+              checked={esSerie}
+              onChange={(e) => cambiarASerie(e.target.checked)}
+              disabled={guardando}
+            />
 
             {esSerie && (
               <>
@@ -494,17 +493,6 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
               </div>
             )}
 
-            <FormField
-              label={textos.modalidad}
-              name="modalidad"
-              required
-              placeholder={textos.modalidad_placeholder}
-              value={modalidad}
-              onChange={(e) => setModalidad(e.target.value)}
-              error={avisoDe('modalidad')}
-              disabled={guardando}
-            />
-
             <CasillerosDeHorario
               diasSemana={esSerie ? diasSemana : undefined}
               onAlternarDia={esSerie ? alternarDia : undefined}
@@ -523,6 +511,33 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
                 hora_fin: avisoDe('hora_fin'),
               }}
               disabled={guardando}
+            />
+
+            <FormField
+              label={textos.modalidad}
+              name="modalidad"
+              required
+              placeholder={textos.modalidad_placeholder}
+              value={modalidad}
+              onChange={(e) => setModalidad(e.target.value)}
+              error={avisoDe('modalidad')}
+              disabled={guardando}
+            />
+
+            {/* El Asistente no es obligatorio: se sabe que el martes hay que cubrir a este
+                Paciente antes de saber quién lo va a hacer. */}
+            <ElegirAsistente
+              huecos={huecoQueSeCrea}
+              servicioId={servicioId || null}
+              label={textos.asistente}
+              name="asistente_id"
+              value={asistenteId}
+              onChange={(id) => setAsistenteId(id)}
+              disabled={guardando}
+              opcionSinAsignar={textos.sin_asistente}
+              valorSinAsignar={SIN_ASIGNAR}
+              sinAsignarAlFinal
+              enfocarBusqueda={Boolean(inicial?.guardiaId)}
             />
 
             <div className="panel-modal-acciones">

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { con } from '../../lib/textos';
+import { textoDelMotivo } from '../../lib/textoDelMotivo';
 import { mensajeDeError } from '../../lib/errores';
 import { fechaYHoraDelMomento } from '../../lib/horarios';
 import { claseBadgeTono, TONO } from '../../lib/tonos';
@@ -87,7 +88,7 @@ export function PanelDelTurnoGuardia({
   // Un turno de guardia en curso ya tiene a su Asistente trabajando: sugerir a otro no corresponde.
   const enCurso = turno_guardia.estado === ESTADO_EN_CURSO;
   const sePuedeAsignarConUnClic = turno_guardia.estado !== ESTADO_QUE_PIDE_MOTIVO;
-  const motivo = (m) => (t.turnos_guardia.cobertura_panel[m.clave] ? con(t.turnos_guardia.cobertura_panel[m.clave], m.valores) : null);
+  const motivo = (m) => textoDelMotivo(t.turnos_guardia.cobertura_panel, m, locale);
 
   const sugerenciasDelTurno = (
     <section className="guardias-panel-seccion" aria-labelledby="guardias-sugerencias">

@@ -160,3 +160,24 @@ describe('el orden de la lista', () => {
     expect(grupos).toEqual(['propone', 'lista', 'lista', 'base']);
   });
 });
+
+describe('quien tiene un documento vencido el día del turno de guardia', () => {
+  // Con el sistema roto (sin distinguir el vencido del que está por vencer), el motivo diría
+  // «vence el …» con una fecha que ya pasó, y la Asistente quedaría entre los propuestos.
+  const documentos = [{ asistente_id: LIBRE.id, fecha_vencimiento: '2026-09-10' }];
+
+  it('queda desaconsejada, no bloqueada, y el motivo dice que está vencido', () => {
+    const ana = buscar(evaluar([LIBRE], { documentos }), LIBRE);
+    expect(ana.desaconsejado).toBe(true);
+    expect(ana.bloqueado).toBe(false);
+    expect(motivosEnContra(ana)).toContain(MOTIVO.DOCUMENTOS_VENCIDOS);
+    expect(motivosEnContra(ana)).not.toContain(MOTIVO.DOCUMENTOS_POR_VENCER);
+  });
+
+  it('el que vence después del turno de guardia sigue siendo «por vencer» y no desaconseja', () => {
+    const porVencer = [{ asistente_id: LIBRE.id, fecha_vencimiento: '2026-09-25' }];
+    const ana = buscar(evaluar([LIBRE], { documentos: porVencer }), LIBRE);
+    expect(ana.desaconsejado).toBe(false);
+    expect(motivosEnContra(ana)).toContain(MOTIVO.DOCUMENTOS_POR_VENCER);
+  });
+});

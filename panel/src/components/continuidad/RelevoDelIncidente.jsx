@@ -4,6 +4,7 @@ import { useConfirmarDestructivo } from '../../context/ConfirmacionContext';
 import { llamadorDe } from '../../lib/apiPanel';
 import { mensajeDeError } from '../../lib/errores';
 import { con } from '../../lib/textos';
+import { textoDelMotivo } from '../../lib/textoDelMotivo';
 import { horaDelMomento } from '../../lib/horarios';
 import { claseBadgeTono, TONO } from '../../lib/tonos';
 import { ETIQUETA_DEL_GRUPO } from '../../lib/configuracionDelRelevo';
@@ -81,7 +82,7 @@ export function RelevoDelIncidente({ incidenteId, puedeActuar, latido, onResuelt
   // Los motivos a favor y en contra se dicen con los mismos textos que la sugerencia de Asistentes
   // al asignar un turno. Un motivo sin texto no se muestra: no se inventa una frase.
   const textosDeMotivos = t.turnos_guardia.cobertura_panel;
-  const motivo = (m) => (textosDeMotivos[m.clave] ? con(textosDeMotivos[m.clave], m.valores) : null);
+  const motivo = (m) => textoDelMotivo(textosDeMotivos, m, locale);
 
   function marcar(asistenteId, marcado) {
     setMarcados((anterior) => {

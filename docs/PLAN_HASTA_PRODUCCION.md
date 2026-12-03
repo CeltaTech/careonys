@@ -83,8 +83,8 @@ con la primera conexión, con ese programa solo en la lista.
 backend ya recibe, firmado, el aviso del software de cobranzas por cada acceso de Match: anota el
 pago, suma los contactos de un paquete y pone el acceso vigente, en gracia, suspendido o de baja
 (`backend/src/routes/avisoDeAccesoDeMatch.js`). Falta dónde el Cliente compra y da de baja, en
-`pwa-clientes/src/pages/AccesoIntermediacion.jsx`. Espera que usted autorice pantallas nuevas en
-las aplicaciones.
+`pwa-clientes/src/pages/AccesoIntermediacion.jsx`. Queda en espera junto con la conversación
+pendiente sobre desde dónde usa Match el Cliente de la Prestadora, y se resuelve con ella.
 
 ### Los carteles y el texto visible del Panel
 

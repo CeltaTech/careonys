@@ -10,9 +10,9 @@ import { EstadoLista } from '../layout/EstadoLista';
 /* A quién asignar uno o varios turnos de guardia, en una lista con buscador.
 
    Primero quienes están libres, no se pisan con otro turno de guardia y no pasan su tope de horas;
-   después quienes se pueden asignar con advertencia; al final, sin poder elegirlos, quienes no
-   trabajan en la modalidad del turno de guardia, que la base rechazaría igual. Las advertencias van
-   al lado del nombre y no frenan: quien coordina decide.
+   después quienes se pueden asignar con advertencia. Quienes no trabajan en la modalidad del turno
+   de guardia no aparecen: la base los rechazaría igual, y un nombre que no se puede elegir sólo
+   estorba. Las advertencias van al lado del nombre y no frenan: quien coordina decide.
 
    El orden y las advertencias salen de `lib/sugerenciasDeAsistentes.js`; los datos, de
    `hooks/useSugerenciasDeAsistentes.js`.
@@ -46,7 +46,10 @@ export function ListaDeAsistentes({
   const textos = t.turnos_guardia.cobertura_panel;
 
   const { estado, error, candidatos, recargar } = sugerencias;
-  const visibles = useMemo(() => filtrarPorNombre(candidatos, busqueda), [candidatos, busqueda]);
+  const visibles = useMemo(
+    () => filtrarPorNombre(candidatos, busqueda).filter((c) => !c.bloqueado),
+    [candidatos, busqueda]
+  );
   const elegir = (id, candidato = null) => onChange?.(id, candidato);
 
   const buscador = useRef(null);
@@ -105,7 +108,7 @@ export function ListaDeAsistentes({
                   value={c.asistente.id}
                   checked={value === c.asistente.id}
                   onChange={() => elegir(c.asistente.id, c)}
-                  disabled={disabled || c.bloqueado}
+                  disabled={disabled}
                 />
                 <span>
                   {nombreConDisponibilidad(c.asistente)}

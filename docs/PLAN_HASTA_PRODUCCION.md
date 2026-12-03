@@ -329,17 +329,31 @@ cuenta.
 
 **Va primero porque condiciona todo lo demás.** Una revisión de los documentos del producto
 encontró decisiones escritas como suyas. Las que no traían ninguna cita suya ya están contestadas.
-Si alguna de las que quedan no es suya y se cambia, lo que se levante encima mientras tanto se
-tira.
+De las que traen una cita, se comprobó cuáles la cita sostiene; quedan las que no. Si alguna no es
+suya y se cambia, lo que se levante encima mientras tanto se tira.
 
-**Salió de dos revisiones que no coincidieron entre sí**, así que la lista es la unión de las dos
-y puede tener alguna de más o de menos.
+**1.** Las decisiones cuya cita dice menos que la regla escrita. Se le pregunta una por una, y la
+contestada sale de esta lista:
 
-**1.** Los otros dos grupos de la misma revisión. Veinticuatro renglones que sí
-traen una cita suya —hay que comprobar que la cita sostenga lo que cuelga de ella— y trece donde
-hay comillas pero dicen menos de lo que se les hizo decir. El caso más claro de los trece: todo el
-reemplazo de la identidad visual se apoya en cuatro palabras suyas que expresan disgusto y no
-dicen con qué reemplazarla.
+- Rediseño completo del Panel: tipografía, colores, grilla semanal de guardias con arrastre y
+  bandeja de Comunicación (`docs/claude_history.md:295`).
+- El Cliente está en el Padrón y no hay Solicitudes (`docs/claude_history.md:568`).
+- Lista en vez de texto libre, y nombre calculado del Cliente (`docs/claude_history.md:527`).
+- Matrícula obligatoria y cómo se verifica (`docs/claude_history.md:305`).
+- Marca de la Prestadora y marca compartida (`docs/claude_history.md:240`).
+- Suplente y relevo (`docs/claude_history.md:10`).
+- La asignación recorta lo que ve cada Coordinadora (`docs/claude_history.md:574`).
+- Identificadores nombrados por su función (`docs/claude_history.md:222`).
+- La lista de emergencias la arma cada Prestadora (`docs/claude_history.md:539`).
+- Alcance de cada prestación en dos listas (`docs/claude_history.md:357`).
+- Cliente es la palabra, y quien firma es el Contratante a secas (`docs/claude_history.md:550`).
+- Número nuevo de teléfono con código (`docs/claude_history.md:545`).
+- El nombre «Estado actual» (`docs/claude_history.md:325`).
+- La definición del Servicio dejada en manos de Claude Code (`docs/claude_history.md:346`).
+- Escanear al Asistente desde la aplicación del Cliente (`docs/claude_history.md:611`).
+- El Panel hecho con Vite (`docs/claude_history.md:461`).
+- La frontera entre CeltaTech y Careonys (`docs/EXPLICANDO_CLAUDE.md:43`).
+- La IA de los mensajes ayuda pero no decide (`docs/PRD_06_WhatsApp_IA.md:34`).
 
 **2.** Lo mismo en los documentos de la empresa, que tienen su propia lista y un caso aparte: el
 documento del modelo comercial dice por escrito que usted delegó esas definiciones, pero otros

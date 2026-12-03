@@ -23,9 +23,10 @@ bancarias en Mi Perfil, en «Datos bancarios», al lado de Documentos. Ahí carg
 corrige o la quita. Las clases de cuenta que se le ofrecen son las del país de su Prestadora. El
 número de la cuenta se comprueba antes de guardarse, y cada cambio queda anotado sin el número.
 
-**Las dos maneras indirectas de pasarle los datos al software de facturación, revisadas contra la
-ley de protección de datos.** Careonys no factura. Entrega los datos de cada Servicio y período a un
-software de facturación independiente, y anota el comprobante que ese software emitió. La ley
+**Las dos maneras indirectas de intercambiar información con el software de facturación, revisadas
+contra la ley de protección de datos.** Careonys no factura: intercambia información con un software
+de facturación independiente. Le entrega los datos de cada Servicio y período, y recibe el
+comprobante que ese software emitió. La ley
 argentina de protección de datos, en sus artículos 9 y 10, pide que quien guarda los datos sepa
 quién los entregó y quién los trajo. Por eso las dos maneras siguen como están, y ahora dejan
 constancia en el registro de actividad. Queda anotado quién bajó el archivo con los datos que

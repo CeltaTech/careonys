@@ -157,22 +157,15 @@ se deshace, un archivo por vez.
 
 ## Tipografía
 
-- **Display** (títulos, encabezados principales): Inter
-- **Body** (interfaz, párrafos, formularios, navegación): Inter
-
-```css
-:root {
-  --font-display: 'Inter', 'Segoe UI', sans-serif;
-  --font-body: 'Inter', 'Segoe UI', sans-serif;
-}
-```
-
-Cargada vía `<link>` de Google Fonts en `panel/index.html` (pesos 400;500;600;650;700;750). Las
-dos variables viven en `variables.css`.
+- **Panel**: Public Sans, para títulos y para el cuerpo. Las dos variables (`--font-display`,
+  `--font-body`) viven en `variables.css`, y la letra se carga con un `<link>` de Google Fonts en
+  `panel/index.html` (pesos 400;500;600;700;800).
+- **Las dos aplicaciones**: Inter, cargada en el `index.html` de cada una (pesos
+  400;500;600;650;700;750).
 
 ## Layout general del Panel
 
-- **Sidebar** (`.panel-sidebar`): 242px de ancho, fondo en degradado vertical de
+- **Sidebar** (`.panel-sidebar`): 232px de ancho, fondo en degradado vertical de
   `--barra-fondo` a `--barra-fondo-abajo`. El enlace de navegación activo se marca con fondo
   `--barra-activo`, en degradado horizontal y con letra más gruesa.
 - **Tarjetas**: fondo `--superficie`, `border: 1px solid var(--borde-card)`,

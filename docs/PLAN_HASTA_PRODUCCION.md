@@ -335,8 +335,6 @@ suya y se cambia, lo que se levante encima mientras tanto se tira.
 **1.** Las decisiones cuya cita dice menos que la regla escrita. Se le pregunta una por una, y la
 contestada sale de esta lista:
 
-- Rediseño completo del Panel: tipografía, colores, grilla semanal de guardias con arrastre y
-  bandeja de Comunicación (`docs/claude_history.md:295`).
 - El Cliente está en el Padrón y no hay Solicitudes (`docs/claude_history.md:568`).
 - Lista en vez de texto libre, y nombre calculado del Cliente (`docs/claude_history.md:527`).
 - Matrícula obligatoria y cómo se verifica (`docs/claude_history.md:305`).

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { supabase } from '../../lib/supabaseClient';
 import { Button } from '../../components/ui/Button';
@@ -53,7 +53,10 @@ const ORDEN_DE_LOS_CASILLEROS = [
  * puede achicar, no agrandar. La base vuelve a controlarlo todo al guardar.
  */
 // `servicioId` llega ya elegido cuando la ventana se abre desde la ficha de un Servicio.
-export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicioInicial = '' }) {
+// `inicial` llega cuando se abre desde una casilla de la grilla: el día, y si la casilla lo dice, el
+// Asistente, el Paciente, la guardia y el horario que falta cubrir.
+export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicioDado = '', inicial = null }) {
+  const servicioInicial = servicioDado || inicial?.servicioId || '';
   const modal = useModalAccesible(onClose);
   const { t, locale } = useLocale();
   const textos = t.turnos_guardia.nuevo_turno_guardia;
@@ -63,7 +66,7 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
   const [servicios, setServicios] = useState([]);
   const [estadoListas, setEstadoListas] = useState('cargando');
   const [errorListas, setErrorListas] = useState(null);
-  const [asistenteId, setAsistenteId] = useState('');
+  const [asistenteId, setAsistenteId] = useState(inicial?.asistenteId ?? '');
   // De qué Servicio es el turno. Es lo que hace que después se pueda facturar y que la pantalla
   // del Servicio muestre sus turnos de guardia.
   const [servicioId, setServicioId] = useState(servicioInicial);
@@ -76,7 +79,7 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
   const [horaInicio, setHoraInicio] = useState('');
   const [horaFin, setHoraFin] = useState('');
   const [diasHastaElFin, setDiasHastaElFin] = useState('0');
-  const [fecha, setFecha] = useState('');
+  const [fecha, setFecha] = useState(inicial?.fecha ?? '');
   const [diasSemana, setDiasSemana] = useState([]);
   const [vigenteDesde, setVigenteDesde] = useState('');
   const [vigenteHasta, setVigenteHasta] = useState('');
@@ -193,6 +196,25 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
       setDiasHastaElFin(String(guardia.dias_hasta_el_fin ?? 0));
     }
   }
+
+  // Abierta desde una casilla, la guardia se marca sola en cuanto llegan las del Servicio: la que
+  // dice la casilla o, si la casilla es de un Paciente, la única de ese día que lo atiende. Después
+  // el horario se acota al que falta cubrir. Se hace una sola vez; lo demás lo cambia la persona.
+  const inicialAplicado = useRef(false);
+  useEffect(() => {
+    if (inicialAplicado.current || !inicial || estadoGuardias !== 'listo' || guardias.length === 0) return;
+    inicialAplicado.current = true;
+    const delPaciente = inicial.pacienteId
+      ? disponibles.filter((g) => g.prestaciones?.paciente_id === inicial.pacienteId)
+      : [];
+    const guardia =
+      disponibles.find((g) => g.id === inicial.guardiaId) ?? (delPaciente.length === 1 ? delPaciente[0] : null);
+    if (!guardia) return;
+    setElegidas([guardia]);
+    setHoraInicio(horaCorta(inicial.horaInicio || guardia.hora_inicio));
+    setHoraFin(horaCorta(inicial.horaFin || guardia.hora_fin));
+    setDiasHastaElFin(String(inicial.diasHastaElFin ?? guardia.dias_hasta_el_fin ?? 0));
+  }, [inicial, estadoGuardias, guardias, disponibles]);
 
   // Los días del recurrente se completan con los que tienen todas las guardias elegidas; después
   // se pueden desmarcar.

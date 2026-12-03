@@ -245,3 +245,17 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* Un turno que el cronograma pide y nadie creó todavía: borde punteado y sin arrastre. Un clic
+   lo programa con todo lo que ya se sabe. */
+.grilla-chip.grilla-chip-por-programar {
+  background: var(--turno-sin-cubrir-fondo);
+  border-style: dashed;
+  border-left: 4px dashed var(--turno-sin-cubrir-borde);
+  cursor: pointer;
+}
+
+/* Una casilla donde se puede programar se toca como un botón. */
+.grilla-celda[data-programable='true'] {
+  cursor: pointer;
+}

@@ -89,7 +89,7 @@ function filasDeTurnoGuardiaSegunVista(turno_guardia, vista) {
  * de todo y lleva la cantidad: es el trabajo pendiente de la Prestadora, no un renglón más. La
  * vista por Servicio no tiene fila de huecos: todo turno de guardia tiene su Servicio.
  */
-function filasDeTurnosGuardia(turnos_guardia, vista, t) {
+function filasDeTurnosGuardia(turnos_guardia, vista, t, filasBase = {}) {
   const porPaciente = vista === 'paciente';
   const porServicio = vista === 'servicio';
   const idHueco = porServicio ? null : porPaciente ? SIN_PACIENTES : FILA_SIN_CUBRIR;
@@ -116,6 +116,21 @@ function filasDeTurnosGuardia(turnos_guardia, vista, t) {
         turnos: new Set(hueco ? [g.id] : []),
       });
     }
+  }
+
+  // Las filas que se dibujan aunque no tengan ningún turno: cada Asistente del Padrón en la vista
+  // por Asistente, cada Servicio habilitado en la vista por Servicio. Una casilla vacía también
+  // sirve para programar o para soltar un turno.
+  const base = porServicio ? filasBase.servicio ?? [] : porPaciente ? [] : filasBase.asistente ?? [];
+  for (const b of base) {
+    if (!porId.has(b.id)) {
+      porId.set(b.id, { id: b.id, hueco: false, nombre: (porServicio ? b.etiqueta : b.nombre) ?? '', turnos: new Set() });
+    }
+  }
+  // En la vista por Asistente la fila de los huecos está siempre: es donde se programa sin
+  // decidir todavía quién cubre.
+  if (idHueco === FILA_SIN_CUBRIR && !porId.has(idHueco)) {
+    porId.set(idHueco, { id: idHueco, hueco: true, nombre: nombreHueco, turnos: new Set() });
   }
 
   const conNombre = Array.from(porId.values())
@@ -173,6 +188,9 @@ export function GrillaTurnosGuardia({
   onAlternarSeleccion,
   onAbrir,
   onMover,
+  filasBase,              // opcional: { asistente: [...], servicio: [...] } que se dibujan siempre
+  porProgramar = [],      // opcional: turnos que el cronograma pide y nadie creó todavía
+  onProgramar,            // opcional: abrir el alta de un turno con lo que dice la casilla
 }) {
   const { t, locale } = useLocale();
   const tg = t.turnos_guardia;
@@ -222,15 +240,50 @@ export function GrillaTurnosGuardia({
         inicioDeTurnoGuardia(a) - inicioDeTurnoGuardia(b),
     );
 
-  const filas = useMemo(() => filasDeTurnosGuardia(visibles, vistaActiva, t), [visibles, vistaActiva, t]);
+  // Los turnos que el cronograma pide y todavía no existen. Se dibujan aparte: no se arrastran ni
+  // tienen semáforo, y un clic abre el alta con todo lo que ya se sabe de ellos.
+  const piezasVisibles = useMemo(
+    () => porProgramar.filter((p) => diasVisibles.some((d) => tocaElDia(p, d))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [porProgramar, claveDias],
+  );
+  const visiblesYPiezas = useMemo(() => [...visibles, ...piezasVisibles], [visibles, piezasVisibles]);
+  const puedeProgramar = typeof onProgramar === 'function';
+
+  const filas = useMemo(
+    () => filasDeTurnosGuardia(visiblesYPiezas, vistaActiva, t, filasBase),
+    [visiblesYPiezas, vistaActiva, t, filasBase],
+  );
 
   // Los pedazos de cada turno en cada día visible, calculados una vez.
   const tramosPorTurno = useMemo(() => {
     const mapa = new Map();
-    for (const g of visibles) mapa.set(g.id, tramosDelTurno(g, diasVisibles));
+    for (const g of visiblesYPiezas) mapa.set(g.id, tramosDelTurno(g, diasVisibles));
     return mapa;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibles, claveDias]);
+  }, [visiblesYPiezas, claveDias]);
+
+  // Los turnos por programar de cada cruce fila × día, y de cada día del mes, por hora de inicio.
+  const piezasPorCelda = useMemo(() => {
+    const porFila = new Map();
+    const porFecha = new Map();
+    const agregar = (mapa, clave, valor) => {
+      if (!mapa.has(clave)) mapa.set(clave, []);
+      mapa.get(clave).push(valor);
+    };
+    for (const p of piezasVisibles) {
+      for (const tramo of tramosPorTurno.get(p.id) ?? []) {
+        agregar(porFecha, tramo.fecha, { pieza: p, tramo });
+        for (const idFila of filasDeTurnoGuardiaSegunVista(p, vistaActiva)) {
+          agregar(porFila, `${idFila}__${tramo.fecha}`, { pieza: p, tramo });
+        }
+      }
+    }
+    const porHora = (a, b) => inicioDeTurnoGuardia(a.pieza) - inicioDeTurnoGuardia(b.pieza);
+    for (const lista of porFila.values()) lista.sort(porHora);
+    for (const lista of porFecha.values()) lista.sort(porHora);
+    return { porFila, porFecha };
+  }, [piezasVisibles, tramosPorTurno, vistaActiva]);
 
   // Los turnos de guardia de cada cruce fila × día, ordenados por urgencia. Uno de varios días
   // está en cada día que toca.
@@ -275,9 +328,9 @@ export function GrillaTurnosGuardia({
   }, [visibles, tramosPorTurno, contexto]);
 
   const huecosPorDia = useMemo(
-    () => sinCubrirPorDia(visibles, diasVisibles),
+    () => sinCubrirPorDia(visiblesYPiezas, diasVisibles),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [visibles, claveDias],
+    [visiblesYPiezas, claveDias],
   );
 
   // En la semana por Asistente, las horas de guardia de cada uno al lado del nombre.
@@ -289,9 +342,9 @@ export function GrillaTurnosGuardia({
 
   // Al pie de cada día, cuántos turnos de guardia tienen a alguien sobre cuántos hay.
   const coberturaDeCadaDia = useMemo(
-    () => coberturaPorDia(visibles, diasVisibles),
+    () => coberturaPorDia(visiblesYPiezas, diasVisibles),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [visibles, claveDias],
+    [visiblesYPiezas, claveDias],
   );
 
   // La línea de tiempo necesita saber en qué hilera arranca cada fila y cuántos carriles ocupa.
@@ -299,13 +352,14 @@ export function GrillaTurnosGuardia({
     let hilera = HILERAS_ANTES_DE_LOS_DATOS + 1;
     return filas.map((fila) => {
       const suyos = visibles.filter((g) => filasDeTurnoGuardiaSegunVista(g, vistaActiva).includes(fila.id));
-      const { ubicados, cantidadDeCarriles } = carrilesDeLaFila(ordenar(suyos));
+      const piezas = piezasVisibles.filter((p) => filasDeTurnoGuardiaSegunVista(p, vistaActiva).includes(fila.id));
+      const { ubicados, cantidadDeCarriles } = carrilesDeLaFila([...ordenar(suyos), ...piezas]);
       const desdeHilera = hilera;
       hilera += cantidadDeCarriles;
       return { fila, ubicados, cantidadDeCarriles, desdeHilera };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filas, visibles, vistaActiva]);
+  }, [filas, visibles, piezasVisibles, vistaActiva]);
 
   // Qué celda está iluminada mientras se arrastra algo por encima, y qué turno se arrastra.
   const [celdaDestino, setCeldaDestino] = useState(null);
@@ -569,6 +623,86 @@ export function GrillaTurnosGuardia({
     );
   }
 
+  /** Abrir el alta desde un turno por programar: va todo lo que el cronograma ya dice. */
+  function programarPieza(pieza) {
+    onProgramar?.({
+      fecha: pieza.fecha,
+      servicioId: pieza.servicio_id,
+      guardiaId: pieza.guardia_id,
+      pacienteId: pieza.paciente_id,
+      horaInicio: pieza.hora_inicio,
+      horaFin: pieza.hora_fin,
+      diasHastaElFin: pieza.dias_hasta_el_fin,
+    });
+  }
+
+  /**
+   * Abrir el alta desde una casilla vacía. Sólo cuenta el clic sobre la casilla misma: el que cae
+   * sobre un turno abre ese turno.
+   */
+  function programarEnLaCasilla(e, fila, columna) {
+    if (!puedeProgramar || e.target !== e.currentTarget) return;
+    const datos = { fecha: columna.fecha };
+    if (columna.hora !== undefined) datos.horaInicio = `${String(columna.hora).padStart(2, '0')}:00`;
+    if (fila && !fila.hueco) {
+      if (vistaActiva === 'asistente') datos.asistenteId = fila.id;
+      else if (vistaActiva === 'paciente') datos.pacienteId = fila.id;
+      else if (vistaActiva === 'servicio') datos.servicioId = fila.id;
+    }
+    onProgramar(datos);
+  }
+
+  /** Lo que lleva una casilla para que se la pueda tocar y programar ahí. */
+  function propiedadesDeProgramar(fila, columna) {
+    if (!puedeProgramar) return {};
+    return {
+      onClick: (e) => programarEnLaCasilla(e, fila, columna),
+      title: tg.programar_en_la_casilla,
+      'data-programable': 'true',
+    };
+  }
+
+  /** Un turno que el cronograma pide y nadie creó todavía. Un clic lo programa. */
+  function chipPorProgramar(pieza, { tramo, estilo, compacto = false, clave }) {
+    const horario = textoDelHorario(pieza, { ...opcionesDelHorario, conDia: false, conDuracion: !compacto });
+    const espejo = vistaActiva === 'paciente' ? pieza.servicio_etiqueta : pieza.paciente_nombre;
+    const continuacion = Boolean(tramo?.empiezaAntes);
+    const sigue = Boolean(tramo?.sigueDespues);
+    const clases = ['grilla-chip', 'grilla-chip-por-programar', compacto && 'grilla-chip-compacta'].filter(Boolean).join(' ');
+    const programar = (e) => {
+      e.stopPropagation();
+      programarPieza(pieza);
+    };
+    return (
+      <div
+        key={clave ?? pieza.id}
+        className={clases}
+        data-empieza-antes={continuacion ? 'true' : undefined}
+        data-sigue-despues={sigue ? 'true' : undefined}
+        style={estilo}
+        title={tg.programar_en_la_casilla}
+        onClick={puedeProgramar ? programar : undefined}
+        onKeyDown={(e) => {
+          if (puedeProgramar && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            programarPieza(pieza);
+          }
+        }}
+        role={puedeProgramar ? 'button' : undefined}
+        tabIndex={puedeProgramar ? 0 : undefined}
+        aria-label={[tg.programar_en_la_casilla, espejo, textoDelHorario(pieza, opcionesDelHorario)]
+          .filter(Boolean)
+          .join(' · ')}
+      >
+        <div className="grilla-chip-cabecera">
+          <span className="grilla-chip-horario">{horario}</span>
+        </div>
+        {espejo && <div className="grilla-chip-detalle">{espejo}</div>}
+        <div className="grilla-chip-nota">{tg.fila_sin_cubrir}</div>
+      </div>
+    );
+  }
+
   /** «3 turnos sin cubrir», o «1 turno sin cubrir». */
   function textoSinCubrir(n) {
     return n === 1 ? tg.sin_cubrir_una : con(tg.sin_cubrir_cantidad, { n });
@@ -683,7 +817,12 @@ export function GrillaTurnosGuardia({
               .filter(Boolean)
               .join(' ');
             return (
-              <div key={fecha} className={clases} {...propiedadesDeDestino(fila, { fecha }, clave)}>
+              <div
+                key={fecha}
+                className={clases}
+                {...propiedadesDeDestino(fila, { fecha }, clave)}
+                {...propiedadesDeProgramar(null, { fecha })}
+              >
                 <div className="grilla-mes-encabezado">
                   <button
                     type="button"
@@ -708,21 +847,13 @@ export function GrillaTurnosGuardia({
                     clave: `${turno_guardia.id}__${fecha}`,
                   }),
                 )}
+                {(piezasPorCelda.porFecha.get(fecha) ?? []).map(({ pieza, tramo }) =>
+                  chipPorProgramar(pieza, { tramo, compacto: true, clave: `${pieza.id}__${fecha}` }),
+                )}
               </div>
             );
           })}
         </div>
-      </>
-    );
-  }
-
-  // Vacío: no hay ningún turno de guardia que dibujar. Los interruptores y la navegación quedan
-  // visibles: si desaparecieran, no habría forma de mirar otro período ni desde otro lado.
-  if (filas.length === 0) {
-    return (
-      <>
-        {controles}
-        <p className="estado-vacio">{tg.sin_turnos_guardia_rango}</p>
       </>
     );
   }
@@ -793,6 +924,7 @@ export function GrillaTurnosGuardia({
                           gridRow: `${desdeHilera} / span ${cantidadDeCarriles}`,
                         }}
                         {...propiedadesDeDestino(fila, { fecha: diaActivo, hora: h }, clave)}
+                        {...propiedadesDeProgramar(fila, { fecha: diaActivo, hora: h })}
                       />
                     );
                   })}
@@ -802,12 +934,16 @@ export function GrillaTurnosGuardia({
                     if (!tramo) return null;
                     const primeraHora = Math.max(0, Math.min(HORAS_DEL_DIA - 1, Math.floor(tramo.desdeHora)));
                     const lineaFinal = Math.min(HORAS_DEL_DIA, Math.max(primeraHora + 1, Math.ceil(tramo.hastaHora)));
+                    const estilo = {
+                      gridColumn: `${COLUMNAS_ANTES_DE_LOS_DATOS + 1 + primeraHora} / ${COLUMNAS_ANTES_DE_LOS_DATOS + 1 + lineaFinal}`,
+                      gridRow: desdeHilera + carril,
+                    };
+                    if (turno_guardia.por_programar) {
+                      return chipPorProgramar(turno_guardia, { tramo, estilo, clave: `${turno_guardia.id}__${fila.id}` });
+                    }
                     return chipDeTurnoGuardia(turno_guardia, {
                       tramo,
-                      estilo: {
-                        gridColumn: `${COLUMNAS_ANTES_DE_LOS_DATOS + 1 + primeraHora} / ${COLUMNAS_ANTES_DE_LOS_DATOS + 1 + lineaFinal}`,
-                        gridRow: desdeHilera + carril,
-                      },
+                      estilo,
                       filaOrigen: fila.id,
                       clave: `${turno_guardia.id}__${fila.id}`,
                     });
@@ -824,6 +960,7 @@ export function GrillaTurnosGuardia({
                         key={clave}
                         className={`grilla-celda${fila.hueco ? ' guardias-celda-sin-cubrir' : ''}${celdaDestino === clave ? ' grilla-celda-destino' : ''}`}
                         {...propiedadesDeDestino(fila, { fecha }, clave)}
+                        {...propiedadesDeProgramar(fila, { fecha })}
                       >
                         {(porCelda.get(clave) ?? []).map(({ turno_guardia, tramo }) =>
                           chipDeTurnoGuardia(turno_guardia, {
@@ -831,6 +968,9 @@ export function GrillaTurnosGuardia({
                             filaOrigen: fila.id,
                             clave: `${turno_guardia.id}__${clave}`,
                           }),
+                        )}
+                        {(piezasPorCelda.porFila.get(clave) ?? []).map(({ pieza, tramo }) =>
+                          chipPorProgramar(pieza, { tramo, clave: `${pieza.id}__${clave}` }),
                         )}
                       </div>
                     );

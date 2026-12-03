@@ -62,6 +62,7 @@ import './listadosMaqueta.css';
 import './turnos_guardia/guardias.css';
 import { FICHA_NOMBRE, conSusFichas } from '../lib/fichaDelPaciente';
 import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
+import { estaEnElPadron } from '../lib/candidatos';
 
 const ESTADOS = ['programada', 'activa', 'completada', 'salida_sin_reporte', 'cancelada', 'ausente', 'pausada', 'suspendida'];
 
@@ -137,6 +138,7 @@ export function TurnosGuardia() {
       ? { excepcion: excepcionPorId(state.excepcion), parametros: state.parametros ?? {}, ids: new Set(state.turnos_guardia) }
       : null,
   );
+  // El alta de un turno de guardia: `true` desde el botón, o lo que dice la casilla de la grilla.
   const [mostrarNueva, setMostrarNueva] = useState(false);
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
   // Grilla o lista, y en la grilla qué vista y qué acercamiento. Se recuerda por cada cuenta, en
@@ -171,6 +173,12 @@ export function TurnosGuardia() {
   const [solicitudAbierta, setSolicitudAbierta] = useState(null);
   const [asistentes, setAsistentes] = useState([]);
   const [nombreDelPaciente, setNombreDelPaciente] = useState({});
+  // Los Servicios que pueden recibir turnos de guardia, para que la grilla por Servicio tenga sus filas
+  // aunque esa semana no haya ningún turno.
+  const [servicios, setServicios] = useState([]);
+  // Lo que el cronograma de guardias pide y ningún turno de guardia cubre todavía, día por día y con su
+  // horario. Sólo lo pide la grilla: es lo que se programa con un clic desde la casilla.
+  const [porProgramar, setPorProgramar] = useState([]);
   const { pedirConfirmacion } = useConfirmacion();
 
   // Qué días se piden a la base. En la grilla, los que muestra el acercamiento; en la lista, los
@@ -224,11 +232,14 @@ export function TurnosGuardia() {
       // la puerta que reparte trabajo (`estaEnElPadron` en TurnoGuardiaAcciones.jsx), no la consulta.
       supabase.from('asistentes').select('id, nombre, estado, cuenta_desactivada, disponibilidad').eq('prestadora_id', prestadoraId),
       supabase.from('pacientes').select(`id, ${FICHA_NOMBRE}`).eq('prestadora_id', prestadoraId),
-      supabase.from('servicios').select('id, etiqueta').eq('prestadora_id', prestadoraId),
+      supabase.from('servicios').select('id, etiqueta, estado, coordinador_id').eq('prestadora_id', prestadoraId),
     ]);
+    const { data: sinCubrirData, error: errorSinCubrir } = verGrilla
+      ? await supabase.rpc('turnos_sin_cubrir_del_periodo', { p_desde: rango.desde, p_hasta: rango.hasta })
+      : { data: [], error: null };
 
-    if (errorTurnosGuardia) {
-      setError(mensajeDeError(errorTurnosGuardia, t));
+    if (errorTurnosGuardia || errorSinCubrir) {
+      setError(mensajeDeError(errorTurnosGuardia || errorSinCubrir, t));
       setEstadoCarga('error');
       return;
     }
@@ -238,6 +249,26 @@ export function TurnosGuardia() {
     const pacientesPorId = Object.fromEntries(conSusFichas(pacientesData).map((p) => [p.id, p.nombre]));
     setNombreDelPaciente(pacientesPorId);
     const serviciosPorId = Object.fromEntries((serviciosData ?? []).map((s) => [s.id, s.etiqueta]));
+    // Sin Coordinador el Servicio no está habilitado y la base rechaza sus turnos de guardia.
+    setServicios((serviciosData ?? []).filter((s) => s.estado === 'vigente' && s.coordinador_id));
+    setPorProgramar(
+      (sinCubrirData ?? []).map((h) => ({
+        id: `por-programar:${h.guardia_id}:${h.paciente_id}:${h.fecha}:${h.hora_inicio}`,
+        por_programar: true,
+        asistente_id: null,
+        servicio_id: h.servicio_id,
+        guardia_id: h.guardia_id,
+        paciente_id: h.paciente_id,
+        fecha: h.fecha,
+        hora_inicio: h.hora_inicio,
+        hora_fin: h.hora_fin,
+        dias_hasta_el_fin: h.dias_hasta_el_fin,
+        servicio_etiqueta: serviciosPorId[h.servicio_id] || '',
+        pacientes: [{ id: h.paciente_id, nombre: pacientesPorId[h.paciente_id] ?? null }],
+        paciente_ids: [h.paciente_id],
+        pacientes_nombres: [pacientesPorId[h.paciente_id] ?? null],
+      })),
+    );
 
     // A quiénes atiende cada turno de guardia: un turno puede cubrir a más de una persona, y esa lista
     // no vive en el turno de guardia sino en su propia tabla (ver `lib/pacientesDeTurnoGuardia.js`).
@@ -272,7 +303,7 @@ export function TurnosGuardia() {
     setEstadoCarga('listo');
     // Solo el rango de fechas se pide al servidor: los demás filtros se aplican acá, en
     // memoria, y no tienen que volver a consultar la base cada vez que cambian.
-  }, [rango.desde, rango.hasta, prestadoraId, t]);
+  }, [rango.desde, rango.hasta, verGrilla, prestadoraId, t]);
 
   useEffect(() => {
     recargar();
@@ -301,6 +332,47 @@ export function TurnosGuardia() {
         return coincideEstado && coincideCobertura && coincideBusqueda;
       });
   }, [filas, f, t, delAviso, servicioDelEnlace]);
+
+  // Lo que falta programar, con los mismos filtros que los turnos de guardia. Un aviso del Estado
+  // actual y el filtro por estado hablan de turnos ya creados: con ellos no se muestra.
+  const porProgramarFiltrados = useMemo(() => {
+    if (delAviso || f.estado) return [];
+    const b = f.busqueda.toLowerCase();
+    return porProgramar
+      .filter((h) => !servicioDelEnlace || h.servicio_id === servicioDelEnlace)
+      .filter((h) => !b || h.pacientes_nombres.some((n) => n?.toLowerCase().includes(b)))
+      .map((h) => ({ ...h, paciente_nombre: textoDePacientes(h.pacientes_nombres, t.turnos_guardia.pacientes_y_mas, null) }));
+  }, [porProgramar, delAviso, f.estado, f.busqueda, servicioDelEnlace, t]);
+
+  // Las filas que la grilla dibuja siempre, aunque no tengan ningún turno de guardia: cada Asistente
+  // del Padrón y cada Servicio habilitado. Así toda casilla vacía sirve para programar o para soltar.
+  const filasBase = useMemo(() => {
+    if (delAviso) return { asistente: [], servicio: [] };
+    const b = f.busqueda.toLowerCase();
+    const coincide = (n) => !b || (n ?? '').toLowerCase().includes(b);
+    return {
+      asistente: f.sinCubrir ? [] : asistentes.filter(estaEnElPadron).filter((a) => coincide(a.nombre)),
+      servicio: servicios
+        .filter((s) => !servicioDelEnlace || s.id === servicioDelEnlace)
+        .filter((s) => coincide(s.etiqueta)),
+    };
+  }, [asistentes, servicios, delAviso, f.busqueda, f.sinCubrir, servicioDelEnlace]);
+
+  // Programar desde una casilla de la grilla: abre el alta con lo que la casilla ya dice. Si la casilla
+  // es de un Paciente y todo lo que falta cubrirle esa semana es de un solo Servicio, va ese Servicio.
+  function programarDesdeLaGrilla(datos) {
+    let { servicioId } = datos;
+    if (!servicioId && datos.pacienteId) {
+      const suyos = new Set(
+        [...porProgramar, ...filas]
+          .filter((g) => (g.paciente_ids ?? [g.paciente_id]).includes(datos.pacienteId))
+          .map((g) => g.servicio_id)
+          .filter(Boolean),
+      );
+      if (suyos.size === 1) [servicioId] = suyos;
+    }
+    setMostrarNueva({ ...datos, servicioId: servicioId ?? '' });
+  }
 
   /* El reloj entra una sola vez por carga, igual que en el Estado actual: si cada turno de guardia
      preguntara la hora por su cuenta, dos turnos de guardia de la misma pantalla podrían estar mirando
@@ -620,6 +692,9 @@ export function TurnosGuardia() {
               onAlternarSeleccion={alternarElegido}
               onAbrir={abrirTurno}
               onMover={alMoverTurnoGuardia}
+              filasBase={filasBase}
+              porProgramar={porProgramarFiltrados}
+              onProgramar={programarDesdeLaGrilla}
             />
           ) : (
             <div className="listado-maqueta-tabla">
@@ -705,7 +780,13 @@ export function TurnosGuardia() {
         </>
       )}
 
-      {mostrarNueva && <NuevoTurnoGuardiaModal onClose={() => setMostrarNueva(false)} onCreada={cerrarYRecargar} />}
+      {mostrarNueva && (
+        <NuevoTurnoGuardiaModal
+          inicial={mostrarNueva === true ? null : mostrarNueva}
+          onClose={() => setMostrarNueva(false)}
+          onCreada={cerrarYRecargar}
+        />
+      )}
 
       {asignandoIgual && excepcion && (
         <AsignarConDocumentosModal

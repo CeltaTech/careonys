@@ -56,15 +56,6 @@ guarda la base sola. Quedan dos cosas.
 repositorio, de GitHub ni del backend alcanza a más de una Prestadora; un pase pedido con la cuenta
 de una Prestadora no lee nada de otra.
 
-### La entrada y el restablecimiento de la contraseña
-
-**37. Usted** — La pantalla de la seguridad de la cuenta en la aplicación del Cliente. La del
-Asistente ya está hecha y ésta se arma igual: verificar el teléfono con un código, cambiar el
-número pidiendo la contraseña actual y cerrar todas las sesiones pidiendo la contraseña actual.
-La lista de equipos no va en ninguna aplicación: se ve sólo desde el Panel, porque puede mostrar
-aparatos de otras personas, y el backend no se la manda a las aplicaciones. Espera que usted
-autorice la pantalla nueva en la aplicación del Cliente.
-
 ### El dinero
 
 **39.** Escribir la conexión de ida con un software de facturación, cuando el Desarrollador tenga

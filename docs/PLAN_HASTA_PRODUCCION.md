@@ -1203,8 +1203,6 @@ prueba del escaneo del Asistente.
 Y queda además **una contraseña de prueba en texto plano dentro de la configuración de permisos de
 una copia de trabajo**, que no es un archivo del repositorio y por eso el barrido no la alcanzó.
 
-**98.** Abrir el último respaldo de cada Prestadora: desde `backend/`, con el entorno del servidor cargado, `node scripts/abrir_respaldo.mjs --prestadora <id>`. Baja el respaldo más nuevo de esa Prestadora, pide la clave a la base, lo abre, muestra cuántas filas trae cada tabla y revisa que no haya ninguna de otra Prestadora. Se hace después de la primera noche con la clave guardada en la base, con las dos Prestadoras. **Si contesta `no_probado`, no salió mal: quiere decir que el respaldo estaba en orden y no traía ninguna fila**, y entonces hay que repetirlo con datos de prueba cargados.
-
 Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
 
 ---

@@ -349,9 +349,6 @@ renglón por renglón.
 
 ### 6. Cómo se elige construir, que no se ve en ninguna pantalla
 
-Las dos deciden con qué criterio se elige, no qué se construye.
-
-- `docs/claude_history.md:411-415` — que la empresa tenga que poder operar con poca gente.
 - `docs/claude_history.md:469-472` — que el nivel visual del producto tenga que superar al de la competencia.
 
 ### 7. Sueltas, que no se agrupan con ninguna otra

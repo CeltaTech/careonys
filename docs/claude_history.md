@@ -411,7 +411,7 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 ### Principio de negocio: el modelo tiene que poder operar con muy poca gente (2026-07-07)
 
 - **Qué se decidió:** queda registrado como principio de negocio que Careonys debe poder funcionar con muy poca gente administrando. De ahí se sigue que **automatizar con inteligencia artificial todo lo que no comprometa el riesgo legal es deseable**, no un lujo.
-- **Motivo:** decisión de negocio explícita del Desarrollador. Es lo que hace viable el modelo: si cada Prestadora nueva obligara a sumar gente en la administración, el producto no escala.
+- **Motivo:** palabras del Desarrollador: *«mas burocracia no es mas eficiencia, mas automatismos si lo es»*. Es lo que hace viable el modelo: si cada Prestadora nueva obligara a sumar gente en la administración, el producto no escala.
 - **Qué condiciona hacia adelante:** el alcance de las etapas de inteligencia artificial. Los niveles de inteligencia artificial que se dejen para más adelante pueden re-priorizarse por este motivo, a evaluar caso por caso cuando se llegue a esa etapa. Y sirve como criterio para descartar cualquier función que solo funcione si hay alguien mirando la pantalla todo el día.
 
 ### De dónde salieron cuatro costumbres de pantalla que todavía rigen (2026-07-07)

@@ -30,30 +30,9 @@ un esquema propio de access/refresh tokens**.
 
 ## Portabilidad de datos — no depender de un solo proveedor
 
-Supabase es la base de datos elegida para todo el roadmap (ver `CONTEXT.md`), pero el
-proyecto **no debe construirse de forma que dejarlo sea riesgoso o traumático**. Reglas
-para mantener esa salida siempre abierta:
-
-- **Toda la lógica de negocio vive en el backend Node/Express propio**, nunca en Supabase
-  Edge Functions ni en triggers/funciones de Postgres con lógica de negocio compleja. Si
-  cambia el proveedor de base de datos, el backend cambia una connection string, no su
-  código.
-- **RLS se escribe en SQL estándar de Postgres**, sin depender de helpers propietarios de
-  Supabase más allá de `auth.uid()` (que tiene equivalente directo en cualquier Postgres
-  con su propio esquema de usuarios).
-- **Backup propio, independiente del backup nativo de Supabase**: los datos de cada
-  Prestadora, guardados fuera de Supabase, en almacenamiento de objetos (bucket — Google Cloud
-  Storage, AWS S3, Backblaze B2 o similar). Esto protege contra el peor caso (cuenta bloqueada, error
-  de facturación, borrado accidental del proyecto) sin depender de que el proveedor mismo
-  resuelva su propia falla. **Git/GitHub queda descartado como destino, no en evaluación**:
-  guarda historial permanente que no se puede purgar sin reescribir
-  todo el repo, es una segunda copia de datos sensibles sin ninguna protección de RLS/tenant,
-  y tiene límite de tamaño de archivo (100MB) que un dump de base va a superar con el tiempo.
-- Storage: si se sube a Supabase Storage, evitar features no estándar que no tengan
-  equivalente en cualquier storage S3-compatible.
-
-Ninguna de estas reglas frena el desarrollo actual — son restricciones de diseño, no
-trabajo extra significativo.
+Supabase es la base de datos del producto. **Requisito: dejar Supabase no tiene que poner en
+riesgo los datos ni obligar a una mudanza traumática.** No hay reglas fijadas sobre cómo construir
+para cumplirlo.
 
 **El backup propio existe, y va de a una Prestadora.** Todas las noches el backend respalda los
 datos de cada Prestadora en un archivo propio, con sus cuentas de entrada adentro

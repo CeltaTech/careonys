@@ -444,9 +444,9 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 
 ### Poder irse de Supabase sin drama (2026-07-07)
 
-- **Qué se decidió:** el producto no se ata a Supabase. La lógica de negocio vive siempre en el motor propio del sistema, nunca adentro de Supabase (ni funciones suyas ni disparadores complicados); las reglas de aislamiento se escriben en Postgres estándar; y hay un respaldo propio de los datos, aparte del que hace Supabase.
-- **Motivo:** el Desarrollador pidió explícitamente estar cubierto por si algún día hay que dejar ese proveedor, sin que eso ponga en riesgo los datos ni obligue a una mudanza traumática.
-- **No reintroducir:** lógica de negocio metida adentro de la base del proveedor. Lo que se gana en comodidad hoy es exactamente lo que hace imposible mudarse mañana.
+- **Qué se decidió:** dejar Supabase no tiene que poner en riesgo los datos ni obligar a una mudanza traumática.
+- **Motivo:** el Desarrollador pidió explícitamente estar cubierto por si algún día hay que dejar ese proveedor.
+- **Qué cambió después:** `docs/SECURITY.md` llegó a tener cuatro reglas de construcción puestas a su nombre: toda la lógica de negocio fuera de la base, la protección por fila en Postgres estándar, un respaldo propio fuera de Supabase y archivos sin funciones propias de Supabase. Se quitaron porque el Desarrollador no las fijó: pidió que la mudanza sea fácil, no cómo lograrlo. El respaldo propio existe igual.
 
 ### El sitio público se rehízo para que lo encuentre el buscador (2026-07-08)
 

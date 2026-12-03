@@ -347,19 +347,12 @@ decisiones se sostienen entre sí: contestarlas de a una, salteadas, hace que la
 contradiga la de otra que ya se cerró. **Se contesta grupo por grupo**, y adentro de cada uno,
 renglón por renglón.
 
-### 5. Documentos enteros atribuidos de una sola vez
-
-No es una decisión sino un documento completo puesto a su nombre. Si no es suyo, lo que hay que
-revisar es el documento entero, no un renglón.
-
-- `docs/SECURITY.md`, sección «Portabilidad de datos» — qué se hace si cae un proveedor.
-
 ### 6. Cómo se elige construir, que no se ve en ninguna pantalla
 
 Las tres deciden con qué criterio se elige, no qué se construye. Por eso van juntas: o valen las
 tres o no vale ninguna.
 
-- `docs/claude_history.md:427-431` — que lo propio del producto no quede atado a la plataforma de base de datos. Construido sólo en parte: la lógica de negocio vive en disparadores de Postgres.
+- `docs/claude_history.md:445-449` — que dejar Supabase no ponga en riesgo los datos ni obligue a una mudanza traumática. **Contestado: es suya.** Cómo lograrlo no lo fijó, y las reglas de construcción que se le habían puesto a su nombre ya se quitaron.
 - `docs/claude_history.md:438` — que la arquitectura se elija pensando en que dure, no en lo más rápido de hacer.
 - `docs/claude_history.md:393-397` — que la empresa tenga que poder operar con poca gente.
 - `docs/claude_history.md:451-454` — que el nivel visual del producto tenga que superar al de la competencia.

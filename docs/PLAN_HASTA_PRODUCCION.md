@@ -144,10 +144,9 @@ comprobante y faltan datos de la corrección.
 
 **107. Usted** — ¿Diez pedidos por minuto y por persona es el número? El contador compartido hace falta el día que el backend se reparta en varios servicios; hoy corre en uno solo.
 
-**111.** **El alta de una Prestadora entra por una puerta firmada, como la de Match**
-(`productos/Careonys-Marketplace/supabase/functions/alta-y-baja/index.ts`), y hoy Careonys no tiene
-ninguna: nada en el backend crea una Prestadora. **Por esa misma puerta tiene que entrar qué tiene
-habilitado cada Prestadora, y hoy no entra nada.** CeltaTech le vende un plan, y ese plan dice qué puede usar. Eso se lo informa al
+**111.** **El alta de una Prestadora ya entra por una puerta firmada**
+(`backend/src/routes/altaDePrestadora.js`). **Por esa misma puerta tiene que entrar qué tiene
+habilitado cada Prestadora:** hoy llega y se descarta. CeltaTech le vende un plan, y ese plan dice qué puede usar. Eso se lo informa al
 producto. **Y ahí termina: CeltaTech no tiene injerencia, bajo ninguna circunstancia, en el
 negocio de ninguna Prestadora.** Le habilita funciones del software y nada más; qué cobra, a
 quién, cuánto y con qué condiciones lo decide ella sola.

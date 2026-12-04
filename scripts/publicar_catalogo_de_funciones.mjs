@@ -19,8 +19,9 @@
 // La base dice `funcion` y el contrato dice `feature`: se traduce acá, al armar el envío, y en
 // ningún otro lado.
 import { fileURLToPath } from 'node:url';
+import { CODIGO_EN_CELTATECH } from '../backend/src/config/codigoEnCeltaTech.js';
 
-const PRODUCTO = 'careonys';
+const PRODUCTO = CODIGO_EN_CELTATECH;
 const TIPO_DEL_CONTRATO = { funcion: 'feature', limite: 'limite' };
 const IDIOMAS = ['es-AR', 'en', 'pt-BR'];
 

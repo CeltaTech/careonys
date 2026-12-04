@@ -6,6 +6,7 @@ import {
   registrarEntradaAlPanel,
 } from '../utils/registroDeActividad.js';
 import { antesDeResponder } from '../utils/antesDeResponder.js';
+import { frenarSiEstaEnSoloLectura } from './soloLectura.js';
 
 // EL PERMISO DE ACCESO, DE ESTE LADO.
 //
@@ -202,6 +203,11 @@ export async function requiereRolPanel(req, res, next) {
   } catch (error) {
     console.error('Error registrando la entrada al Panel:', error.message);
   }
+
+  // PRESTADORA SUSPENDIDA O CANCELADA: SE LEE TODO Y NO SE CARGA NADA (`soloLectura.js`). Va
+  // antes del registro del borrado y de la auditoría del permiso de acceso, porque lo que acá se
+  // frena no llega a cambiar nada.
+  if (await frenarSiEstaEnSoloLectura(req, res)) return;
 
   // EL BORRADO DE DATOS, PARA TODAS LAS RUTAS A LA VEZ.
   //

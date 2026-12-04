@@ -1,4 +1,5 @@
 import { abrirSesionDelPedido, clienteDelPedido } from '../db/connection.js';
+import { frenarSiEstaEnSoloLectura } from './soloLectura.js';
 
 // Mismo patrón que requiereRolPanel.js (credencial comprobada con la clave pública de la
 // región que la emitió + lookup de rol/prestadora en `usuarios` con la credencial de la
@@ -47,5 +48,9 @@ export async function requiereRolAsistente(req, res, next) {
     asistenteId: asistente.id,
     prestadoraId: perfil.prestadora_id,
   };
+
+  // Prestadora suspendida o cancelada: se lee todo y no se carga nada (`soloLectura.js`).
+  if (await frenarSiEstaEnSoloLectura(req, res)) return;
+
   next();
 }

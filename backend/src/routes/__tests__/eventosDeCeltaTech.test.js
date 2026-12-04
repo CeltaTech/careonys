@@ -20,6 +20,7 @@ import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createHmac } from 'node:crypto';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
+import { CODIGO_EN_CELTATECH, claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 
 process.env.SUPABASE_URL ||= 'http://127.0.0.1:9';
 prepararCredencialDePrueba();
@@ -74,10 +75,10 @@ function avisoCompleto() {
     id: AVISO,
     tipo: 'entitlements.actualizados',
     emitido_en: '2026-12-01T10:00:00Z',
-    producto: 'careonys',
+    producto: CODIGO_EN_CELTATECH,
     suscripcion_id: 'sub-inventada-001',
     tenant_ref: PRESTADORA,
-    payload: { entitlements: { 'careonys.intermediacion.habilitado': true } },
+    payload: { entitlements: { [claveDeFuncion('intermediacion.habilitado')]: true } },
   };
 }
 
@@ -135,7 +136,7 @@ describe('El aviso', () => {
       p_tipo: 'entitlements.actualizados',
       p_emitido_en: '2026-12-01T10:00:00Z',
       p_suscripcion: 'sub-inventada-001',
-      p_funciones: { 'careonys.intermediacion.habilitado': true },
+      p_funciones: { [claveDeFuncion('intermediacion.habilitado')]: true },
     });
   });
 
@@ -238,7 +239,7 @@ describe('Lo que falta en el aviso', () => {
       [(a) => { delete a.suscripcion_id; }, 'suscripcion_id'],
       [(a) => { a.tenant_ref = ' '; }, 'tenant_ref'],
       [(a) => { a.payload = 'texto'; }, 'payload'],
-      [(a) => { a.payload = { entitlements: ['careonys.algo'] }; }, 'payload.entitlements'],
+      [(a) => { a.payload = { entitlements: [claveDeFuncion('algo')] }; }, 'payload.entitlements'],
     ];
     for (const [romper, dato] of casos) {
       const aviso = avisoCompleto();

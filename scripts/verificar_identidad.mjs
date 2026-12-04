@@ -74,6 +74,9 @@ const ARCHIVOS_PERMITIDOS = new Set([
   'scripts/verificar_identidad.mjs',
   'scripts/sincronizar_copias.mjs',
   'scripts/copias_entre_apps.mjs',
+  // El código con el que CeltaTech conoce al producto. Es nombre guardado, no marca: no cambia
+  // cuando cambia la marca, y éste es el único archivo del código que lo escribe.
+  'backend/src/config/codigoEnCeltaTech.js',
 ]);
 
 const INICIOS_DE_COMENTARIO = ['//', '*', '/*', '--', '#'];
@@ -83,14 +86,14 @@ function esLineaDeComentario(linea) {
   return INICIOS_DE_COMENTARIO.some((inicio) => limpia.startsWith(inicio));
 }
 
-// Las migraciones viejas tienen escritas claves que arrancan con el código del
-// producto —`careonys.algo.algo`—, y una migración aplicada no se edita nunca.
-// Este chequeo las deja pasar: lo que persigue es la marca visible en una
-// pantalla, no un identificador que ya quedó escrito en el historial.
-//
-// El producto ya no tiene ningún sistema de funciones contratadas, y no lo va a
-// tener: qué contrató cada cliente es de CeltaTech.
-const CLAVE_DE_ENTITLEMENT = new RegExp(`\\b${IDENTIDAD.codigo}(\\.[a-z0-9_]+)+`, 'gi');
+// Las migraciones tienen escritas claves de función que arrancan con el código
+// del producto en CeltaTech —`careonys.algo.algo`—, y una migración aplicada no
+// se edita nunca. Este chequeo las deja pasar, también cuando la migración arma
+// la clave por partes (`'careonys.' || modalidad`) o la describe con una
+// expresión (`'^careonys(\.[a-z_]+)'`): lo que persigue es la marca visible en
+// una pantalla, no un identificador guardado. En el código de JavaScript la clave
+// sale de backend/src/config/codigoEnCeltaTech.js y no se escribe a mano.
+const CLAVE_DE_ENTITLEMENT = new RegExp(`\\b${IDENTIDAD.codigo}(?=\\.|\\(\\\\\\.)`, 'gi');
 
 // El dominio sobre el que se le habla al servicio de acceso. No existe ni puede
 // existir, no llega a ninguna pantalla y no se cambia nunca: cambiarlo es perder

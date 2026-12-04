@@ -11,6 +11,11 @@
  *
  * Lo que no prueba: que la base de verdad le dé a cada cuenta su rol y su Prestadora. Eso se
  * comprobó contra la base, entrando con cada cuenta.
+ *
+ * Contesta también, para todas las pruebas, qué tiene encendido la Prestadora: nada, y sin solo
+ * lectura. Lo pregunta cada pedido que escribe, en los tres middlewares de rol, y ninguna prueba de
+ * una ruta tiene por qué saberlo. La prueba que sí quiere contestarlo desde su base de mentira lo
+ * dice poniendo `globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true`.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -96,6 +101,12 @@ function contestarLaContrasena(opciones) {
   return respuesta(200, correo?.startsWith('lista@') ? null : contrasenas[correo] ?? null);
 }
 
+/** La pregunta de qué tiene encendido la Prestadora de la sesión, salvo que la prueba la conteste. */
+function esLaPreguntaPorLasFunciones(url) {
+  return url.includes('/rest/v1/rpc/funciones_habilitadas')
+    && globalThis.laBaseFalsaContestaLasFuncionesHabilitadas !== true;
+}
+
 /** Si el pedido es la entrada de una cuenta automática. La de una persona sigue de largo. */
 function esDeUnaCuentaAutomatica(url, opciones) {
   if (!url.includes('/auth/v1/token')) return false;
@@ -113,6 +124,7 @@ function envolver(original) {
     const url = typeof recurso === 'string' ? recurso : recurso?.url ?? String(recurso);
     if (esDeUnaCuentaAutomatica(url, opciones)) return contestarLaEntrada(url, opciones);
     if (esLaPreguntaPorLaContrasena(url)) return contestarLaContrasena(opciones);
+    if (esLaPreguntaPorLasFunciones(url)) return respuesta(200, {});
     return original(recurso, opciones);
   };
 }

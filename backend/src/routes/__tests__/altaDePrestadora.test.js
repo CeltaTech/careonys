@@ -18,6 +18,7 @@ import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createHmac } from 'node:crypto';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 
 process.env.SUPABASE_URL ||= 'http://127.0.0.1:9';
 prepararCredencialDePrueba();
@@ -246,8 +247,8 @@ describe('Lo que falta en el pedido', () => {
       [(c) => { c.datos_del_producto.administrador.email = 'sin-arroba'; }, 'datos_del_producto.administrador.email'],
       [(c) => { delete c.entitlements; }, 'entitlements'],
       [(c) => { c.entitlements = null; }, 'entitlements'],
-      [(c) => { c.entitlements = ['careonys.algo']; }, 'entitlements'],
-      [(c) => { c.entitlements = 'careonys.algo'; }, 'entitlements'],
+      [(c) => { c.entitlements = [claveDeFuncion('algo')]; }, 'entitlements'],
+      [(c) => { c.entitlements = claveDeFuncion('algo'); }, 'entitlements'],
     ];
     for (const [romper, dato] of casos) {
       const cuerpo = altaCompleta();

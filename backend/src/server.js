@@ -102,6 +102,7 @@ import { panelAvisosEnVivoRouter } from './routes/panelAvisosEnVivo.js';
 import { cobranzaExternaRouter } from './routes/avisoDeCobranzaExterna.js';
 import { altaDePrestadoraRouter } from './routes/altaDePrestadora.js';
 import { eventosDeCeltaTechRouter } from './routes/eventosDeCeltaTech.js';
+import { panelFuncionesHabilitadasRouter, appAsistentesFuncionesHabilitadasRouter, appClientesFuncionesHabilitadasRouter } from './routes/funcionesHabilitadas.js';
 import { facturacionExternaRouter } from './routes/avisoDeFacturacionExterna.js';
 import { accesoDeMatchRouter } from './routes/avisoDeAccesoDeMatch.js';
 import { revisarAlertasIA } from './utils/revisarAlertasIA.js';
@@ -174,6 +175,9 @@ app.get('/health', (req, res) => {
 app.use('/api/publico/:prestadora/configuracion', configuracionPublicaRouter);
 app.use('/api/publico/:prestadora/postulacion', postulacionPublicaRouter);
 app.use('/api/v1/publico/:prestadora/postulacion', postulacionPublicaRouter);
+app.use('/api/panel/funciones-habilitadas', panelFuncionesHabilitadasRouter);
+app.use('/api/app-asistentes/funciones-habilitadas', appAsistentesFuncionesHabilitadasRouter);
+app.use('/api/app-clientes/funciones-habilitadas', appClientesFuncionesHabilitadasRouter);
 app.use('/api/panel/notificar', panelNotificacionesRouter);
 app.use('/api/panel/cuentas', panelCuentasRouter);
 app.use('/api/panel/usuarios', panelUsuariosRouter);

@@ -6,6 +6,8 @@ import {
   laCuentaDelPanelEstaAlAlcance,
 } from '../middleware/alcancePrestadora.js';
 import { clienteDelPedido, enLaPrestadora } from '../db/connection.js';
+import { negarPorTope, topeDeFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { crearCuentaConPerfil, borrarCuentaDeUnAltaCortada, desactivarCuenta } from '../utils/cuentasPanel.js';
 import { guardarLugaresDe } from '../utils/lugaresDeCadaPersona.js';
 import { exigirAdministracion, exigirAdminDePrestadora } from '../middleware/exigirAdministracion.js';
@@ -43,6 +45,27 @@ const ROLES_GESTIONABLES = ['coordinador'];
 
 // Las cuentas que muestra la lista. Las del soporte técnico son de CeltaTech y no aparecen.
 const ROLES_DE_LA_LISTA = ROLES_PANEL.filter((rol) => rol !== 'superadmin');
+
+// EL TOPE DE USUARIOS DEL PANEL. Cuántas cuentas del Panel puede tener la Prestadora lo decide
+// CeltaTech, y al llegar al tope el alta se niega. Cuentan las mismas cuentas que muestra la lista:
+// las activas de la Prestadora, sin las del soporte técnico, leídas con la sesión de quien pide,
+// igual que la lista.
+const TOPE_DE_USUARIOS_DEL_PANEL = claveDeFuncion('usuarios_panel.max');
+
+async function quedaLugarParaOtraCuentaDelPanel(req) {
+  const tope = await topeDeFuncion(req, TOPE_DE_USUARIOS_DEL_PANEL);
+  if (tope === Infinity) return true;
+  const { count, error } = await clienteDelPedido(req)
+    .from('usuarios')
+    .select('id', { count: 'exact', head: true })
+    .in('rol', ROLES_DE_LA_LISTA)
+    .eq('prestadora_id', req.usuarioPanel.prestadoraId)
+    .is('desactivada_en', null);
+  if (error) throw error;
+  // Sin la cuenta no se sabe si queda lugar: se contesta como falla, nunca se deja pasar.
+  if (!Number.isInteger(count)) throw new Error('panelUsuarios: no se pudieron contar las cuentas del Panel');
+  return count < tope;
+}
 
 panelUsuariosRouter.get('/', requiereRolPanel, soloAdministracion, async (req, res) => {
   // Sin Organización activa no hay cuentas de ninguna Prestadora que mostrar.
@@ -170,6 +193,24 @@ panelUsuariosRouter.post('/:id/reactivar', requiereRolPanel, soloAdminDePrestado
     return responderError(res, new ErrorConMotivo('no_encontrado'));
   }
 
+  // Reactivar una cuenta del Panel la vuelve a sumar al tope. La de un Asistente no cuenta, y su
+  // fila no la ve la administración con su sesión: si no aparece acá, no es del Panel.
+  const { data: laQueVuelve, error: errorDeLaCuenta } = await clienteDelPedido(req)
+    .from('usuarios')
+    .select('rol')
+    .eq('id', req.params.id)
+    .eq('prestadora_id', req.usuarioPanel.prestadoraId)
+    .not('desactivada_en', 'is', null)
+    .maybeSingle();
+  if (errorDeLaCuenta) return responderError(res, errorDeLaCuenta);
+  if (laQueVuelve && ROLES_DE_LA_LISTA.includes(laQueVuelve.rol)) {
+    try {
+      if (!(await quedaLugarParaOtraCuentaDelPanel(req))) return negarPorTope(res);
+    } catch (error) {
+      return responderError(res, error);
+    }
+  }
+
   const { data: reactivada, error } = await clienteDelPedido(req)
     .rpc('reactivar_la_cuenta', { p_usuario: req.params.id });
 
@@ -205,6 +246,8 @@ panelUsuariosRouter.post('/', requiereRolPanel, soloAdministracion, async (req, 
   }
 
   try {
+    if (!(await quedaLugarParaOtraCuentaDelPanel(req))) return negarPorTope(res);
+
     // Sin código de la Prestadora la cuenta no tendría nombre completo con el que entrar.
     const sufijo = await sufijoDeLaPrestadora(prestadoraDestino);
     if (!sufijo) throw new Error('panelUsuarios: la Prestadora no tiene código');

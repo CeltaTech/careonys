@@ -27,6 +27,9 @@ import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
+// Importar con la IA es una función contratada: esta base de mentira la contesta encendida.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
@@ -135,6 +138,7 @@ beforeEach(() => {
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: rolDelUsuario, prestadora_id: PRESTADORA, desactivada_en: null }]);
   respuestas.set('POST /rest/v1/rpc/tiene_permiso_la_sesion', () => true);
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({ [claveDeFuncion('importacion.con_ia')]: true }));
   respuestas.set('GET /rest/v1/configuracion_prestadora', (_url, credencial) =>
     (esDelTrabajo(credencial) && cargado.empresa ? [cargado.empresa] : []));
   respuestas.set('GET /rest/v1/zonas_cobertura', (_url, credencial) => (esDelTrabajo(credencial) ? cargado.zonas : []));

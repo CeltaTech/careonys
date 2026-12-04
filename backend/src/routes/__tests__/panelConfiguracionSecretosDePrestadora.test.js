@@ -28,6 +28,7 @@
 import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 import {
@@ -124,12 +125,21 @@ function leerCredencial(autorizacion) {
 
 const dentroDeUnRato = () => new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
+// Las funciones contratadas de la Prestadora de prueba: todas las que tocan estas rutas.
+// Esta prueba contesta `funciones_habilitadas` desde su propia base, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+
+const FUNCIONES_ENCENDIDAS = {
+  [claveDeFuncion('whatsapp.habilitado')]: true,
+};
+
 beforeEach(() => {
   llamadas = [];
   rolDelUsuario = 'admin_prestadora';
   prestadoraDelUsuario = PRESTADORA;
   sesionDeSoporteAbierta = false;
   respuestas.clear();
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({ ...FUNCIONES_ENCENDIDAS }));
   claveDePruebaPara(PRESTADORA);
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: rolDelUsuario, prestadora_id: prestadoraDelUsuario }]);
@@ -357,5 +367,15 @@ describe('Admin_prestadora sí llega a los secretos de su Prestadora', () => {
     assert.ok(cuerpo.error);
     assert.doesNotMatch(JSON.stringify(cuerpo), /secretos_de_terceros|texto_cifrado|CLAVES_DE/i);
     assert.equal(llamadas.some((l) => l.clave === 'POST /rest/v1/secretos_de_terceros'), false);
+  });
+});
+
+describe('sin WhatsApp contratado', () => {
+  it('no hay configuración de WhatsApp que leer', async () => {
+    prepararLosSecretos();
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({}));
+    const { estado, cuerpo } = await pedir('GET', '/whatsapp');
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
   });
 });

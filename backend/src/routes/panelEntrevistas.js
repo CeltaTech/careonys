@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
+import { exigirFuncion, funcionHabilitada } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { enLaPrestadora } from '../db/connection.js';
 import { responderError } from '../utils/errorConMotivo.js';
 import {
@@ -45,6 +47,19 @@ const deLaSesion = (req) => ({
   usuarioId: req.usuarioPanel.id,
 });
 
+// La entrevista es parte del reclutamiento: sin él contratado, ninguna de estas rutas existe.
+const conReclutamiento = exigirFuncion(claveDeFuncion('reclutamiento.habilitado'));
+
+// La sala de videollamada es una función aparte. Apagada, la entrevista se agenda y se ve igual,
+// pero la sala no sale hacia el Panel. Es la misma que se le niega al postulante en su puerta.
+const CLAVE_VIDEOLLAMADA = claveDeFuncion('reclutamiento.entrevista_por_videollamada');
+
+const sinSala = (entrevista) => (entrevista ? { ...entrevista, sala_videollamada: null } : entrevista);
+
+async function sinSalaSiNoHayVideollamada(req, entrevista) {
+  return (await funcionHabilitada(req, CLAVE_VIDEOLLAMADA)) ? entrevista : sinSala(entrevista);
+}
+
 /** Los nombres de las cuentas que entrevistaron, por su identificador. */
 async function nombresDeLosEntrevistadores(prestadoraId, ids) {
   const unicos = [...new Set(ids.filter(Boolean))];
@@ -65,6 +80,7 @@ panelEntrevistasRouter.get(
   '/:postulacionId',
   requiereRolPanel,
   exigirOrganizacionActiva,
+  conReclutamiento,
   async (req, res) => {
     try {
       const { prestadoraId, postulacionId, usuarioId } = deLaSesion(req);
@@ -77,9 +93,10 @@ panelEntrevistasRouter.get(
       const nombres = await nombresDeLosEntrevistadores(prestadoraId, filas.map((fila) => fila.entrevistador_id));
 
       // El enlace que copia el Panel es el mismo que le llega al postulante por correo.
+      const conVideollamada = await funcionHabilitada(req, CLAVE_VIDEOLLAMADA);
       const entrevistas = await Promise.all(
         filas.map(async (fila) => ({
-          ...fila,
+          ...(conVideollamada ? fila : sinSala(fila)),
           entrevistador_nombre: nombres.get(fila.entrevistador_id) ?? null,
           enlace: await enlaceDeLaEntrevista({ prestadoraId, llave: fila.llave_publica }),
         })),
@@ -103,6 +120,7 @@ panelEntrevistasRouter.post(
   '/:postulacionId',
   requiereRolPanel,
   exigirOrganizacionActiva,
+  conReclutamiento,
   async (req, res) => {
     try {
       const entrevista = await agendarEntrevista({
@@ -110,7 +128,7 @@ panelEntrevistasRouter.post(
         agendadaPara: req.body?.agendada_para,
         entrevistadorId: req.body?.entrevistador_id || null,
       });
-      res.status(201).json({ entrevista });
+      res.status(201).json({ entrevista: await sinSalaSiNoHayVideollamada(req, entrevista) });
     } catch (error) {
       responderError(res, error);
     }
@@ -123,13 +141,14 @@ panelEntrevistasRouter.patch(
   '/:postulacionId',
   requiereRolPanel,
   exigirOrganizacionActiva,
+  conReclutamiento,
   async (req, res) => {
     try {
       const entrevista = await reprogramarEntrevista({
         ...deLaSesion(req),
         agendadaPara: req.body?.agendada_para,
       });
-      res.json({ entrevista });
+      res.json({ entrevista: await sinSalaSiNoHayVideollamada(req, entrevista) });
     } catch (error) {
       responderError(res, error);
     }
@@ -140,13 +159,14 @@ panelEntrevistasRouter.patch(
   '/:postulacionId/entrevistador',
   requiereRolPanel,
   exigirOrganizacionActiva,
+  conReclutamiento,
   async (req, res) => {
     try {
       const entrevista = await cambiarEntrevistador({
         ...deLaSesion(req),
         entrevistadorId: req.body?.entrevistador_id || null,
       });
-      res.json({ entrevista });
+      res.json({ entrevista: await sinSalaSiNoHayVideollamada(req, entrevista) });
     } catch (error) {
       responderError(res, error);
     }
@@ -159,13 +179,14 @@ panelEntrevistasRouter.post(
   '/:postulacionId/informe',
   requiereRolPanel,
   exigirOrganizacionActiva,
+  conReclutamiento,
   async (req, res) => {
     try {
       const entrevista = await cargarInforme({
         ...deLaSesion(req),
         informe: req.body?.informe,
       });
-      res.json({ entrevista });
+      res.json({ entrevista: await sinSalaSiNoHayVideollamada(req, entrevista) });
     } catch (error) {
       responderError(res, error);
     }
@@ -176,13 +197,14 @@ panelEntrevistasRouter.post(
   '/:postulacionId/cancelacion',
   requiereRolPanel,
   exigirOrganizacionActiva,
+  conReclutamiento,
   async (req, res) => {
     try {
       const entrevista = await cancelarEntrevista({
         ...deLaSesion(req),
         observaciones: req.body?.observaciones ?? null,
       });
-      res.json({ entrevista });
+      res.json({ entrevista: await sinSalaSiNoHayVideollamada(req, entrevista) });
     } catch (error) {
       responderError(res, error);
     }

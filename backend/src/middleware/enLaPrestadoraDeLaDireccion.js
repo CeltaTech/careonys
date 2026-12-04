@@ -1,4 +1,4 @@
-import { enLaPrestadora } from '../db/connection.js';
+import { enLaPrestadora, dejarConexionSinPersona } from '../db/connection.js';
 import { esIdentificador } from '../utils/intercambioDeFacturacion.js';
 
 // Las direcciones que llama otro programa —una pasarela de pago, Meta, el software de cobranzas o
@@ -25,6 +25,7 @@ export function enLaPrestadoraDeLaDireccion(trabajo, rechazar = rechazarAviso) {
     }
     return enLaPrestadora(prestadoraId, trabajo, (db) => {
       req[CONEXION] = db;
+      dejarConexionSinPersona(req, db);
       next();
     });
   };

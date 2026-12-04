@@ -10,6 +10,7 @@
 import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
@@ -145,9 +146,18 @@ const RESPUESTA_VALIDA = {
   disponibilidad: { disponibilidad: ['manana'], honorario_pretendido: '2500,50', mensaje: 'Hola' },
 };
 
+// Las funciones contratadas de la Prestadora de prueba: todas las que tocan estas rutas.
+// Esta prueba contesta `funciones_habilitadas` desde su propia base, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+
+const FUNCIONES_ENCENDIDAS = {
+  [claveDeFuncion('reclutamiento.habilitado')]: true,
+};
+
 beforeEach(() => {
   llamadas = [];
   respuestas.clear();
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({ ...FUNCIONES_ENCENDIDAS }));
   olvidarPedidosPublicos();
   respuestas.set('POST /rest/v1/rpc/prestadora_de_la_direccion', () => PRESTADORA);
   respuestas.set('GET /rest/v1/configuracion_prestadora', () => [{ prestadora_id: PRESTADORA, nombre: 'Prestadora inventada' }]);
@@ -417,5 +427,17 @@ describe('la postulación pública', () => {
     } finally {
       delete process.env.TOPE_POSTULACIONES_POR_HORA;
     }
+  });
+});
+
+describe('sin reclutamiento contratado', () => {
+  it('la puerta no entrega el formulario ni recibe postulaciones', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({}));
+    const formulario = await fetch(DIRECCION);
+    assert.equal(formulario.status, 403);
+    assert.equal((await formulario.json()).motivo, 'funcion_no_contratada');
+    const envio = await enviar(RESPUESTA_VALIDA);
+    assert.equal(envio.status, 403);
+    assert.equal(llamadas.filter((l) => l.clave === 'POST /rest/v1/postulaciones').length, 0);
   });
 });

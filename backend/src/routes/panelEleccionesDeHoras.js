@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirAdministracion } from '../middleware/exigirAdministracion.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { clienteDelPedido } from '../db/connection.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { hoyEnLaPrestadora } from '../utils/relojDeLaPrestadora.js';
@@ -38,7 +40,12 @@ import {
 export const panelEleccionesDeHorasRouter = Router();
 
 const soloAdministracion = exigirAdministracion('Solo Admin o Superadmin puede editar la configuración');
-panelEleccionesDeHorasRouter.use(requiereRolPanel, soloAdministracion, exigirOrganizacionActiva);
+panelEleccionesDeHorasRouter.use(
+  requiereRolPanel,
+  soloAdministracion,
+  exigirOrganizacionActiva,
+  exigirFuncion(claveDeFuncion('directa.habilitado')),
+);
 
 const COLUMNAS = 'que_se_elige, opcion, minutos_tolerancia, rige_desde';
 

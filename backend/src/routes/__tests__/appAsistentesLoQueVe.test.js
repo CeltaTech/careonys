@@ -23,6 +23,7 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { olvidarPedidos } from '../../middleware/topeDePedidos.js';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 
 const PRESTADORA = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -86,12 +87,25 @@ const COBRADA = turno_guardia('turno-guardia-cobrado', '2026-09-10', 'completada
 const SIN_COBRAR = turno_guardia('turno-guardia-sin-cobrar', '2026-10-10', 'completada');
 const SIN_CERRAR = turno_guardia('turno-guardia-sin-cerrar', '2026-09-20', 'activa');
 
+// Lo que CeltaTech le dejó encendido a la Prestadora de la prueba: todas las funciones de la
+// aplicación del Asistente. La prueba que apaga una pisa esta respuesta. La contesta la base falsa
+// de este archivo, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE = [
+  'directa.habilitado', 'directa.check_in', 'directa.ubicacion', 'directa.mapa', 'directa.llegada_estimada',
+  'directa.relevo_automatico', 'directa.ausencias', 'directa.salida_con_el_paciente', 'directa.reporte_por_voz',
+  'directa.reporte_con_foto', 'directa.signos_vitales', 'directa.alertas_de_la_ia', 'contenidos.habilitado',
+  'calificaciones.habilitado',
+];
+const funcionesEncendidas = () => Object.fromEntries(FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE.map((f) => [claveDeFuncion(f), true]));
+
 beforeEach(() => {
   llamadas = [];
   respuestas.clear();
   olvidarPedidos();
 
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', funcionesEncendidas);
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: 'asistente', prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/asistentes', () => [{ id: LEGAJO, prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/prestadoras', () => [{ zona_horaria: 'America/Argentina/Buenos_Aires' }]);
@@ -229,5 +243,19 @@ describe('GET /perfil — la zona horaria de la Prestadora', () => {
     assert.ok(lectura, 'no leyó la zona de la Prestadora');
     assert.equal(lectura.credencial, SESION, 'la zona se leyó con otra credencial');
     assert.ok(lectura.url.includes(`id=eq.${PRESTADORA}`), 'no acotó la lectura a su Prestadora');
+  });
+});
+
+describe('sin la prestación directa encendida', () => {
+  const apagar = (...funciones) => respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({
+    ...funcionesEncendidas(),
+    ...Object.fromEntries(funciones.map((f) => [claveDeFuncion(f), false])),
+  }));
+
+  it('los turnos de guardia no se ven', async () => {
+    apagar('directa.habilitado');
+    const { estado, cuerpo } = await pedir('/turnos-guardia');
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
   });
 });

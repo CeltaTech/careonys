@@ -23,6 +23,7 @@ import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.j
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 
 const PRESTADORA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USUARIO = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -144,6 +145,18 @@ const escrituras = () => llamadas.filter((l) => l.clave === 'PATCH /rest/v1/cons
 const laRespuesta = () => escrituras().filter((l) => esDeLaPersona(l.credencial));
 const losMinutosPorGps = () => escrituras().filter((l) => !esDeLaPersona(l.credencial));
 
+// Lo que CeltaTech le dejó encendido a la Prestadora de la prueba: todas las funciones de la
+// aplicación del Asistente. La prueba que apaga una pisa esta respuesta. La contesta la base falsa
+// de este archivo, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE = [
+  'directa.habilitado', 'directa.check_in', 'directa.ubicacion', 'directa.mapa', 'directa.llegada_estimada',
+  'directa.relevo_automatico', 'directa.ausencias', 'directa.salida_con_el_paciente', 'directa.reporte_por_voz',
+  'directa.reporte_con_foto', 'directa.signos_vitales', 'directa.alertas_de_la_ia', 'contenidos.habilitado',
+  'calificaciones.habilitado',
+];
+const funcionesEncendidas = () => Object.fromEntries(FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE.map((f) => [claveDeFuncion(f), true]));
+
 beforeEach(() => {
   llamadas = [];
   respuestas.clear();
@@ -186,6 +199,7 @@ beforeEach(() => {
   ];
 
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', funcionesEncendidas);
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: 'asistente', prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/asistentes', () => [{ id: LEGAJO, prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/consultas_de_relevo', ({ url }) => filasQuePasanLosFiltros(url, consultasEnLaBase));
@@ -466,5 +480,21 @@ describe('contestar una consulta de relevo', () => {
     for (const llamada of propias) {
       assert.ok(esDeLaPersona(llamada.credencial), `${llamada.clave} no fue con la credencial de quien contesta`);
     }
+  });
+});
+
+describe('sin el relevo automático encendido', () => {
+  const apagar = (...funciones) => respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({
+    ...funcionesEncendidas(),
+    ...Object.fromEntries(funciones.map((f) => [claveDeFuncion(f), false])),
+  }));
+
+  it('las consultas de relevo no se ven ni se contestan', async () => {
+    apagar('directa.relevo_automatico');
+    for (const { estado, cuerpo } of [await verLasConsultas(), await verLaConsulta(CONSULTA), await contestar(CONSULTA, { respuesta: 'acepta' })]) {
+      assert.equal(estado, 403);
+      assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    }
+    assert.equal(escrituras().length, 0);
   });
 });

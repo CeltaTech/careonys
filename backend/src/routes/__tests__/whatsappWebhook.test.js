@@ -18,6 +18,7 @@
 import { strict as assert } from 'node:assert';
 import { after, afterEach, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
@@ -189,10 +190,20 @@ async function esperarQuietud({ quieto = 80, tope = 5000 } = {}) {
 
 /** La base con todo cargado: configuración de WhatsApp de la Prestadora, secreto de la
  *  aplicación, token del saludo y ningún mensaje anotado todavía. */
+// Las funciones contratadas de la Prestadora de prueba: todas las que tocan estas rutas.
+// Esta prueba contesta `funciones_habilitadas` desde su propia base, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+
+const FUNCIONES_ENCENDIDAS = {
+  [claveDeFuncion('whatsapp.habilitado')]: true,
+  [claveDeFuncion('whatsapp.respuesta_con_ia')]: true,
+};
+
 beforeEach(() => {
   llamadas = [];
   anotados = [];
   respuestas.clear();
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({ ...FUNCIONES_ENCENDIDAS }));
   respuestas.set('GET /rest/v1/configuracion_whatsapp_prestadora', () => [
     { phone_number_id: NUMERO_CONFIGURADO },
   ]);
@@ -671,5 +682,41 @@ describe('el aviso de Meta sobre una plantilla', () => {
 
     await dejarTerminar();
     assert.equal(escrituras().length, 0);
+  });
+});
+
+describe('sin WhatsApp contratado', () => {
+  it('el aviso auténtico se contesta 200 y no se procesa, para que Meta no lo reintente', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({}));
+    const { estado, cuerpo } = await avisar();
+    assert.equal(estado, 200);
+    assert.deepEqual(cuerpo, { ok: true });
+    await dejarTerminar();
+    assert.equal(escrituras().length, 0);
+  });
+
+  it('el aviso sin firma válida sigue contestando 401, sin decir qué está contratado', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({}));
+    const { estado } = await avisar({ firma: firmaDe(CRUDO, 'otro_secreto') });
+    assert.equal(estado, 401);
+  });
+
+  it('el saludo se rechaza igual que con un token equivocado', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({}));
+    const { estado } = await saludar();
+    assert.equal(estado, 403);
+  });
+});
+
+describe('sin la respuesta automática contratada', () => {
+  it('el mensaje se anota y va a una persona, sin respuesta automática', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({ [claveDeFuncion('whatsapp.habilitado')]: true }));
+    await avisar();
+    await esperarA(() => escrituras().some((l) => l.clave === 'PATCH /rest/v1/conversaciones_whatsapp'));
+    await dejarTerminar();
+    const conversacion = escrituras().find((l) => l.clave === 'PATCH /rest/v1/conversaciones_whatsapp');
+    assert.equal(conversacion.cuerpo.requiere_atencion_coordinador, true);
+    assert.equal(escrituras().some((l) => l.clave === 'POST /rest/v1/auditoria_respuesta_automatica_whatsapp'), false);
+    assert.equal(escrituras().some((l) => l.clave === 'POST /rest/v1/mensajes_whatsapp' && l.cuerpo.direccion === 'saliente'), false);
   });
 });

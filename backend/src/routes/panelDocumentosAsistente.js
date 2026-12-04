@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
 import { exigirAdministracion } from '../middleware/exigirAdministracion.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { clienteDelPedido } from '../db/connection.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { errorDeDocumentos } from '../utils/erroresDeDocumentos.js';
@@ -35,6 +37,8 @@ import { esAdminOSuperior } from '../utils/roles.js';
 export const panelDocumentosAsistenteRouter = Router();
 
 panelDocumentosAsistenteRouter.use(requiereRolPanel, exigirOrganizacionActiva);
+// Todo este archivo es la función de documentos del Asistente: apagada, no se lee ni se carga nada.
+panelDocumentosAsistenteRouter.use(exigirFuncion(claveDeFuncion('asistentes.documentos')));
 
 const soloAdministracion = exigirAdministracion('Solo Admin o Superadmin puede revisar los documentos del Asistente');
 

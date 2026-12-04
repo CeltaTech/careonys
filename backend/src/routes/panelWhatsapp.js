@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { enviarWhatsApp } from '../utils/whatsapp.js';
 import { clienteDelPedido } from '../db/connection.js';
 import { responderError } from '../utils/errorConMotivo.js';
@@ -52,9 +54,12 @@ async function borradorPendiente(db, conversacionId) {
   return data ?? null;
 }
 
+// Sin WhatsApp contratado, la bandeja no responde ni descarta.
+const conWhatsapp = exigirFuncion(claveDeFuncion('whatsapp.habilitado'));
+
 // Envía la respuesta y la deja registrada en el hilo. El texto es el que el Coordinador
 // tiene en pantalla, escrito por él.
-panelWhatsappRouter.post('/conversaciones/:id/responder', requiereRolPanel, async (req, res) => {
+panelWhatsappRouter.post('/conversaciones/:id/responder', requiereRolPanel, conWhatsapp, async (req, res) => {
   const { texto } = req.body;
 
   if (!texto || !texto.trim()) {
@@ -127,7 +132,7 @@ panelWhatsappRouter.post('/conversaciones/:id/responder', requiereRolPanel, asyn
 // El Coordinador decide que no hace falta responder (ya lo resolvió por teléfono, era spam,
 // etc.). No se envía nada: solo se da por revisado lo pendiente y la conversación deja de pedir
 // atención. El mensaje entrante queda en el hilo, no se borra nada.
-panelWhatsappRouter.post('/conversaciones/:id/descartar', requiereRolPanel, async (req, res) => {
+panelWhatsappRouter.post('/conversaciones/:id/descartar', requiereRolPanel, conWhatsapp, async (req, res) => {
   const db = clienteDelPedido(req);
   const conversacion = await conversacionVisible(db, req.params.id);
   if (!conversacion) {

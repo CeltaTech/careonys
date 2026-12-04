@@ -30,6 +30,7 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { MOTIVOS_DEMORA } from '../../utils/motivosDemora.js';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import {
   FUENTE_AVISO_DEMORA_ASISTENTE,
   FUENTE_CALCULO_LLEGADA_TARDIA,
@@ -186,6 +187,18 @@ function turnosGuardiaActualizados() {
   return llamadas.filter((l) => l.clave === 'PATCH /rest/v1/turnos_guardia');
 }
 
+// Lo que CeltaTech le dejó encendido a la Prestadora de la prueba: todas las funciones de la
+// aplicación del Asistente. La prueba que apaga una pisa esta respuesta. La contesta la base falsa
+// de este archivo, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE = [
+  'directa.habilitado', 'directa.check_in', 'directa.ubicacion', 'directa.mapa', 'directa.llegada_estimada',
+  'directa.relevo_automatico', 'directa.ausencias', 'directa.salida_con_el_paciente', 'directa.reporte_por_voz',
+  'directa.reporte_con_foto', 'directa.signos_vitales', 'directa.alertas_de_la_ia', 'contenidos.habilitado',
+  'calificaciones.habilitado',
+];
+const funcionesEncendidas = () => Object.fromEntries(FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE.map((f) => [claveDeFuncion(f), true]));
+
 beforeEach(() => {
   llamadas = [];
   respuestas.clear();
@@ -197,6 +210,7 @@ beforeEach(() => {
   ];
 
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', funcionesEncendidas);
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: 'asistente', prestadora_id: PRESTADORA }]);
   // El Legajo con el que entra la sesión: lo busca el middleware por la cuenta y la Prestadora.
   respuestas.set('GET /rest/v1/asistentes', () => [{ id: LEGAJO, prestadora_id: PRESTADORA }]);
@@ -539,5 +553,39 @@ describe('aviso de demora — el acto de la persona, anotado como suyo', () => {
       assert.ok(llamada.credencial, `${llamada.clave} salió sin credencial`);
       assert.notEqual(llamada.credencial, 'Bearer clave-de-mentira', `${llamada.clave} salió con la llave maestra`);
     }
+  });
+});
+
+describe('las funciones que CeltaTech no le dejó encendidas a la Prestadora', () => {
+  const apagar = (...funciones) => respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({
+    ...funcionesEncendidas(),
+    ...Object.fromEntries(funciones.map((f) => [claveDeFuncion(f), false])),
+  }));
+
+  it('sin la prestación directa, «Salgo ahora» contesta que la función no está contratada y no escribe nada', async () => {
+    apagar('directa.habilitado');
+    const { estado, cuerpo } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/salida`, { medioTransporte: 'a pie' });
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(turnosGuardiaActualizados().length, 0);
+  });
+
+  it('sin la ubicación, el punto del viaje se niega', async () => {
+    apagar('directa.ubicacion');
+    turnosGuardiaEnLaBase[0].salida_checkin_at = haceUnRato(10);
+    const { estado, cuerpo } = await pedir('PATCH', `/turnos-guardia/${TURNO_GUARDIA}/ubicacion`, { lat: LAT, lng: LNG });
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(turnosGuardiaActualizados().length, 0);
+  });
+
+  it('con la ubicación pero sin mapa ni llegada estimada, el punto del viaje no se guarda', async () => {
+    apagar('directa.mapa', 'directa.llegada_estimada');
+    respuestas.set('POST /rest/v1/rpc/consentimiento_seguimiento_vigente', () => true);
+    turnosGuardiaEnLaBase[0].salida_checkin_at = haceUnRato(10);
+    const { estado, cuerpo } = await pedir('PATCH', `/turnos-guardia/${TURNO_GUARDIA}/ubicacion`, { lat: LAT, lng: LNG });
+    assert.equal(estado, 200);
+    assert.equal(cuerpo.ubicacion_registrada, false);
+    assert.equal(turnosGuardiaActualizados().length, 0);
   });
 });

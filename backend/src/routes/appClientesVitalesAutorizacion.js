@@ -9,6 +9,8 @@ import { anotarConsultaAHce, origenDelPedido } from '../utils/registroDeConsulta
 import { normalizarIdioma } from '../i18n/idiomas.js';
 import { comprobarFirma } from './llaveDelDispositivo.js';
 import { hayApoderadoDeSignosVitales } from '../utils/apoderado.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 
 // La autorización para que un Asistente le tome los signos vitales al Paciente, vista desde la
 // aplicación del Cliente. La contraparte del Panel está en `panelVitalesAutorizacion.js`.
@@ -61,6 +63,10 @@ function manejarErrorMulter(err, req, res, next) {
 const puedeVer = [requiereRolCliente, exigeDePersonasAutorizadas('persona_autorizada_ficha_del_paciente')];
 const puedeFirmar = [requiereRolCliente, soloElTitular];
 
+// Pedir y firmar la autorización es parte de los signos vitales, y sin esa función contratada se
+// niega. Lo ya firmado se sigue viendo: es una constancia del Paciente y no se esconde.
+const conSignosVitales = exigirFuncion(claveDeFuncion('directa.signos_vitales'));
+
 // Con un Apoderado aprobado firma él, y el titular deja de firmar. El Cliente no lee esa tabla: se
 // pregunta con el trabajo de la Prestadora.
 function hayApoderado(usuarioCliente) {
@@ -85,7 +91,7 @@ async function pacienteDelCliente(db, pacienteId, usuarioCliente) {
 }
 
 // La que rige o la que espera revisión, y si quien pregunta es el que puede firmar.
-appClientesVitalesAutorizacionRouter.get('/:pacienteId', ...puedeVer, async (req, res) => {
+appClientesVitalesAutorizacionRouter.get('/:pacienteId', ...puedeVer, conSignosVitales, async (req, res) => {
   const db = clienteDelPedido(req);
   try {
     const paciente = await pacienteDelCliente(db, req.params.pacienteId, req.usuarioCliente);
@@ -109,7 +115,7 @@ appClientesVitalesAutorizacionRouter.get('/:pacienteId', ...puedeVer, async (req
 
 // El texto para firmar en la aplicación, en el idioma de quien lo lee. El identificador de
 // verificación vuelve con la firma, para que la base compruebe que se firmó el texto que se mostró.
-appClientesVitalesAutorizacionRouter.get('/:pacienteId/documento', ...puedeFirmar, async (req, res) => {
+appClientesVitalesAutorizacionRouter.get('/:pacienteId/documento', ...puedeFirmar, conSignosVitales, async (req, res) => {
   const db = clienteDelPedido(req);
   try {
     const paciente = await pacienteDelCliente(db, req.params.pacienteId, req.usuarioCliente);
@@ -133,7 +139,7 @@ appClientesVitalesAutorizacionRouter.get('/:pacienteId/documento', ...puedeFirma
 });
 
 // Firmar con el acceso guardado del teléfono. La firma se comprueba antes de anotar nada.
-appClientesVitalesAutorizacionRouter.post('/:pacienteId/firmar', ...puedeFirmar, async (req, res) => {
+appClientesVitalesAutorizacionRouter.post('/:pacienteId/firmar', ...puedeFirmar, conSignosVitales, async (req, res) => {
   const db = clienteDelPedido(req);
   try {
     const paciente = await pacienteDelCliente(db, req.params.pacienteId, req.usuarioCliente);
@@ -169,6 +175,7 @@ appClientesVitalesAutorizacionRouter.post('/:pacienteId/firmar', ...puedeFirmar,
 appClientesVitalesAutorizacionRouter.post(
   '/:pacienteId/documento',
   ...puedeFirmar,
+  conSignosVitales,
   upload.single('archivo'),
   manejarErrorMulter,
   async (req, res) => {

@@ -2,6 +2,8 @@ import { Router } from 'express';
 import multer from 'multer';
 import { requiereRolAsistente } from '../middleware/requiereRolAsistente.js';
 import { enLaPrestadora, clienteDelPedido } from '../db/connection.js';
+import { exigirFuncion, funcionHabilitada, negar } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { anotarConsultaAHce, origenDelPedido } from '../utils/registroDeConsultas.js';
 import { estructurarReporteIA, distanciaMetros } from '../utils/reporteIA.js';
 import { enviarPushCliente } from '../utils/push.js';
@@ -418,7 +420,7 @@ appAsistentesRouter.patch('/perfil/horarios-disponibles', requiereRolAsistente, 
 // lo publicado, solamente lo marcado para Asistentes y solamente de su Prestadora: la base lo hace
 // cumplir, y el filtro de acá lo repite. La aplicación muestra el botón sólo si esta lista trae
 // algo.
-appAsistentesRouter.get('/contenidos', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.get('/contenidos', requiereRolAsistente, exigirFuncion(claveDeFuncion('contenidos.habilitado')), async (req, res) => {
   const { data, error } = await clienteDelPedido(req)
     .from('contenidos')
     .select(`id, titulo, cuerpo, enlace_url, updated_at, ${ARCHIVOS_DE_LA_PIEZA}`)
@@ -431,7 +433,7 @@ appAsistentesRouter.get('/contenidos', requiereRolAsistente, async (req, res) =>
 });
 
 // Abrir un archivo de una pieza: un enlace temporal, sólo si la pieza está publicada para Asistentes.
-appAsistentesRouter.get('/contenidos/archivos/:id/enlace', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.get('/contenidos/archivos/:id/enlace', requiereRolAsistente, exigirFuncion(claveDeFuncion('contenidos.habilitado')), async (req, res) => {
   try {
     res.json({ url: await enlaceDelArchivo(clienteDelPedido(req), req.params.id, { destinatario: 'asistentes' }) });
   } catch (error) {
@@ -446,7 +448,7 @@ appAsistentesRouter.get('/contenidos/archivos/:id/enlace', requiereRolAsistente,
 // Y la dirección de cada Paciente es la que rige **el día de ese turno de guardia**, no la del Legajo del Paciente:
 // un turno de enero puede caer en la temporada en que el Paciente está en la casa de un hijo
 // (`utils/domicilioDelDia.js`).
-appAsistentesRouter.get('/turnos-guardia', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.get('/turnos-guardia', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   const { data, error } = await clienteDelPedido(req)
     .from('turnos_guardia')
     .select('id, paciente_id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, modalidad, estado, salida_checkin_at, medio_transporte, checkin_at, checkout_at, salio_sin_reporte, reporte_llego_at')
@@ -484,7 +486,7 @@ appAsistentesRouter.get('/turnos-guardia', requiereRolAsistente, async (req, res
   }
 });
 
-appAsistentesRouter.get('/turnos-guardia/:id', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.get('/turnos-guardia/:id', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   const db = clienteDelPedido(req);
   const { data, error } = await db
     .from('turnos_guardia')
@@ -541,8 +543,13 @@ appAsistentesRouter.get('/turnos-guardia/:id', requiereRolAsistente, async (req,
   // Si la Prestadora no toma signos vitales, ni siquiera se pregunta cuáles corresponden: la
   // pantalla no va a mostrar el bloque, y los valores de referencia de una persona son un dato
   // de salud que no tiene por qué llegar al teléfono.
+  //
+  // Y tampoco si la Prestadora no tiene contratados los signos vitales: el interruptor de ella
+  // decide sobre lo que tiene, no sobre lo que no contrató.
+  const conSignosVitales = visibilidad.asistente_signos_vitales
+    && (await funcionHabilitada(req, claveDeFuncion('directa.signos_vitales')));
   const vitalesPorPaciente = {};
-  if (visibilidad.asistente_signos_vitales) {
+  if (conSignosVitales) {
     // Los rangos se leen con el trabajo de la Prestadora: la regla de salud se pregunta antes.
     for (const p of turno_guardia.pacientes ?? []) {
       vitalesPorPaciente[p.id] = (await alcanzaLaInformacionDeSalud(db, p.id))
@@ -618,7 +625,7 @@ appAsistentesRouter.get('/turnos-guardia/:id', requiereRolAsistente, async (req,
   // anotar, no se muestra.
   const categorias = [
     ...(visibilidad.asistente_patologias_del_paciente ? ['informacion_de_salud_del_paciente'] : []),
-    ...(visibilidad.asistente_signos_vitales ? ['rangos_referencia_vitales', 'autorizaciones_monitoreo_paciente'] : []),
+    ...(conSignosVitales ? ['rangos_referencia_vitales', 'autorizaciones_monitoreo_paciente'] : []),
   ];
   if (categorias.length) {
     try {
@@ -636,23 +643,30 @@ appAsistentesRouter.get('/turnos-guardia/:id', requiereRolAsistente, async (req,
 
   // Con el turno de guardia en curso, la aplicación tiene que saber si manda la ubicación y cada
   // cuánto, si hay una Salida con el Paciente abierta y qué motivos ofrecer para avisar una.
+  // Sin la ubicación contratada no se pide la ubicación, y sin la Salida con el Paciente
+  // contratada no hay salida abierta ni motivos que ofrecer.
   let presenciaDelTurno = null;
   if (estaEnCurso(data)) {
     const config = await configuracionDeLaPresencia(req.usuarioAsistente.prestadoraId);
-    const { data: salidaAbierta } = await db
-      .from('salidas_con_el_paciente')
-      .select('id, empezada_at, motivo_clave')
-      .eq('turno_guardia_id', data.id)
-      .is('terminada_at', null)
-      .maybeSingle();
+    const conUbicacion = await funcionHabilitada(req, claveDeFuncion('directa.ubicacion'));
+    const conSalida = await funcionHabilitada(req, claveDeFuncion('directa.salida_con_el_paciente'));
+    let salidaAbierta = null;
     let motivos = [];
-    try {
-      motivos = await opcionesDeLosMotivosDeSalida(db, req.usuarioAsistente.prestadoraId);
-    } catch (e) {
-      return responderError(res, e);
+    if (conSalida) {
+      ({ data: salidaAbierta } = await db
+        .from('salidas_con_el_paciente')
+        .select('id, empezada_at, motivo_clave')
+        .eq('turno_guardia_id', data.id)
+        .is('terminada_at', null)
+        .maybeSingle());
+      try {
+        motivos = await opcionesDeLosMotivosDeSalida(db, req.usuarioAsistente.prestadoraId);
+      } catch (e) {
+        return responderError(res, e);
+      }
     }
     presenciaDelTurno = {
-      controlDeUbicacion: config?.control_de_ubicacion_en_el_turno_guardia === true,
+      controlDeUbicacion: conUbicacion && config?.control_de_ubicacion_en_el_turno_guardia === true,
       minutosEntreControles: config?.minutos_entre_controles_de_ubicacion ?? null,
       salidaAbierta: salidaAbierta ?? null,
       motivosDeSalida: motivos,
@@ -750,7 +764,7 @@ async function salidaDelSaliente(turno_guardia, lat, lng) {
   }
 }
 
-appAsistentesRouter.post('/turnos-guardia/:id/checkin', requiereRolAsistente, topeDePedidos({ nombre: 'comprobacion_probar_codigo', soloSi: trajoUnCodigo }), async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/checkin', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), topeDePedidos({ nombre: 'comprobacion_probar_codigo', soloSi: trajoUnCodigo }), async (req, res) => {
   const { lat, lng } = req.body;
   if (typeof lat !== 'number' || typeof lng !== 'number') {
     return res.status(400).json({ error: 'Faltan coordenadas GPS' });
@@ -758,6 +772,12 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkin', requiereRolAsistente, to
   // El código va junto con el GPS, nunca en lugar de él (decisión del Desarrollador, pendiente
   // #113): se junta además de lat/lng de arriba, no en cambio de ellas.
   const comprobacionPedida = datosDeComprobacion(req.body);
+  // Sin la comprobación con código QR contratada, la llegada se marca sin comprobación. Un pedido
+  // que trae el código o la autorización está pidiendo justo lo que no está contratado.
+  const conComprobacion = await funcionHabilitada(req, claveDeFuncion('directa.check_in'));
+  if (!conComprobacion && (comprobacionPedida?.codigo || comprobacionPedida?.autorizada)) {
+    return negar(res);
+  }
 
   const db = clienteDelPedido(req);
   const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
@@ -816,18 +836,20 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkin', requiereRolAsistente, to
   // pedido: un código equivocado no marca la llegada, porque darlo por bueno sería no comprobar
   // nada y decir que sí. No traba el turno de guardia igual — la pantalla ofrece reintentar, pedirle un
   // código a la Prestadora, o entrar con un motivo, y ese último camino nunca falla.
-  let comprobacion;
-  try {
-    // El código vale sólo para el turno de guardia de hoy, y «hoy» es el de la Prestadora: su
-    // zona se lee con la conexión de quien pide.
-    const zona = comprobacionPedida?.codigo
-      ? await zonaDeLaPrestadora(clienteDelPedido(req), turno_guardia.prestadora_id)
-      : null;
-    comprobacion = await registrarComprobacion({
-      turno_guardia, momento: 'checkin', lat, lng, comprobacion: comprobacionPedida, zona,
-    });
-  } catch (e) {
-    return responderError(res, e);
+  let comprobacion = { estado: null };
+  if (conComprobacion) {
+    try {
+      // El código vale sólo para el turno de guardia de hoy, y «hoy» es el de la Prestadora: su
+      // zona se lee con la conexión de quien pide.
+      const zona = comprobacionPedida?.codigo
+        ? await zonaDeLaPrestadora(clienteDelPedido(req), turno_guardia.prestadora_id)
+        : null;
+      comprobacion = await registrarComprobacion({
+        turno_guardia, momento: 'checkin', lat, lng, comprobacion: comprobacionPedida, zona,
+      });
+    } catch (e) {
+      return responderError(res, e);
+    }
   }
 
   // La llegada se marca siempre; la coordenada, sólo si el consentimiento de seguimiento está
@@ -955,7 +977,7 @@ function medioDeTransporteDelPedido(body) {
   return limpio || null;
 }
 
-appAsistentesRouter.post('/turnos-guardia/:id/salida', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/salida', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   const { lat, lng } = req.body || {};
 
   // El punto de salida es opcional a propósito. Sin él la hora de salida se guarda igual y lo
@@ -1027,7 +1049,7 @@ async function avisoDeDemoraEncendido(prestadoraId) {
   }
 }
 
-appAsistentesRouter.post('/turnos-guardia/:id/aviso-demora', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/aviso-demora', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   // Un motivo que no está en la lista se guarda como `otro` en vez de rechazar el aviso, por lo
   // mismo que ya hace `datosDeComprobacion` unos renglones más arriba: la lista puede haber
   // cambiado y el teléfono tener todavía la anterior, y eso es un desajuste de versiones, no una
@@ -1147,7 +1169,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/aviso-demora', requiereRolAsistent
 
    Y NO SE PUEDE APAGAR. El evento está en el catálogo con `se_puede_apagar: false`: la Prestadora
    elige por qué canal sale y a qué dirección, nunca si sale. */
-appAsistentesRouter.post('/turnos-guardia/:id/emergencia', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/emergencia', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   const detalle = typeof req.body?.detalle === 'string' ? req.body.detalle.trim() : '';
   if (!detalle) {
     return responderError(res, new ErrorConMotivo('faltan_datos', 'emergencia sin detalle'));
@@ -1264,7 +1286,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/emergencia', requiereRolAsistente,
    LO QUE ESCRIBIÓ NO SALE HACIA AFUERA. El aviso dice que pasó y de qué turno de guardia; el texto se lee
    entrando al Panel (`celtatech/CLAUDE.md` §6). Y el detalle es opcional: quien está en el medio
    de algo puede no estar en condiciones de escribir nada. */
-appAsistentesRouter.post('/turnos-guardia/:id/relevo-de-emergencia', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/relevo-de-emergencia', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   const db = clienteDelPedido(req);
   const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
   if (!turno_guardia) {
@@ -1358,7 +1380,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/relevo-de-emergencia', requiereRol
    base no le deja verla; a sus propias consultas la acota el filtro por el Asistente, que sale de
    la sesión ya verificada. Se le muestra cuándo es el turno de guardia y nada del Paciente: quién es y
    dónde vive lo sabe recién quien queda asignado. */
-appAsistentesRouter.get('/consultas-de-relevo', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.get('/consultas-de-relevo', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.relevo_automatico')), async (req, res) => {
   const { prestadoraId, asistenteId } = req.usuarioAsistente;
   let consultas;
   try {
@@ -1422,7 +1444,7 @@ appAsistentesRouter.get('/consultas-de-relevo', requiereRolAsistente, async (req
    Con el trabajo de la Prestadora, por lo mismo que la lista: el consultado no está en ese turno de
    guardia. A su propia consulta la acota el filtro por el Asistente de la sesión ya verificada; la
    de otro contesta igual que una que no existe. */
-appAsistentesRouter.get('/consultas-de-relevo/:id', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.get('/consultas-de-relevo/:id', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.relevo_automatico')), async (req, res) => {
   const { prestadoraId, asistenteId } = req.usuarioAsistente;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id)) {
     return responderError(res, new ErrorConMotivo('no_encontrado', 'consulta de relevo con identificador mal formado'));
@@ -1487,7 +1509,7 @@ appAsistentesRouter.get('/consultas-de-relevo/:id', requiereRolAsistente, async 
    Prestadora y no la persona —si lo pudiera escribir ella, la comparación no compararía nada—. El
    punto se usa sólo si su consentimiento de seguimiento está vigente, y no se guarda: se guardan
    minutos. Si el cálculo falla, la respuesta ya quedó. */
-appAsistentesRouter.post('/consultas-de-relevo/:id/respuesta', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.post('/consultas-de-relevo/:id/respuesta', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.relevo_automatico')), async (req, res) => {
   const { prestadoraId, asistenteId } = req.usuarioAsistente;
   const { respuesta, lat, lng } = req.body ?? {};
   const minutos = req.body?.minutos ?? null;
@@ -1571,7 +1593,7 @@ appAsistentesRouter.post('/consultas-de-relevo/:id/respuesta', requiereRolAsiste
    Con el trabajo de la Prestadora, porque el Asistente no tiene permiso sobre las coberturas. La
    base lo acota a su Prestadora; a sus propias coberturas lo acota el filtro por el sustituto,
    que sale de la sesión ya verificada. */
-appAsistentesRouter.get('/coberturas', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.get('/coberturas', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.ausencias')), async (req, res) => {
   const { prestadoraId, asistenteId } = req.usuarioAsistente;
   let data;
   // El día de hoy, en la zona horaria de la Prestadora y leído con la sesión de quien pide.
@@ -1605,7 +1627,7 @@ appAsistentesRouter.get('/coberturas', requiereRolAsistente, async (req, res) =>
   res.json({ coberturas });
 });
 
-appAsistentesRouter.post('/coberturas/:id/objecion', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.post('/coberturas/:id/objecion', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.ausencias')), async (req, res) => {
   const { prestadoraId, asistenteId } = req.usuarioAsistente;
   let resultado;
   try {
@@ -1677,7 +1699,7 @@ appAsistentesRouter.post('/coberturas/:id/objecion', requiereRolAsistente, async
 
    Las dos van enteras con la credencial de quien pide: la base le deja empezar, ver y terminar
    sólo los descansos de sus propios turnos de guardia. */
-appAsistentesRouter.post('/turnos-guardia/:id/descanso/empezar', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/descanso/empezar', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   const db = clienteDelPedido(req);
   const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
   if (!turno_guardia) {
@@ -1723,7 +1745,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/descanso/empezar', requiereRolAsis
   res.json({ ok: true, descanso });
 });
 
-appAsistentesRouter.post('/turnos-guardia/:id/descanso/terminar', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/descanso/terminar', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   const db = clienteDelPedido(req);
   const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
   if (!turno_guardia) {
@@ -1807,7 +1829,7 @@ async function dentroDelDomicilio(db, turno_guardia, lat, lng) {
 /* La señal de la aplicación abierta, cada minuto, y la ubicación, cada tantos minutos como diga la
    Prestadora. De la ubicación queda dentro o fuera y la hora; las coordenadas se borran al cerrar
    el turno de guardia. Sin coordenadas, la señal vale igual. */
-appAsistentesRouter.post('/turnos-guardia/:id/senal-de-presencia', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/senal-de-presencia', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   const db = clienteDelPedido(req);
   const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
   if (!estaEnCurso(turno_guardia)) {
@@ -1816,7 +1838,10 @@ appAsistentesRouter.post('/turnos-guardia/:id/senal-de-presencia', requiereRolAs
 
   const lat = Number(req.body?.lat);
   const lng = Number(req.body?.lng);
-  const conCoordenadas = req.body?.lat != null && req.body?.lng != null && Number.isFinite(lat) && Number.isFinite(lng);
+  // La señal es del turno de guardia; la ubicación, sólo si la Prestadora la tiene contratada.
+  // Sin eso, las coordenadas que mande el teléfono no se miran.
+  const conCoordenadas = req.body?.lat != null && req.body?.lng != null && Number.isFinite(lat) && Number.isFinite(lng)
+    && (await funcionHabilitada(req, claveDeFuncion('directa.ubicacion')));
 
   try {
     let dentro = null;
@@ -1840,7 +1865,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/senal-de-presencia', requiereRolAs
   }
 });
 
-appAsistentesRouter.post('/turnos-guardia/:id/salida-con-el-paciente/empezar', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/salida-con-el-paciente/empezar', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.salida_con_el_paciente')), async (req, res) => {
   const db = clienteDelPedido(req);
   const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
   if (!estaEnCurso(turno_guardia)) {
@@ -1904,7 +1929,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/salida-con-el-paciente/empezar', r
   res.json({ ok: true, salida });
 });
 
-appAsistentesRouter.post('/turnos-guardia/:id/salida-con-el-paciente/terminar', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/salida-con-el-paciente/terminar', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.salida_con_el_paciente')), async (req, res) => {
   const db = clienteDelPedido(req);
   const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
   if (!turno_guardia) {
@@ -1960,7 +1985,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/salida-con-el-paciente/terminar', 
 // Reporte Diario — estructurar (IA Nivel 1, no persiste todavía)
 // ============================================================================
 
-appAsistentesRouter.post('/turnos-guardia/:id/reporte/estructurar', requiereRolAsistente, exigeVisible('asistente_relato_con_ia'), async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/reporte/estructurar', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.reporte_por_voz')), exigeVisible('asistente_relato_con_ia'), async (req, res) => {
   const { textoLibre } = req.body;
   if (!textoLibre || typeof textoLibre !== 'string') {
     return res.status(400).json({ error: 'Falta el texto del reporte' });
@@ -1986,6 +2011,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/reporte/estructurar', requiereRolA
 appAsistentesRouter.post(
   '/turnos-guardia/:id/reporte/foto',
   requiereRolAsistente,
+  exigirFuncion(claveDeFuncion('directa.reporte_con_foto')),
   exigeVisible('asistente_foto_en_el_reporte'),
   upload.single('foto'),
   manejarErrorMulter,
@@ -2032,7 +2058,7 @@ async function completarElTurnoGuardiaQueEsperabaElReporte(turno_guardia) {
   }
 }
 
-appAsistentesRouter.post('/turnos-guardia/:id/reporte/confirmar', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/reporte/confirmar', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   const { pacienteId, textoLibre, alimentacion, medicacion, signosVitales, estadoAnimo, incidentes, observaciones, fotoUrl, pasoPorLaIa } = req.body;
 
   const db = clienteDelPedido(req);
@@ -2085,8 +2111,14 @@ appAsistentesRouter.post('/turnos-guardia/:id/reporte/confirmar', requiereRolAsi
 
   // Y de los signos, sólo los que este Asistente puede tomar de este Paciente: los de punción
   // sólo si su tipo los tiene habilitados, los demás sólo con la autorización aceptada.
+  // Lo mismo con lo que la Prestadora no contrató: los signos vitales, la foto y el relato con IA.
+  const [conSignosVitales, conFoto, conRelatoConIa] = await Promise.all([
+    funcionHabilitada(req, claveDeFuncion('directa.signos_vitales')),
+    funcionHabilitada(req, claveDeFuncion('directa.reporte_con_foto')),
+    funcionHabilitada(req, claveDeFuncion('directa.reporte_por_voz')),
+  ]);
   let signosQueGuarda = null;
-  if (visibilidad.asistente_signos_vitales && signosVitales) {
+  if (conSignosVitales && visibilidad.asistente_signos_vitales && signosVitales) {
     const { data: quienEs } = await db
       .from('asistentes')
       .select('tipo_asistente_id')
@@ -2110,10 +2142,10 @@ appAsistentesRouter.post('/turnos-guardia/:id/reporte/confirmar', requiereRolAsi
       estado_animo: estadoAnimo || null,
       incidentes: incidentes || null,
       observaciones: observaciones || null,
-      foto_url: visibilidad.asistente_foto_en_el_reporte ? fotoUrl || null : null,
+      foto_url: conFoto && visibilidad.asistente_foto_en_el_reporte ? fotoUrl || null : null,
       // Sólo si la IA armó los campos y la Prestadora la tiene encendida. Una versión de la
       // aplicación que no lo dice guarda falso: es mejor no afirmar que pasó por la IA.
-      ia_procesado: Boolean(visibilidad.asistente_relato_con_ia && pasoPorLaIa === true),
+      ia_procesado: Boolean(conRelatoConIa && visibilidad.asistente_relato_con_ia && pasoPorLaIa === true),
       confirmado_asistente: true,
     })
     .select('id')
@@ -2154,7 +2186,8 @@ appAsistentesRouter.post('/turnos-guardia/:id/reporte/confirmar', requiereRolAsi
   // IA Nivel 2 — análisis inmediato si el texto libre contiene una palabra clave crítica
   // configurada por la Prestadora (docs/AI_PROMPTS.md:43-45 — nunca hardcodeada). Sin fila
   // configurada, no se dispara nada acá; el análisis nocturno sigue corriendo igual.
-  if (textoLibre) {
+  // Sólo con las alertas de la IA contratadas.
+  if (textoLibre && (await funcionHabilitada(req, claveDeFuncion('directa.alertas_de_la_ia')))) {
     enLaPrestadora(turno_guardia.prestadora_id, 'análisis inmediato', async (dbTrabajo) => {
       const { data: config } = await dbTrabajo
         .from('configuracion_alertas_ia')
@@ -2197,7 +2230,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/reporte/confirmar', requiereRolAsi
 // o la cola del teléfono manda dos veces lo mismo— contesta que sí con `yaRegistrado`.
 // ============================================================================
 
-appAsistentesRouter.post('/turnos-guardia/:id/checkout', requiereRolAsistente, topeDePedidos({ nombre: 'comprobacion_probar_codigo', soloSi: trajoUnCodigo }), async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/checkout', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), topeDePedidos({ nombre: 'comprobacion_probar_codigo', soloSi: trajoUnCodigo }), async (req, res) => {
   const { lat, lng } = req.body || {};
   if (typeof lat !== 'number' || typeof lng !== 'number') {
     return res.status(400).json({ error: 'Faltan coordenadas GPS' });
@@ -2205,6 +2238,13 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkout', requiereRolAsistente, t
   // El código va junto con el GPS, nunca en lugar de él (decisión del Desarrollador, pendiente
   // #113): se junta además de lat/lng de arriba, no en cambio de ellas.
   const comprobacionPedida = datosDeComprobacion(req.body, 'checkout');
+  // Sin la comprobación con código QR contratada, la salida se marca sin comprobación: exigirla
+  // dejaría el turno de guardia sin poder cerrarse. Un pedido que trae el código o la
+  // autorización está pidiendo justo lo que no está contratado.
+  const conComprobacion = await funcionHabilitada(req, claveDeFuncion('directa.check_in'));
+  if (!conComprobacion && (comprobacionPedida?.codigo || comprobacionPedida?.autorizada)) {
+    return negar(res);
+  }
 
   const db = clienteDelPedido(req);
   const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
@@ -2222,18 +2262,20 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkout', requiereRolAsistente, t
   // La comprobación de la salida se resuelve antes de cerrar, por el mismo motivo que en el
   // check-in: un código equivocado no cierra el turno de guardia. A diferencia de la llegada, la
   // salida no tiene el camino de «salgo igual con un motivo»: sin código ni autorización, no cierra.
-  let comprobacion;
-  try {
-    // El código vale sólo para el turno de guardia de hoy, y «hoy» es el de la Prestadora: su
-    // zona se lee con la conexión de quien pide.
-    const zona = comprobacionPedida?.codigo
-      ? await zonaDeLaPrestadora(clienteDelPedido(req), turno_guardia.prestadora_id)
-      : null;
-    comprobacion = await registrarComprobacion({
-      turno_guardia, momento: 'checkout', lat, lng, comprobacion: comprobacionPedida, zona,
-    });
-  } catch (e) {
-    return responderError(res, e);
+  let comprobacion = { estado: null };
+  if (conComprobacion) {
+    try {
+      // El código vale sólo para el turno de guardia de hoy, y «hoy» es el de la Prestadora: su
+      // zona se lee con la conexión de quien pide.
+      const zona = comprobacionPedida?.codigo
+        ? await zonaDeLaPrestadora(clienteDelPedido(req), turno_guardia.prestadora_id)
+        : null;
+      comprobacion = await registrarComprobacion({
+        turno_guardia, momento: 'checkout', lat, lng, comprobacion: comprobacionPedida, zona,
+      });
+    } catch (e) {
+      return responderError(res, e);
+    }
   }
 
   // El cierre pasa por el único camino. Misma regla que en el check-in: la salida se marca
@@ -2265,7 +2307,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkout', requiereRolAsistente, t
 // El código que este Asistente muestra en su pantalla cuando es él el que se va y llega el
 // relevo. Se pide de nuevo cada `segundos`, y cada pedido anula el anterior: eso es lo que hace
 // que una foto de la pantalla no sirva un minuto después.
-appAsistentesRouter.get('/codigo-de-presencia', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.get('/codigo-de-presencia', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.check_in')), async (req, res) => {
   try {
     const { codigo, segundos, expiraEn } = await codigoParaMostrar({
       prestadoraId: req.usuarioAsistente.prestadoraId,
@@ -2281,7 +2323,7 @@ appAsistentesRouter.get('/codigo-de-presencia', requiereRolAsistente, async (req
 
 // «No puedo leer el código QR.» El Asistente pide autorización y el pedido aparece en el Panel,
 // con el lugar, la hora y el motivo. No marca nada: queda esperando a quien coordina.
-appAsistentesRouter.post('/turnos-guardia/:id/comprobacion/pedido', requiereRolAsistente, topeDePedidos({ nombre: 'comprobacion_pedir_autorizacion' }), async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/comprobacion/pedido', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.check_in')), topeDePedidos({ nombre: 'comprobacion_pedir_autorizacion' }), async (req, res) => {
   const { momento, lat, lng, motivo, detalle } = req.body || {};
   if (momento !== 'checkin' && momento !== 'checkout') {
     return res.status(400).json({ error: 'Momento inválido', motivo: 'faltan_datos' });
@@ -2307,7 +2349,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/comprobacion/pedido', requiereRolA
 
 // En qué quedó ese pedido. La pantalla lo consulta mientras espera: cuando dice «comprobada», ya
 // lo autorizaron y el teléfono marca solo.
-appAsistentesRouter.get('/turnos-guardia/:id/comprobacion/:momento', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.get('/turnos-guardia/:id/comprobacion/:momento', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.check_in')), async (req, res) => {
   const { momento } = req.params;
   if (momento !== 'checkin' && momento !== 'checkout') {
     return res.status(400).json({ error: 'Momento inválido', motivo: 'faltan_datos' });
@@ -2328,7 +2370,7 @@ appAsistentesRouter.get('/turnos-guardia/:id/comprobacion/:momento', requiereRol
 // guarda uno solo, que pisa al anterior, y el check-in lo borra. El Cliente lo lee vía Supabase
 // Realtime, nunca por HTTP. Durante el turno de guardia esta ruta no escribe: lo del turno es otro
 // registro, sin coordenadas.
-appAsistentesRouter.patch('/turnos-guardia/:id/ubicacion', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.patch('/turnos-guardia/:id/ubicacion', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.ubicacion')), async (req, res) => {
   const { lat, lng } = req.body || {};
   if (typeof lat !== 'number' || typeof lng !== 'number') {
     return res.status(400).json({ error: 'Faltan coordenadas GPS' });
@@ -2344,6 +2386,15 @@ appAsistentesRouter.patch('/turnos-guardia/:id/ubicacion', requiereRolAsistente,
   // se guarda nada. No es un error —el turno de guardia sigue su curso y la aplicación no se traba—, así
   // que se contesta que sí y se avisa que la posición no quedó registrada.
   if (!(await puedeRegistrarUbicacion(turno_guardia.asistente_id, turno_guardia.prestadora_id))) {
+    return res.json({ ok: true, ubicacion_registrada: false });
+  }
+  // El punto del viaje lo usan sólo el mapa y la llegada estimada. Sin ninguna de las dos
+  // contratada no hay para qué guardar dónde está la persona, y se contesta igual que arriba.
+  const [conMapa, conLlegadaEstimada] = await Promise.all([
+    funcionHabilitada(req, claveDeFuncion('directa.mapa')),
+    funcionHabilitada(req, claveDeFuncion('directa.llegada_estimada')),
+  ]);
+  if (!conMapa && !conLlegadaEstimada) {
     return res.json({ ok: true, ubicacion_registrada: false });
   }
 
@@ -2503,7 +2554,7 @@ appAsistentesRouter.delete('/push/suscribir', requiereRolAsistente, async (req, 
 // RLS, acá se valida antes también para devolver un mensaje legible.
 // ============================================================================
 
-appAsistentesRouter.get('/calificaciones', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.get('/calificaciones', requiereRolAsistente, exigirFuncion(claveDeFuncion('calificaciones.habilitado')), async (req, res) => {
   // La base ya contesta sólo lo de su Prestadora. El filtro por Legajo va igual, porque dentro de
   // la Prestadora la base deja ver las calificaciones de todos.
   const { data, error } = await clienteDelPedido(req)
@@ -2515,7 +2566,7 @@ appAsistentesRouter.get('/calificaciones', requiereRolAsistente, async (req, res
   res.json({ calificaciones: data });
 });
 
-appAsistentesRouter.patch('/calificaciones/:id/descargo', requiereRolAsistente, async (req, res) => {
+appAsistentesRouter.patch('/calificaciones/:id/descargo', requiereRolAsistente, exigirFuncion(claveDeFuncion('calificaciones.habilitado')), async (req, res) => {
   const { descargo } = req.body || {};
   // El `motivo` es lo que después le permite a la pantalla decir qué pasó en el idioma de quien
   // mira. Sin él, un 409 se lee como "ya existe un registro igual", que acá no significa nada.

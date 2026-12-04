@@ -13,6 +13,10 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
+
+// Qué tiene contratado la Prestadora lo contesta la base de mentira de este archivo.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
 const USUARIO = '22222222-2222-2222-2222-222222222222';
@@ -25,6 +29,8 @@ const OTRO_ASISTENTE = '88888888-8888-4888-8888-888888888888';
 const respuestas = new Map();
 let llamadas = [];
 let rolDelUsuario = 'admin_prestadora';
+/** Si la Prestadora tiene contratada la prestación directa. */
+let directaEncendida = true;
 
 const baseFalsa = createServer((req, res) => {
   let crudo = '';
@@ -94,7 +100,9 @@ const llamadaA = (clave) => llamadas.find((l) => l.clave === clave);
 beforeEach(() => {
   llamadas = [];
   rolDelUsuario = 'admin_prestadora';
+  directaEncendida = true;
   respuestas.clear();
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({ [claveDeFuncion('directa.habilitado')]: directaEncendida }));
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ id: COORDINADOR, nombre: 'Coordinadora inventada', rol: rolDelUsuario, prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/permisos_de_acceso', () => []);
@@ -235,5 +243,19 @@ describe('lo que se muestra de cada cambio', () => {
       tabla: 'coberturas_de_ausencia', operacion: 'alta', antes: null, despues: { asistente_sustituto_id: OTRO_ASISTENTE },
     });
     assert.equal(renglon.asistente_despues, OTRO_ASISTENTE);
+  });
+});
+
+describe('sin la prestación directa contratada', () => {
+  it('las decisiones no se leen ni se vetan', async () => {
+    directaEncendida = false;
+    const lectura = await pedir('GET', `/servicio/${SERVICIO}`);
+    assert.equal(lectura.estado, 403);
+    assert.equal(lectura.cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(llamadaA('GET /rest/v1/decisiones_de_coordinacion'), undefined);
+
+    const veto = await pedir('POST', `/${DECISION}/vetar`, { motivo: 'Motivo inventado' });
+    assert.equal(veto.estado, 403);
+    assert.equal(llamadaA('POST /rest/v1/rpc/vetar_decision'), undefined);
   });
 });

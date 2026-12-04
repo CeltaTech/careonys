@@ -304,3 +304,25 @@ export function clienteDelPedido(req) {
   }
   return conexion;
 }
+
+/* EL PEDIDO QUE LLEGA SIN PERSONA.
+   ================================
+
+   Una puerta pública y la dirección que llama otro programa no traen persona, pero sí la
+   Prestadora, y lo que corre detrás entra con la conexión del trabajo de esa Prestadora. El
+   middleware que la abrió la deja acá, y quien la necesite —por ejemplo, para saber qué funciones
+   tiene encendidas esa Prestadora— la pide con `conexionSinPersonaDelPedido(req)`. Sólo este
+   archivo escribe la lista: nadie puede ponerle a un pedido una conexión de otra Prestadora. */
+
+const conexionesSinPersona = new WeakMap();
+
+/** La deja `enLaPrestadora` cuando la abre un middleware para un pedido. */
+export function dejarConexionSinPersona(req, conexion) {
+  if (!conexion) throw new Error('dejarConexionSinPersona: falta la conexión');
+  conexionesSinPersona.set(req, conexion);
+}
+
+/** La conexión del trabajo de la Prestadora del pedido, o `null` si el pedido no trae ninguna. */
+export function conexionSinPersonaDelPedido(req) {
+  return conexionesSinPersona.get(req) ?? null;
+}

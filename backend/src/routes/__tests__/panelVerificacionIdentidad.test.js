@@ -23,6 +23,7 @@
 import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
@@ -147,12 +148,21 @@ function unAsistente(cambios = {}) {
   return { id: ASISTENTE, prestadora_id: PRESTADORA, ...cambios };
 }
 
+// Las funciones contratadas de la Prestadora de prueba: todas las que tocan estas rutas.
+// Esta prueba contesta `funciones_habilitadas` desde su propia base, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+
+const FUNCIONES_ENCENDIDAS = {
+  [claveDeFuncion('asistentes.verificacion_de_identidad')]: true,
+};
+
 beforeEach(() => {
   llamadas = [];
   rolDelUsuario = 'admin_prestadora';
   errorDelDeposito = null;
   rutasConFoto = null;
   respuestas.clear();
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({ ...FUNCIONES_ENCENDIDAS }));
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: rolDelUsuario, prestadora_id: PRESTADORA }]);
   respuestas.set('POST /rest/v1/rpc/tiene_permiso_la_sesion', () => true);
@@ -334,5 +344,17 @@ describe('los enlaces temporales de las dos fotos', () => {
     rolDelUsuario = 'asistente';
     const { estado } = await pedirLasFotos(ASISTENTE);
     assert.equal(estado, 403);
+  });
+});
+
+describe('sin la verificación de identidad contratada', () => {
+  it('no se sube ninguna foto ni se ven las guardadas', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({}));
+    respuestas.set('GET /rest/v1/asistentes', () => [unAsistente()]);
+    const subida = await subir(ASISTENTE);
+    assert.equal(subida.estado, 403);
+    const fotos = await pedirLasFotos(ASISTENTE);
+    assert.equal(fotos.estado, 403);
+    assert.equal(fotos.cuerpo.motivo, 'funcion_no_contratada');
   });
 });

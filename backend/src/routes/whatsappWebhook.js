@@ -33,6 +33,8 @@
 import express, { Router } from 'express';
 import { conexionDeLaDireccion, enLaPrestadoraDeLaDireccion } from '../middleware/enLaPrestadoraDeLaDireccion.js';
 import { enviarWhatsApp } from '../utils/whatsapp.js';
+import { estaEncendida, funcionHabilitada, leerFuncionesHabilitadas } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { USO, secretoParaComprobar } from '../utils/secretosDeTerceros.js';
 import {
   resolverRespuestaAutomatica,
@@ -67,7 +69,23 @@ const MOTIVO_WHATSAPP = {
   SIN_CONFIGURACION: 'la_prestadora_no_tiene_whatsapp_configurado',
   TOKEN_DE_SALUDO_AUSENTE: 'token_de_verificacion_no_guardado',
   TOKEN_DE_SALUDO_NO_COINCIDE: 'el_token_de_verificacion_no_coincide',
+  FUNCION_NO_CONTRATADA: 'whatsapp_no_contratado',
 };
+
+/* SIN WHATSAPP CONTRATADO, ESTA PUERTA NO ATIENDE.
+   ------------------------------------------------
+   Lo que está encendido se lee con la conexión de la Prestadora de la dirección, que deja
+   `enLaPrestadoraDeLaDireccion`. Las dos puertas lo tratan distinto, y a propósito:
+
+   - El saludo contesta 403, igual que con un token equivocado. Así Meta no completa la
+     suscripción de una dirección que no va a atender, y quien golpea no distingue una cosa de
+     la otra.
+   - El aviso, ya comprobada la firma, contesta 200 y no hace nada. Meta reintenta todo aviso
+     que no recibe 200, durante días, y termina dando la dirección por caída. Un 403 sería
+     pedirle que insista con algo que nunca se va a procesar. Antes de la firma no se mira: al
+     que no se autenticó se le contesta 401, como siempre, sin enseñarle qué está encendido. */
+const CLAVE_WHATSAPP = claveDeFuncion('whatsapp.habilitado');
+const CLAVE_RESPUESTA_CON_IA = claveDeFuncion('whatsapp.respuesta_con_ia');
 
 // El lector del cuerpo crudo viaja con el router y no suelto en `server.js`: quien monte este
 // router se lleva el lector puesto, y lo único que hay que recordar afuera es montarlo antes
@@ -93,6 +111,7 @@ whatsappWebhookRouter.get('/:prestadoraId', enLaPrestadoraDeLaDireccion('Saludo 
   }
 
   if (!FORMA_DE_IDENTIFICADOR.test(prestadoraId)) return rechazar(MOTIVO_WHATSAPP.PRESTADORA_ILEGIBLE);
+  if (!(await funcionHabilitada(req, CLAVE_WHATSAPP))) return rechazar(MOTIVO_WHATSAPP.FUNCION_NO_CONTRATADA);
 
   const modo = req.query['hub.mode'];
   const token = req.query['hub.verify_token'];
@@ -165,6 +184,14 @@ whatsappWebhookRouter.post('/:prestadoraId', enLaPrestadoraDeLaDireccion('Aviso 
     return res.status(400).json({ error: 'Cuerpo ilegible' });
   }
 
+  // El aviso es auténtico. Si la Prestadora no tiene WhatsApp contratado, se le contesta a Meta
+  // que llegó y no se procesa (ver arriba por qué no es un 403).
+  const funciones = await leerFuncionesHabilitadas(req);
+  if (!estaEncendida(funciones, CLAVE_WHATSAPP)) {
+    console.warn('Aviso de WhatsApp sin procesar:', prestadoraId, MOTIVO_WHATSAPP.FUNCION_NO_CONTRATADA);
+    return res.status(200).json({ ok: true });
+  }
+
   // Recién acá se contesta: Meta reintenta si no recibe 200 a tiempo, y lo que sigue —la
   // llamada al modelo de lenguaje— puede tardar. Lo que no podía esperar es la comprobación de
   // la firma, y esa ya pasó.
@@ -175,6 +202,7 @@ whatsappWebhookRouter.post('/:prestadoraId', enLaPrestadoraDeLaDireccion('Aviso 
       db,
       prestadoraId,
       phoneNumberIdConfigurado: configuracion.phone_number_id,
+      conRespuestaConIa: estaEncendida(funciones, CLAVE_RESPUESTA_CON_IA),
     });
   } catch (err) {
     console.error('Error procesando webhook de WhatsApp:', err.message);
@@ -214,8 +242,9 @@ async function anotarResultadoDePlantilla(db, valor, prestadoraId) {
  * @param db                         la conexión de la Prestadora de la dirección
  * @param prestadoraId               la Prestadora de la dirección, nunca una sacada del cuerpo
  * @param phoneNumberIdConfigurado   el número que esa Prestadora tiene configurado
+ * @param conRespuestaConIa          si la Prestadora tiene contratada la respuesta automática
  */
-async function procesarEventoEntrante(payload, { db, prestadoraId, phoneNumberIdConfigurado }) {
+async function procesarEventoEntrante(payload, { db, prestadoraId, phoneNumberIdConfigurado, conRespuestaConIa }) {
   const cambios = payload?.entry?.[0]?.changes?.[0]?.value;
   const mensaje = cambios?.messages?.[0];
   if (!mensaje || mensaje.type !== 'text') return;
@@ -298,6 +327,16 @@ async function procesarEventoEntrante(payload, { db, prestadoraId, phoneNumberId
     })
     .select('id')
     .single();
+
+  // Sin la respuesta automática contratada, todo mensaje va a la bandeja de una persona.
+  if (!conRespuestaConIa) {
+    await db
+      .from('conversaciones_whatsapp')
+      .update({ requiere_atencion_coordinador: true })
+      .eq('prestadora_id', prestadoraId)
+      .eq('id', conversacion.id);
+    return;
+  }
 
   /* LO QUE SALE DE ACÁ ES SIEMPRE UN TEXTO QUE LA PRESTADORA APROBÓ, O NO SALE NADA.
      ------------------------------------------------------------------------------

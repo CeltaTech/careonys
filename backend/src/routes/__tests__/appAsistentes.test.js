@@ -28,6 +28,7 @@ import { verificadorDelCodigo } from '../../utils/codigoDeUnSoloUso.js';
 import { diaEnLaZona } from '../../utils/relojDeLaPrestadora.js';
 import { olvidarPedidos } from '../../middleware/topeDePedidos.js';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { respuestaDeSalud, traducirPedidoDeSalud } from '../../__tests__/saludEnLaBaseFalsa.js';
 
 const PRESTADORA = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -190,6 +191,18 @@ function mensajeDeLlegadaArmado() {
   );
 }
 
+// Lo que CeltaTech le dejó encendido a la Prestadora de la prueba: todas las funciones de la
+// aplicación del Asistente. La prueba que apaga una pisa esta respuesta. La contesta la base falsa
+// de este archivo, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE = [
+  'directa.habilitado', 'directa.check_in', 'directa.ubicacion', 'directa.mapa', 'directa.llegada_estimada',
+  'directa.relevo_automatico', 'directa.ausencias', 'directa.salida_con_el_paciente', 'directa.reporte_por_voz',
+  'directa.reporte_con_foto', 'directa.signos_vitales', 'directa.alertas_de_la_ia', 'contenidos.habilitado',
+  'calificaciones.habilitado',
+];
+const funcionesEncendidas = () => Object.fromEntries(FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE.map((f) => [claveDeFuncion(f), true]));
+
 beforeEach(() => {
   llamadas = [];
   respuestas.clear();
@@ -220,6 +233,7 @@ beforeEach(() => {
   };
 
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', funcionesEncendidas);
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: 'asistente', prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/prestadoras', () => [{ zona_horaria: 'America/Argentina/Buenos_Aires' }]);
   respuestas.set('GET /rest/v1/turnos_guardia', () => [turnoGuardiaActual]);
@@ -967,4 +981,80 @@ describe('el código vale para el turno de guardia del día de la Prestadora, no
     assert.equal(cuerpo.error, 'falla_del_sistema');
     assert.equal(turnoGuardiaMarcado(), false);
   });
+});
+
+describe('las funciones que CeltaTech no le dejó encendidas a la Prestadora', () => {
+  const apagar = (...funciones) => respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({
+    ...funcionesEncendidas(),
+    ...Object.fromEntries(funciones.map((f) => [claveDeFuncion(f), false])),
+  }));
+
+  it('sin la prestación directa, el check-in contesta que la función no está contratada y no marca nada', async () => {
+    apagar('directa.habilitado');
+    const { estado, cuerpo } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, {
+      lat: LAT, lng: LNG, comprobacion: { motivoSinComprobar: 'otro' },
+    });
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(turnoGuardiaMarcado(), false);
+  });
+
+  it('si la lectura de las funciones falla, se niega todo', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => []);
+    const { estado, cuerpo } = await pedir('GET', '/turnos-guardia');
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+  });
+
+  it('sin la comprobación de presencia, un check-in que trae un código se niega', async () => {
+    apagar('directa.check_in');
+    const { estado, cuerpo } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, {
+      lat: LAT, lng: LNG, comprobacion: { codigo: '123456' },
+    });
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(turnoGuardiaMarcado(), false);
+  });
+
+  it('sin la comprobación de presencia, el check-in se marca igual y no se anota ninguna comprobación', async () => {
+    apagar('directa.check_in');
+    const { estado, cuerpo } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, {
+      lat: LAT, lng: LNG, comprobacion: { motivoSinComprobar: 'sin_camara' },
+    });
+    assert.equal(estado, 200);
+    assert.equal(cuerpo.ok, true);
+    assert.equal(turnoGuardiaMarcado(), true);
+    assert.equal(comprobacionesGuardadas().length, 0);
+  });
+
+  it('sin la comprobación de presencia, el check-out cierra el turno de guardia sin pedir código', async () => {
+    apagar('directa.check_in');
+    turnoGuardiaActual.checkin_at = '2026-09-09T11:00:00.000Z';
+    turnoGuardiaActual.estado = 'activa';
+    const { estado } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkout`, { lat: LAT, lng: LNG });
+    assert.equal(estado, 200);
+    assert.equal(cierres().length, 1);
+    assert.equal(comprobacionesGuardadas().length, 0);
+  });
+
+  it('sin la comprobación de presencia, el código de presencia no se entrega', async () => {
+    apagar('directa.check_in');
+    const { estado, cuerpo } = await pedir('GET', '/codigo-de-presencia');
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+  });
+
+  for (const [funcion, metodo, ruta] of [
+    ['contenidos.habilitado', 'GET', '/contenidos'],
+    ['calificaciones.habilitado', 'GET', '/calificaciones'],
+    ['directa.ausencias', 'GET', '/coberturas'],
+    ['directa.relevo_automatico', 'GET', '/consultas-de-relevo'],
+  ]) {
+    it(`sin «${funcion}», ${metodo} ${ruta} contesta que la función no está contratada`, async () => {
+      apagar(funcion);
+      const { estado, cuerpo } = await pedir(metodo, ruta);
+      assert.equal(estado, 403);
+      assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    });
+  }
 });

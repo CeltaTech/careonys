@@ -31,6 +31,7 @@ import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.j
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { respuestaDeSalud, traducirPedidoDeSalud } from '../../__tests__/saludEnLaBaseFalsa.js';
 
 const PRESTADORA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -202,6 +203,20 @@ function emergenciasAnotadas() {
     .map((l) => (Array.isArray(l.cuerpo) ? l.cuerpo[0] : l.cuerpo));
 }
 
+// Lo que CeltaTech le dejó encendido a la Prestadora de la prueba: todas las funciones de la
+// aplicación del Asistente. La prueba que apaga una pisa esta respuesta. La contesta la base falsa
+// de este archivo, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE = [
+  'directa.habilitado', 'directa.check_in', 'directa.ubicacion', 'directa.mapa', 'directa.llegada_estimada',
+  'directa.relevo_automatico', 'directa.ausencias', 'directa.salida_con_el_paciente', 'directa.reporte_por_voz',
+  'directa.reporte_con_foto', 'directa.signos_vitales', 'directa.alertas_de_la_ia', 'contenidos.habilitado',
+  'calificaciones.habilitado',
+];
+const funcionesEncendidas = () => Object.fromEntries(FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE.map((f) => [claveDeFuncion(f), true]));
+// Leer lo encendido es una consulta, aunque viaje como POST: no cuenta como escritura.
+const esLaLecturaDeFunciones = (l) => l.clave === 'POST /rest/v1/rpc/funciones_habilitadas';
+
 beforeEach(() => {
   llamadas = [];
   respuestas.clear();
@@ -214,6 +229,7 @@ beforeEach(() => {
   emergenciasEnLaBase = [emergenciaDePrueba()];
 
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', funcionesEncendidas);
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: rolDelUsuario, prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/turnos_guardia', ({ url }) => filasQuePasanLosFiltros(url, turnosGuardiaEnLaBase));
   respuestas.set('GET /rest/v1/emergencias_turno_guardia', ({ url }) =>
@@ -598,7 +614,22 @@ describe('un reenvío de la cola no duplica la emergencia', () => {
     emergenciasEnLaBase = [emergenciaDePrueba({ cliente_uuid: IDENTIFICADOR_DEL_TELEFONO })];
     llamadas = [];
     await desdeElTelefono(TURNO_GUARDIA, { detalle: DETALLE, clienteUuid: IDENTIFICADOR_DEL_TELEFONO });
-    const escrituras = llamadas.filter((l) => l.clave.startsWith('POST /rest/v1/') || l.clave.startsWith('PATCH /rest/v1/'));
+    const escrituras = llamadas.filter((l) => (l.clave.startsWith('POST /rest/v1/') || l.clave.startsWith('PATCH /rest/v1/')) && !esLaLecturaDeFunciones(l));
     assert.deepEqual(escrituras, [], 'un reenvío reconocido no escribe nada');
+  });
+});
+
+describe('sin la prestación directa encendida', () => {
+  const apagar = (...funciones) => respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({
+    ...funcionesEncendidas(),
+    ...Object.fromEntries(funciones.map((f) => [claveDeFuncion(f), false])),
+  }));
+
+  it('la emergencia desde el teléfono contesta que la función no está contratada y no escribe nada', async () => {
+    apagar('directa.habilitado');
+    const { estado, cuerpo } = await desdeElTelefono(TURNO_GUARDIA, {});
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(llamadas.filter((l) => !l.clave.startsWith('GET ') && !esLaLecturaDeFunciones(l)).length, 0);
   });
 });

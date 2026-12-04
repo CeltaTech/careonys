@@ -8,8 +8,14 @@ import { anotarConsultaAHce, origenDelPedido } from '../utils/registroDeConsulta
 import { FICHA_NOMBRE, conSuFicha } from '../utils/fichaDelPaciente.js';
 import { horasAInformarOCobrar, QUE_SE_ELIGE } from '../utils/eleccionesDeHoras.js';
 import { zonaDeLaPrestadora } from '../utils/relojDeLaPrestadora.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 
 export const panelInformesObraSocialRouter = Router();
+
+// Los informes para la obra social son una función contratada: sin ella, todas estas rutas se
+// niegan, también las que listan o muestran informes ya emitidos.
+const conInformes = exigirFuncion(claveDeFuncion('directa.informes_para_obra_social'));
 
 // CON LA CREDENCIAL DE QUIEN PIDE. Todo entra a la base con `clienteDelPedido(req)`: la base sabe
 // quién pide y le contesta sólo lo de su Prestadora, así que ninguna consulta lleva el filtro de la
@@ -183,7 +189,7 @@ async function construirContenido(db, { pacienteId, tipo, periodoDesde, periodoH
   };
 }
 
-panelInformesObraSocialRouter.get('/preview', requiereRolPanel, async (req, res) => {
+panelInformesObraSocialRouter.get('/preview', requiereRolPanel, conInformes, async (req, res) => {
   const { paciente_id: pacienteId, tipo, periodo_desde: periodoDesde, periodo_hasta: periodoHasta } = req.query;
   if (!pacienteId || !TIPOS_INFORME.includes(tipo) || !periodoDesde || !periodoHasta) {
     return res.status(400).json({ error: 'Faltan parámetros (paciente_id, tipo, periodo_desde, periodo_hasta)' });
@@ -202,7 +208,7 @@ panelInformesObraSocialRouter.get('/preview', requiereRolPanel, async (req, res)
   }
 });
 
-panelInformesObraSocialRouter.post('/', requiereRolPanel, requierePermiso('validar_informe_obra_social'), async (req, res) => {
+panelInformesObraSocialRouter.post('/', requiereRolPanel, conInformes, requierePermiso('validar_informe_obra_social'), async (req, res) => {
   const { paciente_id: pacienteId, tipo, periodo_desde: periodoDesde, periodo_hasta: periodoHasta } = req.body;
   if (!pacienteId || !TIPOS_INFORME.includes(tipo) || !periodoDesde || !periodoHasta) {
     return res.status(400).json({ error: 'Faltan parámetros (paciente_id, tipo, periodo_desde, periodo_hasta)' });
@@ -241,7 +247,7 @@ panelInformesObraSocialRouter.post('/', requiereRolPanel, requierePermiso('valid
   }
 });
 
-panelInformesObraSocialRouter.get('/', requiereRolPanel, async (req, res) => {
+panelInformesObraSocialRouter.get('/', requiereRolPanel, conInformes, async (req, res) => {
   const { paciente_id: pacienteId, desde, hasta } = req.query;
   let query = clienteDelPedido(req)
     .from('informes_obra_social')
@@ -256,7 +262,7 @@ panelInformesObraSocialRouter.get('/', requiereRolPanel, async (req, res) => {
   res.json(data);
 });
 
-panelInformesObraSocialRouter.get('/:id', requiereRolPanel, async (req, res) => {
+panelInformesObraSocialRouter.get('/:id', requiereRolPanel, conInformes, async (req, res) => {
   const db = clienteDelPedido(req);
   const { data, error } = await db
     .from('informes_obra_social')
@@ -269,7 +275,7 @@ panelInformesObraSocialRouter.get('/:id', requiereRolPanel, async (req, res) => 
   res.json(data);
 });
 
-panelInformesObraSocialRouter.post('/:id/anular', requiereRolPanel, requierePermiso('validar_informe_obra_social'), async (req, res) => {
+panelInformesObraSocialRouter.post('/:id/anular', requiereRolPanel, conInformes, requierePermiso('validar_informe_obra_social'), async (req, res) => {
   const { motivo } = req.body;
   if (!motivo || !motivo.trim()) {
     return res.status(400).json({ error: 'El motivo de anulación es obligatorio' });

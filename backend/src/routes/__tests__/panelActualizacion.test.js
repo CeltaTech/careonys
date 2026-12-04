@@ -19,6 +19,12 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
+
+// Lo encendido en la Prestadora lo contesta la base de mentira de esta prueba.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const FACTURACION = claveDeFuncion('directa.facturacion');
+let funcionesEncendidas = {};
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
 const USUARIO = '22222222-2222-2222-2222-222222222222';
@@ -94,6 +100,8 @@ beforeEach(() => {
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: rolDelUsuario, prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/prestadoras', () => [{ id: PRESTADORA }]);
+  funcionesEncendidas = { [FACTURACION]: true };
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => funcionesEncendidas);
   respuestas.set('GET /rest/v1/indices_de_actualizacion', () => [
     { id: INDICE, codigo: 'ipc_indec_nacional', nombre: 'IPC', fuente: 'INDEC', periodicidad: 'mensual' },
   ]);
@@ -203,5 +211,24 @@ describe('los valores del índice', () => {
     const { estado } = await pedir('/indices/valores/v-publico', { method: 'DELETE' });
     assert.equal(estado, 404);
     assert.equal(llamadaA('DELETE /rest/v1/valores_de_indice').filtros.get('origen'), 'eq.manual');
+  });
+});
+
+describe('la facturación es una función contratada', () => {
+  it('con la función apagada, ni la vista previa ni la aplicación contestan', async () => {
+    funcionesEncendidas = {};
+    for (const ruta of ['/vista-previa', '/aplicar']) {
+      const r = await pedir(ruta, { method: 'POST', cuerpo: ACTUALIZACION });
+      assert.equal(r.estado, 403);
+      assert.equal(r.cuerpo.motivo, 'funcion_no_contratada');
+    }
+    assert.equal(llamadaA('POST /rest/v1/rpc/actualizar_precios_por_indice'), undefined);
+  });
+
+  it('con la función apagada, tampoco se ven los índices', async () => {
+    funcionesEncendidas = {};
+    const r = await pedir('/indices');
+    assert.equal(r.estado, 403);
+    assert.equal(r.cuerpo.motivo, 'funcion_no_contratada');
   });
 });

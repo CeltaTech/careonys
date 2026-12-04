@@ -22,6 +22,14 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
+
+// La base de mentira contesta qué funciones tiene encendidas la Prestadora: cada prueba las
+// prende o las apaga en `funcionesEncendidas`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const INFORMES = claveDeFuncion('directa.informes_para_obra_social');
+let funcionesEncendidas;
+
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
 const OTRA_PRESTADORA = '99999999-9999-9999-9999-999999999999';
 const USUARIO = '22222222-2222-2222-2222-222222222222';
@@ -124,6 +132,8 @@ beforeEach(() => {
   llamadas = [];
   rolDelUsuario = 'admin_prestadora';
   respuestas.clear();
+  funcionesEncendidas = { [INFORMES]: true };
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => funcionesEncendidas);
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: rolDelUsuario, prestadora_id: PRESTADORA }]);
   respuestas.set('POST /rest/v1/consultas_a_hce', () => []);
@@ -232,5 +242,29 @@ describe('las horas que se le informan a la obra social', () => {
     prepararLaBase({ turnoGuardia: llegoTarde, elecciones: conOpcion('programadas', '2026-08-11') });
     const { cuerpo } = await pedirVistaPrevia();
     assert.equal(cuerpo.contenido.turnos_guardia[0].horas_imputadas, 6);
+  });
+});
+
+describe('los informes para la obra social son una función contratada', () => {
+  it('sin la función, la vista previa, el listado y emitir dan 403 sin leer nada del Paciente', async () => {
+    prepararLaBase();
+    funcionesEncendidas = { [claveDeFuncion('directa.facturacion')]: true };
+
+    const vistaPrevia = await pedirVistaPrevia();
+    const listado = await fetch(DIRECCION, { headers: { Authorization: sesionDePrueba(USUARIO) } });
+    const emitir = await fetch(DIRECCION, {
+      method: 'POST',
+      headers: { Authorization: sesionDePrueba(USUARIO), 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+
+    assert.equal(vistaPrevia.estado, 403);
+    assert.equal(vistaPrevia.cuerpo.motivo, 'funcion_no_contratada');
+    for (const [nombre, r] of [['listado', listado], ['emitir', emitir]]) {
+      assert.equal(r.status, 403, nombre);
+      assert.equal((await r.json()).motivo, 'funcion_no_contratada', nombre);
+    }
+    assert.equal(llamadas.filter((l) => l.clave === 'GET /rest/v1/pacientes').length, 0);
+    assert.equal(llamadas.filter((l) => l.clave === 'GET /rest/v1/turnos_guardia').length, 0);
   });
 });

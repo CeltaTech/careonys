@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { requiereRolAsistente } from '../middleware/requiereRolAsistente.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { clienteDelPedido } from '../db/connection.js';
 import { exigeVisible, visibilidadDelPedido } from '../utils/visibilidadPrestadora.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
@@ -29,6 +31,8 @@ import {
 export const appAsistentesDocumentosRouter = Router();
 
 appAsistentesDocumentosRouter.use(requiereRolAsistente);
+// Todo este archivo es la función de documentos del Asistente: apagada, no se lee ni se carga nada.
+appAsistentesDocumentosRouter.use(exigirFuncion(claveDeFuncion('asistentes.documentos')));
 
 const OPCION_DE_CARGA = 'asistente_carga_sus_documentos';
 

@@ -1,4 +1,4 @@
-import { sinPrestadora, enLaPrestadora } from '../db/connection.js';
+import { sinPrestadora, enLaPrestadora, dejarConexionSinPersona } from '../db/connection.js';
 import { responderError } from '../utils/errorConMotivo.js';
 
 // De qué Prestadora es un pedido que llega sin sesión: los dos formularios del sitio público de
@@ -55,6 +55,7 @@ export async function resolverPrestadoraPublica(req, res, next) {
     if (!data) return res.status(404).json({ error: 'prestadora_no_reconocida' });
 
     req.prestadoraPublica = data;
+    dejarConexionSinPersona(req, db);
     return next();
   });
 }

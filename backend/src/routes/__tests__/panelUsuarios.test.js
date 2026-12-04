@@ -18,6 +18,10 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
+
+// Qué tiene contratado la Prestadora lo contesta la base de mentira de este archivo.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
 
 const PRESTADORA = '11111111-1111-4111-8111-111111111111';
 const QUIEN_LLAMA = '22222222-2222-4222-8222-222222222222';
@@ -33,6 +37,10 @@ let asistenteExiste = true;
 let coordinadorConElPermiso = false;
 let asistenteASuCargo = true;
 let zonaDeLaPrestadora = 'America/Argentina/Buenos_Aires';
+/** El tope de cuentas del Panel que contrató la Prestadora; -1 es sin límite. */
+let topeDeCuentasDelPanel = -1;
+/** Cuántas cuentas del Panel activas cuenta la base. */
+let cuentasDelPanelActivas = 0;
 const ASISTENTE = '55555555-5555-4555-8555-555555555555';
 
 const DESACTIVADA = {
@@ -86,6 +94,15 @@ const baseFalsa = createServer((req, res) => {
       respuesta = unoSolo ? fila : (fila ? [fila] : []);
     }
     if (clave === 'GET /rest/v1/registro_actividad') respuesta = [RENGLON_DEL_HISTORIAL];
+    if (clave === 'POST /rest/v1/rpc/funciones_habilitadas') {
+      respuesta = { [claveDeFuncion('usuarios_panel.max')]: topeDeCuentasDelPanel };
+    }
+    // Contar sin traer filas: la cantidad viaja en el encabezado, como la manda PostgREST.
+    if (clave === 'HEAD /rest/v1/usuarios') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Range': `*/${cuentasDelPanelActivas}` });
+      res.end();
+      return;
+    }
     if (clave === 'GET /rest/v1/asistentes') {
       const fila = credencial?.role === 'trabajo_sin_persona' && asistenteExiste ? { usuario_id: CUENTA } : null;
       respuesta = unoSolo ? fila : (fila ? [fila] : []);
@@ -166,6 +183,8 @@ beforeEach(() => {
   coordinadorConElPermiso = false;
   asistenteASuCargo = true;
   zonaDeLaPrestadora = 'America/Argentina/Buenos_Aires';
+  topeDeCuentasDelPanel = -1;
+  cuentasDelPanelActivas = 0;
 });
 
 async function pedir(metodo, ruta, cuerpo) {
@@ -284,7 +303,8 @@ describe('las cuentas de coordinación del Panel', () => {
       llamadas = [];
       const { estado } = await pedir('DELETE', `/${CUENTA}`, cuerpo);
       assert.equal(estado, 400);
-      assert.ok(!llamadas.some((l) => l.clave.startsWith('POST /rest/v1/rpc/')));
+      assert.ok(!llamadas.some((l) => l.clave.startsWith('POST /rest/v1/rpc/')
+        && l.clave !== 'POST /rest/v1/rpc/funciones_habilitadas'));
     }
   });
 });
@@ -522,5 +542,58 @@ describe('qué hacer con cada turno que traba', async () => {
   });
   it('sin zona horaria corta', () => {
     assert.throws(() => motivoDelTurnoGuardiaQueTraba({ tipo: 'turno_guardia', fecha: '2027-03-10', hora_inicio: '08:00:00' }, null, AHORA));
+  });
+});
+
+describe('el tope de cuentas del Panel', () => {
+  const ALTA = { email: 'inventada@ejemplo.com', nombre: 'Nombre inventado', usuario: 'Juana.Inventada' };
+  const seDioDeAlta = () => llamadas.some((l) => l.clave === 'POST /rest/v1/rpc/dar_de_alta_la_cuenta');
+
+  it('con el tope alcanzado el alta se niega y la cuenta no se crea', async () => {
+    topeDeCuentasDelPanel = 2;
+    cuentasDelPanelActivas = 2;
+    const { estado, cuerpo } = await pedir('POST', '', ALTA);
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'tope_de_funcion_alcanzado');
+    assert.ok(!seDioDeAlta());
+  });
+
+  it('cuentan las activas del Panel de la Prestadora, con la credencial de quien pide', async () => {
+    topeDeCuentasDelPanel = 3;
+    cuentasDelPanelActivas = 2;
+    const { estado } = await pedir('POST', '', ALTA);
+    assert.equal(estado, 200);
+    assert.ok(seDioDeAlta());
+    const cuenta = llamadas.find((l) => l.clave === 'HEAD /rest/v1/usuarios');
+    assert.ok(cuenta, 'no se contaron las cuentas');
+    assert.equal(leerCredencial(cuenta.credencial ?? '')?.sub, QUIEN_LLAMA);
+    assert.equal(cuenta.url.searchParams.get('prestadora_id'), `eq.${PRESTADORA}`);
+    assert.equal(cuenta.url.searchParams.get('rol'), 'in.(admin_prestadora,coordinador)');
+    assert.equal(cuenta.url.searchParams.get('desactivada_en'), 'is.null');
+  });
+
+  it('sin límite (-1) el alta pasa sin contar', async () => {
+    cuentasDelPanelActivas = 500;
+    const { estado } = await pedir('POST', '', ALTA);
+    assert.equal(estado, 200);
+    assert.ok(seDioDeAlta());
+    assert.ok(!llamadas.some((l) => l.clave === 'HEAD /rest/v1/usuarios'));
+  });
+
+  it('un tope de cero niega el alta', async () => {
+    topeDeCuentasDelPanel = 0;
+    const { estado, cuerpo } = await pedir('POST', '', ALTA);
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'tope_de_funcion_alcanzado');
+    assert.ok(!seDioDeAlta());
+  });
+
+  it('con el tope alcanzado una cuenta del Panel no se reactiva', async () => {
+    topeDeCuentasDelPanel = 2;
+    cuentasDelPanelActivas = 2;
+    const { estado, cuerpo } = await pedir('POST', `/${CUENTA}/reactivar`);
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'tope_de_funcion_alcanzado');
+    assert.ok(!llamadas.some((l) => l.clave === 'POST /rest/v1/rpc/reactivar_la_cuenta'));
   });
 });

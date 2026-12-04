@@ -2,6 +2,8 @@ import { Router } from 'express';
 import multer from 'multer';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { clienteDelPedido } from '../db/connection.js';
 import {
   esFotoDeIdentidad,
@@ -58,10 +60,14 @@ function manejarErrorMulter(err, req, res, next) {
   next();
 }
 
+// La verificación de identidad es una función contratada: apagada, ni se suben fotos ni se ven.
+const conVerificacion = exigirFuncion(claveDeFuncion('asistentes.verificacion_de_identidad'));
+
 panelVerificacionIdentidadRouter.post(
   '/:asistenteId/foto',
   requiereRolPanel,
   exigirOrganizacionActiva,
+  conVerificacion,
   upload.single('archivo'),
   manejarErrorMulter,
   async (req, res) => {
@@ -98,6 +104,7 @@ panelVerificacionIdentidadRouter.get(
   '/:asistenteId/fotos',
   requiereRolPanel,
   exigirOrganizacionActiva,
+  conVerificacion,
   async (req, res) => {
     const db = clienteDelPedido(req);
     const asistente = await asistenteVisible(db, req.params.asistenteId);

@@ -15,12 +15,18 @@
 import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
 const USUARIO = '22222222-2222-2222-2222-222222222222';
 const LOTE = '33333333-3333-4333-8333-333333333333';
+
+// Esta base falsa contesta qué funciones tiene encendidas la Prestadora.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const IMPORTACION_CON_IA = claveDeFuncion('importacion.con_ia');
+let funcionesEncendidas = {};
 
 const respuestas = new Map();
 let llamadas = [];
@@ -95,6 +101,8 @@ beforeEach(() => {
   llamadas = [];
   habilitadas = new Set(['importar_datos_masivos']);
   respuestas.clear();
+  funcionesEncendidas = { [IMPORTACION_CON_IA]: true };
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => funcionesEncendidas);
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: 'coordinador', prestadora_id: PRESTADORA, desactivada_en: null }]);
   respuestas.set('POST /rest/v1/rpc/tiene_permiso_la_sesion', (cuerpo) => habilitadas.has(cuerpo?.p_accion));
@@ -153,5 +161,28 @@ describe('la lista de precios pide la facturación del Cliente', () => {
     const { estado, cuerpo } = await pedir('GET', `/revision/${LOTE}`);
     assert.equal(estado, 200, JSON.stringify(cuerpo));
     assert.equal(cuerpo.lote.tipo, 'asistente');
+  });
+});
+
+describe('leer con la IA es una función contratada', () => {
+  it('con la función apagada, analizar, proponer y confirmar contestan 403', async () => {
+    funcionesEncendidas = {};
+    for (const ruta of ['/analizar', '/propuesta-inicial', '/confirmar']) {
+      const { estado, cuerpo } = await pedir('POST', ruta, { tipo: 'asistente', texto: 'nombre' });
+      assert.equal(estado, 403, ruta);
+      assert.equal(cuerpo.motivo, 'funcion_no_contratada', ruta);
+    }
+  });
+
+  it('con la función encendida, el candado deja pasar al análisis', async () => {
+    const { estado, cuerpo } = await pedir('POST', '/analizar', {});
+    assert.notEqual(estado, 403, JSON.stringify(cuerpo));
+  });
+
+  it('la lista de precios no usa la IA: entra con la función apagada', async () => {
+    funcionesEncendidas = {};
+    habilitadas.add('ver_facturacion_cliente');
+    const { estado, cuerpo } = await pedir('POST', '/precios/confirmar', LISTA);
+    assert.equal(estado, 200, JSON.stringify(cuerpo));
   });
 });

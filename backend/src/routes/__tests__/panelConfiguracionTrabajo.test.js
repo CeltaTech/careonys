@@ -17,6 +17,7 @@
 import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 
@@ -25,6 +26,18 @@ const QUIEN_LLAMA = '22222222-2222-4222-8222-222222222222';
 const COORDINADOR = '33333333-3333-4333-8333-333333333333';
 
 let llamadas = [];
+
+// Las funciones contratadas de la Prestadora de prueba: las que configuran estas rutas.
+// Esta prueba contesta `funciones_habilitadas` desde su propia base, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+
+const FUNCIONES_ENCENDIDAS = {
+  [claveDeFuncion('directa.check_in')]: true,
+  [claveDeFuncion('directa.ubicacion')]: true,
+  [claveDeFuncion('directa.salida_con_el_paciente')]: true,
+  [claveDeFuncion('directa.ausente_sin_relevo')]: true,
+};
+let funciones = FUNCIONES_ENCENDIDAS;
 
 function leerCredencial(autorizacion) {
   try {
@@ -46,6 +59,11 @@ const baseFalsa = createServer((req, res) => {
     llamadas.push({ clave, url, cuerpo: crudo, credencial: req.headers.authorization });
     const unoSolo = (req.headers.accept || '').includes('vnd.pgrst.object+json');
     let filas = [];
+    if (clave === 'POST /rest/v1/rpc/funciones_habilitadas') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(funciones));
+      return;
+    }
     if (clave === 'GET /auth/v1/user') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ id: QUIEN_LLAMA, aud: 'authenticated' }));
@@ -87,6 +105,7 @@ after(() => {
 
 beforeEach(() => {
   llamadas = [];
+  funciones = FUNCIONES_ENCENDIDAS;
 });
 
 async function pedir(metodo, ruta, cuerpo) {
@@ -213,5 +232,38 @@ describe('la configuración de la Prestadora', () => {
     assert.ok(lista, 'no se pidió la lista de Coordinadores');
     conElTrabajoDeLaPrestadora(lista);
     assert.equal(lista.url.searchParams.get('prestadora_id'), `eq.${PRESTADORA}`);
+  });
+});
+
+describe('la configuración de una función que la Prestadora no contrató', () => {
+  const ubicacion = {
+    control_de_ubicacion_en_el_turno_guardia: true,
+    minutos_entre_controles_de_ubicacion: 5,
+    dias_para_aceptar_la_ubicacion: 30,
+    minutos_de_aplicacion_cerrada_tolerados: 10,
+  };
+
+  it('sin la ubicación del Asistente no hay nada que configurar', async () => {
+    funciones = {};
+    const { estado, cuerpo } = await pedir('PATCH', '/ubicacion-del-asistente', { ...ubicacion, minutos_maximos_de_salida_con_el_paciente: 120 });
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(llamadas.filter((l) => l.clave === 'PATCH /rest/v1/prestadoras').length, 0);
+  });
+
+  it('sin la Salida con el Paciente se guarda la ubicación y el casillero de la salida no se toca', async () => {
+    const { [claveDeFuncion('directa.salida_con_el_paciente')]: _salida, ...sinSalida } = FUNCIONES_ENCENDIDAS;
+    funciones = sinSalida;
+    const { estado } = await pedir('PATCH', '/ubicacion-del-asistente', ubicacion);
+    assert.equal(estado, 200);
+    const cambio = unaSola('PATCH /rest/v1/prestadoras');
+    assert.deepEqual(JSON.parse(cambio.cuerpo), ubicacion);
+  });
+
+  it('sin el check-in no hay ausencia automática que configurar', async () => {
+    funciones = {};
+    const { estado, cuerpo } = await pedir('GET', '/ausencia-automatica');
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
   });
 });

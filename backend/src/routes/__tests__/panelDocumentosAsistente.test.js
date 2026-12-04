@@ -18,6 +18,7 @@
 import { strict as assert } from 'node:assert';
 import { after, afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { createServer } from 'node:http';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { olvidarPedidos } from '../../middleware/topeDePedidos.js';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
@@ -115,9 +116,18 @@ function unDocumento(cambios = {}) {
   };
 }
 
+// Las funciones contratadas de la Prestadora de prueba: todas las que tocan estas rutas.
+// Esta prueba contesta `funciones_habilitadas` desde su propia base, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+
+const FUNCIONES_ENCENDIDAS = {
+  [claveDeFuncion('asistentes.documentos')]: true,
+};
+
 beforeEach(() => {
   llamadas = [];
   respuestas.clear();
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({ ...FUNCIONES_ENCENDIDAS }));
   olvidarPedidos();
   rolDelUsuario = 'admin_prestadora';
 
@@ -314,5 +324,15 @@ describe('el vencimiento que ve la administración es el del día de la Prestado
     const { estado, cuerpo } = await llamar(`/asistente/${ASISTENTE}`);
     assert.equal(estado, 500);
     assert.equal(cuerpo.error, 'falla_del_sistema');
+  });
+});
+
+describe('sin la función de documentos contratada', () => {
+  it('la administración no revisa ningún documento', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({}));
+    const { estado, cuerpo } = await enviar(`/${DOCUMENTO}/aprobar`);
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(escriturasA('documentos_asistente', 'PATCH').length, 0);
   });
 });

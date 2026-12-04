@@ -18,6 +18,7 @@ import { strict as assert } from 'node:assert';
 import { after, afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 
 const PRESTADORA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -52,6 +53,9 @@ const baseFalsa = createServer((req, res) => {
     res.end(JSON.stringify(unoSolo && Array.isArray(valor) ? valor[0] ?? null : valor));
   });
 });
+
+// La base de mentira contesta qué funciones tiene encendidas la Prestadora.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
 
 await new Promise((listo) => baseFalsa.listen(0, '127.0.0.1', listo));
 process.env.SUPABASE_URL = `http://127.0.0.1:${baseFalsa.address().port}`;
@@ -111,6 +115,8 @@ beforeEach(() => {
   respuestas.set('GET /rest/v1/certificados', [
     { activo: true, fecha_vencimiento: '2027-01-01' },
   ]);
+  // Lo que la Prestadora tiene contratado: la prestación directa, encendida.
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', { [claveDeFuncion('directa.habilitado')]: true });
 });
 
 describe('el Asistente que ve el Cliente', () => {
@@ -255,5 +261,36 @@ describe('el día de hoy que ve el Cliente es el de la Prestadora, no el del rel
     assert.equal(estado, 500);
     assert.equal(cuerpo.error, 'falla_del_sistema');
     assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/turnos_guardia'), false);
+  });
+});
+
+describe('sin la prestación directa contratada', () => {
+  it('el Asistente del Paciente contesta 403 con el motivo de función no contratada, sin buscar turnos', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', {});
+    respuestas.set('GET /rest/v1/turnos_guardia', [{ id: 'g-1', estado: 'activa', asistente_id: ASISTENTE }]);
+    const { estado, cuerpo } = await pedir(`/pacientes/${PACIENTE}/asistente`);
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/turnos_guardia'), false);
+  });
+
+  it('la pantalla del Paciente se abre igual, sin turnos de guardia', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', {});
+    respuestas.set('GET /rest/v1/turnos_guardia', [{ id: 'g-1', estado: 'activa', asistente_id: ASISTENTE }]);
+    const { estado, cuerpo } = await pedir(`/pacientes/${PACIENTE}`);
+    assert.equal(estado, 200);
+    assert.equal(cuerpo.turnoGuardiaActivo, null);
+    assert.equal(cuerpo.turnoGuardiaProximo, null);
+    assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/turnos_guardia'), false);
+  });
+
+  it('con la directa y sin la llegada estimada, la próxima guardia viaja sin la hora estimada', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', { [claveDeFuncion('directa.habilitado')]: true });
+    respuestas.set('GET /rest/v1/turnos_guardia', ({ url }) =>
+      (url.includes('estado=eq.activa') ? [] : [{ id: 'g-2', estado: 'programada', asistente_id: ASISTENTE, salida_checkin_at: '2026-03-02T10:00:00Z' }]));
+    const { estado, cuerpo } = await pedir(`/pacientes/${PACIENTE}`);
+    assert.equal(estado, 200);
+    assert.equal(cuerpo.turnoGuardiaProximo.id, 'g-2');
+    assert.equal('llegada_estimada_at' in cuerpo.turnoGuardiaProximo, false);
   });
 });

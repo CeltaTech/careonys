@@ -25,6 +25,9 @@ import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
+// Los turnos de guardia son de la prestación directa: esta base de mentira la contesta encendida.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 
 const PRESTADORA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -147,6 +150,7 @@ beforeEach(() => {
   descansosEnLaBase = [];
 
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({ [claveDeFuncion('directa.habilitado')]: true }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: 'coordinador', prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/turnos_guardia', ({ url, credencial }) =>
     filasQuePasanLosFiltros(url, visiblesPara(credencial, turnosGuardiaEnLaBase))
@@ -180,7 +184,9 @@ describe('anotar un descanso desde el Panel', () => {
   // anotarlo después tampoco puede convertirse en un descuento ni en una falta.
   it('no toca la guardia: ni la cierra, ni le descuenta nada, ni marca una ausencia', async () => {
     await pedir('POST', `/${TURNO_GUARDIA}/descansos`, ANOCHE);
-    const escrituras = llamadas.filter((l) => l.clave.startsWith('PATCH') || l.clave.startsWith('POST /rest/v1/'));
+    const escrituras = llamadas.filter((l) => l.clave.startsWith('PATCH') || l.clave.startsWith('POST /rest/v1/'))
+      // Preguntar qué funciones tiene contratadas la Prestadora es una lectura, no una escritura.
+      .filter((l) => l.clave !== 'POST /rest/v1/rpc/funciones_habilitadas');
     for (const escritura of escrituras) {
       assert.ok(
         escritura.clave.endsWith('/descansos_turno_guardia'),

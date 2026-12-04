@@ -21,6 +21,7 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { olvidarPedidos } from '../../middleware/topeDePedidos.js';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 
 const PRESTADORA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USUARIO = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'; // la cuenta: usuarios.id === auth.uid()
@@ -82,6 +83,18 @@ function consultasA(tabla, metodo = 'GET') {
   return llamadas.filter((l) => l.clave === `${metodo} /rest/v1/${tabla}`).map((l) => l.url);
 }
 
+// Lo que CeltaTech le dejó encendido a la Prestadora de la prueba: todas las funciones de la
+// aplicación del Asistente. La prueba que apaga una pisa esta respuesta. La contesta la base falsa
+// de este archivo, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE = [
+  'directa.habilitado', 'directa.check_in', 'directa.ubicacion', 'directa.mapa', 'directa.llegada_estimada',
+  'directa.relevo_automatico', 'directa.ausencias', 'directa.salida_con_el_paciente', 'directa.reporte_por_voz',
+  'directa.reporte_con_foto', 'directa.signos_vitales', 'directa.alertas_de_la_ia', 'contenidos.habilitado',
+  'calificaciones.habilitado',
+];
+const funcionesEncendidas = () => Object.fromEntries(FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE.map((f) => [claveDeFuncion(f), true]));
+
 beforeEach(() => {
   respuestas.clear();
   llamadas = [];
@@ -91,6 +104,7 @@ beforeEach(() => {
   delete process.env.TOPE_PEDIDOS_POR_MINUTO;
 
   respuestas.set('GET /auth/v1/user', { id: USUARIO, aud: 'authenticated' });
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', funcionesEncendidas);
   respuestas.set('GET /rest/v1/usuarios', [{ rol: 'asistente', prestadora_id: PRESTADORA }]);
   // El Legajo con el que entra la sesión: lo busca el middleware por la cuenta y la Prestadora.
   respuestas.set('GET /rest/v1/asistentes', [{ id: LEGAJO, prestadora_id: PRESTADORA }]);
@@ -165,5 +179,17 @@ describe('la decisión de consentimiento que ya tomó', () => {
     assert.ok(lectura, 'no se leyó la decisión');
     assert.equal(lectura.credencial, credencial, 'la lectura del consentimiento no fue con la credencial de quien pide');
     assert.ok(lectura.url.includes(`asistente_id=eq.${LEGAJO}`), lectura.url);
+  });
+});
+
+describe('sin las calificaciones encendidas', () => {
+  it('el Asistente no ve sus calificaciones', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({
+      ...funcionesEncendidas(), [claveDeFuncion('calificaciones.habilitado')]: false,
+    }));
+    const respuesta = await fetch(`${DIRECCION}/calificaciones`, { headers: { Authorization: sesionDePrueba(USUARIO) } });
+    assert.equal(respuesta.status, 403);
+    assert.equal((await respuesta.json()).motivo, 'funcion_no_contratada');
+    assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/calificaciones_asistente'), false);
   });
 });

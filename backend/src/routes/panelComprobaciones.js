@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { topeDePedidos } from '../middleware/topeDePedidos.js';
 import { responderError } from '../utils/errorConMotivo.js';
 import { clienteDelPedido } from '../db/connection.js';
@@ -30,8 +32,11 @@ export const panelComprobacionesRouter = Router();
  * se registra con el trabajo de la Prestadora, a nombre de quien autorizó.
  */
 
+// Las dos rutas son del check-in: los pedidos de ingreso que el Panel autoriza.
+const soloConCheckIn = exigirFuncion(claveDeFuncion('directa.check_in'));
+
 /** Los pedidos de autorización que están esperando a quien coordina. */
-panelComprobacionesRouter.get('/pedidos', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+panelComprobacionesRouter.get('/pedidos', requiereRolPanel, exigirOrganizacionActiva, soloConCheckIn, async (req, res) => {
   try {
     res.json(await pedidosEsperandoAutorizacion(req.usuarioPanel.prestadoraId, clienteDelPedido(req)));
   } catch (e) {
@@ -45,7 +50,7 @@ panelComprobacionesRouter.get('/pedidos', requiereRolPanel, exigirOrganizacionAc
  *
  * LLEVA TOPE DE PEDIDOS POR MINUTO, como toda ruta que cambia el estado de un turno de guardia desde
  * afuera del domicilio. */
-panelComprobacionesRouter.post('/:id/autorizar', requiereRolPanel, exigirOrganizacionActiva, topeDePedidos({ nombre: 'comprobacion_autorizar_ingreso' }), async (req, res) => {
+panelComprobacionesRouter.post('/:id/autorizar', requiereRolPanel, exigirOrganizacionActiva, soloConCheckIn, topeDePedidos({ nombre: 'comprobacion_autorizar_ingreso' }), async (req, res) => {
   try {
     res.json(
       await autorizarIngreso({

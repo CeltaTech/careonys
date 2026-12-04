@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { exigirAdminDePrestadora } from '../middleware/exigirAdministracion.js';
 import { clienteDelPedido, enLaPrestadora, TRABAJO_DE_LA_IMPORTACION } from '../db/connection.js';
 import { requierePermiso, tienePermiso } from '../utils/permisos.js';
@@ -100,12 +102,17 @@ async function leerLote(db, prestadoraId, importacionId, columnas = '*') {
   return data;
 }
 
+// Leer una planilla o un documento con la IA es una función contratada. La lista de precios no usa
+// la IA y la revisión de un lote ya importado tampoco: esas rutas quedan abiertas.
+const conIA = exigirFuncion(claveDeFuncion('importacion.con_ia'));
+
 // Lee el archivo, lo analiza y propone qué columna es cuál en cada hoja. No crea nada todavía.
 // Llega un archivo de cualquier formato, o el texto pegado en el campo `texto`.
 panelImportacionRouter.post(
   '/analizar',
   requiereRolPanel,
   requierePermiso('importar_datos_masivos'),
+  conIA,
   upload.single('archivo'),
   manejarErrorMulter,
   async (req, res) => {
@@ -130,6 +137,7 @@ panelImportacionRouter.post(
   '/propuesta-inicial',
   requiereRolPanel,
   requierePermiso('importar_datos_masivos'),
+  conIA,
   upload.single('archivo'),
   manejarErrorMulter,
   async (req, res) => {
@@ -206,6 +214,7 @@ panelImportacionRouter.post(
   '/confirmar',
   requiereRolPanel,
   requierePermiso('importar_datos_masivos'),
+  conIA,
   upload.single('archivo'),
   manejarErrorMulter,
   // Nadie entra por planilla mientras la Prestadora no completó su configuración inicial: es el

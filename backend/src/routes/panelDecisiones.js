@@ -15,6 +15,8 @@ import { Router } from 'express';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { clienteDelPedido, enLaPrestadora } from '../db/connection.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { exigirAdministracion } from '../middleware/exigirAdministracion.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { avisarElVeto } from '../utils/avisoVetoDeDecision.js';
@@ -23,6 +25,8 @@ export const panelDecisionesRouter = Router();
 
 panelDecisionesRouter.use(requiereRolPanel);
 panelDecisionesRouter.use(exigirOrganizacionActiva);
+// Las decisiones son de la prestación directa: sin ella contratada, ninguna ruta abre.
+panelDecisionesRouter.use(exigirFuncion(claveDeFuncion('directa.habilitado')));
 
 const soloAdministracion = exigirAdministracion('sin_permiso');
 

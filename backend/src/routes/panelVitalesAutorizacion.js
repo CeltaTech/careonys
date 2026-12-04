@@ -7,6 +7,8 @@ import { extensionDeArchivo } from '../utils/archivosSubidos.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { anotarConsultaAHce, origenDelPedido } from '../utils/registroDeConsultas.js';
 import { normalizarIdioma } from '../i18n/idiomas.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 
 // La autorización del Cliente para que un Asistente le tome los signos vitales al Paciente, vista
 // desde la Ficha del Cliente.
@@ -61,6 +63,12 @@ function manejarErrorMulter(err, req, res, next) {
 
 const soloPanel = [requiereRolPanel, exigirOrganizacionActiva];
 
+// Tomarle los signos vitales al Paciente es una función que CeltaTech enciende o no en cada
+// Prestadora, y la autorización existe sólo para ella. Sin la función no se pide, no se firma ni se
+// revisa. Lo que queda abierto es ver un documento ya firmado: es constancia de la Prestadora, y lo
+// que ya guardó no se le esconde.
+const conSignosVitales = [...soloPanel, exigirFuncion(claveDeFuncion('directa.signos_vitales'))];
+
 async function pacienteVisible(db, pacienteId) {
   const { data, error } = await db.from('pacientes').select('id, prestadora_id').eq('id', pacienteId).maybeSingle();
   if (error) throw error;
@@ -70,7 +78,7 @@ async function pacienteVisible(db, pacienteId) {
 
 // La que rige o la que espera revisión. Puede haber una de cada a la vez sólo si el Cliente subió un
 // documento después de que otra quedara aceptada, cosa que la base no deja: se muestra la aceptada.
-panelVitalesAutorizacionRouter.get('/:pacienteId', ...soloPanel, async (req, res) => {
+panelVitalesAutorizacionRouter.get('/:pacienteId', ...conSignosVitales, async (req, res) => {
   const db = clienteDelPedido(req);
   try {
     await pacienteVisible(db, req.params.pacienteId);
@@ -89,7 +97,7 @@ panelVitalesAutorizacionRouter.get('/:pacienteId', ...soloPanel, async (req, res
 });
 
 // El documento para imprimir y firmar, en el idioma de quien lo imprime.
-panelVitalesAutorizacionRouter.get('/:pacienteId/para-firmar', ...soloPanel, async (req, res) => {
+panelVitalesAutorizacionRouter.get('/:pacienteId/para-firmar', ...conSignosVitales, async (req, res) => {
   const db = clienteDelPedido(req);
   try {
     const paciente = await pacienteVisible(db, req.params.pacienteId);
@@ -116,7 +124,7 @@ panelVitalesAutorizacionRouter.get('/:pacienteId/para-firmar', ...soloPanel, asy
 // el archivo no quedó en ninguna autorización y se borra.
 panelVitalesAutorizacionRouter.post(
   '/:pacienteId/documento',
-  ...soloPanel,
+  ...conSignosVitales,
   upload.single('archivo'),
   manejarErrorMulter,
   async (req, res) => {
@@ -198,8 +206,8 @@ async function revisar(req, res, estado, motivo) {
   }
 }
 
-panelVitalesAutorizacionRouter.post('/autorizacion/:id/aceptar', ...soloPanel, (req, res) => revisar(req, res, 'aceptada'));
+panelVitalesAutorizacionRouter.post('/autorizacion/:id/aceptar', ...conSignosVitales, (req, res) => revisar(req, res, 'aceptada'));
 
-panelVitalesAutorizacionRouter.post('/autorizacion/:id/rechazar', ...soloPanel, (req, res) =>
+panelVitalesAutorizacionRouter.post('/autorizacion/:id/rechazar', ...conSignosVitales, (req, res) =>
   revisar(req, res, 'rechazada', typeof req.body?.motivo === 'string' ? req.body.motivo : null)
 );

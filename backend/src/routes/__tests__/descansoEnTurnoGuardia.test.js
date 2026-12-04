@@ -26,6 +26,7 @@ import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 
 const PRESTADORA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OTRA_PRESTADORA = '99999999-9999-4999-8999-999999999999';
@@ -158,6 +159,20 @@ function cierres() {
   return llamadas.filter((l) => l.clave === 'PATCH /rest/v1/descansos_turno_guardia').map((l) => l.cuerpo);
 }
 
+// Lo que CeltaTech le dejó encendido a la Prestadora de la prueba: todas las funciones de la
+// aplicación del Asistente. La prueba que apaga una pisa esta respuesta. La contesta la base falsa
+// de este archivo, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE = [
+  'directa.habilitado', 'directa.check_in', 'directa.ubicacion', 'directa.mapa', 'directa.llegada_estimada',
+  'directa.relevo_automatico', 'directa.ausencias', 'directa.salida_con_el_paciente', 'directa.reporte_por_voz',
+  'directa.reporte_con_foto', 'directa.signos_vitales', 'directa.alertas_de_la_ia', 'contenidos.habilitado',
+  'calificaciones.habilitado',
+];
+const funcionesEncendidas = () => Object.fromEntries(FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE.map((f) => [claveDeFuncion(f), true]));
+// Leer lo encendido es una consulta, aunque viaje como POST: no cuenta como escritura.
+const esLaLecturaDeFunciones = (l) => l.clave === 'POST /rest/v1/rpc/funciones_habilitadas';
+
 beforeEach(() => {
   llamadas = [];
   respuestas.clear();
@@ -169,6 +184,7 @@ beforeEach(() => {
   descansosEnLaBase = [];
 
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', funcionesEncendidas);
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: 'asistente', prestadora_id: PRESTADORA }]);
   // El Legajo con el que entra la sesión: lo busca el middleware por la cuenta y la Prestadora.
   respuestas.set('GET /rest/v1/asistentes', () => [{ id: LEGAJO, prestadora_id: PRESTADORA }]);
@@ -205,7 +221,7 @@ describe('empezar un descanso adentro de la guardia', () => {
   // cambiarle el estado, descontarle horas—, esta prueba deja de pasar.
   it('no toca la guardia: ni la cierra, ni le descuenta nada, ni marca una ausencia', async () => {
     await empezar(TURNO_GUARDIA);
-    const escrituras = llamadas.filter((l) => l.clave.startsWith('PATCH') || l.clave.startsWith('POST /rest/v1/'));
+    const escrituras = llamadas.filter((l) => (l.clave.startsWith('PATCH') || l.clave.startsWith('POST /rest/v1/')) && !esLaLecturaDeFunciones(l));
     for (const escritura of escrituras) {
       assert.ok(
         escritura.clave.endsWith('/descansos_turno_guardia'),
@@ -280,7 +296,7 @@ describe('terminar el descanso', () => {
       { id: DESCANSO, turno_guardia_id: TURNO_GUARDIA, inicio_at: '2026-09-13T03:00:00.000Z', fin_at: null },
     ];
     await terminar(TURNO_GUARDIA);
-    const escrituras = llamadas.filter((l) => l.clave.startsWith('PATCH') || l.clave.startsWith('POST /rest/v1/'));
+    const escrituras = llamadas.filter((l) => (l.clave.startsWith('PATCH') || l.clave.startsWith('POST /rest/v1/')) && !esLaLecturaDeFunciones(l));
     for (const escritura of escrituras) {
       assert.ok(
         escritura.clave.endsWith('/descansos_turno_guardia'),
@@ -403,5 +419,21 @@ describe('un reenvío de la cola no duplica el descanso', () => {
     const { estado } = await empezar(TURNO_GUARDIA);
     assert.equal(estado, 200);
     assert.equal(descansosAnotados()[0].cliente_uuid, null);
+  });
+});
+
+describe('sin la prestación directa encendida', () => {
+  const apagar = (...funciones) => respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({
+    ...funcionesEncendidas(),
+    ...Object.fromEntries(funciones.map((f) => [claveDeFuncion(f), false])),
+  }));
+
+  it('el descanso no empieza ni termina', async () => {
+    apagar('directa.habilitado');
+    for (const { estado, cuerpo } of [await empezar(TURNO_GUARDIA, {}), await terminar(TURNO_GUARDIA, {})]) {
+      assert.equal(estado, 403);
+      assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    }
+    assert.equal(llamadas.filter((l) => !l.clave.startsWith('GET ') && !esLaLecturaDeFunciones(l)).length, 0);
   });
 });

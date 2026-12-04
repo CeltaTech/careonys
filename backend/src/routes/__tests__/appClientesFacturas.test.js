@@ -26,6 +26,7 @@ import { strict as assert } from 'node:assert';
 import { beforeEach, describe, it, after } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 
 const PRESTADORA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -62,6 +63,9 @@ const baseFalsa = createServer((req, res) => {
     res.end(JSON.stringify(unoSolo && Array.isArray(valor) ? valor[0] ?? null : valor));
   });
 });
+
+// La base de mentira contesta qué funciones tiene encendidas la Prestadora.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
 
 await new Promise((listo) => baseFalsa.listen(0, '127.0.0.1', listo));
 process.env.SUPABASE_URL = `http://127.0.0.1:${baseFalsa.address().port}`;
@@ -123,6 +127,12 @@ function sesionDelCliente({
   );
   // Cuáles facturas tienen el comprobante guardado. Ninguna, que es como nacen.
   respuestas.set('GET /rest/v1/facturas_cliente', []);
+  // Lo que la Prestadora tiene contratado: las facturas para la familia, encendidas.
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', {
+    [claveDeFuncion('directa.habilitado')]: true,
+    [claveDeFuncion('directa.facturacion')]: true,
+    [claveDeFuncion('directa.facturas_para_la_familia')]: true,
+  });
 }
 
 const SALDO = {
@@ -403,5 +413,20 @@ describe('quién entra', () => {
     respuestas.set('GET /rest/v1/saldos_cliente', [SALDO]);
     const { estado } = await pedir('/facturas');
     assert.equal(estado, 200);
+  });
+});
+
+describe('sin las facturas para la familia contratadas', () => {
+  it('las tres direcciones contestan 403 con el motivo de función no contratada, sin leer ninguna factura', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', { [claveDeFuncion('directa.habilitado')]: true });
+    respuestas.set('GET /rest/v1/saldos_cliente', [SALDO]);
+    for (const ruta of ['/facturas', `/facturas/${FACTURA}`, `/facturas/${FACTURA}/comprobante`]) {
+      llamadas = [];
+      const { estado, cuerpo } = await pedir(ruta);
+      assert.equal(estado, 403, ruta);
+      assert.equal(cuerpo.motivo, 'funcion_no_contratada', ruta);
+      assert.equal(consultasA('saldos_cliente').length, 0, ruta);
+      assert.equal(consultasA('facturas_cliente').length, 0, ruta);
+    }
   });
 });

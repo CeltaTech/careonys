@@ -49,6 +49,8 @@ import { routerDeLlavesConSesion } from './routes/llaveDelDispositivo.js';
 import { requiereRolAsistente } from './middleware/requiereRolAsistente.js';
 import { requiereRolCliente } from './middleware/requiereRolCliente.js';
 import { paraCadaPrestadora } from './db/connection.js';
+import { claveDeFuncion } from './config/codigoEnCeltaTech.js';
+import { correrSiLaFuncionEstaEncendida } from './utils/trabajoConFuncion.js';
 import { revisarVencimientos } from './utils/vencimientos.js';
 import { revisarAusenciasAutomaticas } from './utils/ausenciaAutomatica.js';
 import { revisarNotificacionesCoordinador, revisarEmergenciasSinTomar } from './utils/revisarNotificacionesCoordinador.js';
@@ -262,6 +264,9 @@ app.use('/api/panel/conservacion', panelConservacionRouter);
 //
 // La tarea que necesita saber en qué Prestadora está la pide con `conLaPrestadora`, y la recibe
 // como único argumento. Las demás no reciben nada.
+//
+// La tarea que es de una función contratada la nombra con `funcion`: en cada Prestadora que no la
+// tiene encendida, no corre (utils/trabajoConFuncion.js). Sin `funcion`, corre en todas.
 // Las frases de los mensajes viven en la base y se editan desde afuera. Se traen una vez, al
 // arrancar, y quedan en memoria: un mensaje se arma mientras se está mandando un correo y ahí no
 // hay lugar para esperar una consulta. Ninguna tarea da su primera vuelta antes de que la carga
@@ -275,7 +280,10 @@ const mensajesListos = cargarMensajesDelSistema()
   })
   .catch((err) => console.error('No se pudieron cargar los mensajes del sistema:', err));
 
-function programar(tarea, cadaMs, { conLaPrestadora = false } = {}) {
+function programar(tarea, cadaMs, { conLaPrestadora = false, funcion } = {}) {
+  if (funcion !== undefined && (typeof funcion !== 'string' || !funcion)) {
+    throw new Error(`${tarea.name}: la función de la tarea tiene que ser una clave armada con claveDeFuncion`);
+  }
   // Desde cuándo corre la vuelta en curso. La que se saltea lo dice: una vuelta trabada deja callada
   // la tarea entera, y sin ese renglón no queda rastro de que no corrió.
   let corriendoDesde = null;
@@ -285,7 +293,11 @@ function programar(tarea, cadaMs, { conLaPrestadora = false } = {}) {
       return;
     }
     corriendoDesde = new Date();
-    paraCadaPrestadora(tarea.name, (prestadoraId) => (conLaPrestadora ? tarea(prestadoraId) : tarea()))
+    paraCadaPrestadora(tarea.name, (prestadoraId, conexion) => correrSiLaFuncionEstaEncendida({
+      funcion,
+      conexion,
+      correr: () => (conLaPrestadora ? tarea(prestadoraId) : tarea()),
+    }))
       .catch((err) => console.error(`${tarea.name}:`, err?.message ?? err))
       .finally(() => { corriendoDesde = null; });
   };
@@ -294,82 +306,82 @@ function programar(tarea, cadaMs, { conLaPrestadora = false } = {}) {
 }
 
 const UN_DIA_MS = 24 * 60 * 60 * 1000;
-programar(revisarVencimientos, UN_DIA_MS, { conLaPrestadora: true });
+programar(revisarVencimientos, UN_DIA_MS, { conLaPrestadora: true, funcion: claveDeFuncion('asistentes.vencimientos') });
 // Las historias clínicas con el plazo de conservación cumplido: un aviso a la administración.
 programar(avisarLasHistoriasClinicasVencidas, UN_DIA_MS, { conLaPrestadora: true });
 
 // Margen de tolerancia se mide en minutos (no en días como los vencimientos), por eso
 // corre cada 5 minutos en vez de una vez por día.
 const CINCO_MINUTOS_MS = 5 * 60 * 1000;
-programar(revisarAusenciasAutomaticas, CINCO_MINUTOS_MS, { conLaPrestadora: true });
+programar(revisarAusenciasAutomaticas, CINCO_MINUTOS_MS, { conLaPrestadora: true, funcion: claveDeFuncion('directa.check_in') });
 
 // Insistencia de Coordinador (punto 5, docs/PRD_06_WhatsApp_IA.md) — corre con la misma
 // cadencia que revisarAusenciasAutomaticas porque también se mide en minutos, no en días.
-programar(revisarNotificacionesCoordinador, CINCO_MINUTOS_MS);
+programar(revisarNotificacionesCoordinador, CINCO_MINUTOS_MS, { funcion: claveDeFuncion('directa.habilitado') });
 
 // Las emergencias, cada minuto: es el mínimo con que una Prestadora puede pedir que se repitan, y
 // una emergencia avisada tarde puede costar una vida.
 const UN_MINUTO_MS = 60 * 1000;
 programar(revisarEmergenciasSinTomar, UN_MINUTO_MS);
 // La convocatoria automática de relevos: pregunta al próximo de la lista cuando vence el plazo.
-programar(revisarConvocatoriasDeRelevo, UN_MINUTO_MS, { conLaPrestadora: true });
+programar(revisarConvocatoriasDeRelevo, UN_MINUTO_MS, { conLaPrestadora: true, funcion: claveDeFuncion('directa.relevo_automatico') });
 // La presencia del Asistente durante el turno de guardia: la aplicación cerrada, el teléfono fuera
 // del domicilio sin aviso y la Salida con el Paciente excedida (`utils/presenciaDelTurnoGuardia.js`).
-programar(revisarLaPresencia, UN_MINUTO_MS, { conLaPrestadora: true });
+programar(revisarLaPresencia, UN_MINUTO_MS, { conLaPrestadora: true, funcion: claveDeFuncion('directa.ubicacion') });
 
 // El pasaje diario de los turnos de guardia: genera los turnos de guardia de los recurrentes hasta
 // el horizonte y después rehace la cuenta de turnos sin cubrir y avisa, en ese orden. Recibe la
 // Prestadora: trabaja sólo en ésa, una vez por Prestadora por día.
-programar(pasajeDiarioDeTurnosGuardia, UN_DIA_MS, { conLaPrestadora: true });
+programar(pasajeDiarioDeTurnosGuardia, UN_DIA_MS, { conLaPrestadora: true, funcion: claveDeFuncion('directa.habilitado') });
 
 // Push a Asistentes (nuevo turno de guardia asignado, mensajes del coordinador, recordatorios) —
 // docs/PRD_04_05_App_Servicio.md:115. Misma cadencia que revisarAusenciasAutomaticas.
-programar(revisarRecordatoriosPush, CINCO_MINUTOS_MS, { conLaPrestadora: true });
+programar(revisarRecordatoriosPush, CINCO_MINUTOS_MS, { conLaPrestadora: true, funcion: claveDeFuncion('directa.habilitado') });
 
 // IA Nivel 2 (Alertas por patrones) — job nocturno, docs/AI_PROMPTS.md:43. Misma cadencia
 // que revisarVencimientos (se mide en días, no minutos); el disparo inmediato por palabra
 // clave crítica corre aparte, en el momento de confirmar el reporte (appAsistentes.js).
-programar(revisarAlertasIA, UN_DIA_MS);
+programar(revisarAlertasIA, UN_DIA_MS, { funcion: claveDeFuncion('directa.alertas_de_la_ia') });
 
 // Aviso automático del cierre del servicio al Asistente (Fase 6) — el plazo se mide en horas,
 // misma cadencia que revisarAusenciasAutomaticas.
-programar(revisarAvisosAutomaticosDelCierreDelServicio, CINCO_MINUTOS_MS);
+programar(revisarAvisosAutomaticosDelCierreDelServicio, CINCO_MINUTOS_MS, { funcion: claveDeFuncion('directa.habilitado') });
 
 // Mensaje al Coordinador de guardias próximas que siguen sin cubrir (pendiente #106,
 // docs/PLAN_HASTA_PRODUCCION.md). Con cuánta anticipación avisar y cada cuánto repetirlo los define
 // cada Prestadora en configuracion_aviso_turno_guardia_sin_cubrir; acá solo se fija cada cuánto se
 // mira, y se mira seguido porque la anticipación configurada puede ser de pocas horas.
-programar(revisarTurnosGuardiaSinCubrir, CINCO_MINUTOS_MS);
+programar(revisarTurnosGuardiaSinCubrir, CINCO_MINUTOS_MS, { funcion: claveDeFuncion('directa.habilitado') });
 
 // Mensaje a la Coordinadora cuando falta un Asistente, y distinto según cómo llegó la falta: con
 // margen para conseguir reemplazo, o con el turno empezando enseguida. El de arriba no lo ve,
 // porque mira los turnos sin nadie asignado y el de una Asistente de licencia la sigue teniendo
 // asignada. Se mira seguido porque la clase se recalcula: la que ayer tenía tres días de margen
 // hoy puede ser urgente.
-programar(revisarAusenciasAvisadas, CINCO_MINUTOS_MS);
+programar(revisarAusenciasAvisadas, CINCO_MINUTOS_MS, { funcion: claveDeFuncion('directa.ausencias') });
 
 // La cobertura de un turno fijo sigue a la ausencia: si se corre la fecha prevista o se anota la
 // vuelta, cubre lo que entró y le devuelve al titular lo que salió. Si pasó la fecha y nadie dijo
 // nada, la va estirando de a poco mientras tanto.
-programar(extenderCoberturasDeAusencia, CINCO_MINUTOS_MS, { conLaPrestadora: true });
+programar(extenderCoberturasDeAusencia, CINCO_MINUTOS_MS, { conLaPrestadora: true, funcion: claveDeFuncion('directa.ausencias') });
 
 // El turno que llega sin nadie abre un incidente que queda abierto hasta que una persona diga cómo
 // terminó. El mensaje de arriba mira los mismos turnos, pero avisa y se termina; éste deja constancia
 // y le insiste a quien coordina a ese Paciente. Se mira seguido porque la insistencia se cuenta en
 // horas y el turno que se acerca cambia de estado solo.
-programar(revisarIncidentesTurnoGuardiaSinCubrir, CINCO_MINUTOS_MS);
+programar(revisarIncidentesTurnoGuardiaSinCubrir, CINCO_MINUTOS_MS, { funcion: claveDeFuncion('directa.habilitado') });
 
 // Alertas de llegada demorada que nadie avisó (pendiente #101, docs/PLAN_HASTA_PRODUCCION.md). Sólo detecta
 // y anota; de avisarle al Coordinador se ocupa revisarNotificacionesCoordinador, que ya insiste
 // sobre esa misma tabla. Corre seguido porque lo que mira son minutos: cuanto antes se anote,
 // más tiempo queda para cubrir el turno de guardia.
-programar(revisarLlegadasDemoradas, CINCO_MINUTOS_MS);
+programar(revisarLlegadasDemoradas, CINCO_MINUTOS_MS, { funcion: claveDeFuncion('directa.habilitado') });
 
 // La Asistente que se queda adentro porque el relevo no llegó. Sólo anota desde cuándo está de
 // más y hasta cuándo: no avisa nada —de que falta el relevo ya se enteró quien coordina— y no
 // decide nada. Corre seguido porque lo que mira son minutos, y porque su pantalla necesita saber
 // que quedó de más apenas pasa la hora.
-programar(revisarExtensionesDeTurnoGuardia, CINCO_MINUTOS_MS, { conLaPrestadora: true });
+programar(revisarExtensionesDeTurnoGuardia, CINCO_MINUTOS_MS, { conLaPrestadora: true, funcion: claveDeFuncion('directa.habilitado') });
 
 // El recordatorio del enlace de activación que sigue sin usarse. La espera se cuenta en días, pero
 // se mira cada hora para que el recordatorio no llegue casi un día tarde.
@@ -381,7 +393,7 @@ programar(avisarLosCambiosDeEmail, CINCO_MINUTOS_MS, { conLaPrestadora: true });
 
 // El aviso a la Prestadora por cada Asistente que dejó vencer el plazo para aceptar el registro de
 // su ubicación durante el turno. El plazo se cuenta en días; se mira cada hora, como el de arriba.
-programar(avisarLosPlazosDeUbicacionVencidos, UNA_HORA_MS, { conLaPrestadora: true });
+programar(avisarLosPlazosDeUbicacionVencidos, UNA_HORA_MS, { conLaPrestadora: true, funcion: claveDeFuncion('directa.ubicacion') });
 
 // El borrado del registro de accesos a la información de salud que ya cumplió el plazo de su país.
 // Se borra de a un año entero, así que alcanza con mirar una vez por día.
@@ -398,7 +410,7 @@ programar(avisarElBorradoDelRegistroDeAccesos, UN_DIA_MS, { conLaPrestadora: tru
 
 // El ajuste periódico de los precios de cada Servicio por el índice que rige: lo aplica, o deja la
 // propuesta para que la revise la administración, según lo que eligió cada Prestadora.
-programar(ajustarLosPreciosPorIndice, UN_DIA_MS, { conLaPrestadora: true });
+programar(ajustarLosPreciosPorIndice, UN_DIA_MS, { conLaPrestadora: true, funcion: claveDeFuncion('directa.facturacion') });
 
 // El mismo ajuste para el valor del Legajo de cada Asistente, con el índice que eligió la
 // Prestadora para el pago a los Asistentes: lo aplica, o deja la propuesta para la administración.

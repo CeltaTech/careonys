@@ -3,6 +3,8 @@ import { Router } from 'express';
 import multer from 'multer';
 import { enLaPrestadora } from '../db/connection.js';
 import { resolverPrestadoraPublica } from '../middleware/resolverPrestadoraPublica.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { responderError } from '../utils/errorConMotivo.js';
 import { declaracionDeFormulario, validarContraLaDeclaracion } from '../utils/declaracionDeFormulario.js';
 import { opcionesDeLasListas } from '../utils/opcionesDeLasListas.js';
@@ -216,7 +218,10 @@ function definicionConOpciones(declaracion, opciones) {
   };
 }
 
-postulacionPublicaRouter.get('/', resolverPrestadoraPublica, async (req, res) => {
+// Sin reclutamiento contratado, la puerta de la postulación no existe para esa Prestadora.
+const conReclutamiento = exigirFuncion(claveDeFuncion('reclutamiento.habilitado'));
+
+postulacionPublicaRouter.get('/', resolverPrestadoraPublica, conReclutamiento, async (req, res) => {
   const prestadoraId = req.prestadoraPublica.prestadora_id;
   try {
     const definicion = await enLaPrestadora(prestadoraId, TRABAJO, async (db) => {
@@ -355,7 +360,7 @@ function filaDeLaPostulacion(limpia, { prestadoraId, canal, campana, idioma, fot
   };
 }
 
-postulacionPublicaRouter.post('/', resolverPrestadoraPublica, topeDePostulaciones, leerFoto, async (req, res) => {
+postulacionPublicaRouter.post('/', resolverPrestadoraPublica, conReclutamiento, topeDePostulaciones, leerFoto, async (req, res) => {
   const prestadoraId = req.prestadoraPublica.prestadora_id;
 
   if (req.fotoRechazada) {

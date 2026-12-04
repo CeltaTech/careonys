@@ -19,6 +19,7 @@ import { strict as assert } from 'node:assert';
 import { after, afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
 const OTRA_PRESTADORA = '99999999-9999-9999-9999-999999999999';
@@ -73,6 +74,10 @@ const baseFalsa = createServer((req, res) => {
     res.end(JSON.stringify(unoSolo && Array.isArray(valor) ? valor[0] ?? null : valor));
   });
 });
+
+// Esta prueba contesta `funciones_habilitadas` desde su propia base, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+let funciones;
 
 await new Promise((listo) => baseFalsa.listen(0, '127.0.0.1', listo));
 process.env.SUPABASE_URL = `http://127.0.0.1:${baseFalsa.address().port}`;
@@ -142,6 +147,8 @@ beforeEach(() => {
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: rolDelUsuario, prestadora_id: PRESTADORA }]);
   respuestas.set('POST /rest/v1/rpc/tiene_permiso_la_sesion', () => true);
   respuestas.set('POST /rest/v1/registro_actividad', () => []);
+  funciones = { [claveDeFuncion('directa.habilitado')]: true, [claveDeFuncion('directa.ausencias')]: true };
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => funciones);
 });
 
 /** Nada de lo que hizo la ruta fue con la llave maestra. */
@@ -150,6 +157,9 @@ function conLaCredencialDeQuienPide() {
     assert.notEqual(llamada.credencial, LLAVE_MAESTRA, `${llamada.clave} fue con la llave maestra`);
   }
 }
+
+/** Leer qué funciones tiene la Prestadora no graba nada. */
+const esLaLecturaDeFunciones = (l) => l.clave === 'POST /rest/v1/rpc/funciones_habilitadas';
 
 describe('subir el certificado de una ausencia', () => {
   it('quien coordina sube el certificado de una ausencia de su zona', async () => {
@@ -313,18 +323,40 @@ describe('los viáticos al cubrir una ausencia', () => {
   it('un viático sin importe no graba nada', async () => {
     const { estado } = await cubrir([{ motivo: 'traslado', importe: 0 }]);
     assert.equal(estado, 400);
-    assert.equal(llamadas.some((l) => l.clave.startsWith('POST /rest/v1/')), false);
+    assert.equal(llamadas.some((l) => l.clave.startsWith('POST /rest/v1/') && !esLaLecturaDeFunciones(l)), false);
   });
 
   it('un motivo que no está encendido en el catálogo no graba nada', async () => {
     const { estado } = await cubrir([{ motivo: 'comida', importe: 100 }]);
     assert.equal(estado, 400);
-    assert.equal(llamadas.some((l) => l.clave.startsWith('POST /rest/v1/')), false);
+    assert.equal(llamadas.some((l) => l.clave.startsWith('POST /rest/v1/') && !esLaLecturaDeFunciones(l)), false);
   });
 
   it('sin viáticos no se consulta el catálogo ni se graba ninguno', async () => {
     await cubrir(undefined);
     assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/motivos_viatico_turno_guardia'), false);
     assert.equal(llamadas.some((l) => l.clave === 'POST /rest/v1/viaticos_de_cobertura'), false);
+  });
+});
+
+describe('la función contratada', () => {
+  it('con las ausencias apagadas, ninguna de las tres rutas llega a la ausencia', async () => {
+    funciones = { [claveDeFuncion('directa.habilitado')]: true };
+    ausenciasEnLaBase(unaAusencia());
+
+    const subida = await subir(AUSENCIA);
+    const enlace = await pedirDireccion(AUSENCIA);
+    const cobertura = await fetch(`${DIRECCION}/${AUSENCIA}/cobertura`, {
+      method: 'POST',
+      headers: { Authorization: sesionDePrueba(USUARIO), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ asistenteId: '55555555-5555-5555-5555-555555555555' }),
+    });
+
+    for (const { estado, cuerpo } of [subida, enlace, { estado: cobertura.status, cuerpo: await cobertura.json() }]) {
+      assert.equal(estado, 403);
+      assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    }
+    assert.equal(llamadas.some((l) => l.clave.includes('/ausencias')), false);
+    assert.equal(llamadas.some((l) => l.clave.startsWith('POST /storage/v1/')), false);
   });
 });

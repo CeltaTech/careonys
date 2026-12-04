@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { requiereRolCliente } from '../middleware/requiereRolCliente.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { clienteDelPedido } from '../db/connection.js';
 import { exigeVisible } from '../utils/visibilidadPrestadora.js';
 import { exigeDePersonasAutorizadas } from '../utils/accesosDePersonasAutorizadas.js';
@@ -61,8 +63,12 @@ async function pacienteDelCliente(db, pacienteId, usuarioCliente) {
   return data;
 }
 
+// Pedir una medicación nueva es del pedido de medicación, y sin él se cierra entero: las vías, los
+// tipos, el consentimiento y la carga. Ver la medicación ya indicada del Paciente y su documento
+// firmado no pasa por acá: es historia clínica, y no se esconde por la función contratada.
 const puedePedir = [
   requiereRolCliente,
+  exigirFuncion(claveDeFuncion('directa.pedido_de_medicacion')),
   exigeVisible('cliente_pide_medicacion'),
   exigeDePersonasAutorizadas('persona_autorizada_pide_medicacion'),
 ];

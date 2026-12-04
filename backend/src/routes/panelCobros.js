@@ -47,6 +47,8 @@ import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { anularPendientesDeQuienYaNoEs } from '../utils/consentimientoPagador.js';
 import { requierePermiso, tienePermiso } from '../utils/permisos.js';
 import { hoyEnLaPrestadora } from '../utils/relojDeLaPrestadora.js';
+import { exigirFuncion, funcionHabilitada } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 
 /* Lo que el Cliente pagó, anotado; y el saldo, que es una resta.
    ==========================================================================
@@ -111,6 +113,13 @@ import { hoyEnLaPrestadora } from '../utils/relojDeLaPrestadora.js';
    deja pasar. */
 
 export const panelCobrosRouter = Router();
+
+// La facturación del Cliente es una función que CeltaTech enciende o no en cada Prestadora. Todo
+// lo de este archivo es de ella, salvo agregar y terminar un Responsable de pagos, que es parte
+// de la contratación y no de la factura: esas dos rutas quedan abiertas, y sólo la regeneración de
+// facturas que hacen por dentro se apaga cuando la función no está.
+const CLAVE_FACTURACION = claveDeFuncion('directa.facturacion');
+const conLaFacturacion = exigirFuncion(CLAVE_FACTURACION);
 
 // Qué monto vale, cómo se lee un período: escrito una sola vez en `utils/cobrosDeCliente.js`,
 // que es copia del archivo del Panel. La pantalla arma el desplegable con la misma lista con la
@@ -297,7 +306,7 @@ function noSeCalculaAca(res) {
  * pantalla tiene que ver lo mismo que ve su Admin. De la fila sale sólo el interruptor; el
  * secreto con el que firma el otro software no se toca acá.
  */
-panelCobrosRouter.get('/configuracion', requiereRolPanel, async (req, res) => {
+panelCobrosRouter.get('/configuracion', requiereRolPanel, conLaFacturacion, async (req, res) => {
   // Con el trabajo de la Prestadora, porque la base le abre `configuracion_facturacion_clientes`
   // sólo a la administración, y esta lectura la necesita también quien coordina.
   try {
@@ -318,7 +327,7 @@ panelCobrosRouter.get('/configuracion', requiereRolPanel, async (req, res) => {
   }
 });
 
-panelCobrosRouter.get('/restricciones', requiereRolPanel, async (req, res) => {
+panelCobrosRouter.get('/restricciones', requiereRolPanel, conLaFacturacion, async (req, res) => {
   const prestadoraId = req.usuarioPanel.prestadoraId;
 
   // Con el trabajo de la Prestadora, porque la base le abre `restricciones_de_cobranza` sólo a la
@@ -375,7 +384,7 @@ panelCobrosRouter.get('/restricciones', requiereRolPanel, async (req, res) => {
 // `estado_de_cuenta_externo_vigente`. Los anteriores quedan guardados.
 // ---------------------------------------------------------------------------------------
 
-panelCobrosRouter.get('/estados-de-cuenta', requiereRolPanel, veElEstadoDeCuenta, async (req, res) => {
+panelCobrosRouter.get('/estados-de-cuenta', requiereRolPanel, conLaFacturacion, veElEstadoDeCuenta, async (req, res) => {
   const db = clienteDelPedido(req);
 
   const { data, error } = await db
@@ -403,7 +412,7 @@ panelCobrosRouter.get('/estados-de-cuenta', requiereRolPanel, veElEstadoDeCuenta
 // Ni la lectura ni la marca tocan la deuda: el reclamo es de créditos y cobranzas.
 // ---------------------------------------------------------------------------------------
 
-panelCobrosRouter.get('/avisos-baja-con-deuda', requiereRolPanel, veElEstadoDeCuenta, async (req, res) => {
+panelCobrosRouter.get('/avisos-baja-con-deuda', requiereRolPanel, conLaFacturacion, veElEstadoDeCuenta, async (req, res) => {
   const db = clienteDelPedido(req);
   const { data, error } = await db
     .from('avisos_baja_servicio_con_deuda')
@@ -432,7 +441,7 @@ panelCobrosRouter.get('/avisos-baja-con-deuda', requiereRolPanel, veElEstadoDeCu
   })));
 });
 
-panelCobrosRouter.patch('/avisos-baja-con-deuda/:id/visto', requiereRolPanel, veElEstadoDeCuenta, async (req, res) => {
+panelCobrosRouter.patch('/avisos-baja-con-deuda/:id/visto', requiereRolPanel, conLaFacturacion, veElEstadoDeCuenta, async (req, res) => {
   const { data, error } = await clienteDelPedido(req)
     .from('avisos_baja_servicio_con_deuda')
     .update({ visto_at: new Date().toISOString(), visto_por: req.usuarioPanel.id })
@@ -453,7 +462,7 @@ panelCobrosRouter.patch('/avisos-baja-con-deuda/:id/visto', requiereRolPanel, ve
  * dato y de cuándo es. Entran las facturas cuyo período empieza en el tramo, que son las mismas
  * que genera ese tramo. El tramo llega como `desde` y `hasta`, o como el mes de antes, `periodo`.
  */
-panelCobrosRouter.get('/saldos', requiereRolPanel, veElEstadoDeCuenta, async (req, res) => {
+panelCobrosRouter.get('/saldos', requiereRolPanel, conLaFacturacion, veElEstadoDeCuenta, async (req, res) => {
   const tramo = tramoPedido(req.query);
   if (!tramo) {
     return res.status(400).json({ error: 'Falta el período. Indique un mes, o las fechas desde y hasta, e intente nuevamente.' });
@@ -485,7 +494,7 @@ panelCobrosRouter.get('/saldos', requiereRolPanel, veElEstadoDeCuenta, async (re
 });
 
 /** El detalle de una factura: su saldo y todos los cobros que la fueron bajando. */
-panelCobrosRouter.get('/facturas/:facturaId', requiereRolPanel, veLaFacturacion, veElEstadoDeCuenta, async (req, res) => {
+panelCobrosRouter.get('/facturas/:facturaId', requiereRolPanel, conLaFacturacion, veLaFacturacion, veElEstadoDeCuenta, async (req, res) => {
   const prestadoraId = req.usuarioPanel.prestadoraId;
   const db = clienteDelPedido(req);
 
@@ -619,6 +628,7 @@ const MOTIVOS_DEL_PRECIO_DEL_ITEM = { sin_permiso: 403, no_encontrado: 404, dato
 panelCobrosRouter.put(
   '/facturas/:facturaId/items/:itemId/precio',
   requiereRolPanel,
+  conLaFacturacion,
   veLaFacturacion,
   requierePermiso('editar_condiciones_comerciales_servicio'),
   async (req, res) => {
@@ -727,7 +737,7 @@ panelCobrosRouter.put(
  * creada: una factura con monto y sin detalle no se puede reclamar ni explicar, y como no tiene
  * ningún cobro todavía, borrarla no pierde nada.
  */
-panelCobrosRouter.post('/facturas/generar', requiereRolPanel, veLaFacturacion, async (req, res) => {
+panelCobrosRouter.post('/facturas/generar', requiereRolPanel, conLaFacturacion, veLaFacturacion, async (req, res) => {
   const tramo = tramoPedido(req.body);
   if (!tramo) {
     return res.status(400).json({ error: 'Falta el período. Indique un mes, o las fechas desde y hasta, e intente nuevamente.' });
@@ -793,7 +803,8 @@ async function operarResponsableDePagos({ req, res, funcion, argumentos }) {
     // a facturar quien sí la tiene.
     let regeneradas = 0;
     const yaHechos = new Set();
-    const generaFacturas = await tienePermiso({ db, accion: ACCION_FACTURACION });
+    const generaFacturas = (await funcionHabilitada(req, CLAVE_FACTURACION))
+      && (await tienePermiso({ db, accion: ACCION_FACTURACION }));
     for (const fila of generaFacturas ? borradas || [] : []) {
       const parte = { desde: String(fila.periodo).slice(0, 10), hasta: String(fila.periodo_hasta).slice(0, 10) };
       const tramo = await periodoEnteroDeLaFactura(prestadoraId, servicioId, parte);
@@ -888,6 +899,7 @@ panelCobrosRouter.put(
 panelCobrosRouter.put(
   '/servicios/:servicioId/responsables-de-pagos/:responsableId/factura',
   requiereRolPanel,
+  conLaFacturacion,
   requierePermiso('editar_condiciones_comerciales_servicio'),
   async (req, res) => {
     if (typeof req.body?.encendida !== 'boolean') {
@@ -944,7 +956,7 @@ function registrarLoFacturado(usuarioPanel, facturaId, cambios, via) {
  * SE PUEDE CORREGIR LO ANOTADO MIENTRAS SEA ESO: un dato mal tipeado. Lo que no se corrige por
  * acá es una factura que salió mal, que es otra cosa y tiene su propia puerta más abajo.
  */
-panelCobrosRouter.put('/facturas/:facturaId/facturado', requiereRolPanel, veLaFacturacion, async (req, res) => {
+panelCobrosRouter.put('/facturas/:facturaId/facturado', requiereRolPanel, conLaFacturacion, veLaFacturacion, async (req, res) => {
   const prestadoraId = req.usuarioPanel.prestadoraId;
   const cuerpo = req.body || {};
 
@@ -992,6 +1004,7 @@ panelCobrosRouter.put('/facturas/:facturaId/facturado', requiereRolPanel, veLaFa
 panelCobrosRouter.post(
   '/facturas/:facturaId/comprobante',
   requiereRolPanel,
+  conLaFacturacion,
   veLaFacturacion,
   express.raw({ type: 'application/pdf', limit: '5mb' }),
   async (req, res) => {
@@ -1045,7 +1058,7 @@ panelCobrosRouter.post(
  * UNA FACTURA YA FACTURADA NO SALE. Lo que se manda a facturar es lo que todavía no se facturó;
  * volver a mandar lo emitido llevaría a emitirlo dos veces.
  */
-panelCobrosRouter.get('/para-facturar', requiereRolPanel, veLaFacturacion, anotarExportacion(), async (req, res) => {
+panelCobrosRouter.get('/para-facturar', requiereRolPanel, conLaFacturacion, veLaFacturacion, anotarExportacion(), async (req, res) => {
   const tramo = tramoPedido(req.query);
   if (!tramo) {
     return res.status(400).json({ error: 'Falta el período. Indique un mes, o las fechas desde y hasta, e intente nuevamente.' });
@@ -1099,7 +1112,7 @@ panelCobrosRouter.get('/para-facturar', requiereRolPanel, veLaFacturacion, anota
  * el archivo compartido. Así el día que un software empuje estos mismos datos por una conexión
  * directa, entra por acá sin pasar por ninguna pantalla.
  */
-panelCobrosRouter.post('/facturado/importar', requiereRolPanel, veLaFacturacion, async (req, res) => {
+panelCobrosRouter.post('/facturado/importar', requiereRolPanel, conLaFacturacion, veLaFacturacion, async (req, res) => {
   const prestadoraId = req.usuarioPanel.prestadoraId;
   const filas = req.body?.filas;
 
@@ -1169,7 +1182,7 @@ panelCobrosRouter.post('/facturado/importar', requiereRolPanel, veLaFacturacion,
  * EL MOTIVO ES OBLIGATORIO. Una corrección sin explicación no se puede revisar después, y lo que
  * se está moviendo es plata de un tercero.
  */
-panelCobrosRouter.post('/facturas/:facturaId/correcciones', requiereRolPanel, veLaFacturacion, async (req, res) => {
+panelCobrosRouter.post('/facturas/:facturaId/correcciones', requiereRolPanel, conLaFacturacion, veLaFacturacion, async (req, res) => {
   const cuerpo = req.body || {};
 
   const problema = loQueEstaMalEnLaCorreccion(cuerpo);
@@ -1239,7 +1252,7 @@ panelCobrosRouter.post('/facturas/:facturaId/correcciones', requiereRolPanel, ve
  * Anotar un cobro cargado en el Panel. Puede ser parcial: nada obliga a que cubra el total, y
  * varios cobros contra la misma factura es exactamente cómo se representa el pago en partes.
  */
-panelCobrosRouter.post('/facturas/:facturaId/cobros', requiereRolPanel, veLaFacturacion, veElEstadoDeCuenta, async (req, res) => {
+panelCobrosRouter.post('/facturas/:facturaId/cobros', requiereRolPanel, conLaFacturacion, veLaFacturacion, veElEstadoDeCuenta, async (req, res) => {
   const prestadoraId = req.usuarioPanel.prestadoraId;
   const cuerpo = req.body || {};
 
@@ -1307,7 +1320,7 @@ panelCobrosRouter.post('/facturas/:facturaId/cobros', requiereRolPanel, veLaFact
  * contar para el saldo. Una plata que desaparece sin rastro es indistinguible de una que nunca
  * existió, y con plata de un tercero eso es justo lo que no puede pasar.
  */
-panelCobrosRouter.post('/cobros/:id/anular', requiereRolPanel, veLaFacturacion, veElEstadoDeCuenta, async (req, res) => {
+panelCobrosRouter.post('/cobros/:id/anular', requiereRolPanel, conLaFacturacion, veLaFacturacion, veElEstadoDeCuenta, async (req, res) => {
   const motivo = String(req.body?.motivo ?? '').trim();
   if (!motivo) return res.status(400).json({ error: 'Hace falta decir por qué se anula el cobro' });
 
@@ -1406,7 +1419,7 @@ async function ubicarFactura(db, cobro) {
  * envíos llegan a la vez, uno de los dos choca contra el índice y también se contesta
  * "duplicado".
  */
-panelCobrosRouter.post('/entrada', requiereRolPanel, veLaFacturacion, veElEstadoDeCuenta, async (req, res) => {
+panelCobrosRouter.post('/entrada', requiereRolPanel, conLaFacturacion, veLaFacturacion, veElEstadoDeCuenta, async (req, res) => {
   const prestadoraId = req.usuarioPanel.prestadoraId;
   const { origen, cobros } = req.body || {};
 

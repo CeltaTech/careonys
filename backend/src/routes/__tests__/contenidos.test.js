@@ -28,6 +28,12 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
+
+// La base de mentira contesta qué funciones tiene encendidas la Prestadora.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const CONTENIDOS = claveDeFuncion('contenidos.habilitado');
+
 const PRESTADORA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USUARIO = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const CLIENTE = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -153,6 +159,8 @@ function sesionDelPanel() {
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: rolDelUsuario, prestadora_id: PRESTADORA }]);
   respuestas.set('POST /rest/v1/rpc/tiene_permiso_la_sesion', () => permisoOtorgado);
+  // Lo que la Prestadora tiene contratado: los contenidos, encendidos.
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({ [CONTENIDOS]: true }));
 }
 
 /** La sesión de la titular de un Cliente. */
@@ -161,6 +169,8 @@ function sesionDelCliente() {
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: 'cliente', prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE }]);
   respuestas.set('GET /rest/v1/personas_autorizadas', () => []);
+  // Lo que la Prestadora tiene contratado: los contenidos, encendidos.
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({ [CONTENIDOS]: true }));
 }
 
 /** La sesión de un Asistente. */
@@ -168,6 +178,7 @@ function sesionDelAsistente() {
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: 'asistente', prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/asistentes', () => [{ id: ASISTENTE }]);
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({ [CONTENIDOS]: true }));
 }
 
 beforeEach(() => {
@@ -608,5 +619,41 @@ describe('los archivos de una pieza', () => {
     respuestas.set('GET /rest/v1/contenidos_archivos', () => [{ ruta: 'r.pdf', nombre: 'guia.pdf', tipo: 'application/pdf' }]);
     const pdf = await enElPanel('/archivos/f/enlace');
     assert.ok(!pdf.cuerpo.url.includes('download='), 'el PDF se abre adentro');
+  });
+});
+
+describe('los contenidos del lado del Cliente, sin la función contratada', () => {
+  beforeEach(() => {
+    respuestas.clear();
+    llamadas = [];
+    sesionDelCliente();
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({}));
+  });
+
+  it('la lista y el enlace de un archivo contestan 403 con el motivo de función no contratada, sin leer la biblioteca', async () => {
+    respuestas.set('GET /rest/v1/contenidos', () => [PIEZA_PUBLICADA]);
+    for (const ruta of ['/contenidos', '/contenidos/archivos/f/enlace']) {
+      const { estado, cuerpo } = await enElCliente(ruta);
+      assert.equal(estado, 403, ruta);
+      assert.equal(cuerpo.motivo, 'funcion_no_contratada', ruta);
+    }
+    assert.equal(consultasALaBiblioteca().length, 0);
+  });
+});
+
+describe('la biblioteca del Panel, sin la función contratada', () => {
+  it('leer, escribir y subir contestan 403 con el motivo de función no contratada, sin tocar la biblioteca', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({}));
+    respuestas.set('GET /rest/v1/contenidos', () => [CONTENIDO_EN_LA_BASE]);
+
+    const lista = await enElPanel('');
+    const alta = await enElPanel('', 'POST', { titulo: 'Algo', cuerpo: 'Texto' });
+    const subida = await subir(`/${CONTENIDO}/archivos`, { contenido: 'x', tipo: 'application/pdf', nombre: 'guia.pdf' });
+
+    for (const [nombre, r] of [['lista', lista], ['alta', alta], ['subida', subida]]) {
+      assert.equal(r.estado, 403, nombre);
+      assert.equal(r.cuerpo.motivo, 'funcion_no_contratada', nombre);
+    }
+    assert.equal(consultasALaBiblioteca().length, 0);
   });
 });

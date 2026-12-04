@@ -18,6 +18,10 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
+
+// Qué tiene contratado la Prestadora lo contesta la base de mentira de este archivo.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
 const TURNO_GUARDIA_AJENA = '99999999-9999-9999-9999-999999999999';
@@ -33,6 +37,8 @@ const respuestas = new Map();
 let llamadas = [];
 
 let rolDelUsuario = 'coordinador';
+/** Si la Prestadora tiene contratada la prestación directa. */
+let directaEncendida = true;
 
 const baseFalsa = createServer((req, res) => {
   let crudo = '';
@@ -134,7 +140,9 @@ function incidenteInsertado() {
 beforeEach(() => {
   llamadas = [];
   rolDelUsuario = 'coordinador';
+  directaEncendida = true;
   respuestas.clear();
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({ [claveDeFuncion('directa.habilitado')]: directaEncendida }));
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: rolDelUsuario, prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/turnos_guardia', () => [TURNO_GUARDIA_VACIA]);
@@ -649,5 +657,18 @@ describe('cerrar un turno de guardia desde el Panel', () => {
     const { estado, cuerpo } = await pedir('POST', `/${TURNO_GUARDIA}/paciente-solo`, DATOS_DEL_PERMISO);
     assert.equal(estado, 403);
     assert.equal(cuerpo.motivo, 'sin_permiso');
+  });
+});
+
+describe('sin la prestación directa contratada', () => {
+  it('ninguna ruta de los turnos de guardia abre, y la base no se toca', async () => {
+    directaEncendida = false;
+    for (const ruta of ['ausente', 'asignar', 'cerrar', 'descansos']) {
+      llamadas = [];
+      const { estado, cuerpo } = await pedir('POST', `/${TURNO_GUARDIA}/${ruta}`, {});
+      assert.equal(estado, 403, ruta);
+      assert.equal(cuerpo.motivo, 'funcion_no_contratada', ruta);
+      assert.ok(!llamadas.some((l) => l.clave.includes('turnos_guardia')), ruta);
+    }
   });
 });

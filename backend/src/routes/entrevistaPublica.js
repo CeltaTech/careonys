@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { entrevistaPorLlave } from '../utils/entrevistaDePostulacion.js';
 import { responderError } from '../utils/errorConMotivo.js';
 import { resolverPrestadoraPublica } from '../middleware/resolverPrestadoraPublica.js';
+import { exigirFuncion, funcionHabilitada } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 
 /* La única puerta del postulante.
    ==============================
@@ -19,10 +21,21 @@ import { resolverPrestadoraPublica } from '../middleware/resolverPrestadoraPubli
 
 export const entrevistaPublicaRouter = Router();
 
-entrevistaPublicaRouter.get('/:prestadora/:llave', resolverPrestadoraPublica, async (req, res) => {
-  try {
-    res.json(await entrevistaPorLlave(req.params.llave, req.prestadoraPublica.prestadora_id));
-  } catch (error) {
-    responderError(res, error);
-  }
-});
+// La entrevista es parte del reclutamiento: sin él contratado, la llave no abre nada. La sala de
+// videollamada es una función aparte; apagada, la cita se ve igual, pero sin sala.
+entrevistaPublicaRouter.get(
+  '/:prestadora/:llave',
+  resolverPrestadoraPublica,
+  exigirFuncion(claveDeFuncion('reclutamiento.habilitado')),
+  async (req, res) => {
+    try {
+      const entrevista = await entrevistaPorLlave(req.params.llave, req.prestadoraPublica.prestadora_id);
+      if (!(await funcionHabilitada(req, claveDeFuncion('reclutamiento.entrevista_por_videollamada')))) {
+        return res.json({ ...entrevista, hay_videollamada: false, url: null });
+      }
+      res.json(entrevista);
+    } catch (error) {
+      responderError(res, error);
+    }
+  },
+);

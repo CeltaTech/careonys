@@ -23,6 +23,13 @@ import { after, afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 import { diaEnLaZona } from '../../utils/relojDeLaPrestadora.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
+
+// Lo encendido en la Prestadora lo contesta la base de mentira de esta prueba, no la de
+// `entradaDePrueba.js`: así cada prueba puede apagar la facturación.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const FACTURACION = claveDeFuncion('directa.facturacion');
+let funcionesEncendidas = {};
 
 // «Hoy» se cuenta en la zona de la Prestadora, como lo cuenta el sistema: en hora universal, a la
 // noche de Argentina ya es el día siguiente y la prueba fallaría sin que el sistema esté mal.
@@ -177,6 +184,8 @@ beforeEach(() => {
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: rolDelUsuario, prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/prestadoras', () => [{ zona_horaria: ZONA_DE_LA_PRESTADORA }]);
   respuestas.set('POST /rest/v1/rpc/tiene_permiso_la_sesion', () => true);
+  funcionesEncendidas = { [FACTURACION]: true };
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => funcionesEncendidas);
   // Sin ninguna elección guardada rige la de fábrica: se cobran las horas cubiertas.
   respuestas.set('GET /rest/v1/elecciones_de_horas', () => []);
   // De fábrica la cobranza la sigue este sistema, que es lo que hace la mayoría. Las pruebas del
@@ -253,6 +262,31 @@ function clientesConLaCredencialDeQuienPide() {
 // ---------------------------------------------------------------------------------------
 // Lo que se comprueba antes de tocar la base
 // ---------------------------------------------------------------------------------------
+
+describe('la facturación es una función contratada', () => {
+  it('con la función apagada, la lista de saldos contesta que no está contratada', async () => {
+    funcionesEncendidas = {};
+    respuestas.set('GET /rest/v1/saldos_cliente', () => [saldoConCobrado(0)]);
+    const r = await pedir('GET', '/saldos?desde=2026-08-01&hasta=2026-08-31');
+    assert.equal(r.estado, 403);
+    assert.equal(r.cuerpo.motivo, 'funcion_no_contratada');
+    assert.ok(!llamadas.some((l) => l.clave.endsWith('/saldos_cliente')), 'no se tenía que leer la base');
+  });
+
+  it('con otra función encendida y la facturación apagada, tampoco se generan facturas', async () => {
+    funcionesEncendidas = { [claveDeFuncion('directa.habilitado')]: true };
+    const r = await pedir('POST', '/facturas/generar', { desde: '2026-08-01', hasta: '2026-08-31' });
+    assert.equal(r.estado, 403);
+    assert.equal(r.cuerpo.motivo, 'funcion_no_contratada');
+  });
+
+  it('con la función apagada, marcar a quién se le factura también se niega', async () => {
+    funcionesEncendidas = {};
+    const r = await pedir('PUT', `/servicios/${CLIENTE}/responsables-de-pagos/${FACTURA}/factura`, { encendida: true });
+    assert.equal(r.estado, 403);
+    assert.equal(r.cuerpo.motivo, 'funcion_no_contratada');
+  });
+});
 
 describe('qué cobro se admite', () => {
   // Los medios ya no se escriben en el código: salen de la lista `medios_de_pago_del_cliente` de

@@ -3,6 +3,8 @@ import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
 import { exigirAdministracion } from '../middleware/exigirAdministracion.js';
 import { clienteDelPedido } from '../db/connection.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { prestadoraVisible } from '../utils/prestadoraVisible.js';
 import {
@@ -31,6 +33,10 @@ export const panelActualizacionRouter = Router();
 const soloAdministracion = exigirAdministracion('Solo Admin o Superadmin puede actualizar los precios');
 
 panelActualizacionRouter.use(requiereRolPanel, soloAdministracion, exigirOrganizacionActiva);
+
+// Actualizar los precios es parte de la facturación del Cliente, que CeltaTech enciende o no en cada
+// Prestadora. Sin ella, nada de este archivo contesta.
+panelActualizacionRouter.use(exigirFuncion(claveDeFuncion('directa.facturacion')));
 
 function contestarErrorDeLaBase(res, error) {
   const { error: conMotivo, estado } = errorDeLaBase(error);

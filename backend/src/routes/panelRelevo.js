@@ -8,6 +8,8 @@
 import { Router } from 'express';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { convocar, descartar, elegir, verDelIncidente } from '../utils/convocatoriaDeRelevo.js';
 
@@ -15,6 +17,11 @@ export const panelRelevoRouter = Router();
 
 panelRelevoRouter.use(requiereRolPanel);
 panelRelevoRouter.use(exigirOrganizacionActiva);
+// Ver y resolver un pedido de relevo es de la prestación directa: el Panel lo abre también al
+// marcar ausente un turno de guardia, y el Coordinador tiene que poder cerrarlo aunque la
+// Prestadora no tenga el relevo automático. Convocar Asistentes y descartarlos sí es de esa función.
+panelRelevoRouter.use(exigirFuncion(claveDeFuncion('directa.habilitado')));
+const soloConElRelevoAutomatico = exigirFuncion(claveDeFuncion('directa.relevo_automatico'));
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -33,7 +40,7 @@ panelRelevoRouter.get('/:incidenteId', async (req, res) => {
   }
 });
 
-panelRelevoRouter.post('/:incidenteId/convocar', async (req, res) => {
+panelRelevoRouter.post('/:incidenteId/convocar', soloConElRelevoAutomatico, async (req, res) => {
   try {
     idsValidos(req.params.incidenteId);
     const asistenteIds = req.body?.asistenteIds;
@@ -49,7 +56,7 @@ panelRelevoRouter.post('/:incidenteId/convocar', async (req, res) => {
   }
 });
 
-panelRelevoRouter.post('/:incidenteId/consultas/:consultaId/descartar', async (req, res) => {
+panelRelevoRouter.post('/:incidenteId/consultas/:consultaId/descartar', soloConElRelevoAutomatico, async (req, res) => {
   try {
     idsValidos(req.params.incidenteId, req.params.consultaId);
     res.json(await descartar(req, req.params.incidenteId, req.params.consultaId));

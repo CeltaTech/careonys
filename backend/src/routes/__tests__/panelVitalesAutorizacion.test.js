@@ -32,6 +32,14 @@ import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
+
+// La base de mentira contesta qué funciones tiene encendidas la Prestadora: cada prueba las
+// prende o las apaga en `funcionesEncendidas`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const SIGNOS_VITALES = claveDeFuncion('directa.signos_vitales');
+let funcionesEncendidas;
+
 const PRESTADORA = '11111111-1111-4111-8111-111111111111';
 const OTRA_PRESTADORA = '99999999-9999-4999-8999-999999999999';
 const USUARIO = '22222222-2222-4222-8222-222222222222';
@@ -175,6 +183,8 @@ beforeEach(() => {
   llamadas = [];
   respuestas.clear();
   depositoRechazaSubidas = false;
+  funcionesEncendidas = { [SIGNOS_VITALES]: true };
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => funcionesEncendidas);
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: 'admin_prestadora', prestadora_id: PRESTADORA, desactivada_en: null }]);
   respuestas.set('POST /rest/v1/registro_actividad', () => []);
@@ -224,7 +234,9 @@ describe('la autorización del Paciente', () => {
     assert.equal(subida.estado, 404);
 
     assert.equal(llamadasA('GET /rest/v1/autorizaciones_monitoreo_paciente').length, 0);
-    assert.equal(llamadas.some((l) => l.clave.startsWith('POST /rest/v1/rpc/')), false);
+    // La lectura de las funciones encendidas no actúa a nombre del Paciente: se descuenta.
+    const actuaciones = llamadas.filter((l) => l.clave !== 'POST /rest/v1/rpc/funciones_habilitadas');
+    assert.equal(actuaciones.some((l) => l.clave.startsWith('POST /rest/v1/rpc/')), false);
     assert.equal(llamadas.some((l) => l.clave.includes(' /storage/')), false);
     assert.equal(llamadasA('POST /rest/v1/consultas_a_hce').length, 0);
   });
@@ -464,5 +476,36 @@ describe('revisar el documento que subió el Cliente', () => {
 
     assert.equal(estado, 400);
     assert.equal(cuerpo.motivo, 'falta_el_motivo');
+  });
+});
+
+describe('los signos vitales son una función contratada', () => {
+  it('sin la función, leer la autorización da 403 y no se consulta nada del Paciente', async () => {
+    funcionesEncendidas = {};
+
+    const { estado, cuerpo } = await pedir('GET', `/${PACIENTE}`);
+
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(llamadasA('GET /rest/v1/autorizaciones_monitoreo_paciente').length, 0);
+  });
+
+  it('sin la función, aceptar el documento del Cliente da 403 y la base no se toca', async () => {
+    funcionesEncendidas = { [claveDeFuncion('directa.facturacion')]: true };
+
+    const { estado, cuerpo } = await pedir('POST', `/autorizacion/${AUTORIZACION}/aceptar`);
+
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(rpc('revisar_autorizacion_signos_vitales').length, 0);
+  });
+
+  it('sin la función, lo ya firmado se sigue viendo', async () => {
+    funcionesEncendidas = {};
+    respuestas.set('GET /rest/v1/autorizaciones_monitoreo_paciente', () => []);
+
+    const { estado } = await pedir('GET', `/autorizacion/${AUTORIZACION}`);
+
+    assert.notEqual(estado, 403);
   });
 });

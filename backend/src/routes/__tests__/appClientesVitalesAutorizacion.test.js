@@ -33,6 +33,14 @@ import crypto from 'node:crypto';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
+
+// La base de mentira contesta qué funciones tiene encendidas la Prestadora: cada prueba las
+// prende o las apaga en `funcionesEncendidas`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const SIGNOS_VITALES = claveDeFuncion('directa.signos_vitales');
+let funcionesEncendidas;
+
 const PRESTADORA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USUARIO = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const CLIENTE = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -195,6 +203,8 @@ beforeEach(() => {
   llamadas = [];
   respuestas.clear();
   depositoRechazaSubidas = false;
+  funcionesEncendidas = { [SIGNOS_VITALES]: true };
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => funcionesEncendidas);
   sesionDelCliente();
   // Dos Pacientes en la base: el de este Cliente y el de otro, de la misma Prestadora.
   respuestas.set('GET /rest/v1/pacientes', ({ url }) => filasQuePasanLosFiltros(url, [
@@ -295,7 +305,9 @@ describe('lo que es sólo del titular', () => {
       assert.equal(r.estado, 403, nombre);
       assert.equal(r.cuerpo.motivo, 'sin_acceso', nombre);
     }
-    assert.equal(llamadas.some((l) => l.clave.startsWith('POST /rest/v1/rpc/')), false);
+    // La lectura de las funciones encendidas no actúa a nombre del Paciente: se descuenta.
+    const actuaciones = llamadas.filter((l) => l.clave !== 'POST /rest/v1/rpc/funciones_habilitadas');
+    assert.equal(actuaciones.some((l) => l.clave.startsWith('POST /rest/v1/rpc/')), false);
     assert.equal(llamadas.some((l) => l.clave.includes(' /storage/')), false);
     assert.equal(llamadasA('GET /rest/v1/llaves_de_dispositivo').length, 0);
     assert.equal(llamadasA('POST /rest/v1/consultas_a_hce').length, 0);
@@ -579,5 +591,32 @@ describe('lo firmado', () => {
     assert.equal(cuerpo.motivo, 'no_encontrado');
     assert.equal(llamadas.some((l) => l.clave.includes(' /storage/')), false);
     assert.equal(llamadasA('POST /rest/v1/consultas_a_hce').length, 0);
+  });
+});
+
+describe('los signos vitales son una función contratada', () => {
+  it('sin la función, ver, pedir el documento, firmar y subir dan 403 y no se toca la base', async () => {
+    funcionesEncendidas = {};
+
+    const ver = await pedir('GET', `/${PACIENTE}`);
+    const documento = await pedir('GET', `/${PACIENTE}/documento`);
+    const firma = await pedir('POST', `/${PACIENTE}/firmar`, { respuesta: { id: 'inventado' }, verificador: 'x' });
+    const subida = await subirDocumentoFirmado(PACIENTE);
+
+    for (const [nombre, r] of [['ver', ver], ['documento', documento], ['firmar', firma], ['documento firmado', subida]]) {
+      assert.equal(r.estado, 403, nombre);
+      assert.equal(r.cuerpo.motivo, 'funcion_no_contratada', nombre);
+    }
+    assert.equal(llamadasA('GET /rest/v1/pacientes').length, 0);
+    assert.equal(rpc(REGISTRAR).length, 0);
+    assert.equal(llamadas.some((l) => l.clave.includes(' /storage/')), false);
+  });
+
+  it('sin la función, lo ya firmado se sigue viendo', async () => {
+    funcionesEncendidas = {};
+
+    const { estado } = await pedir('GET', `/autorizacion/${AUTORIZACION}`);
+
+    assert.notEqual(estado, 403);
   });
 });

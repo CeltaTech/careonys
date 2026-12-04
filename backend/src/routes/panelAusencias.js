@@ -3,6 +3,8 @@ import multer from 'multer';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { enLaPrestadora, clienteDelPedido } from '../db/connection.js';
 import { extensionDeArchivo } from '../utils/archivosSubidos.js';
 import { responderError, ErrorConMotivo } from '../utils/errorConMotivo.js';
@@ -58,10 +60,15 @@ function manejarErrorMulter(err, req, res, next) {
   next();
 }
 
+// Las tres rutas son de la gestión de ausencias. El candado va antes de recibir el archivo, así
+// una Prestadora sin la función no llega a ocupar memoria con la subida.
+const soloConAusencias = exigirFuncion(claveDeFuncion('directa.ausencias'));
+
 panelAusenciasRouter.post(
   '/:id/certificado',
   requiereRolPanel,
   exigirOrganizacionActiva,
+  soloConAusencias,
   upload.single('archivo'),
   manejarErrorMulter,
   async (req, res) => {
@@ -118,7 +125,7 @@ panelAusenciasRouter.post(
   },
 );
 
-panelAusenciasRouter.get('/:id/certificado-url', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+panelAusenciasRouter.get('/:id/certificado-url', requiereRolPanel, exigirOrganizacionActiva, soloConAusencias, async (req, res) => {
   const db = clienteDelPedido(req);
   const ausencia = await ausenciaVisible(db, req.params.id);
   if (!ausencia) {
@@ -159,7 +166,7 @@ panelAusenciasRouter.get('/:id/certificado-url', requiereRolPanel, exigirOrganiz
    la ausencia y el sustituto.
 
    Contesta los turnos de guardia que quedaron cubiertos, que hasta que el sustituto acepte son ninguno. */
-panelAusenciasRouter.post('/:id/cobertura', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+panelAusenciasRouter.post('/:id/cobertura', requiereRolPanel, exigirOrganizacionActiva, soloConAusencias, async (req, res) => {
   const {
     asistente_sustituto_id: asistenteSustitutoId,
     serie_id: serieElegida = null,

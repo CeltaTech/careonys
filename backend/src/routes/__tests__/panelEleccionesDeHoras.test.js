@@ -21,6 +21,10 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
+
+// Qué tiene contratado la Prestadora lo contesta la base de mentira de este archivo.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
 
 const PRESTADORA = '11111111-1111-4111-8111-111111111111';
 const QUIEN_LLAMA = '22222222-2222-4222-8222-222222222222';
@@ -29,6 +33,8 @@ let llamadas = [];
 let rolDeQuienLlama;
 let elecciones;
 let advertencias;
+/** Si la Prestadora tiene contratada la prestación directa. */
+let directaEncendida;
 
 const baseFalsa = createServer((req, res) => {
   let crudo = '';
@@ -58,6 +64,9 @@ const baseFalsa = createServer((req, res) => {
     }
     if (clave === 'GET /rest/v1/advertencias_legales') filas = advertencias;
     if (clave === 'POST /rest/v1/rpc/tiene_permiso_la_sesion') filas = true;
+    if (clave === 'POST /rest/v1/rpc/funciones_habilitadas') {
+      filas = { [claveDeFuncion('directa.habilitado')]: directaEncendida };
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(unoSolo && Array.isArray(filas) ? (filas[0] ?? null) : filas));
   });
@@ -97,6 +106,7 @@ beforeEach(() => {
   rolDeQuienLlama = 'admin_prestadora';
   elecciones = [];
   advertencias = [];
+  directaEncendida = true;
 });
 
 async function pedir(metodo, cuerpo) {
@@ -220,5 +230,20 @@ describe('quién llega', () => {
     assert.equal((await pedir('GET')).estado, 403);
     assert.equal((await pedir('PUT', { que_se_elige: 'cobro_cliente', opcion: 'programadas' })).estado, 403);
     assert.equal(llamadasA('POST', 'elecciones_de_horas').length, 0);
+  });
+});
+
+describe('sin la prestación directa contratada', () => {
+  it('las elecciones no se leen ni se guardan', async () => {
+    directaEncendida = false;
+    const lectura = await pedir('GET');
+    assert.equal(lectura.estado, 403);
+    assert.equal(lectura.cuerpo.motivo, 'funcion_no_contratada');
+
+    const guardado = await pedir('PUT', { que_se_elige: 'cobro_cliente', opcion: 'cubiertas' });
+    assert.equal(guardado.estado, 403);
+    assert.equal(guardado.cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(llamadasA('GET', 'elecciones_de_horas').length, 0);
+    assert.equal(llamadas.filter((l) => l.clave.startsWith('POST /rest/v1/rpc/') && !l.clave.endsWith('funciones_habilitadas')).length, 0);
   });
 });

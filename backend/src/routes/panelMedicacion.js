@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { clienteDelPedido } from '../db/connection.js';
 import {
   FUNCION_DEL_AVISO_DE_LA_VIA,
@@ -41,7 +43,14 @@ import { pideLaFirma } from '../utils/consentimientoMedicacion.js';
 // de la sesión. Quiénes tienen turno de guardia con el Paciente lo contesta la base mirando todas las zonas.
 // El depósito sólo da enlaces y deja subir en la carpeta de la Prestadora de quien pide.
 
+//
+// LA FUNCIÓN CONTRATADA. La bandeja, aceptar, rechazar e imprimir y subir el documento firmado son
+// del pedido de medicación, y se cierran sin él. Volver a ver el documento firmado y la receta ya
+// cargada no se cierra: es historia clínica del Paciente, y la Prestadora la ve siempre.
+
 export const panelMedicacionRouter = Router();
+
+const soloConPedidoDeMedicacion = exigirFuncion(claveDeFuncion('directa.pedido_de_medicacion'));
 
 const BUCKET = 'prescripciones-medicacion';
 const TIPOS_PERMITIDOS = ['application/pdf', 'image/jpeg', 'image/png'];
@@ -62,7 +71,7 @@ function manejarErrorMulter(err, req, res, next) {
   next();
 }
 
-panelMedicacionRouter.get('/pendientes', requiereRolPanel, async (req, res) => {
+panelMedicacionRouter.get('/pendientes', requiereRolPanel, soloConPedidoDeMedicacion, async (req, res) => {
   const db = clienteDelPedido(req);
   const { data: leidas, error } = await db
     .from('indicaciones_medicacion')
@@ -161,7 +170,7 @@ async function advertenciaDeLaVia(db, prestadoraId, frente, viaAdministracionId)
   }
 }
 
-panelMedicacionRouter.post('/:id/aceptar', requiereRolPanel, async (req, res) => {
+panelMedicacionRouter.post('/:id/aceptar', requiereRolPanel, soloConPedidoDeMedicacion, async (req, res) => {
   const prestadoraId = req.usuarioPanel.prestadoraId;
   const db = clienteDelPedido(req);
   try {
@@ -196,7 +205,7 @@ panelMedicacionRouter.post('/:id/aceptar', requiereRolPanel, async (req, res) =>
 
 // El motivo es texto libre o una clave fija. La fija es la de la vía que nadie asignado puede dar,
 // y la pantalla de quien la cargó la muestra traducida.
-panelMedicacionRouter.post('/:id/rechazar', requiereRolPanel, async (req, res) => {
+panelMedicacionRouter.post('/:id/rechazar', requiereRolPanel, soloConPedidoDeMedicacion, async (req, res) => {
   const { motivo_rechazo: motivoLibre, motivo_rechazo_clave: motivoClave } = req.body || {};
   const motivoRechazo = typeof motivoLibre === 'string' ? motivoLibre.trim() : '';
   if (motivoClave && motivoClave !== 'ningun_asignado_puede_dar_la_via') {
@@ -221,7 +230,7 @@ panelMedicacionRouter.post('/:id/rechazar', requiereRolPanel, async (req, res) =
 
 // Lo que se imprime para firmar a mano: el texto tal como quedó guardado al cargarla —no el
 // vigente hoy—, en el idioma en que lo leyó el Cliente, y los datos de la indicación.
-panelMedicacionRouter.get('/:id/para-firmar', requiereRolPanel, async (req, res) => {
+panelMedicacionRouter.get('/:id/para-firmar', requiereRolPanel, soloConPedidoDeMedicacion, async (req, res) => {
   const db = clienteDelPedido(req);
   const { data: indicacion, error } = await db
     .from('indicaciones_medicacion')
@@ -254,6 +263,7 @@ panelMedicacionRouter.get('/:id/para-firmar', requiereRolPanel, async (req, res)
 panelMedicacionRouter.post(
   '/:id/documento-firmado',
   requiereRolPanel,
+  soloConPedidoDeMedicacion,
   upload.single('archivo'),
   manejarErrorMulter,
   async (req, res) => {

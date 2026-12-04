@@ -58,6 +58,8 @@ import {
   videollamadaEnCurso,
 } from '../utils/conversacionIntermediacion.js';
 import { direccionDeVideollamada } from '../utils/videollamada.js';
+import { exigirFuncion, funcionHabilitada } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { conLaFotoDelAsistente } from '../utils/enlaceTemporal.js';
 import { abrirElContactoDeUnAsistente, comoEstaElContacto } from '../utils/contactoDelAsistente.js';
 import { MODALIDAD } from '../utils/modalidades.js';
@@ -438,12 +440,26 @@ appClientesRouter.get('/pacientes/:id', requiereRolCliente, async (req, res) => 
   // sale igual, sin alertas.
   const verAlertas = visibilidad.cliente_alertas_de_la_revision
     && await alcanzaLaInformacionDeSalud(db, paciente.id);
+  // Esta pantalla es la de entrada de todo Cliente, y por eso no se cierra entera: lo que se apaga
+  // es cada parte que pertenece a una función que la Prestadora no tiene contratada. Sin la
+  // prestación directa no hay turnos de guardia que mostrar; sin el mapa, el punto del viaje no
+  // sale de la base; sin la llegada estimada, no se calcula.
+  const [conDirecta, conMapa, conLlegadaEstimada] = await Promise.all([
+    funcionHabilitada(req, claveDeFuncion('directa.habilitado')),
+    funcionHabilitada(req, claveDeFuncion('directa.mapa')),
+    funcionHabilitada(req, claveDeFuncion('directa.llegada_estimada')),
+  ]);
   let resumen;
   try {
     // "Hoy" es el día de la Prestadora, en su zona horaria, leída con la sesión de quien pide.
     const hoy = await hoyEnLaPrestadora(db, paciente.prestadora_id);
+    const visibilidadDelResumen = {
+      ...visibilidad,
+      cliente_alertas_de_la_revision: verAlertas,
+      cliente_ubicacion_en_vivo: Boolean(visibilidad.cliente_ubicacion_en_vivo && conMapa),
+    };
     resumen = await enLaPrestadora(paciente.prestadora_id, 'la pantalla del Paciente', (dbTrabajo) =>
-      resumenDelPaciente(dbTrabajo, paciente, { ...visibilidad, cliente_alertas_de_la_revision: verAlertas }, hoy)
+      resumenDelPaciente(dbTrabajo, paciente, visibilidadDelResumen, hoy, { conDirecta, conLlegadaEstimada })
     );
   } catch (e) {
     return responderError(res, e);
@@ -470,26 +486,33 @@ appClientesRouter.get('/pacientes/:id', requiereRolCliente, async (req, res) => 
   res.json({
     paciente,
     turnoGuardiaActivo: turnoGuardiaActivo || null,
-    turnoGuardiaProximo: turnoGuardiaProximo && { ...turnoGuardiaProximo, llegada_estimada_at: llegadaEstimadaAt },
+    turnoGuardiaProximo: turnoGuardiaProximo && (
+      conLlegadaEstimada ? { ...turnoGuardiaProximo, llegada_estimada_at: llegadaEstimadaAt } : turnoGuardiaProximo
+    ),
     alertasActivas,
   });
 });
 
 /** El turno de guardia de ahora o la que sigue, cuándo llega quien ya salió, y las alertas sin resolver. */
-async function resumenDelPaciente(dbTrabajo, paciente, visibilidad, hoy) {
+async function resumenDelPaciente(dbTrabajo, paciente, visibilidad, hoy, { conDirecta, conLlegadaEstimada }) {
   // Con el turno de guardia empezado el mapa ya no va: el punto del viaje se borra al llegar, y del turno
   // no se guardan coordenadas. El Cliente ve que llegó (`checkin_at`) y quién es.
   const columnasTurnoGuardiaActivo = 'id, fecha, hora_inicio, hora_fin, estado, checkin_at, asistente_id, asistentes(nombre, foto_url)';
 
-  const { data: turnoGuardiaActivo, error: errorActiva } = await dbTrabajo
-    .from('turnos_guardia')
-    .select(columnasTurnoGuardiaActivo)
-    .eq('paciente_id', paciente.id)
-    .eq('estado', 'activa')
-    .order('fecha', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (errorActiva) throw errorActiva;
+  // Sin la prestación directa contratada no se busca ningún turno de guardia: no se muestran.
+  let turnoGuardiaActivo = null;
+  if (conDirecta) {
+    const { data, error: errorActiva } = await dbTrabajo
+      .from('turnos_guardia')
+      .select(columnasTurnoGuardiaActivo)
+      .eq('paciente_id', paciente.id)
+      .eq('estado', 'activa')
+      .order('fecha', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (errorActiva) throw errorActiva;
+    turnoGuardiaActivo = data || null;
+  }
 
   // salida_checkin_at es lo que permite decirle al Cliente "en camino": el Asistente ya salió
   // de su casa pero todavía no llegó al domicilio. Y por dónde va en el viaje sólo se pide si la
@@ -503,7 +526,7 @@ async function resumenDelPaciente(dbTrabajo, paciente, visibilidad, hoy) {
   ], visibilidad);
 
   let turnoGuardiaProximo = null;
-  if (!turnoGuardiaActivo) {
+  if (conDirecta && !turnoGuardiaActivo) {
     const { data, error } = await dbTrabajo
       .from('turnos_guardia')
       .select(columnasTurnoGuardiaProximo)
@@ -530,7 +553,7 @@ async function resumenDelPaciente(dbTrabajo, paciente, visibilidad, hoy) {
   // —salida sin GPS, domicilio sin coordenadas— viaja `null`, que la pantalla trata como «no se
   // sabe»: una hora inventada parece confiable y nadie la vuelve a mirar.
   let llegadaEstimadaAt = null;
-  if (turnoGuardiaProximo?.salida_checkin_at) {
+  if (conLlegadaEstimada && turnoGuardiaProximo?.salida_checkin_at) {
     const { data: conSuPuntoDeSalida, error } = await dbTrabajo
       .from('turnos_guardia')
       .select('id, fecha, paciente_id, salida_checkin_at, salida_lat, salida_lng')
@@ -594,7 +617,7 @@ async function nombresDeAsistentes(prestadoraId, asistenteIds) {
   return new Map((filas ?? []).map((a) => [a.id, a.nombre]));
 }
 
-appClientesRouter.get('/pacientes/:id/turnos-guardia', requiereRolCliente, exigeDePersonasAutorizadas('persona_autorizada_turnos_guardia'), async (req, res) => {
+appClientesRouter.get('/pacientes/:id/turnos-guardia', requiereRolCliente, exigirFuncion(claveDeFuncion('directa.habilitado')), exigeDePersonasAutorizadas('persona_autorizada_turnos_guardia'), async (req, res) => {
   const db = clienteDelPedido(req);
   const visibilidad = await visibilidadDeLaPersona(req);
   let paciente;
@@ -937,7 +960,7 @@ async function turnoGuardiaEnCursoOProximo(dbTrabajo, pacienteId, hoy) {
   return proxima ?? null;
 }
 
-appClientesRouter.get('/pacientes/:id/asistente', requiereRolCliente, async (req, res) => {
+appClientesRouter.get('/pacientes/:id/asistente', requiereRolCliente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   const db = clienteDelPedido(req);
   const visibilidad = await visibilidadDeLaPersona(req);
   let paciente;
@@ -1038,8 +1061,9 @@ appClientesRouter.get('/pacientes/:id/asistente', requiereRolCliente, async (req
   // Las calificaciones anteriores solo se piden si esta Prestadora deja calificar. Donde la
   // función está apagada, mostrar las estrellas que alguien puso antes sería seguir puntuando
   // a un trabajador por la ventana.
+  // Y lo mismo si la Prestadora no tiene contratadas las calificaciones: el dato se omite.
   let evaluaciones = [];
-  if (visibilidad.cliente_califica_al_asistente) {
+  if (visibilidad.cliente_califica_al_asistente && await funcionHabilitada(req, claveDeFuncion('calificaciones.habilitado'))) {
     const { data } = await db
       .from('calificaciones_asistente')
       .select('id, estrellas, comentario, created_at')
@@ -1069,7 +1093,7 @@ appClientesRouter.get('/pacientes/:id/asistente', requiereRolCliente, async (req
 // acto del titular. Lo decide la instrucción que el titular firmó, y no la columna `rol` del
 // miembro: «solo lectura o no» no distingue entre las dos acciones de escritura ni permite dar
 // una sin la otra.
-appClientesRouter.post('/turnos-guardia/:turnoGuardiaId/calificar', requiereRolCliente, exigeVisible('cliente_califica_al_asistente'), exigeDePersonasAutorizadas('persona_autorizada_califica_al_asistente'), async (req, res) => {
+appClientesRouter.post('/turnos-guardia/:turnoGuardiaId/calificar', requiereRolCliente, exigirFuncion(claveDeFuncion('calificaciones.habilitado')), exigeVisible('cliente_califica_al_asistente'), exigeDePersonasAutorizadas('persona_autorizada_califica_al_asistente'), async (req, res) => {
   const { estrellas, comentario } = req.body || {};
   if (!Number.isInteger(estrellas) || estrellas < 1 || estrellas > 5) {
     return res.status(400).json({ error: 'La calificación debe ser un número entero de 1 a 5' });
@@ -1305,7 +1329,7 @@ async function facturasConComprobante(db, req, facturaIds) {
   return new Set((data || []).map((f) => f.id));
 }
 
-appClientesRouter.get('/facturas', requiereRolCliente, exigeVisible('cliente_pagos_y_suscripcion'), exigeDePersonasAutorizadas('persona_autorizada_dinero'), async (req, res) => {
+appClientesRouter.get('/facturas', requiereRolCliente, exigirFuncion(claveDeFuncion('directa.facturas_para_la_familia')), exigeVisible('cliente_pagos_y_suscripcion'), exigeDePersonasAutorizadas('persona_autorizada_dinero'), async (req, res) => {
   let laLlevaOtro;
   let entrega;
   try {
@@ -1341,7 +1365,7 @@ appClientesRouter.get('/facturas', requiereRolCliente, exigeVisible('cliente_pag
   res.json({ facturas, sigue_la_cobranza: !laLlevaOtro, entrega_la_factura: entrega });
 });
 
-appClientesRouter.get('/facturas/:facturaId', requiereRolCliente, exigeVisible('cliente_pagos_y_suscripcion'), exigeDePersonasAutorizadas('persona_autorizada_dinero'), async (req, res) => {
+appClientesRouter.get('/facturas/:facturaId', requiereRolCliente, exigirFuncion(claveDeFuncion('directa.facturas_para_la_familia')), exigeVisible('cliente_pagos_y_suscripcion'), exigeDePersonasAutorizadas('persona_autorizada_dinero'), async (req, res) => {
   let factura;
   let laLlevaOtro;
   let entrega;
@@ -1395,7 +1419,7 @@ appClientesRouter.get('/facturas/:facturaId', requiereRolCliente, exigeVisible('
  * LAS DOS PUERTAS DE SIEMPRE: el interruptor de la Prestadora y el acceso que reparte el titular.
  * Ningún permiso nuevo: quien ya podía ver la factura es quien puede bajarla.
  */
-appClientesRouter.get('/facturas/:facturaId/comprobante', requiereRolCliente, exigeVisible('cliente_pagos_y_suscripcion'), exigeDePersonasAutorizadas('persona_autorizada_dinero'), async (req, res) => {
+appClientesRouter.get('/facturas/:facturaId/comprobante', requiereRolCliente, exigirFuncion(claveDeFuncion('directa.facturas_para_la_familia')), exigeVisible('cliente_pagos_y_suscripcion'), exigeDePersonasAutorizadas('persona_autorizada_dinero'), async (req, res) => {
   let entrega;
   try {
     entrega = await laPrestadoraEntregaLaFactura(req.usuarioCliente.prestadoraId);
@@ -1435,7 +1459,7 @@ appClientesRouter.get('/facturas/:facturaId/comprobante', requiereRolCliente, ex
 // cuál de sus miembros esté en la casa ese día.
 // ============================================================================
 
-appClientesRouter.get('/codigo-de-presencia', requiereRolCliente, async (req, res) => {
+appClientesRouter.get('/codigo-de-presencia', requiereRolCliente, exigirFuncion(claveDeFuncion('directa.check_in')), async (req, res) => {
   try {
     const { codigo, segundos, expiraEn } = await codigoParaMostrar({
       prestadoraId: req.usuarioCliente.prestadoraId,
@@ -1998,7 +2022,7 @@ appClientesRouter.post('/intermediacion/conversaciones/:id/videollamada', requie
 // botón sólo si esta lista trae algo.
 //
 // No pide modalidad ni acceso abierto: leer no cuesta nada y no es lo que el Match vende.
-appClientesRouter.get('/contenidos', requiereRolCliente, async (req, res) => {
+appClientesRouter.get('/contenidos', requiereRolCliente, exigirFuncion(claveDeFuncion('contenidos.habilitado')), async (req, res) => {
   const { data, error } = await clienteDelPedido(req)
     .from('contenidos')
     .select(`id, titulo, cuerpo, enlace_url, updated_at, ${ARCHIVOS_DE_LA_PIEZA}`)
@@ -2011,7 +2035,7 @@ appClientesRouter.get('/contenidos', requiereRolCliente, async (req, res) => {
 });
 
 // Abrir un archivo de una pieza: un enlace temporal, sólo si la pieza está publicada para Clientes.
-appClientesRouter.get('/contenidos/archivos/:id/enlace', requiereRolCliente, async (req, res) => {
+appClientesRouter.get('/contenidos/archivos/:id/enlace', requiereRolCliente, exigirFuncion(claveDeFuncion('contenidos.habilitado')), async (req, res) => {
   try {
     res.json({ url: await enlaceDelArchivo(clienteDelPedido(req), req.params.id, { destinatario: 'clientes' }) });
   } catch (error) {
@@ -2026,7 +2050,7 @@ appClientesRouter.get('/contenidos/archivos/:id/enlace', requiereRolCliente, asy
 // El Cliente avisa que su Paciente está solo. Lo puede apretar cualquier persona del Cliente que
 // vea al Paciente: un Paciente solo no espera a que lo avise el titular. Qué se anota y a quién se
 // le avisa lo decide `utils/pacienteSinAsistente.js`.
-appClientesRouter.post('/pacientes/:id/sin-asistente', requiereRolCliente, async (req, res) => {
+appClientesRouter.post('/pacientes/:id/sin-asistente', requiereRolCliente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   const db = clienteDelPedido(req);
   try {
     const paciente = await pacienteDelCliente(db, req.params.id, req);

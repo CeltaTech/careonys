@@ -1,4 +1,4 @@
-import { clienteDelPedido } from '../db/connection.js';
+import { clienteDelPedido, conexionSinPersonaDelPedido } from '../db/connection.js';
 import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 
 // El candado de «esta función está contratada en esta Prestadora».
@@ -10,7 +10,8 @@ import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 // igual. Lo que de verdad niega es esto, del lado del backend.
 //
 // DE DÓNDE SALE LA RESPUESTA. De `funciones_habilitadas()`, llamada con la credencial de quien
-// pide (`clienteDelPedido`). La base contesta por la Prestadora de la sesión y por ninguna
+// pide (`clienteDelPedido`) o, en una puerta pública o en la dirección que llama otro programa,
+// con la del trabajo de la Prestadora de esa dirección. La base contesta por la Prestadora de la sesión y por ninguna
 // otra, y ya filtra cada función por lo que necesita: una función encendida cuya necesaria
 // está apagada no aparece. Es la misma lectura que reciben el Panel y las dos aplicaciones,
 // así que lo que se ve y lo que se deja hacer no pueden discrepar.
@@ -49,7 +50,60 @@ export function prestadoraDelPedido(req) {
 }
 
 /**
- * Lo encendido en la Prestadora de la sesión, leído una sola vez por pedido.
+ * Lo encendido en una Prestadora, leído con la conexión que se le pase: la de una persona o la del
+ * trabajo de esa Prestadora. La base contesta por la Prestadora de esa conexión y por ninguna otra.
+ *
+ * Devuelve el objeto que contestó la base, o `null` si no se pudo leer. Quien lo use tiene que
+ * tratar el `null` como «no»: es lo que lo hace fallar cerrado. Lo usan también los trabajos sin
+ * persona, con la conexión que les da `enLaPrestadora` o `paraCadaPrestadora`.
+ */
+export async function leerFuncionesConLaConexion(conexion) {
+  if (!conexion) return null;
+  try {
+    const { data, error } = await conexion.rpc('funciones_habilitadas');
+    if (error) throw new Error(error.message);
+    if (data && typeof data === 'object' && !Array.isArray(data)) return data;
+    console.error('Las funciones habilitadas llegaron sin la forma esperada.');
+  } catch (e) {
+    // Que la lectura falle no puede quedar en silencio: sin este registro, un problema de la
+    // base se ve desde afuera igual que una función apagada. El identificador de la
+    // Prestadora no entra acá (CLAUDE.md §6).
+    console.error('No se pudieron leer las funciones habilitadas:', e.message);
+  }
+  return null;
+}
+
+/** Si una función está encendida en lo leído. Sólo un `true` exacto dice que sí. */
+export function estaEncendida(juego, clave) {
+  return Boolean(juego) && juego[clave] === true;
+}
+
+/**
+ * El tope de una función que tiene límite, en lo leído.
+ *
+ * Devuelve `Infinity` cuando la base dice que no hay límite (-1), así quien compara puede
+ * escribir `cantidad < tope` sin casos aparte. Una clave que no está, un valor que no es un
+ * número entero de cero para arriba o una lectura fallida dan cero: falla cerrado.
+ */
+export function topeEn(juego, clave) {
+  const valor = juego ? juego[clave] : undefined;
+  if (valor === SIN_LIMITE_EN_LA_BASE) return Infinity;
+  if (Number.isInteger(valor) && valor >= 0) return valor;
+  return 0;
+}
+
+/**
+ * La conexión con la que se lee lo encendido para un pedido: la de la persona si hay sesión; si
+ * no, la del trabajo de la Prestadora que dejó la puerta pública o la dirección que llama otro
+ * programa. Sin ninguna de las dos, no hay a quién preguntarle y se niega.
+ */
+function conexionParaLeer(req) {
+  if (prestadoraDelPedido(req)) return clienteDelPedido(req);
+  return conexionSinPersonaDelPedido(req);
+}
+
+/**
+ * Lo encendido en la Prestadora del pedido, leído una sola vez por pedido.
  *
  * Devuelve el objeto que contestó la base, o `null` si no se pudo leer. Quien lo use tiene que
  * tratar el `null` como «no»: es lo que lo hace fallar cerrado.
@@ -58,48 +112,25 @@ export async function leerFuncionesHabilitadas(req) {
   if (Object.prototype.hasOwnProperty.call(req, 'funcionesHabilitadas')) {
     return req.funcionesHabilitadas;
   }
-
-  let juego = null;
-  if (prestadoraDelPedido(req)) {
-    try {
-      const { data, error } = await clienteDelPedido(req).rpc('funciones_habilitadas');
-      if (error) throw new Error(error.message);
-      if (data && typeof data === 'object' && !Array.isArray(data)) {
-        juego = data;
-      } else {
-        console.error('Las funciones habilitadas llegaron sin la forma esperada.');
-      }
-    } catch (e) {
-      // Que la lectura falle no puede quedar en silencio: sin este registro, un problema de la
-      // base se ve desde afuera igual que una función apagada. El identificador de la
-      // Prestadora no entra acá (CLAUDE.md §6).
-      console.error('No se pudieron leer las funciones habilitadas:', e.message);
-    }
+  let conexion = null;
+  try {
+    conexion = conexionParaLeer(req);
+  } catch (e) {
+    console.error('No se pudieron leer las funciones habilitadas:', e.message);
   }
-
+  const juego = await leerFuncionesConLaConexion(conexion);
   req.funcionesHabilitadas = juego;
   return juego;
 }
 
 /** Si la función está encendida. Sólo un `true` exacto dice que sí. */
 export async function funcionHabilitada(req, clave) {
-  const juego = await leerFuncionesHabilitadas(req);
-  return Boolean(juego) && juego[clave] === true;
+  return estaEncendida(await leerFuncionesHabilitadas(req), clave);
 }
 
-/**
- * El tope de una función que tiene límite.
- *
- * Devuelve `Infinity` cuando la base dice que no hay límite (-1), así quien compara puede
- * escribir `cantidad < tope` sin casos aparte. Una clave que no está, un valor que no es un
- * número entero de cero para arriba o una lectura fallida dan cero: falla cerrado.
- */
+/** El tope de una función que tiene límite, para la Prestadora del pedido. */
 export async function topeDeFuncion(req, clave) {
-  const juego = await leerFuncionesHabilitadas(req);
-  const valor = juego ? juego[clave] : undefined;
-  if (valor === SIN_LIMITE_EN_LA_BASE) return Infinity;
-  if (Number.isInteger(valor) && valor >= 0) return valor;
-  return 0;
+  return topeEn(await leerFuncionesHabilitadas(req), clave);
 }
 
 /** Si la Prestadora está en solo lectura. Una lectura fallida no dice que no: devuelve `null`. */
@@ -119,9 +150,24 @@ export function exigirFuncion(clave) {
   };
 }
 
-function negar(res) {
+/** Contesta que la función no está contratada. La usan también las rutas que mezclan funciones. */
+export function negar(res) {
   return res.status(403).json({
     error: 'La función no está contratada',
     motivo: MOTIVO_FUNCION_NO_CONTRATADA,
+  });
+}
+
+/** El código con el que la interfaz encuentra la frase del tope alcanzado. */
+export const MOTIVO_TOPE_ALCANZADO = 'tope_de_funcion_alcanzado';
+
+/**
+ * Contesta que la Prestadora ya llegó al tope de una función con límite: Pacientes activos o
+ * usuarios del Panel. Quien llama cuenta y compara contra `topeDeFuncion`; esto sólo contesta.
+ */
+export function negarPorTope(res) {
+  return res.status(403).json({
+    error: 'Se alcanzó el tope contratado',
+    motivo: MOTIVO_TOPE_ALCANZADO,
   });
 }

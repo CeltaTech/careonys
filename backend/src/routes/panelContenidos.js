@@ -20,6 +20,8 @@ import { Router } from 'express';
 import multer from 'multer';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { requierePermiso } from '../utils/permisos.js';
 import { clienteDelPedido } from '../db/connection.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
@@ -41,6 +43,9 @@ import { rutaDeArchivoDeContenido } from '../utils/archivosSubidos.js';
 export const panelContenidosRouter = Router();
 
 panelContenidosRouter.use(requiereRolPanel, exigirOrganizacionActiva);
+// Toda la biblioteca de contenidos es una función contratada: sin ella, el Panel no la lee ni la
+// escribe.
+panelContenidosRouter.use(exigirFuncion(claveDeFuncion('contenidos.habilitado')));
 
 const puedePublicar = requierePermiso('publicar_contenidos');
 

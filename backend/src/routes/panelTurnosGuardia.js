@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { enLaPrestadora, clienteDelPedido } from '../db/connection.js';
 import { marcarAusenteYCrearIncidente } from '../utils/marcarAusente.js';
 import { cubrirTurnoGuardiaConSustituto } from '../utils/cubrirTurnoGuardia.js';
@@ -20,6 +22,9 @@ import { pacientesDelTurnoGuardia, turnosGuardiaSalientes } from '../utils/compr
 import { documentosDelBloqueo } from '../utils/erroresDeDocumentos.js';
 
 export const panelTurnosGuardiaRouter = Router();
+
+// Todo este archivo es de la prestación directa: sin ella contratada, ninguna ruta abre.
+const soloConPrestacionDirecta = exigirFuncion(claveDeFuncion('directa.habilitado'));
 
 /* CON LA CREDENCIAL DE QUIEN PIDE. El turno de guardia se lee siempre así: al Coordinador la base le deja
    ver sólo las de los Servicios que coordina, más la de una alarma que tenga tomada
@@ -50,7 +55,7 @@ export const panelTurnosGuardiaRouter = Router();
 
    Marcar una ausencia es trabajo operativo, así que también es del Coordinador: alcanza con
    `requiereRolPanel`. */
-panelTurnosGuardiaRouter.post('/:id/ausente', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+panelTurnosGuardiaRouter.post('/:id/ausente', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, async (req, res) => {
   const { data: turno_guardia, error } = await clienteDelPedido(req)
     .from('turnos_guardia')
     .select('id, prestadora_id, paciente_id, fecha, hora_inicio, estado, asistente_id')
@@ -91,7 +96,7 @@ panelTurnosGuardiaRouter.post('/:id/ausente', requiereRolPanel, exigirOrganizaci
    acá.
 
    Cubrir una ausencia es trabajo operativo, así que también es del Coordinador. */
-panelTurnosGuardiaRouter.post('/:id/cubrir', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+panelTurnosGuardiaRouter.post('/:id/cubrir', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, async (req, res) => {
   const {
     asistente_sustituto_id: asistenteSustitutoId,
     ausencia_id: ausenciaId = null,
@@ -173,7 +178,7 @@ panelTurnosGuardiaRouter.post('/:id/cubrir', requiereRolPanel, exigirOrganizacio
    lo usa la reasignación, donde el turno de guardia todavía puede estar contando al anterior. La
    Prestadora, en cambio, nunca viaja: sale de los turnos de guardia, que se leen con la credencial de
    quien llama. */
-panelTurnosGuardiaRouter.post('/aviso-cambio-asistente', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+panelTurnosGuardiaRouter.post('/aviso-cambio-asistente', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, async (req, res) => {
   const { turno_guardia_ids: turnoGuardiaIds, asistente_nuevo_id: asistenteNuevoId, asistente_anterior_id: asistenteAnteriorId } = req.body ?? {};
 
   if (!Array.isArray(turnoGuardiaIds) || turnoGuardiaIds.length === 0) {
@@ -248,7 +253,7 @@ function responderRechazo(req, res, error) {
 /* El motivo para asignar igual con documentos pendientes viaja sólo cuando la persona eligió
    hacerlo. La base decide si tiene permiso y deja la excepción anotada. La marca de haber elegido
    a alguien fuera de la sugerencia viaja sólo cuando es así. */
-panelTurnosGuardiaRouter.post('/:id/asignar', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+panelTurnosGuardiaRouter.post('/:id/asignar', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, async (req, res) => {
   const asistenteId = req.body?.asistente_id ?? null;
   if (asistenteId !== null && typeof asistenteId !== 'string') {
     return res.status(400).json({ error: 'Asistente no reconocido' });
@@ -297,7 +302,7 @@ panelTurnosGuardiaRouter.post('/:id/asignar', requiereRolPanel, exigirOrganizaci
 /* Asignar un turno fijo, o dejarlo sin asignar. Igual que el turno de un día, y lo hace
    `asignar_serie`: el Asistente lo contesta una sola vez para todos sus días, y hasta que acepta
    ninguno es suyo. La serie se lee con la credencial de quien asignó. */
-panelTurnosGuardiaRouter.post('/series/:id/asignar', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+panelTurnosGuardiaRouter.post('/series/:id/asignar', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, async (req, res) => {
   const asistenteId = req.body?.asistente_id ?? null;
   if (asistenteId !== null && typeof asistenteId !== 'string') {
     return res.status(400).json({ error: 'Asistente no reconocido' });
@@ -336,7 +341,7 @@ panelTurnosGuardiaRouter.post('/series/:id/asignar', requiereRolPanel, exigirOrg
    con la alarma abierta, y para el otro Paciente nace un turno nuevo que el mismo Asistente tiene
    que aceptar. Pasa por el backend por los dos avisos a ese Asistente: que perdió uno y que tiene
    otro para responder. */
-panelTurnosGuardiaRouter.post('/:id/mover-a-paciente', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+panelTurnosGuardiaRouter.post('/:id/mover-a-paciente', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, async (req, res) => {
   const {
     paciente_id: pacienteId, fecha = null, hora_inicio: horaInicio = null, hora_fin: horaFin = null,
     dias_hasta_el_fin: diasHastaElFin = null,
@@ -405,7 +410,7 @@ panelTurnosGuardiaRouter.post('/:id/mover-a-paciente', requiereRolPanel, exigirO
 
    LO QUE SE CONTÓ NO SE GUARDA. Entra, se usa para preguntar y se va con la respuesta. Lo que
    queda escrito es el motivo que elija la persona, como venía siendo. */
-panelTurnosGuardiaRouter.post('/motivo-del-aviso', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+panelTurnosGuardiaRouter.post('/motivo-del-aviso', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, async (req, res) => {
   const texto = typeof req.body?.texto === 'string' ? req.body.texto.trim() : '';
   if (!texto) return res.status(400).json({ error: 'No se indicó lo que se avisó' });
 
@@ -450,7 +455,7 @@ function turnoGuardiaDelPanel(req) {
     .maybeSingle();
 }
 
-panelTurnosGuardiaRouter.get('/:id/descansos', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+panelTurnosGuardiaRouter.get('/:id/descansos', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, async (req, res) => {
   const { data: turno_guardia, error } = await turnoGuardiaDelPanel(req);
   if (error) return responderError(res, error);
   if (!turno_guardia) return res.status(404).json({ error: 'No se encontró ese turno de guardia' });
@@ -467,7 +472,7 @@ panelTurnosGuardiaRouter.get('/:id/descansos', requiereRolPanel, exigirOrganizac
   res.json({ descansos: data ?? [] });
 });
 
-panelTurnosGuardiaRouter.post('/:id/descansos', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+panelTurnosGuardiaRouter.post('/:id/descansos', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, async (req, res) => {
   const { inicio_at: inicioAt, fin_at: finAt, nota = null } = req.body ?? {};
 
   if (!inicioAt || !finAt) return res.status(400).json({ error: 'Falta el principio o el fin del descanso' });
@@ -515,7 +520,7 @@ panelTurnosGuardiaRouter.post('/:id/descansos', requiereRolPanel, exigirOrganiza
    anota quién lo cerró y cuándo. El Reporte Diario no traba el cierre: si queda pendiente, el turno
    queda en «Salida sin Reporte Diario» por el mismo camino que las demás formas de cerrar
    (`utils/cierreDelTurnoGuardia.js`). */
-panelTurnosGuardiaRouter.post('/:id/cerrar', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+panelTurnosGuardiaRouter.post('/:id/cerrar', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, async (req, res) => {
   try {
     const motivoId = typeof req.body?.motivoId === 'string' ? req.body.motivoId : null;
     const hora = typeof req.body?.hora === 'string' ? req.body.hora : null;
@@ -543,7 +548,7 @@ panelTurnosGuardiaRouter.post('/:id/cerrar', requiereRolPanel, exigirOrganizacio
    y la base lo hace cumplir. Guarda el permiso del Cliente y cierra, en la misma operación, el
    turno de guardia del Asistente que salió, con el motivo del sistema. El turno que se cierra es
    éste si sigue empezado, o el del Asistente que todavía no salió de alguno de sus Pacientes. */
-panelTurnosGuardiaRouter.post('/:id/paciente-solo', requiereRolPanel, exigirOrganizacionActiva, async (req, res) => {
+panelTurnosGuardiaRouter.post('/:id/paciente-solo', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, async (req, res) => {
   try {
     const cuerpo = req.body ?? {};
     const texto = (v) => (typeof v === 'string' ? v : null);

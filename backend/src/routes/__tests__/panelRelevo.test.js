@@ -24,6 +24,7 @@ import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 
 const PRESTADORA = '11111111-1111-4111-8111-111111111111';
@@ -49,6 +50,7 @@ let fallaLaReasignacion;
 let estadoDelTurno;
 let fallanLosAvisos;
 let eligioYa;
+let funciones;
 
 function leerCredencial(autorizacion) {
   try {
@@ -98,6 +100,7 @@ const baseFalsa = createServer((req, res) => {
     }
     if (clave === 'GET /rest/v1/prestadoras') return responder(200, [{ id: PRESTADORA }]);
     if (clave === 'POST /rest/v1/rpc/tiene_permiso_la_sesion') return responder(200, true);
+    if (clave === 'POST /rest/v1/rpc/funciones_habilitadas') return responder(200, funciones);
     if (clave === 'GET /rest/v1/incidentes_relevo') return responder(200, filtrar(url, [incidente]));
     if (clave === 'PATCH /rest/v1/incidentes_relevo') {
       return responder(200, filtrar(url, [incidente]).map((i) => ({ id: i.id })));
@@ -143,6 +146,9 @@ const baseFalsa = createServer((req, res) => {
   });
 });
 
+// Esta prueba contesta `funciones_habilitadas` desde su propia base, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+
 await new Promise((listo) => baseFalsa.listen(0, '127.0.0.1', listo));
 process.env.SUPABASE_URL = `http://127.0.0.1:${baseFalsa.address().port}`;
 prepararCredencialDePrueba();
@@ -171,6 +177,7 @@ beforeEach(() => {
   estadoDelTurno = 'ausente';
   fallanLosAvisos = false;
   eligioYa = false;
+  funciones = { [claveDeFuncion('directa.habilitado')]: true, [claveDeFuncion('directa.relevo_automatico')]: true };
   tomas = [];
   incidente = {
     id: INCIDENTE, prestadora_id: PRESTADORA, turno_guardia_entrante_id: TURNO_GUARDIA,
@@ -409,5 +416,43 @@ describe('convocar a alguien nuevo', () => {
     incidente = { ...incidente, convocatoria_sin_nadie_at: '2026-09-15T22:05:00Z' };
     await pedir('POST', `/${INCIDENTE}/convocar`, { asistenteIds: [RELEVO] });
     assert.equal(tocadas('PATCH /rest/v1/incidentes_relevo').length, 0);
+  });
+});
+
+describe('la función contratada', () => {
+  it('sin la prestación directa, ninguna ruta llega al pedido de relevo', async () => {
+    funciones = {};
+    for (const [metodo, ruta, cuerpo] of [
+      ['GET', `/${INCIDENTE}`],
+      ['POST', `/${INCIDENTE}/convocar`, { asistenteIds: [RELEVO] }],
+      ['POST', `/${INCIDENTE}/consultas/${CONSULTA_DEL_RELEVO}/descartar`],
+      ['POST', `/${INCIDENTE}/elegir`, { asistenteId: RELEVO }],
+    ]) {
+      const { estado, cuerpo: devuelto } = await pedir(metodo, ruta, cuerpo);
+      assert.equal(estado, 403, ruta);
+      assert.equal(devuelto.motivo, 'funcion_no_contratada', ruta);
+    }
+    assert.equal(tocadas('GET /rest/v1/incidentes_relevo').length, 0);
+    assert.equal(elecciones().length, 0);
+  });
+
+  it('con el relevo automático apagado, convocar y descartar se niegan', async () => {
+    funciones = { [claveDeFuncion('directa.habilitado')]: true };
+    for (const [metodo, ruta, cuerpo] of [
+      ['POST', `/${INCIDENTE}/convocar`, { asistenteIds: [RELEVO] }],
+      ['POST', `/${INCIDENTE}/consultas/${CONSULTA_DEL_RELEVO}/descartar`],
+    ]) {
+      const { estado, cuerpo: devuelto } = await pedir(metodo, ruta, cuerpo);
+      assert.equal(estado, 403, ruta);
+      assert.equal(devuelto.motivo, 'funcion_no_contratada', ruta);
+    }
+  });
+
+  it('con el relevo automático apagado, el Coordinador igual ve el pedido y lo resuelve', async () => {
+    funciones = { [claveDeFuncion('directa.habilitado')]: true };
+    const ver = await pedir('GET', `/${INCIDENTE}`);
+    assert.equal(ver.estado, 200);
+    const elegido = await pedir('POST', `/${INCIDENTE}/elegir`, { titular: true });
+    assert.notEqual(elegido.estado, 403);
   });
 });

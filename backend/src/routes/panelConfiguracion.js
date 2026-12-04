@@ -2,6 +2,8 @@ import { Router } from 'express';
 import multer from 'multer';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
+import { exigirFuncion, funcionHabilitada } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { clienteDelPedido, enLaPrestadora } from '../db/connection.js';
 import { accionesDePermisos } from '../utils/permisos.js';
 import { exigirAdministracion, exigirAdminDePrestadora } from '../middleware/exigirAdministracion.js';
@@ -115,6 +117,16 @@ const soloAdministracion = exigirAdministracion('Solo Admin o Superadmin puede e
 // El corte por "no hay Organización activa" lo pone exigirOrganizacionActiva, compartido con el
 // resto de los routers (CLAUDE.md §7.12) — antes esta misma condición estaba escrita acá a mano.
 panelConfiguracionRouter.use(requiereRolPanel, soloAdministracion, exigirOrganizacionActiva);
+
+// La configuración general queda abierta para toda Prestadora. Lo que configura una función
+// contratada se cierra con esa función: apagada, no hay nada que configurar. Va ruta por ruta.
+const conReclutamiento = exigirFuncion(claveDeFuncion('reclutamiento.habilitado'));
+const conWhatsapp = exigirFuncion(claveDeFuncion('whatsapp.habilitado'));
+const conPlantillasConIa = exigirFuncion(claveDeFuncion('whatsapp.plantillas_con_ia'));
+const conUbicacion = exigirFuncion(claveDeFuncion('directa.ubicacion'));
+const conCheckIn = exigirFuncion(claveDeFuncion('directa.check_in'));
+const CLAVE_SALIDA_CON_EL_PACIENTE = claveDeFuncion('directa.salida_con_el_paciente');
+const CLAVE_AUSENCIA_AUTOMATICA = claveDeFuncion('directa.ausente_sin_relevo');
 
 // CON LA CREDENCIAL DE QUIEN PIDE. Lo de esta ruta entra a la base con `clienteDelPedido(req)`, no
 // con la llave maestra: la base sabe quién pide y le contesta sólo lo de su Prestadora. Por eso las
@@ -474,7 +486,7 @@ panelConfiguracionRouter.patch('/moneda', async (req, res) => {
 // persona elegida es el Administrador se guarda vacío: así sigue siendo «el Administrador» aunque
 // la cuenta cambie.
 
-panelConfiguracionRouter.get('/reclutamiento', async (req, res) => {
+panelConfiguracionRouter.get('/reclutamiento', conReclutamiento, async (req, res) => {
   try {
     const db = clienteDelPedido(req);
     const prestadoraId = await prestadoraVisibleOContestar(db, res);
@@ -490,7 +502,7 @@ panelConfiguracionRouter.get('/reclutamiento', async (req, res) => {
   }
 });
 
-panelConfiguracionRouter.put('/reclutamiento', async (req, res) => {
+panelConfiguracionRouter.put('/reclutamiento', conReclutamiento, async (req, res) => {
   try {
     const elegido = String(req.body?.responsable_id ?? '').trim();
     if (!elegido) {
@@ -1137,16 +1149,23 @@ export const LIMITES_MINUTOS_SALIDA_CON_EL_PACIENTE = { minimo: 10, maximo: 720 
 
 const dentroDe = (valor, { minimo, maximo }) => Number.isInteger(valor) && valor >= minimo && valor <= maximo;
 
-panelConfiguracionRouter.get('/ubicacion-del-asistente', async (req, res) => {
+// La ubicación del Asistente es una función contratada, y la Salida con el Paciente otra que
+// depende de ella. Con la ubicación apagada no hay nada que configurar acá; con la Salida apagada,
+// su casillero no sale y no se guarda.
+panelConfiguracionRouter.get('/ubicacion-del-asistente', conUbicacion, async (req, res) => {
   const { data, error } = await clienteDelPedido(req)
     .from('prestadoras')
     .select('control_de_ubicacion_en_el_turno_guardia, minutos_entre_controles_de_ubicacion, dias_para_aceptar_la_ubicacion, minutos_de_aplicacion_cerrada_tolerados, minutos_maximos_de_salida_con_el_paciente')
     .single();
   if (error) return responderError(res, error);
+  if (!(await funcionHabilitada(req, CLAVE_SALIDA_CON_EL_PACIENTE))) {
+    const { minutos_maximos_de_salida_con_el_paciente: _salida, ...sinSalida } = data;
+    return res.json(sinSalida);
+  }
   res.json(data);
 });
 
-panelConfiguracionRouter.patch('/ubicacion-del-asistente', async (req, res) => {
+panelConfiguracionRouter.patch('/ubicacion-del-asistente', conUbicacion, async (req, res) => {
   const {
     control_de_ubicacion_en_el_turno_guardia: controlEnElTurnoGuardia,
     minutos_entre_controles_de_ubicacion: minutos,
@@ -1154,12 +1173,13 @@ panelConfiguracionRouter.patch('/ubicacion-del-asistente', async (req, res) => {
     minutos_de_aplicacion_cerrada_tolerados: minutosCerrada,
     minutos_maximos_de_salida_con_el_paciente: minutosSalida,
   } = req.body ?? {};
+  const conSalida = await funcionHabilitada(req, CLAVE_SALIDA_CON_EL_PACIENTE);
   if (
     typeof controlEnElTurnoGuardia !== 'boolean'
     || !dentroDe(minutos, LIMITES_MINUTOS_CONTROL_UBICACION)
     || !dentroDe(dias, LIMITES_DIAS_PARA_ACEPTAR_LA_UBICACION)
     || !dentroDe(minutosCerrada, LIMITES_MINUTOS_APLICACION_CERRADA)
-    || !dentroDe(minutosSalida, LIMITES_MINUTOS_SALIDA_CON_EL_PACIENTE)
+    || (conSalida && !dentroDe(minutosSalida, LIMITES_MINUTOS_SALIDA_CON_EL_PACIENTE))
   ) {
     return responderError(res, new ErrorConMotivo('faltan_datos', 'ubicación del asistente: datos inválidos'));
   }
@@ -1173,7 +1193,7 @@ panelConfiguracionRouter.patch('/ubicacion-del-asistente', async (req, res) => {
         minutos_entre_controles_de_ubicacion: minutos,
         dias_para_aceptar_la_ubicacion: dias,
         minutos_de_aplicacion_cerrada_tolerados: minutosCerrada,
-        minutos_maximos_de_salida_con_el_paciente: minutosSalida,
+        ...(conSalida ? { minutos_maximos_de_salida_con_el_paciente: minutosSalida } : {}),
       })
       .eq('id', prestadoraId)
   );
@@ -1767,7 +1787,7 @@ const soloAdminDePrestadora = exigirAdminDePrestadora(
   'Las credenciales de WhatsApp son de la Prestadora: solo Admin puede verlas y cambiarlas'
 );
 
-panelConfiguracionRouter.get('/whatsapp', soloAdminDePrestadora, async (req, res) => {
+panelConfiguracionRouter.get('/whatsapp', soloAdminDePrestadora, conWhatsapp, async (req, res) => {
   const db = clienteDelPedido(req);
   const { data, error } = await db
     .from('configuracion_whatsapp_prestadora')
@@ -1808,7 +1828,7 @@ panelConfiguracionRouter.get('/whatsapp', soloAdminDePrestadora, async (req, res
   });
 });
 
-panelConfiguracionRouter.patch('/whatsapp', soloAdminDePrestadora, async (req, res) => {
+panelConfiguracionRouter.patch('/whatsapp', soloAdminDePrestadora, conWhatsapp, async (req, res) => {
   const { activo, numero_telefono, waba_id, phone_number_id, token, app_secret, verify_token } = req.body;
   const db = clienteDelPedido(req);
   const prestadoraId = await prestadoraVisibleOContestar(db, res);
@@ -1939,7 +1959,7 @@ panelConfiguracionRouter.patch('/correo', async (req, res) => {
 
 // --- WhatsApp: plantillas de mensaje (requieren aprobación de Meta antes de poder
 //     usarse para un mensaje que la prestadora inicia) ---
-panelConfiguracionRouter.get('/whatsapp/plantillas', async (req, res) => {
+panelConfiguracionRouter.get('/whatsapp/plantillas', conWhatsapp, async (req, res) => {
   const { data, error } = await clienteDelPedido(req)
     .from('plantillas_whatsapp')
     .select('*')
@@ -1948,7 +1968,7 @@ panelConfiguracionRouter.get('/whatsapp/plantillas', async (req, res) => {
   res.json({ plantillas: data });
 });
 
-panelConfiguracionRouter.post('/whatsapp/plantillas', async (req, res) => {
+panelConfiguracionRouter.post('/whatsapp/plantillas', conWhatsapp, async (req, res) => {
   const { nombre_interno, categoria, idioma, cuerpo_texto } = req.body;
   if (!nombre_interno || !categoria || !cuerpo_texto) {
     return res.status(400).json({ error: 'Faltan nombre_interno, categoria o cuerpo_texto' });
@@ -1971,7 +1991,7 @@ panelConfiguracionRouter.post('/whatsapp/plantillas', async (req, res) => {
 // Lo único que se edita a mano es el texto, y solamente mientras la plantilla es un borrador. El
 // estado y el identificador de Meta los escribe el alta de acá abajo con lo que Meta contesta:
 // puestos a mano decían que la plantilla estaba aprobada sin que nadie lo hubiera preguntado.
-panelConfiguracionRouter.patch('/whatsapp/plantillas/:id', async (req, res) => {
+panelConfiguracionRouter.patch('/whatsapp/plantillas/:id', conWhatsapp, async (req, res) => {
   const { cuerpo_texto } = req.body;
   if (!cuerpo_texto) return responderError(res, new ErrorConMotivo('faltan_datos', 'Falta cuerpo_texto'));
 
@@ -1992,7 +2012,7 @@ panelConfiguracionRouter.patch('/whatsapp/plantillas/:id', async (req, res) => {
 // mandan nada a Meta: devuelven una propuesta, que se ve en la pantalla antes de usarla. Guardarla
 // sola sería escribir en nombre de la Prestadora un texto que nadie leyó
 // (`docs/PRD_06_WhatsApp_IA.md:49`).
-panelConfiguracionRouter.post('/whatsapp/plantillas/redactar', async (req, res) => {
+panelConfiguracionRouter.post('/whatsapp/plantillas/redactar', conWhatsapp, conPlantillasConIa, async (req, res) => {
   const { proposito, categoria } = req.body ?? {};
   try {
     const prestadoraId = await prestadoraVisible(clienteDelPedido(req));
@@ -2012,7 +2032,7 @@ panelConfiguracionRouter.post('/whatsapp/plantillas/redactar', async (req, res) 
 
 // Corregir la que Meta rechazó, leyendo lo que Meta objetó. Lo que hoy queda escrito en la fila es
 // la sigla con la que Meta nombra su objeción, en inglés; acá se convierte en otro texto.
-panelConfiguracionRouter.post('/whatsapp/plantillas/:id/corregir', async (req, res) => {
+panelConfiguracionRouter.post('/whatsapp/plantillas/:id/corregir', conWhatsapp, conPlantillasConIa, async (req, res) => {
   const { data: filas, error } = await clienteDelPedido(req)
     .from('plantillas_whatsapp')
     .select('id, prestadora_id, categoria, idioma, cuerpo_texto, motivo_rechazo')
@@ -2037,7 +2057,7 @@ panelConfiguracionRouter.post('/whatsapp/plantillas/:id/corregir', async (req, r
 
 // Dar de alta la plantilla en Meta. Hasta que esto existió, el botón del Panel cambiaba el estado
 // guardado y nada más.
-panelConfiguracionRouter.post('/whatsapp/plantillas/:id/enviar-a-meta', async (req, res) => {
+panelConfiguracionRouter.post('/whatsapp/plantillas/:id/enviar-a-meta', conWhatsapp, async (req, res) => {
   const db = clienteDelPedido(req);
   const { data: filas, error } = await db.from('plantillas_whatsapp').select('*').eq('id', req.params.id);
   if (error) return responderError(res, error);
@@ -2080,7 +2100,7 @@ panelConfiguracionRouter.post('/whatsapp/plantillas/:id/enviar-a-meta', async (r
 // Meta manda sola, que entra por `whatsappWebhook.js` y no le pide nada a nadie; esto es la
 // otra puerta, para cuando esa entrada no está conectada o se perdió una. Se pregunta por todas en
 // un solo pedido y se escriben únicamente las que cambiaron.
-panelConfiguracionRouter.post('/whatsapp/plantillas/consultar-a-meta', async (req, res) => {
+panelConfiguracionRouter.post('/whatsapp/plantillas/consultar-a-meta', conWhatsapp, async (req, res) => {
   const db = clienteDelPedido(req);
   const { data: plantillas, error } = await db
     .from('plantillas_whatsapp')
@@ -2116,7 +2136,7 @@ panelConfiguracionRouter.post('/whatsapp/plantillas/consultar-a-meta', async (re
   res.json({ ok: true, cambiadas });
 });
 
-panelConfiguracionRouter.delete('/whatsapp/plantillas/:id', async (req, res) => {
+panelConfiguracionRouter.delete('/whatsapp/plantillas/:id', conWhatsapp, async (req, res) => {
   const { data, error } = await clienteDelPedido(req)
     .from('plantillas_whatsapp')
     .delete()
@@ -2708,7 +2728,7 @@ panelConfiguracionRouter.patch('/turnos-guardia/firma-del-pagador', async (req, 
 //     (CLAUDE.md §2). Ver backend/src/routes/appAsistentes.js (uso de metros_tolerancia_checkin
 //     al validar el check-in) y backend/src/utils/ausenciaAutomatica.js (uso de
 //     minutos_tolerancia_checkin y activo). ---
-panelConfiguracionRouter.get('/ausencia-automatica', async (req, res) => {
+panelConfiguracionRouter.get('/ausencia-automatica', conCheckIn, async (req, res) => {
   const { data, error } = await clienteDelPedido(req)
     .from('configuracion_ausencia_automatica')
     .select(
@@ -2717,21 +2737,26 @@ panelConfiguracionRouter.get('/ausencia-automatica', async (req, res) => {
     )
     .maybeSingle();
   if (error) return responderError(res, error);
-  res.json({
-    configuracion: data || {
-      activo: true,
-      minutos_tolerancia_checkin: MINUTOS_TOLERANCIA_POR_OMISION,
-      metros_tolerancia_checkin: METROS_TOLERANCIA_POR_OMISION,
-      segundos_codigo_en_pantalla: SEGUNDOS_EN_PANTALLA_POR_OMISION,
-    },
-  });
+  const configuracion = data || {
+    activo: true,
+    minutos_tolerancia_checkin: MINUTOS_TOLERANCIA_POR_OMISION,
+    metros_tolerancia_checkin: METROS_TOLERANCIA_POR_OMISION,
+    segundos_codigo_en_pantalla: SEGUNDOS_EN_PANTALLA_POR_OMISION,
+  };
+  // El interruptor de la detección automática es de otra función, la de ausente sin relevo
+  // previo. Apagada, no sale.
+  if (!(await funcionHabilitada(req, CLAVE_AUSENCIA_AUTOMATICA))) {
+    const { activo: _activo, ...sinDeteccion } = configuracion;
+    return res.json({ configuracion: sinDeteccion });
+  }
+  res.json({ configuracion });
 });
 
 /* La decisión del pase de guardia (pendiente #113) viaja por acá y no por una ruta propia porque
    vive en la misma fila: cada cuánto se renueva el código QR que alguien muestra en su pantalla.
    Los topes son los de las restricciones de la base; se comprueban también acá para que el rechazo
    llegue con un mensaje que la pantalla pueda explicar y no con el texto crudo de la base. */
-panelConfiguracionRouter.patch('/ausencia-automatica', async (req, res) => {
+panelConfiguracionRouter.patch('/ausencia-automatica', conCheckIn, async (req, res) => {
   const {
     activo,
     minutos_tolerancia_checkin,
@@ -2756,11 +2781,13 @@ panelConfiguracionRouter.patch('/ausencia-automatica', async (req, res) => {
   const db = clienteDelPedido(req);
   const prestadoraId = await prestadoraVisibleOContestar(db, res);
   if (!prestadoraId) return;
+  // Con la detección automática apagada, su interruptor no se toca: queda como estaba.
+  const conDeteccion = await funcionHabilitada(req, CLAVE_AUSENCIA_AUTOMATICA);
   const { error } = await db
     .from('configuracion_ausencia_automatica')
     .upsert({
       prestadora_id: prestadoraId,
-      activo: Boolean(activo),
+      ...(conDeteccion ? { activo: Boolean(activo) } : {}),
       minutos_tolerancia_checkin,
       metros_tolerancia_checkin,
       segundos_codigo_en_pantalla,

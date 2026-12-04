@@ -9,6 +9,8 @@ import { Router } from 'express';
 import multer from 'multer';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
+import { exigirFuncion } from '../middleware/exigirFuncion.js';
+import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { clienteDelPedido, enLaPrestadora, TRABAJO_DE_LA_IMPORTACION } from '../db/connection.js';
 import { exigirLoteAbierto } from '../utils/loteManual.js';
 import {
@@ -68,6 +70,11 @@ import { zonaDeLaPrestadora } from '../utils/relojDeLaPrestadora.js';
 // cada lugar dice por qué.
 
 export const panelCuentasRouter = Router();
+
+// Los Servicios y su Responsable de pagos son de la prestación directa: sin ella contratada, esas
+// rutas no abren. Las cuentas de Asistentes y las personas autorizadas del Cliente son de las dos
+// modalidades y quedan abiertas.
+const soloConPrestacionDirecta = exigirFuncion(claveDeFuncion('directa.habilitado'));
 
 // El documento firmado de las personas autorizadas. Mismo trato que el resto de los archivos del producto:
 // depósito privado, tope de tamaño comprobado acá y no sólo en el depósito, y sólo los tres tipos
@@ -460,7 +467,7 @@ async function servicioDelPedido(req) {
 // `gestionar_servicios`. Para un Cliente nuevo, el Cliente y su Servicio nacen juntos con el trabajo
 // sin persona, igual que en la importación, porque crear la cuenta del Cliente no lo puede hacer
 // una persona por sí misma.
-panelCuentasRouter.post('/servicio', requiereRolPanel, exigirOrganizacionActiva, requierePermiso('gestionar_servicios'), exigirConfiguracionInicial, async (req, res) => {
+panelCuentasRouter.post('/servicio', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, requierePermiso('gestionar_servicios'), exigirConfiguracionInicial, async (req, res) => {
   try {
     const {
       clienteId, contratantePersonaId, pacientePersonaId, etiqueta, vigenteDesde, vigenteHasta, importacionId,
@@ -548,7 +555,7 @@ function errorDeLaBaja(error) {
   return motivo ? new ErrorConMotivo(motivo, texto) : new Error(texto);
 }
 
-panelCuentasRouter.post('/servicio/:servicioId/baja', requiereRolPanel, exigirOrganizacionActiva, requierePermiso('gestionar_servicios'), async (req, res) => {
+panelCuentasRouter.post('/servicio/:servicioId/baja', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, requierePermiso('gestionar_servicios'), async (req, res) => {
   try {
     const { motivo, motivo_detalle: motivoDetalle, comprobaciones } = req.body ?? {};
     if (!String(motivo ?? '').trim()) throw new ErrorConMotivo('faltan_datos');
@@ -570,7 +577,7 @@ panelCuentasRouter.post('/servicio/:servicioId/baja', requiereRolPanel, exigirOr
   }
 });
 
-panelCuentasRouter.post('/servicio/:servicioId/reactivar', requiereRolPanel, exigirOrganizacionActiva, requierePermiso('gestionar_servicios'), async (req, res) => {
+panelCuentasRouter.post('/servicio/:servicioId/reactivar', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, requierePermiso('gestionar_servicios'), async (req, res) => {
   try {
     const { motivo, motivo_detalle: motivoDetalle } = req.body ?? {};
     if (!String(motivo ?? '').trim()) throw new ErrorConMotivo('faltan_datos');
@@ -606,7 +613,7 @@ panelCuentasRouter.get('/servicio/:servicioId/pagador', requiereRolPanel, exigir
 // Arma el documento de un Responsable de pagos y lo deja esperando firma. Cada Responsable de pagos
 // firma el suyo, así que el pedido dice de qué persona es. El texto es el que la Prestadora
 // configuró, o el modelo que trae el producto si no configuró ninguno.
-panelCuentasRouter.post('/servicio/:servicioId/pagador/consentimiento', requiereRolPanel, exigirOrganizacionActiva, requierePermiso('registrar_consentimiento_pagador'), async (req, res) => {
+panelCuentasRouter.post('/servicio/:servicioId/pagador/consentimiento', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, requierePermiso('registrar_consentimiento_pagador'), async (req, res) => {
   const servicio = await servicioDelPedido(req);
   if (!servicio) return res.status(404).json({ error: 'Servicio no encontrado' });
 
@@ -626,7 +633,7 @@ panelCuentasRouter.post('/servicio/:servicioId/pagador/consentimiento', requiere
 
 // Se cargó por error, o cambió el Pagador y todavía no se sabe cuál es el nuevo. Lo cerrado no se
 // anula nunca: ya lo firmó alguien.
-panelCuentasRouter.post('/servicio/:servicioId/pagador/consentimiento/:consentimientoId/anular', requiereRolPanel, exigirOrganizacionActiva, requierePermiso('registrar_consentimiento_pagador'), async (req, res) => {
+panelCuentasRouter.post('/servicio/:servicioId/pagador/consentimiento/:consentimientoId/anular', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, requierePermiso('registrar_consentimiento_pagador'), async (req, res) => {
   const servicio = await servicioDelPedido(req);
   if (!servicio) return res.status(404).json({ error: 'Servicio no encontrado' });
 
@@ -644,7 +651,7 @@ panelCuentasRouter.post('/servicio/:servicioId/pagador/consentimiento/:consentim
 
 // Le manda a quien firma el enlace para leer el documento y firmarlo o, si ya lo firmó, para volver a
 // verlo. Cada envío deja sin efecto el enlace anterior.
-panelCuentasRouter.post('/servicio/:servicioId/pagador/consentimiento/:consentimientoId/enviar', requiereRolPanel, exigirOrganizacionActiva, requierePermiso('registrar_consentimiento_pagador'), async (req, res) => {
+panelCuentasRouter.post('/servicio/:servicioId/pagador/consentimiento/:consentimientoId/enviar', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, requierePermiso('registrar_consentimiento_pagador'), async (req, res) => {
   const servicio = await servicioDelPedido(req);
   if (!servicio) return res.status(404).json({ error: 'Servicio no encontrado' });
 
@@ -678,6 +685,7 @@ panelCuentasRouter.post(
   '/servicio/:servicioId/pagador/consentimiento/:consentimientoId/documento',
   requiereRolPanel,
   exigirOrganizacionActiva,
+  soloConPrestacionDirecta,
   requierePermiso('registrar_consentimiento_pagador'),
   subirDocumentoFirmado.single('archivo'),
   manejarErrorDeArchivo,
@@ -764,6 +772,7 @@ panelCuentasRouter.post(
   '/servicio/:servicioId/pagador/documento/:tipoDocumentoId',
   requiereRolPanel,
   exigirOrganizacionActiva,
+  soloConPrestacionDirecta,
   requierePermiso('registrar_consentimiento_pagador'),
   subirDocumentoFirmado.single('archivo'),
   manejarErrorDeArchivo,

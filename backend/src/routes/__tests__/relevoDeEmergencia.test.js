@@ -25,6 +25,7 @@ import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.j
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { respuestaDeSalud, traducirPedidoDeSalud } from '../../__tests__/saludEnLaBaseFalsa.js';
 
 const PRESTADORA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -136,6 +137,20 @@ const marcas = () => llamadas.filter((l) => l.clave === 'PATCH /rest/v1/emergenc
 
 const IDENTIFICADOR_DEL_TELEFONO = '77777777-7777-4777-8777-777777777777';
 
+// Lo que CeltaTech le dejó encendido a la Prestadora de la prueba: todas las funciones de la
+// aplicación del Asistente. La prueba que apaga una pisa esta respuesta. La contesta la base falsa
+// de este archivo, y no la de `entradaDePrueba.js`.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE = [
+  'directa.habilitado', 'directa.check_in', 'directa.ubicacion', 'directa.mapa', 'directa.llegada_estimada',
+  'directa.relevo_automatico', 'directa.ausencias', 'directa.salida_con_el_paciente', 'directa.reporte_por_voz',
+  'directa.reporte_con_foto', 'directa.signos_vitales', 'directa.alertas_de_la_ia', 'contenidos.habilitado',
+  'calificaciones.habilitado',
+];
+const funcionesEncendidas = () => Object.fromEntries(FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE.map((f) => [claveDeFuncion(f), true]));
+// Leer lo encendido es una consulta, aunque viaje como POST: no cuenta como escritura.
+const esLaLecturaDeFunciones = (l) => l.clave === 'POST /rest/v1/rpc/funciones_habilitadas';
+
 beforeEach(() => {
   llamadas = [];
   respuestas.clear();
@@ -176,6 +191,7 @@ beforeEach(() => {
   relevosEnLaBase = [];
 
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', funcionesEncendidas);
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: 'asistente', prestadora_id: PRESTADORA }]);
   // El Legajo con el que entra la sesión: lo busca el middleware por la cuenta y la Prestadora.
   respuestas.set('GET /rest/v1/asistentes', () => [{ id: LEGAJO, prestadora_id: PRESTADORA }]);
@@ -212,7 +228,7 @@ describe('pedir un Relevo de emergencia', () => {
   it('no cierra la guardia: no escribe nada en ella ni en la extensión', async () => {
     await desdeElTelefono(TURNO_GUARDIA, { detalle: DETALLE });
     const tocadas = llamadas.filter(
-      (l) => !l.clave.startsWith('GET ') && !l.clave.endsWith('/emergencias_turno_guardia')
+      (l) => !l.clave.startsWith('GET ') && !l.clave.endsWith('/emergencias_turno_guardia') && !esLaLecturaDeFunciones(l)
     );
     assert.deepEqual(tocadas.map((l) => l.clave), []);
   });
@@ -357,7 +373,7 @@ describe('pedir un Relevo de emergencia', () => {
     assert.equal(estado, 200);
     assert.equal(cuerpo.yaRegistrado, true);
     assert.equal(cuerpo.avisadoAt, yaAvisado);
-    const escrituras = llamadas.filter((l) => !l.clave.startsWith('GET '));
+    const escrituras = llamadas.filter((l) => !l.clave.startsWith('GET ') && !esLaLecturaDeFunciones(l));
     assert.deepEqual(escrituras.map((l) => l.clave), []);
   });
 
@@ -489,5 +505,20 @@ describe('la extensión que viaja con el turno', () => {
     assert.deepEqual(cuerpo.extension.pasos, ['relevo_asignado']);
     assert.ok(!JSON.stringify(cuerpo.extension).includes('Inventada'));
     assert.ok(!JSON.stringify(cuerpo.extension).includes('otra-persona'));
+  });
+});
+
+describe('sin la prestación directa encendida', () => {
+  const apagar = (...funciones) => respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({
+    ...funcionesEncendidas(),
+    ...Object.fromEntries(funciones.map((f) => [claveDeFuncion(f), false])),
+  }));
+
+  it('el Relevo de emergencia contesta que la función no está contratada y no escribe nada', async () => {
+    apagar('directa.habilitado');
+    const { estado, cuerpo } = await desdeElTelefono(TURNO_GUARDIA, {});
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(llamadas.filter((l) => !l.clave.startsWith('GET ') && !esLaLecturaDeFunciones(l)).length, 0);
   });
 });

@@ -20,6 +20,11 @@ import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
+
+// El alta de una cuenta del Panel mira el tope de cuentas que contrató la Prestadora: lo contesta
+// esta base de mentira, sin límite, porque lo que se prueba acá son los lugares.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
 const QUIEN_LLAMA = '22222222-2222-2222-2222-222222222222';
@@ -120,6 +125,7 @@ beforeEach(() => {
   // El alta y la baja de la cuenta las hace la base, cada una en un solo procedimiento.
   respuestas.set('POST /rest/v1/rpc/dar_de_alta_la_cuenta', () => NUEVA_CUENTA);
   respuestas.set('POST /rest/v1/rpc/deshacer_el_alta_de_la_cuenta', () => true);
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({ [claveDeFuncion('usuarios_panel.max')]: -1 }));
   respuestas.set('GET /rest/v1/usuario_lugares', () => []);
   respuestas.set('DELETE /rest/v1/usuario_lugares', () => []);
   respuestas.set('POST /rest/v1/usuario_lugares', () => []);

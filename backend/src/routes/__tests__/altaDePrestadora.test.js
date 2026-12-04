@@ -158,6 +158,7 @@ describe('El alta', () => {
     assert.equal(parametros.p_email_respuestas, 'respuestas@ejemplo.invalid');
     assert.equal(parametros.p_admin_email, 'admin@ejemplo.invalid');
     assert.equal(parametros.p_regla_reenvio, 'regla-inventada');
+    assert.deepEqual(parametros.p_funciones, { algo: true });
 
     assert.deepEqual(reglasAbiertas, [{
       direccionDeEnvio: 'cuidarinventado@correo.invalid',
@@ -187,6 +188,14 @@ describe('El alta', () => {
     assert.equal((await pedir(altaCompleta())).estado, 400);
     respuestaDeLaBase = { data: null, error: { message: 'codigo_mal_escrito' } };
     assert.equal((await pedir(altaCompleta())).estado, 400);
+  });
+
+  it('unas funciones que la base no entiende son 400 con su motivo y cortan el reenvío', async () => {
+    respuestaDeLaBase = { data: null, error: { message: 'funciones_ilegibles' } };
+    const { estado, cuerpo } = await pedir(altaCompleta());
+    assert.equal(estado, 400);
+    assert.deepEqual(cuerpo, { error: 'funciones_ilegibles' });
+    assert.deepEqual(reglasCortadas, ['regla-inventada']);
   });
 
   it('una falla de la base no cuenta nada de la base y corta el reenvío', async () => {
@@ -235,6 +244,10 @@ describe('Lo que falta en el pedido', () => {
       [(c) => { c.datos_del_producto.email_respuestas = 'no-es-correo'; }, 'datos_del_producto.email_respuestas'],
       [(c) => { delete c.datos_del_producto.administrador.nombre; }, 'datos_del_producto.administrador.nombre'],
       [(c) => { c.datos_del_producto.administrador.email = 'sin-arroba'; }, 'datos_del_producto.administrador.email'],
+      [(c) => { delete c.entitlements; }, 'entitlements'],
+      [(c) => { c.entitlements = null; }, 'entitlements'],
+      [(c) => { c.entitlements = ['careonys.algo']; }, 'entitlements'],
+      [(c) => { c.entitlements = 'careonys.algo'; }, 'entitlements'],
     ];
     for (const [romper, dato] of casos) {
       const cuerpo = altaCompleta();
@@ -244,5 +257,15 @@ describe('Lo que falta en el pedido', () => {
     const sinRespuestas = altaCompleta();
     delete sinRespuestas.datos_del_producto.email_respuestas;
     assert.equal(loQueFaltaEnElAlta(sinRespuestas), null);
+  });
+
+  it('sin las funciones compradas contesta 400 con el dato y no llega a la base', async () => {
+    const sinFunciones = altaCompleta();
+    delete sinFunciones.entitlements;
+    const { estado, cuerpo } = await pedir(sinFunciones);
+    assert.equal(estado, 400);
+    assert.deepEqual(cuerpo, { error: 'faltan_datos', dato: 'entitlements' });
+    assert.equal(llamadasALaBase.length, 0);
+    assert.equal(reglasAbiertas.length, 0);
   });
 });

@@ -101,6 +101,7 @@ import { panelComprobacionesRouter } from './routes/panelComprobaciones.js';
 import { panelAvisosEnVivoRouter } from './routes/panelAvisosEnVivo.js';
 import { cobranzaExternaRouter } from './routes/avisoDeCobranzaExterna.js';
 import { altaDePrestadoraRouter } from './routes/altaDePrestadora.js';
+import { eventosDeCeltaTechRouter } from './routes/eventosDeCeltaTech.js';
 import { facturacionExternaRouter } from './routes/avisoDeFacturacionExterna.js';
 import { accesoDeMatchRouter } from './routes/avisoDeAccesoDeMatch.js';
 import { revisarAlertasIA } from './utils/revisarAlertasIA.js';
@@ -130,6 +131,7 @@ app.use(cors());
 app.use('/api/whatsapp-webhook', whatsappWebhookRouter);
 app.use('/api/avisos-de-cobranza', cobranzaExternaRouter);
 app.use('/integracion/v1/tenants', altaDePrestadoraRouter);
+app.use('/integracion/v1/eventos', eventosDeCeltaTechRouter);
 app.use('/api/avisos-de-facturacion', facturacionExternaRouter);
 app.use('/api/avisos-de-acceso-de-match', accesoDeMatchRouter);
 

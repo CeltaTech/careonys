@@ -11,7 +11,8 @@
 //   2. Abre el reenvío de las respuestas hacia el correo que declaró la Prestadora. Va antes de la
 //      base porque la regla que devuelve se guarda en la misma operación que la Prestadora.
 //   3. Le pide a la base el alta entera: la Prestadora, su código, su casilla, el reenvío, la
-//      cuenta del Administrador y el renglón del registro de actividad. O pasa todo o nada.
+//      cuenta del Administrador, las funciones que compró (`entitlements` en el contrato) y el
+//      renglón del registro de actividad. O pasa todo o nada.
 //   4. Si la base no la creó —falló, o la referencia ya existía—, corta el reenvío recién abierto.
 //      Así un alta que falla no deja nada de este lado ni del lado del correo.
 //
@@ -37,7 +38,13 @@ const MOTIVOS_DE_LA_BASE = [
   'dato_en_uso',
   'codigo_mal_escrito',
   'pais_sin_moneda',
+  'funciones_ilegibles',
 ];
+
+/** Un objeto de los de JSON: ni nulo, ni lista, ni un valor suelto. */
+function esObjeto(valor) {
+  return valor !== null && typeof valor === 'object' && !Array.isArray(valor);
+}
 
 function texto(valor) {
   return typeof valor === 'string' ? valor.trim() : '';
@@ -63,6 +70,8 @@ export function loQueFaltaEnElAlta(cuerpo) {
   }
   if (!texto(administrador.nombre)) return 'datos_del_producto.administrador.nombre';
   if (!esDireccionDeCorreo(administrador.email)) return 'datos_del_producto.administrador.email';
+  // Qué funciones compró la Prestadora. Sin ellas no se sabe qué darle, y el alta no sigue.
+  if (!esObjeto(cuerpo.entitlements)) return 'entitlements';
   return null;
 }
 
@@ -111,6 +120,7 @@ export async function darDeAltaLaPrestadora(cuerpo, dependencias = {}) {
       p_admin_nombre: texto(administrador.nombre),
       p_admin_email: texto(administrador.email).toLowerCase(),
       p_admin_telefono: texto(administrador.telefono) || null,
+      p_funciones: cuerpo.entitlements,
     });
     if (error) {
       if (MOTIVOS_DE_LA_BASE.includes(error.message)) throw new ErrorConMotivo(error.message);

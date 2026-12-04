@@ -14,8 +14,9 @@
 //      configurada, sin cabecera, o con una firma que no da: se rechaza, y a quien llamó se le
 //      contesta siempre lo mismo. Decirle cuál comprobación falló es enseñarle a pasarla.
 //
-// Lo que CeltaTech manda sobre qué tiene contratado la Prestadora (`entitlements`) se recibe y no
-// se usa todavía: guardarlo y hacerlo cumplir es la segunda parte de este trabajo.
+// Lo que CeltaTech manda sobre qué funciones compró la Prestadora (`entitlements`) es obligatorio
+// y se guarda en la misma operación que el alta. Los cambios posteriores llegan por la entrada de
+// avisos, `routes/eventosDeCeltaTech.js`.
 import express, { Router } from 'express';
 import { claveDeFirmaDeCeltaTech, comprobarFirmaDeCeltaTech } from '../utils/firmaDeCeltaTech.js';
 import { darDeAltaLaPrestadora, loQueFaltaEnElAlta } from '../utils/altaDePrestadora.js';
@@ -25,6 +26,7 @@ const ESTADO_POR_MOTIVO = {
   faltan_datos: 400,
   codigo_mal_escrito: 400,
   pais_sin_moneda: 400,
+  funciones_ilegibles: 400,
   codigo_en_uso: 409,
   casilla_en_uso: 409,
   nombre_en_uso: 409,

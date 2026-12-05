@@ -149,7 +149,8 @@ el Panel lo que no compró.** Lo que falta:
 
 - **Qué pasa con la prestación directa cuando CeltaTech la apaga.** Decidido: se cancelan las
   guardias programadas y no se carga nada nuevo de esa modalidad. Durante los días de consulta
-  —los mismos de la suspensión, 30 si CeltaTech no manda otro número— la Prestadora sigue
+  —los mismos de la suspensión; si la orden que el panel de CeltaTech le pasa a Careonys, de
+  programa a programa, llega sin ese dato, Careonys cuenta 30— la Prestadora sigue
   viendo la historia clínica electrónica (HCE) y las indicaciones de medicación. Pasado ese
   plazo, de esa modalidad sólo puede exportar. La exportación está disponible siempre, en
   cualquier situación de la Prestadora, y no se apaga nunca. Falta construirlo. En Match no hay

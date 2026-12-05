@@ -155,6 +155,15 @@ el Panel lo que no compró.** Lo que falta:
   plazo, de esa modalidad sólo puede exportar. La exportación está disponible siempre, en
   cualquier situación de la Prestadora, y no se apaga nunca. Falta construirlo. En Match no hay
   nada en curso que sea de la Prestadora: lo que pactan el Cliente y el Asistente es entre ellos.
+- **El freno de la Prestadora suspendida pasa también a la base.** Decidido: hoy vive sólo en el
+  backend, y lo que escribe sin pasar por él se escapa. Una sola regla en la base, que usan las
+  tablas con datos de una Prestadora, frena lo que carga una persona; el freno del backend se
+  queda, para que el aviso siga igual. Quedan libres cinco cosas: la lectura de la HCE, que
+  guarda quién la leyó; entrar, salir, reconocer un equipo y cambiar la contraseña; el trabajo
+  sin persona; levantar la suspensión; y exportar. Lo que llame la regla desde un disparador vive
+  en `interno`, sin `SECURITY DEFINER`. Un control al publicar frena si una tabla nueva quedó sin
+  el freno. Se prueba con sesiones reales y dos Prestadoras, una suspendida y otra no. Falta
+  construirlo.
 - **Rutas del backend sin candado de función**: el cálculo de candidatos, la escalada del relevo y
   los motivos de viático. En el Panel ya no se ven sin la función comprada, pero el backend todavía
   las atiende.

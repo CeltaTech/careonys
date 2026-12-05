@@ -2108,17 +2108,16 @@ describe('los Responsables de pagos de un Servicio', () => {
 describe('a nombre de quién sale lo que se manda a facturar', () => {
   const CONTRATANTE = '88888888-8888-4888-8888-888888888888';
 
+  // Los saldos, las facturas y los Clientes los entrega la función de exportación de la base.
   function prepararParaFacturar(tramos) {
-    respuestas.set('GET /rest/v1/saldos_cliente', () => [{
-      factura_id: FACTURA, cliente_id: CLIENTE, periodo: '2026-08-01', periodo_hasta: '2026-08-31',
-      moneda: 'ARS', monto_total: '10000.00', fecha_vencimiento: '2026-09-10',
-    }]);
-    respuestas.set('GET /rest/v1/clientes', () => [{
-      id: CLIENTE, numero_cliente: '17', contratante_persona_id: CONTRATANTE, personas: { nombre_visible: 'Juana Pérez' },
-    }]);
-    respuestas.set('GET /rest/v1/facturas_cliente', () => [
-      { id: FACTURA, servicio_id: SERVICIO, cliente_id: CLIENTE, periodo: '2026-08-01' },
-    ]);
+    respuestas.set('POST /rest/v1/rpc/exportar_para_facturar', () => ({
+      saldos: [{
+        factura_id: FACTURA, cliente_id: CLIENTE, periodo: '2026-08-01', periodo_hasta: '2026-08-31',
+        moneda: 'ARS', monto_total: '10000.00', fecha_vencimiento: '2026-09-10',
+      }],
+      facturas: [{ id: FACTURA, servicio_id: SERVICIO, cliente_id: CLIENTE, periodo: '2026-08-01' }],
+      clientes: [{ id: CLIENTE, numero_cliente: '17', contratante_persona_id: CONTRATANTE, nombre_visible: 'Juana Pérez' }],
+    }));
     respuestas.set('GET /rest/v1/condiciones_comerciales_servicio', () => [
       { servicio_id: SERVICIO, contratante_persona_id: CONTRATANTE },
     ]);
@@ -2136,6 +2135,12 @@ describe('a nombre de quién sale lo que se manda a facturar', () => {
     const { estado, cuerpo } = await pedir('GET', '/para-facturar?periodo=2026-08');
     assert.equal(estado, 200, JSON.stringify(cuerpo));
     assert.equal(cuerpo[0].facturar_a_nombre, 'Contratante de prueba');
+    assert.equal(cuerpo[0].cliente, 'Juana Pérez');
+    assert.equal(cuerpo[0].numero_cliente, '17');
+    const exportacion = llamadas.find((l) => l.clave === 'POST /rest/v1/rpc/exportar_para_facturar');
+    assert.deepEqual(exportacion.cuerpo, { p_desde: '2026-08-01', p_hasta: '2026-08-31' });
+    assert.ok(!llamadas.some((l) => ['GET /rest/v1/saldos_cliente', 'GET /rest/v1/facturas_cliente', 'GET /rest/v1/clientes'].includes(l.clave)),
+      'los saldos, las facturas y los Clientes no se leen directo');
     const personas = llamadas.find((l) => l.clave === 'GET /rest/v1/personas');
     assert.ok(personas.url.includes(CONTRATANTE) && !personas.url.includes(OTRA_PERSONA));
   });

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useLocale } from '../i18n/LocaleContext';
 import { useAuth } from '../context/AuthContext';
-import { huboCierrePorInactividad, olvidarCierrePorInactividad } from '../lib/ultimaActividad';
+import { huboCierrePorInactividad, huboCierrePorSuspension, olvidarCierrePorInactividad } from '../lib/ultimaActividad';
+import { esPrestadoraSuspendida } from '../lib/errores';
 import { FormField } from '../components/ui/FormField';
 import { Button } from '../components/ui/Button';
 import { Alert } from '../components/ui/Alert';
@@ -30,7 +31,9 @@ export function Login() {
   const [usuarioEscrito, setUsuarioEscrito] = useState('');
   const [password, setPassword] = useState('');
   const [enviando, setEnviando] = useState(false);
-  const [error, setError] = useState(null);
+  // Si la sesión anterior se cerró porque la Prestadora quedó suspendida, el motivo aparece en el
+  // mismo lugar que los errores de entrada.
+  const [error, setError] = useState(() => (huboCierrePorSuspension() ? t.errores.motivos.prestadora_suspendida : null));
   const [cerradaPorInactividad] = useState(huboCierrePorInactividad);
 
   // AuthContext actualiza session/usuario de forma asíncrona (listener
@@ -65,7 +68,7 @@ export function Login() {
       const { error: errorLogin } = await login(correo, password);
       if (!errorLogin) olvidarCierrePorInactividad();
       if (errorLogin) {
-        setError(t.auth.error_credenciales);
+        setError(esPrestadoraSuspendida(errorLogin) ? t.errores.motivos.prestadora_suspendida : t.auth.error_credenciales);
         setEnviando(false);
       }
     } catch (err) {

@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { errorDeLaRespuesta } from './errores';
 
 // Los nombres de los asuntos: copia del original del backend, y se reexportan para que una pantalla
 // importe el canal y sus asuntos del mismo lugar.
@@ -86,7 +87,9 @@ async function conectar() {
     headers: { Authorization: `Bearer ${data.session?.access_token}` },
     signal: corte.signal,
   });
-  if (!respuesta.ok || !respuesta.body) throw new Error(`El canal no abrió (${respuesta.status})`);
+  // Un rechazo pasa por lib/errores.js, que reconoce si la Prestadora quedó suspendida.
+  if (!respuesta.ok) throw errorDeLaRespuesta(respuesta, await respuesta.json().catch(() => ({})));
+  if (!respuesta.body) throw new Error(`El canal no abrió (${respuesta.status})`);
 
   // Llegó la respuesta: el canal está en pie. Lo que venga después de una caída empieza a
   // esperar de nuevo desde el principio.

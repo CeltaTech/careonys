@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { errorDeLaRespuesta } from '../lib/errores';
+import { alSuspenderseLaPrestadora, errorDeLaRespuesta } from '../lib/errores';
 import { olvidarMarca } from '../lib/marcaGuardada';
 import { descartarSesionGuardada, guardarSesionBajoLaHuella } from '../lib/accesoGuardado';
 import { api } from '../lib/api';
 import { anotarFinDeSesion, CAUSAS_DE_FIN_DE_SESION } from '../lib/finDeSesion';
-import { anotarActividad } from '../lib/ultimaActividad';
+import { anotarActividad, anotarCierrePorSuspension } from '../lib/ultimaActividad';
 
 // Este proveedor contesta tres cosas distintas, y nunca las confunde entre sí:
 //   'cargando' — todavía no se sabe quién entró;
@@ -163,6 +163,18 @@ export function AuthProvider({ children }) {
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
     await olvidarMarca();
   }
+
+  // Si la Prestadora queda suspendida con la sesión abierta (`lib/errores.js`), del otro lado la
+  // sesión ya no sirve: se sale igual que después de cerrar todas. El motivo queda anotado antes
+  // de salir, para que la pantalla de ingreso lo muestre apenas aparece.
+  useEffect(
+    () =>
+      alSuspenderseLaPrestadora(() => {
+        anotarCierrePorSuspension();
+        salirTrasCerrarTodas();
+      }),
+    []
+  );
 
   return (
     <AuthContext.Provider value={{ session, usuario, estado, cargando, login, logout, cerrarPorInactividad, salirTrasCerrarTodas }}>

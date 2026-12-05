@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { anotarActividad } from '../lib/ultimaActividad';
+import { anotarActividad, anotarCierrePorSuspension } from '../lib/ultimaActividad';
+import { alSuspenderseLaPrestadora } from '../lib/errores';
 import { anotarFinDeSesion, CAUSAS_DE_FIN_DE_SESION } from '../lib/finDeSesion';
 import { llamarApiPanel } from '../lib/apiPanel';
 
@@ -113,6 +114,18 @@ export function AuthProvider({ children }) {
       listener.subscription.unsubscribe();
     };
   }, []);
+
+  // Si la Prestadora queda suspendida con la sesión abierta, se sale sólo en este navegador: del
+  // otro lado la sesión ya no sirve. El motivo queda anotado antes de salir, para que la pantalla
+  // de ingreso lo muestre apenas aparece.
+  useEffect(
+    () =>
+      alSuspenderseLaPrestadora(() => {
+        anotarCierrePorSuspension();
+        supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      }),
+    []
+  );
 
   async function login(email, password) {
     const { error } = await supabase.auth.signInWithPassword({ email, password });

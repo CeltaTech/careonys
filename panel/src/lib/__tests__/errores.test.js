@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { situacionDelError, mensajeDeError, errorDeLaRespuesta, SITUACIONES } from '../errores';
+import {
+  situacionDelError,
+  mensajeDeError,
+  errorDeLaRespuesta,
+  esPrestadoraSuspendida,
+  alSuspenderseLaPrestadora,
+  SITUACIONES,
+} from '../errores';
 import { T } from '../../i18n/translations';
 import { avisandoLoQueFalta } from '../../i18n/faltaLaFrase';
 
@@ -232,6 +239,43 @@ describe('la alerta temprana apagada', () => {
   it('la frase existe en los tres idiomas', () => {
     for (const idioma of ['es-AR', 'en', 'pt-BR']) {
       expect(T[idioma].errores.motivos.alerta_apagada, idioma).toMatch(/\S/);
+    }
+  });
+});
+
+describe('la Prestadora suspendida', () => {
+  it('se reconoce por los dos caminos: el error del acceso y la respuesta del backend', () => {
+    expect(esPrestadoraSuspendida({ status: 403, message: 'prestadora_suspendida' })).toBe(true);
+    expect(esPrestadoraSuspendida(errorDeLaRespuesta({ status: 403 }, { error: 'x', motivo: 'prestadora_suspendida' }))).toBe(true);
+  });
+
+  it('no se confunde con otro rechazo', () => {
+    expect(esPrestadoraSuspendida({ status: 400, message: 'prestadora_suspendida' })).toBe(false);
+    expect(esPrestadoraSuspendida({ status: 403, motivo: 'prestadora_en_solo_lectura' })).toBe(false);
+    expect(esPrestadoraSuspendida({ status: 403, message: 'Invalid login' })).toBe(false);
+    expect(esPrestadoraSuspendida(null)).toBe(false);
+  });
+
+  it('el rechazo del backend avisa a quien escucha, y sólo ése', () => {
+    vi.stubGlobal('window', new EventTarget());
+    try {
+      const escuchar = vi.fn();
+      const dejar = alSuspenderseLaPrestadora(escuchar);
+      errorDeLaRespuesta({ status: 403 }, { motivo: 'sin_permiso' });
+      expect(escuchar).not.toHaveBeenCalled();
+      errorDeLaRespuesta({ status: 403 }, { motivo: 'prestadora_suspendida' });
+      expect(escuchar).toHaveBeenCalledTimes(1);
+      dejar();
+      errorDeLaRespuesta({ status: 403 }, { motivo: 'prestadora_suspendida' });
+      expect(escuchar).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('la frase existe en los tres idiomas', () => {
+    for (const idioma of ['es-AR', 'en', 'pt-BR']) {
+      expect(T[idioma].errores.motivos.prestadora_suspendida, idioma).toMatch(/\S/);
     }
   });
 });

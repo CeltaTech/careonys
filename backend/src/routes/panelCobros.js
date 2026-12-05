@@ -159,25 +159,19 @@ async function nombresDeClientes(db, ids) {
  * Responsable de pagos. Si eso cambió en el medio del período, la factura ya salió partida en ese
  * día, así que lo que rige en su primer día rige para todos. Los datos de la persona se leen en
  * este momento y no se copian: lo que el facturador recibe es lo que esos datos dicen hoy.
+ *
+ * Recibe las facturas y los Clientes ya leídos por la exportación de la base, que los entrega
+ * también cuando la Prestadora está suspendida y quien pide es su Administrador.
  */
-async function aQuienSeLeFactura(db, prestadoraId, facturaIds) {
+async function aQuienSeLeFactura(prestadoraId, facturas, clientes) {
   const resultado = new Map();
-  const ids = [...new Set(facturaIds)];
-  if (ids.length === 0) return resultado;
-
-  const { data: facturas, error: e1 } = await db
-    .from('facturas_cliente')
-    .select('id, servicio_id, cliente_id, periodo')
-    .in('id', ids);
-  if (e1) throw new Error(e1.message);
+  if (!facturas?.length) return resultado;
 
   const servicioIds = [...new Set((facturas || []).map((f) => f.servicio_id).filter(Boolean))];
-  const clienteIds = [...new Set((facturas || []).map((f) => f.cliente_id).filter(Boolean))];
-
   // Quién contrata y quién paga cada Servicio, con el trabajo de la Prestadora: la base se lo abre
   // sólo a quien tiene el permiso de lo comercial, y mandar a facturar lo hace también quien
   // coordina. Sólo las facturas que la base ya le dejó ver a quien pide.
-  const [{ data: condiciones, error: e2 }, { data: tramos, error: e5 }, { data: clientes, error: e3 }] = await Promise.all([
+  const [{ data: condiciones, error: e2 }, { data: tramos, error: e5 }] = await Promise.all([
     servicioIds.length
       ? enLaPrestadora(prestadoraId, 'a quién se le factura cada Servicio', (dbTrabajo) =>
           dbTrabajo
@@ -194,12 +188,8 @@ async function aQuienSeLeFactura(db, prestadoraId, facturaIds) {
             .in('servicio_id', servicioIds),
         )
       : Promise.resolve({ data: [], error: null }),
-    clienteIds.length
-      ? db.from('clientes').select('id, numero_cliente, contratante_persona_id').in('id', clienteIds)
-      : Promise.resolve({ data: [], error: null }),
   ]);
   if (e2) throw new Error(e2.message);
-  if (e3) throw new Error(e3.message);
   if (e5) throw new Error(e5.message);
 
   const servicioPorId = new Map((condiciones || []).map((s) => [s.servicio_id, s]));
@@ -1064,21 +1054,20 @@ panelCobrosRouter.get('/para-facturar', requiereRolPanel, conLaFacturacion, veLa
     return res.status(400).json({ error: 'Falta el período. Indique un mes, o las fechas desde y hasta, e intente nuevamente.' });
   }
 
+  // La lectura la hace la exportación de la base: comprueba que quien pide puede exportar, y sigue
+  // andando para el Administrador mientras la Prestadora está suspendida.
   const db = clienteDelPedido(req);
-  const { data, error } = await db
-    .from('saldos_cliente')
-    .select('*')
-    .gte('periodo', tramo.desde)
-    .lte('periodo', tramo.hasta)
-    .is('facturado_at', null)
-    .order('fecha_emision', { ascending: true });
+  const { data: exportado, error } = await db.rpc('exportar_para_facturar', {
+    p_desde: tramo.desde,
+    p_hasta: tramo.hasta,
+  });
   if (error) return responderError(res, error);
+  const data = exportado?.saldos ?? [];
+  const nombres = new Map((exportado?.clientes ?? []).map((c) => [c.id, c.nombre_visible ?? null]));
 
-  let nombres;
   let destinatarios;
   try {
-    nombres = await nombresDeClientes(db, (data || []).map((s) => s.cliente_id));
-    destinatarios = await aQuienSeLeFactura(db, req.usuarioPanel.prestadoraId, (data || []).map((s) => s.factura_id));
+    destinatarios = await aQuienSeLeFactura(req.usuarioPanel.prestadoraId, exportado?.facturas ?? [], exportado?.clientes ?? []);
   } catch (e) {
     return responderError(res, e);
   }

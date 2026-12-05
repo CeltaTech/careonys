@@ -1,5 +1,5 @@
 import { abrirSesionDelPedido, clienteDelPedido } from '../db/connection.js';
-import { frenarSiEstaEnSoloLectura } from './soloLectura.js';
+import { frenarPorLaSuspension, frenarSiEstaEnSoloLectura } from './soloLectura.js';
 
 // Mismo patrón que requiereRolAsistente.js, acotado al rol `cliente` — Etapa 4 (PWA
 // Clientes). La credencial se comprueba con la clave pública de la región que la emitió, y
@@ -10,6 +10,9 @@ export async function requiereRolCliente(req, res, next) {
     return res.status(401).json({ error: 'No autorizado' });
   }
   const db = clienteDelPedido(req);
+
+  // La Prestadora suspendida: quién entra y qué lee lo decide la base (`soloLectura.js`).
+  if (await frenarPorLaSuspension(req, res, db)) return;
 
   // SIN FILTRO DE PRESTADORA, Y NO LE HACE FALTA
   // Acá se resuelve, a partir de la cuenta con la que se entró, cuál es la Prestadora de la

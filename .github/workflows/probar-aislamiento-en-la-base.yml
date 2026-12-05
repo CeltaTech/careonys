@@ -13,6 +13,7 @@ on:
       - 'scripts/probar_cambio_de_responsable_de_pagos.mjs'
       - 'scripts/verificar_texto_visible.mjs'
       - 'scripts/reglas_del_texto_visible.mjs'
+      - 'scripts/verificar_freno_de_solo_lectura.mjs'
       - '.github/workflows/probar-aislamiento-en-la-base.yml'
   pull_request:
     paths:
@@ -21,6 +22,7 @@ on:
       - 'scripts/probar_cambio_de_responsable_de_pagos.mjs'
       - 'scripts/verificar_texto_visible.mjs'
       - 'scripts/reglas_del_texto_visible.mjs'
+      - 'scripts/verificar_freno_de_solo_lectura.mjs'
   workflow_dispatch:
 
 jobs:
@@ -73,3 +75,10 @@ jobs:
       - name: Revisar la redacción de los textos de la base
         if: always()
         run: node scripts/verificar_texto_visible.mjs
+
+      # Toda tabla con columna de Prestadora lleva el freno de solo lectura, salvo las de la lista
+      # libre. Lee el esquema declarado y no necesita la base. Ver el encabezado de
+      # `scripts/verificar_freno_de_solo_lectura.mjs`.
+      - name: Revisar el freno de solo lectura
+        if: always()
+        run: node scripts/verificar_freno_de_solo_lectura.mjs

@@ -8,7 +8,7 @@ import { ACCION_EXPORTACION, registrarActividadSinFalta } from '../utils/registr
 import { DERECHOS_DE_LA_PERSONA } from '../i18n/derechosDeLaPersona.js';
 import { derechosQueSePuedenPedir } from '../utils/derechosQueSePuedenPedir.js';
 import { normalizarIdioma } from '../i18n/idiomas.js';
-import { datosDeLaPersona } from '../utils/datosDeLaPersona.js';
+import { origenDelPedido } from '../utils/registroDeConsultas.js';
 
 // LO QUE UNA PERSONA PIDE SOBRE SUS DATOS, visto desde el Panel. Lo maneja sólo la administración
 // de la Prestadora: cargar la solicitud, verla con su vencimiento, marcarla respondida y bajar los
@@ -28,10 +28,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** El error de la base, dicho con un motivo que la pantalla traduce. */
 function motivoDeLaBase(error) {
   if (error?.code === '23503') return new ErrorConMotivo('no_encontrado', error.message);
-  if (error?.code === '42501') return new ErrorConMotivo('sin_permiso', error.message);
+  if (error?.code === '42501' && error?.message !== 'prestadora_suspendida') return new ErrorConMotivo('sin_permiso', error.message);
   if (error?.message === 'fecha_invalida') return new ErrorConMotivo('fecha_invalida', error.message);
   if (error?.message === 'ya_resuelta') return new ErrorConMotivo('ya_resuelta', error.message);
-  return new Error(error?.message ?? 'error de la base');
+  return error ?? new Error('error de la base');
 }
 
 // El plazo viene con sus días de aviso: desde ahí la pantalla marca la solicitud que está por vencer.
@@ -78,14 +78,11 @@ panelDerechosDeLaPersonaRouter.post('/', ...deLaAdministracion, async (req, res)
 });
 
 // Las solicitudes de la Prestadora, la que vence primero arriba; las que no tienen plazo, al final.
+// Las lee la exportación de la base, con las mismas columnas: sigue andando para el Administrador
+// mientras la Prestadora está suspendida.
 panelDerechosDeLaPersonaRouter.get('/', ...deLaAdministracion, async (req, res) => {
   try {
-    const { data, error } = await clienteDelPedido(req)
-      .from('solicitudes_de_derechos')
-      .select(COLUMNAS)
-      .eq('prestadora_id', req.usuarioPanel.prestadoraId)
-      .order('vence_en', { ascending: true, nullsFirst: false })
-      .order('recibida_en', { ascending: true });
+    const { data, error } = await clienteDelPedido(req).rpc('exportar_solicitudes_de_derechos');
     if (error) throw motivoDeLaBase(error);
     res.json(data ?? []);
   } catch (err) {
@@ -112,13 +109,18 @@ panelDerechosDeLaPersonaRouter.post('/:id/respondida', ...deLaAdministracion, as
   }
 });
 
-// Los datos de una persona, en un archivo para entregárselos. La lectura de la información de salud
-// queda anotada en el registro de accesos, y la exportación en el registro de actividad. Si la
-// exportación no se pudo anotar, no se entrega nada.
+// Los datos de una persona, en un archivo para entregárselos. Los lee la exportación de la base, que
+// anota la lectura de la información de salud en el registro de accesos con el origen del pedido, y
+// la exportación queda en el registro de actividad. Si la exportación no se pudo anotar, no se
+// entrega nada.
 panelDerechosDeLaPersonaRouter.get('/personas/:personaId/exportacion', ...deLaAdministracion, async (req, res) => {
   try {
     if (!UUID.test(req.params.personaId)) throw new ErrorConMotivo('no_encontrado');
-    const datos = await datosDeLaPersona(clienteDelPedido(req), req.params.personaId, req.usuarioPanel.prestadoraId);
+    const { data: datos, error } = await clienteDelPedido(req).rpc('exportar_datos_de_la_persona', {
+      p_persona: req.params.personaId,
+      p_origen: origenDelPedido(req),
+    });
+    if (error) throw motivoDeLaBase(error);
     if (!datos) throw new ErrorConMotivo('no_encontrado');
 
     await registrarActividadSinFalta(req.usuarioPanel, ACCION_EXPORTACION, {

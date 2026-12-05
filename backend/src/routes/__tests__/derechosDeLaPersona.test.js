@@ -150,14 +150,15 @@ describe('las solicitudes en el Panel', () => {
     sembrarMensajesDelSistema([]);
   });
 
-  it('la lista trae el nombre visible de la persona y los días de aviso del plazo', async () => {
-    respuestas.set('GET /rest/v1/solicitudes_de_derechos', () => []);
-    const { estado } = await pedir('/panel/derechos-de-la-persona');
-    assert.equal(estado, 200);
-    const [lectura] = llamadasA('GET /rest/v1/solicitudes_de_derechos');
-    assert.match(lectura.url, /nombre_visible/);
-    assert.match(lectura.url, /plazos_de_respuesta_de_derechos\(dias_de_aviso\)/);
-    assert.match(lectura.url, /prestadora_id=eq\.11111111/);
+  it('la lista sale de la función de exportación de la base, con la sesión de quien pide', async () => {
+    const fila = { id: SOLICITUD, tipo: 'acceso', estado: 'pendiente', personas: { nombre_visible: 'Ana Inventada' } };
+    respuestas.set('POST /rest/v1/rpc/exportar_solicitudes_de_derechos', () => [fila]);
+    const { estado, cuerpo } = await pedir('/panel/derechos-de-la-persona');
+    assert.equal(estado, 200, JSON.stringify(cuerpo));
+    assert.deepEqual(cuerpo, [fila]);
+    const [lectura] = llamadasA('POST /rest/v1/rpc/exportar_solicitudes_de_derechos');
+    assert.equal(lectura.credencial, sesionDePrueba(USUARIO));
+    assert.equal(llamadasA('GET /rest/v1/solicitudes_de_derechos').length, 0, 'la tabla no se lee directo');
   });
 
   it('quien coordina no entra', async () => {
@@ -174,20 +175,31 @@ describe('las solicitudes en el Panel', () => {
     assert.deepEqual(llamadasA('PATCH /rest/v1/solicitudes_de_derechos')[0].cuerpo, { estado: 'respondida' });
   });
 
-  it('la bajada de los datos lee el registro clínico por la función que anota la lectura y queda en el registro de actividad', async () => {
+  it('la bajada de los datos sale de la función de exportación de la base y queda en el registro de actividad', async () => {
+    respuestas.set('POST /rest/v1/rpc/exportar_datos_de_la_persona', () => ({ persona: { id: PERSONA }, versiones_registro_clinico: [{ id: 'v1' }] }));
     const { estado, encabezados, cuerpo } = await pedir(`/panel/derechos-de-la-persona/personas/${PERSONA}/exportacion`);
     assert.equal(estado, 200, JSON.stringify(cuerpo));
     assert.match(encabezados.get('content-disposition'), /attachment/);
     assert.equal(cuerpo.versiones_registro_clinico.length, 1);
-    const [lectura] = llamadasA('GET /rest/v1/versiones_registro_clinico');
-    assert.equal(lectura.porLaFuncion, 'leer_informacion_de_salud');
+    const [lectura] = llamadasA('POST /rest/v1/rpc/exportar_datos_de_la_persona');
+    assert.equal(lectura.cuerpo.p_persona, PERSONA);
+    assert.ok(lectura.cuerpo.p_origen, 'el origen viaja para la anotación de la lectura de la HCE');
     assert.equal(lectura.credencial, sesionDePrueba(USUARIO));
+    assert.equal(llamadasA('GET /rest/v1/versiones_registro_clinico').length, 0, 'la HCE no se lee directo');
     const [renglon] = llamadasA('POST /rest/v1/registro_actividad');
     assert.equal(renglon.cuerpo.accion, 'exportacion');
     assert.equal(renglon.cuerpo.registro_id, PERSONA);
   });
 
+  it('una persona que la función no devuelve da no encontrada', async () => {
+    respuestas.set('POST /rest/v1/rpc/exportar_datos_de_la_persona', () => null);
+    const { estado } = await pedir(`/panel/derechos-de-la-persona/personas/${PERSONA}/exportacion`);
+    assert.equal(estado, 404);
+    assert.equal(llamadasA('POST /rest/v1/registro_actividad').length, 0);
+  });
+
   it('si la bajada no se pudo anotar, no se entrega nada', async () => {
+    respuestas.set('POST /rest/v1/rpc/exportar_datos_de_la_persona', () => ({ persona: { id: PERSONA } }));
     respuestas.set('POST /rest/v1/registro_actividad', () => ({ __estado: 500, cuerpo: { message: 'falla' } }));
     const { estado, cuerpo } = await pedir(`/panel/derechos-de-la-persona/personas/${PERSONA}/exportacion`);
     assert.notEqual(estado, 200);

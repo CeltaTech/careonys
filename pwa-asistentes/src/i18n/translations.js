@@ -40,6 +40,7 @@ export const T = {
         no_disponible: 'Esta función no está activada en esta Prestadora.',
         funcion_no_contratada: 'Esta función no está disponible. Comuníquese con la administración.',
         prestadora_en_solo_lectura: 'La carga de datos nuevos está suspendida. Puede consultar la información registrada.',
+        prestadora_suspendida: 'Su acceso está suspendido. Comuníquese con su coordinación.',
         // Los de la activación de la cuenta. Son cinco frases distintas porque son cinco
         // problemas distintos y cada uno se sale de una manera: el enlace equivocado o
         // vencido obliga a pedir uno nuevo, y el ya usado se saltea entrando derecho.
@@ -882,6 +883,7 @@ export const T = {
         no_disponible: 'This feature is not switched on at this Provider.',
         funcion_no_contratada: 'This feature is not available. Contact the administration.',
         prestadora_en_solo_lectura: 'Entering new data is suspended. You can still view the recorded information.',
+        prestadora_suspendida: 'Your access is suspended. Contact your coordination team.',
         faltan_datos: 'Required data is missing. Check the form and try again.',
         password_debil: 'The password must be at least 8 characters long.',
         token_invalido: 'The link is not valid. Request a new one.',
@@ -1626,6 +1628,7 @@ export const T = {
         no_disponible: 'Esta função não está ativada nesta Prestadora.',
         funcion_no_contratada: 'Esta função não está disponível. Entre em contato com a administração.',
         prestadora_en_solo_lectura: 'O registro de novos dados está suspenso. Você pode consultar as informações registradas.',
+        prestadora_suspendida: 'Seu acesso está suspenso. Entre em contato com sua coordenação.',
         faltan_datos: 'Faltam dados obrigatórios. Revise o formulário e tente novamente.',
         password_debil: 'A senha precisa ter pelo menos 8 caracteres.',
         token_invalido: 'O link não é válido. Peça um novo.',

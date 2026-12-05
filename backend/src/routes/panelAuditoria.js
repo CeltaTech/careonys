@@ -250,8 +250,10 @@ panelAuditoriaRouter.get('/registro-de-accesos-por-borrar', requiereRolPanel, as
   }
 });
 
-// La descarga de ese año, entero. Se lee con la sesión de quien pide, de a tandas, y sólo dentro
-// del año que la base dijo que vence: no es una puerta para bajar el registro de cualquier fecha.
+// La descarga de ese año, entero. La lee la exportación de la base, con la sesión de quien pide, y
+// sólo dentro del año que la base dijo que vence: no es una puerta para bajar el registro de
+// cualquier fecha. La exportación comprueba que quien pide es la administración, y sigue andando
+// para el Administrador mientras la Prestadora está suspendida.
 const TANDA = 1000;
 
 panelAuditoriaRouter.get('/registro-de-accesos-por-borrar/renglones', requiereRolPanel, async (req, res) => {
@@ -261,32 +263,12 @@ panelAuditoriaRouter.get('/registro-de-accesos-por-borrar/renglones', requiereRo
     const fila = await elAnioPorBorrar(req);
     if (!fila) return res.json({ anio: null, accesos: [] });
 
-    const db = clienteDelPedido(req);
-    const renglones = [];
-    for (let desde = 0; ; desde += TANDA) {
-      const { data, error } = await db
-        .from('consultas_a_hce')
-        .select('id, usuario_id, paciente_id, categorias, momento, origen')
-        .eq('prestadora_id', prestadoraId)
-        .gte('momento', fila.desde)
-        .lt('momento', fila.hasta)
-        .order('numero', { ascending: true })
-        .range(desde, desde + TANDA - 1);
-      if (error) throw error;
-      renglones.push(...(data ?? []));
-      if (!data || data.length < TANDA) break;
-    }
+    const { data: exportado, error } = await clienteDelPedido(req).rpc('exportar_registro_de_accesos_por_borrar');
+    if (error) throw error;
+    if (!exportado || Number(exportado.anio) !== Number(fila.anio)) return res.json({ anio: null, accesos: [] });
 
-    const idsPacientes = [...new Set(renglones.map((r) => r.paciente_id))];
-    const pacientePorId = new Map();
-    for (let i = 0; i < idsPacientes.length; i += 200) {
-      const { data, error } = await db
-        .from('pacientes')
-        .select('id, persona:personas!pacientes_persona_de_la_misma_prestadora(nombre_visible)')
-        .in('id', idsPacientes.slice(i, i + 200));
-      if (error) throw error;
-      for (const p of data ?? []) pacientePorId.set(p.id, p.persona?.nombre_visible ?? null);
-    }
+    const renglones = exportado.renglones ?? [];
+    const pacientePorId = new Map((exportado.pacientes ?? []).map((p) => [p.id, p.nombre_visible ?? null]));
 
     const accesos = await armarLosAccesos(prestadoraId, renglones, pacientePorId);
     await anotarLaDescarga(req);

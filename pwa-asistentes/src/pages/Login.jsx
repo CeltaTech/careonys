@@ -6,7 +6,8 @@ import { esteAparatoGuardaLlaves, loCancelaronAMano } from '../lib/llaveDelDispo
 import { abrirSesionConLaHuella, hayAccesoGuardado, olvidarAccesoGuardado } from '../lib/accesoGuardado';
 import { api } from '../lib/api';
 import { supabase } from '../lib/supabaseClient';
-import { anotarActividad, huboCierrePorInactividad, olvidarCierrePorInactividad } from '../lib/ultimaActividad';
+import { anotarActividad, huboCierrePorInactividad, huboCierrePorSuspension, olvidarCierrePorInactividad } from '../lib/ultimaActividad';
+import { esPrestadoraSuspendida } from '../lib/errores';
 
 // ORIGINAL. La copia de `pwa-asistentes/` se regenera con `scripts/sincronizar_copias.mjs` y nunca
 // se edita a mano. Lo único que cambia entre las dos aplicaciones es `lib/api.js`, que cada una
@@ -23,7 +24,9 @@ export default function Login() {
   const { t } = useLocale();
   const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  // Si la sesión anterior se cerró porque se suspendió el acceso, el motivo aparece en el mismo
+  // lugar que los errores de entrada.
+  const [error, setError] = useState(() => (huboCierrePorSuspension() ? t.errores.motivos.prestadora_suspendida : ''));
   const [enviando, setEnviando] = useState(false);
   const [hayLlave, setHayLlave] = useState(false);
   const [entrandoConLlave, setEntrandoConLlave] = useState(false);
@@ -49,7 +52,7 @@ export default function Login() {
     const { error: errorLogin } = await login(usuario, password);
     setEnviando(false);
     if (errorLogin) {
-      setError(t.auth.error_credenciales);
+      setError(esPrestadoraSuspendida(errorLogin) ? t.errores.motivos.prestadora_suspendida : t.auth.error_credenciales);
     } else {
       olvidarCierrePorInactividad();
     }
@@ -68,6 +71,11 @@ export default function Login() {
       try {
         await api.llaveUsada(llaveId);
       } catch (errorAviso) {
+        // Con el acceso suspendido, la sesión ya la cierra el contexto de autenticación.
+        if (esPrestadoraSuspendida(errorAviso)) {
+          setError(t.errores.motivos.prestadora_suspendida);
+          return;
+        }
         // Un aparato revocado desde otro lado no abre: se olvida el acceso y se cierra la sesión.
         if (errorAviso?.status !== 404) return;
         olvidarAccesoGuardado();
@@ -81,7 +89,7 @@ export default function Login() {
       // sesión guardada ya no sirve.
       if (!loCancelaronAMano(errorLlave)) {
         setHayLlave(hayAccesoGuardado());
-        setError(t.auth.llave_error);
+        setError(esPrestadoraSuspendida(errorLlave) ? t.errores.motivos.prestadora_suspendida : t.auth.llave_error);
       }
     } finally {
       setEntrandoConLlave(false);

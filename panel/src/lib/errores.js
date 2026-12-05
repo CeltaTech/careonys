@@ -134,7 +134,45 @@ export function errorDeLaRespuesta(respuesta, datos) {
   if (Array.isArray(datos?.documentos)) error.documentos = datos.documentos;
   // Cuánto hay que esperar antes de volver a probar, cuando el backend lo sabe.
   if (Number.isInteger(datos?.minutos)) error.minutos = datos.minutos;
+  // Todo rechazo del backend pasa por acá: es el lugar donde se reconoce, una sola vez para todas
+  // las pantallas, que la Prestadora quedó suspendida con la sesión abierta.
+  avisarSiEstaSuspendida(error);
   return error;
+}
+
+// LA PRESTADORA SUSPENDIDA.
+//
+// Llega por dos caminos, y los dos dicen lo mismo: un 403 con el motivo `prestadora_suspendida`.
+// Al entrar o al renovar la sesión, el servicio de acceso lo pone en el mensaje del error; con la
+// sesión abierta, el backend lo manda como motivo de la respuesta.
+//
+// Quien lo detecta no cierra nada: avisa. La sesión la cierra el contexto de autenticación, que
+// es el único que sabe cómo se sale en cada aplicación, y la pantalla de ingreso muestra la frase
+// de `errores.motivos.prestadora_suspendida`.
+export const MOTIVO_PRESTADORA_SUSPENDIDA = 'prestadora_suspendida';
+const EVENTO_PRESTADORA_SUSPENDIDA = 'prestadora-suspendida';
+
+export function esPrestadoraSuspendida(error) {
+  if (!error || typeof error !== 'object') return false;
+  const estado = Number(error.status ?? error.statusCode ?? 0);
+  return (
+    estado === 403 &&
+    (error.motivo === MOTIVO_PRESTADORA_SUSPENDIDA || error.message === MOTIVO_PRESTADORA_SUSPENDIDA)
+  );
+}
+
+/** Si el error es la suspensión, avisa a quien escucha. Devuelve si lo era. */
+export function avisarSiEstaSuspendida(error) {
+  if (!esPrestadoraSuspendida(error)) return false;
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_PRESTADORA_SUSPENDIDA));
+  return true;
+}
+
+/** Escucha el aviso de suspensión. Devuelve la función que deja de escucharlo. */
+export function alSuspenderseLaPrestadora(funcion) {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener(EVENTO_PRESTADORA_SUSPENDIDA, funcion);
+  return () => window.removeEventListener(EVENTO_PRESTADORA_SUSPENDIDA, funcion);
 }
 
 /**

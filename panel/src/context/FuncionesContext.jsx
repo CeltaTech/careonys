@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { errorDeLaRespuesta } from '../lib/errores';
 import { useAuth } from './AuthContext';
 import { claveDeFuncion } from '../lib/codigoEnCeltaTech';
 
@@ -34,7 +35,7 @@ export function FuncionesProvider({ children }) {
         const respuesta = await fetch(`${API_URL}/api/panel/funciones-habilitadas`, {
           headers: { Authorization: `Bearer ${data.session?.access_token}` },
         });
-        if (!respuesta.ok) throw new Error('funciones-habilitadas');
+        if (!respuesta.ok) throw errorDeLaRespuesta(respuesta, await respuesta.json().catch(() => ({})));
         const leidas = await respuesta.json();
         if (!sigueValiendo()) return;
         if (!leidas || typeof leidas !== 'object' || Array.isArray(leidas)) {

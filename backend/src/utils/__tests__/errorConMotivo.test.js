@@ -142,4 +142,20 @@ describe('responderError', () => {
     assert.equal(capturado.estado, 500);
     assert.equal(capturado.cuerpo.error, 'falla_del_sistema');
   });
+  it('el freno de solo lectura de la base sale como el 423 del backend, por su código', () => {
+    // Así llega desde la base: el código propio y el mensaje, sin motivo puesto por la ruta.
+    const { res, capturado } = respuestaFalsa();
+    sinRuido(() => responderError(res, { code: 'CT423', message: 'otro texto' }));
+
+    assert.equal(capturado.estado, 423);
+    assert.equal(capturado.cuerpo.motivo, 'prestadora_en_solo_lectura');
+  });
+
+  it('y también por su mensaje, cuando la ruta perdió el código en el camino', () => {
+    const { res, capturado } = respuestaFalsa();
+    sinRuido(() => responderError(res, new Error('prestadora_en_solo_lectura')));
+
+    assert.equal(capturado.estado, 423);
+    assert.equal(capturado.cuerpo.motivo, 'prestadora_en_solo_lectura');
+  });
 });

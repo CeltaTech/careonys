@@ -2023,3 +2023,53 @@ Cada propuesta sigue las pautas de Microsoft y de Google para mensajes: oracione
 ## Aplicación del Cliente
 
 Las tres frases de la aplicación del Cliente sobre los datos de contacto de un Asistente —sin servicio contratado, servicio vencido y contactos incluidos agotados— nombran a la Prestadora, y están en `docs/NOMBRAR_A_LA_PRESTADORA.md`, fichas 39, 40 y 41, con su propuesta y su decisión.
+
+## Acceso suspendido (3)
+
+### 182. Panel: la Prestadora está suspendida
+
+| | |
+|---|---|
+| **Texto actual** | no hay: es una frase nueva. |
+| **Propuesta** | «La cuenta de la Prestadora está suspendida. Comuníquese con la administración.» |
+| **¿Aparece hoy?** | no: está escrito y todavía no se publicó. |
+| **Por qué** | cuando la Prestadora queda suspendida, nadie de su personal puede entrar al Panel, y quien tenía la sesión abierta sale. Sin esta frase vería «Usuario o contraseña incorrectos», que es falso. Se escribió igual en inglés y en portugués. |
+| **Quién lo lee** | el personal de la Prestadora que usa el Panel. |
+| **Dónde está** | Panel, pantalla de ingreso, en el mismo lugar donde aparecen los errores de entrada. |
+| **Qué estaba haciendo** | intenta entrar, o estaba trabajando con la sesión abierta. |
+| **Qué pasó** | no puede entrar, o la sesión se cerró y volvió a la pantalla de ingreso. |
+| **Qué puede hacer después** | comunicarse con la administración. |
+| **Cómo se muestra** | franja. |
+| **Decisión** | |
+
+### 183. Aplicación de Asistentes: el acceso está suspendido
+
+| | |
+|---|---|
+| **Texto actual** | no hay: es una frase nueva. |
+| **Propuesta** | «Su acceso está suspendido. Comuníquese con su coordinación.» |
+| **¿Aparece hoy?** | no: está escrito y todavía no se publicó. |
+| **Por qué** | cuando la Prestadora queda suspendida, el Asistente no puede entrar a la aplicación, y quien tenía la sesión abierta sale. Sin esta frase vería «Usuario o contraseña incorrectos», que es falso. La aplicación no nombra a la Prestadora. Se escribió igual en inglés y en portugués. |
+| **Quién lo lee** | el Asistente. |
+| **Dónde está** | aplicación de Asistentes, pantalla de ingreso, en el mismo lugar donde aparecen los errores de entrada. También al entrar con biometría. |
+| **Qué estaba haciendo** | intenta entrar, o estaba usando la aplicación con la sesión abierta. |
+| **Qué pasó** | no puede entrar, o la sesión se cerró y volvió a la pantalla de ingreso. |
+| **Qué puede hacer después** | comunicarse con su coordinación. |
+| **Cómo se muestra** | franja. |
+| **Decisión** | |
+
+### 184. Aplicación de Clientes: el acceso está suspendido
+
+| | |
+|---|---|
+| **Texto actual** | no hay: es una frase nueva. |
+| **Propuesta** | «Su acceso está suspendido. Comuníquese con quien le brinda el servicio.» |
+| **¿Aparece hoy?** | no: está escrito y todavía no se publicó. |
+| **Por qué** | cuando la Prestadora queda suspendida, el Cliente no puede entrar a la aplicación, y quien tenía la sesión abierta sale. Sin esta frase vería «Usuario o contraseña incorrectos», que es falso. La aplicación no nombra a la Prestadora. Se escribió igual en inglés y en portugués. |
+| **Quién lo lee** | el Cliente. |
+| **Dónde está** | aplicación de Clientes, pantalla de ingreso, en el mismo lugar donde aparecen los errores de entrada. También al entrar con biometría. |
+| **Qué estaba haciendo** | intenta entrar, o estaba usando la aplicación con la sesión abierta. |
+| **Qué pasó** | no puede entrar, o la sesión se cerró y volvió a la pantalla de ingreso. |
+| **Qué puede hacer después** | comunicarse con quien le brinda el servicio. |
+| **Cómo se muestra** | franja. |
+| **Decisión** | |

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { errorDeLaRespuesta } from '../lib/errores';
 import { useAuth } from './AuthContext';
 
 const PermisosContext = createContext(null);
@@ -42,7 +43,7 @@ export function PermisosProvider({ children }) {
         const respuesta = await fetch(`${API_URL}/api/panel/cuentas/permisos-efectivos`, {
           headers: { Authorization: `Bearer ${data.session?.access_token}` },
         });
-        if (!respuesta.ok) throw new Error('permisos-efectivos');
+        if (!respuesta.ok) throw errorDeLaRespuesta(respuesta, await respuesta.json().catch(() => ({})));
         const resultado = await respuesta.json();
         if (!sigueValiendo()) return;
         setPermisos(resultado.permisos || {});

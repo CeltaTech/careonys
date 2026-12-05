@@ -15,6 +15,15 @@
 //
 // Esta clase existe para que ese mecanismo también funcione cuando el motivo nace adentro de
 // una función auxiliar y tiene que atravesar varios `throw` hasta llegar a la ruta.
+/** El código con el que la interfaz encuentra la frase de la Prestadora en solo lectura. */
+export const MOTIVO_SOLO_LECTURA = 'prestadora_en_solo_lectura';
+
+/** El código de error con el que la base rechaza una carga de una Prestadora en solo lectura. */
+export const CODIGO_SOLO_LECTURA_EN_LA_BASE = 'CT423';
+
+/** El código con el que la interfaz reconoce que la Prestadora suspendida le cerró el acceso a esta persona. */
+export const MOTIVO_PRESTADORA_SUSPENDIDA = 'prestadora_suspendida';
+
 export class ErrorConMotivo extends Error {
   // `motivo` es el código que la pantalla traduce. `detalle` es para el registro del
   // servidor y para quien programa — nunca se muestra tal cual.
@@ -316,15 +325,25 @@ const ESTADO_POR_MOTIVO = {
   alerta_apagada: 409,
   // Una elección de horas que ya empezó a regir no se cambia ni se borra.
   eleccion_de_horas_ya_rige: 409,
+  // La Prestadora suspendida o cancelada no carga nada nuevo. Es el mismo 423 que contesta el freno
+  // del backend (`middleware/soloLectura.js`), y lo levanta también la base cuando una carga llega
+  // por otro camino.
+  prestadora_en_solo_lectura: 423,
+  // Durante la suspensión entran sólo el Administrador y el soporte. A los demás la base y el
+  // backend les contestan 403 con este motivo, que la interfaz ya reconoce y lleva a la entrada.
+  prestadora_suspendida: 403,
 };
 
 // Los motivos que la base levanta en cualquier tabla, sin importar qué ruta escribió. Llegan como el
 // mensaje del error de la base, y se responden con su motivo aunque la ruta no los haya traducido.
 // La lista es cerrada: cualquier otro mensaje de la base sigue siendo una falla del sistema.
-const MOTIVOS_DE_LA_BASE_EN_TODA_RUTA = new Set(['la_persona_no_tiene_documento', 'relevo_sin_configurar', 'alerta_apagada', 'eleccion_de_horas_ya_rige']);
+const MOTIVOS_DE_LA_BASE_EN_TODA_RUTA = new Set(['la_persona_no_tiene_documento', 'relevo_sin_configurar', 'alerta_apagada', 'eleccion_de_horas_ya_rige', MOTIVO_SOLO_LECTURA, MOTIVO_PRESTADORA_SUSPENDIDA]);
 
 function motivoDelError(error) {
   if (error?.motivo) return error.motivo;
+  // El freno de solo lectura de la base se reconoce por su código, aunque la ruta haya perdido el
+  // mensaje en el camino.
+  if (error?.code === CODIGO_SOLO_LECTURA_EN_LA_BASE) return MOTIVO_SOLO_LECTURA;
   if (MOTIVOS_DE_LA_BASE_EN_TODA_RUTA.has(error?.message)) return error.message;
   return null;
 }

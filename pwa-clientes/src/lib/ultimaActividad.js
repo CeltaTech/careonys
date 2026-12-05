@@ -17,6 +17,7 @@ import { IDENTIDAD } from '../config/identidadProducto';
 
 const CLAVE_ACTIVIDAD = `${IDENTIDAD.codigo}-ultima-actividad`;
 const CLAVE_CIERRE = `${IDENTIDAD.codigo}-cierre-por-inactividad`;
+const CLAVE_SUSPENSION = `${IDENTIDAD.codigo}-cierre-por-suspension`;
 
 let enMemoria = Date.now();
 
@@ -59,7 +60,26 @@ export function huboCierrePorInactividad() {
 export function olvidarCierrePorInactividad() {
   try {
     window.sessionStorage.removeItem(CLAVE_CIERRE);
+    window.sessionStorage.removeItem(CLAVE_SUSPENSION);
   } catch {
     // Sin almacenamiento no había nada guardado.
+  }
+}
+
+// La sesión también se cierra cuando la Prestadora queda suspendida (`lib/errores.js`). Se anota
+// igual que la inactividad, y se olvida con ella al volver a entrar.
+export function anotarCierrePorSuspension() {
+  try {
+    window.sessionStorage.setItem(CLAVE_SUSPENSION, '1');
+  } catch {
+    // Sin almacenamiento, la pantalla de ingreso aparece sin el aviso.
+  }
+}
+
+export function huboCierrePorSuspension() {
+  try {
+    return window.sessionStorage.getItem(CLAVE_SUSPENSION) === '1';
+  } catch {
+    return false;
   }
 }

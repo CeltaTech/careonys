@@ -6,7 +6,7 @@ import {
   registrarEntradaAlPanel,
 } from '../utils/registroDeActividad.js';
 import { antesDeResponder } from '../utils/antesDeResponder.js';
-import { frenarSiEstaEnSoloLectura } from './soloLectura.js';
+import { frenarPorLaSuspension, frenarSiEstaEnSoloLectura } from './soloLectura.js';
 
 // EL PERMISO DE ACCESO, DE ESTE LADO.
 //
@@ -86,6 +86,9 @@ export async function requiereRolPanel(req, res, next) {
     return res.status(401).json({ error: 'No autorizado' });
   }
   const db = clienteDelPedido(req);
+
+  // La Prestadora suspendida: quién entra y qué lee lo decide la base (`soloLectura.js`).
+  if (await frenarPorLaSuspension(req, res, db)) return;
 
   // SIN FILTRO DE PRESTADORA, Y NO LE HACE FALTA
   // Es el paso anterior a todo lo demás: la Prestadora de la sesión sale de acá, y pedirle a esta

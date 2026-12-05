@@ -15,7 +15,8 @@
  * Contesta también, para todas las pruebas, qué tiene encendido la Prestadora: nada, y sin solo
  * lectura. Lo pregunta cada pedido que escribe, en los tres middlewares de rol, y ninguna prueba de
  * una ruta tiene por qué saberlo. La prueba que sí quiere contestarlo desde su base de mentira lo
- * dice poniendo `globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true`.
+ * dice poniendo `globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true`. Lo mismo con el estado
+ * de la Prestadora durante una suspensión, que contesta «activa».
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -107,6 +108,15 @@ function esLaPreguntaPorLasFunciones(url) {
     && globalThis.laBaseFalsaContestaLasFuncionesHabilitadas !== true;
 }
 
+/**
+ * La pregunta de en qué estado está la Prestadora de la sesión durante una suspensión: activa, salvo
+ * que la prueba la conteste ella con `globalThis.laBaseFalsaContestaElEstadoDeLaConsulta = true`.
+ */
+function esLaPreguntaPorElEstadoDeLaConsulta(url) {
+  return url.includes('/rest/v1/rpc/estado_de_la_consulta_de_la_sesion')
+    && globalThis.laBaseFalsaContestaElEstadoDeLaConsulta !== true;
+}
+
 /** Si el pedido es la entrada de una cuenta automática. La de una persona sigue de largo. */
 function esDeUnaCuentaAutomatica(url, opciones) {
   if (!url.includes('/auth/v1/token')) return false;
@@ -125,6 +135,7 @@ function envolver(original) {
     if (esDeUnaCuentaAutomatica(url, opciones)) return contestarLaEntrada(url, opciones);
     if (esLaPreguntaPorLaContrasena(url)) return contestarLaContrasena(opciones);
     if (esLaPreguntaPorLasFunciones(url)) return respuesta(200, {});
+    if (esLaPreguntaPorElEstadoDeLaConsulta(url)) return respuesta(200, 'activa');
     return original(recurso, opciones);
   };
 }

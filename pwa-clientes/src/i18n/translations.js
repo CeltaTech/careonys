@@ -65,6 +65,7 @@ export const T = {
         no_disponible: 'Esta función no está activada en esta Prestadora.',
         funcion_no_contratada: 'Esta función no está disponible. Comuníquese con la administración.',
         prestadora_en_solo_lectura: 'La carga de datos nuevos está suspendida. Puede consultar la información registrada.',
+        prestadora_suspendida: 'Su acceso está suspendido. Comuníquese con quien le brinda el servicio.',
         falta_la_firma: 'Falta la firma.',
         firma_no_sirve: 'No se pudo realizar la validación biométrica. Intente nuevamente.',
         // No es lo mismo que el de arriba y no se dicen igual. Arriba: la Prestadora no ofrece
@@ -881,6 +882,7 @@ export const T = {
         no_disponible: 'This feature is not switched on at this Provider.',
         funcion_no_contratada: 'This feature is not available. Contact the administration.',
         prestadora_en_solo_lectura: 'Entering new data is suspended. You can still view the recorded information.',
+        prestadora_suspendida: 'Your access is suspended. Contact the team that provides your service.',
         falta_la_firma: 'Signature pending.',
         firma_no_sirve: 'Biometric validation failed. Try again.',
         sin_acceso: 'The account holder did not include this in what you can see. Any change is requested by them from the Provider.',
@@ -1601,6 +1603,7 @@ export const T = {
         no_disponible: 'Esta função não está ativada nesta Prestadora.',
         funcion_no_contratada: 'Esta função não está disponível. Entre em contato com a administração.',
         prestadora_en_solo_lectura: 'O registro de novos dados está suspenso. Você pode consultar as informações registradas.',
+        prestadora_suspendida: 'Seu acesso está suspenso. Entre em contato com a equipe que presta o seu serviço.',
         falta_la_firma: 'Falta a assinatura.',
         firma_no_sirve: 'Não foi possível realizar a validação biométrica. Tente novamente.',
         sin_acceso: 'O titular da conta não incluiu isto no que foi concedido. A mudança é ele quem pede à Prestadora.',

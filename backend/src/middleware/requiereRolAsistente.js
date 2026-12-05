@@ -1,5 +1,5 @@
 import { abrirSesionDelPedido, clienteDelPedido } from '../db/connection.js';
-import { frenarSiEstaEnSoloLectura } from './soloLectura.js';
+import { frenarPorLaSuspension, frenarSiEstaEnSoloLectura } from './soloLectura.js';
 
 // Mismo patrón que requiereRolPanel.js (credencial comprobada con la clave pública de la
 // región que la emitió + lookup de rol/prestadora en `usuarios` con la credencial de la
@@ -11,6 +11,9 @@ export async function requiereRolAsistente(req, res, next) {
     return res.status(401).json({ error: 'No autorizado' });
   }
   const db = clienteDelPedido(req);
+
+  // La Prestadora suspendida: quién entra y qué lee lo decide la base (`soloLectura.js`).
+  if (await frenarPorLaSuspension(req, res, db)) return;
 
   // SIN FILTRO DE PRESTADORA, Y NO LE HACE FALTA
   // Es el paso anterior a todo lo demás: de acá sale la Prestadora de esta sesión, y la consulta

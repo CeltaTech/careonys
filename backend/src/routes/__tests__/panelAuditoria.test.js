@@ -421,14 +421,17 @@ describe('el año del registro de accesos que se va a borrar', () => {
 
   beforeEach(() => {
     respuestas.set('POST /rest/v1/rpc/consultas_a_hce_por_vencer', () => (VENCE[prestadoraDelUsuario] ? [VENCE[prestadoraDelUsuario]] : []));
-    respuestas.set('GET /rest/v1/consultas_a_hce', (url) => {
-      const desde = url.searchParams.getAll('momento').find((v) => v.startsWith('gte.')).slice(4);
-      const hasta = url.searchParams.getAll('momento').find((v) => v.startsWith('lt.')).slice(3);
-      return VIEJOS.filter((a) => a.prestadora_id === prestadoraDelUsuario
-        && `eq.${a.prestadora_id}` === url.searchParams.get('prestadora_id')
-        && Date.parse(a.momento) >= Date.parse(desde) && Date.parse(a.momento) < Date.parse(hasta));
+    /* La función de exportación de la base contesta, para la Prestadora de la sesión, el año que
+       vence con sus renglones y el nombre visible de cada Paciente nombrado en ellos. */
+    respuestas.set('POST /rest/v1/rpc/exportar_registro_de_accesos_por_borrar', () => {
+      const vence = VENCE[prestadoraDelUsuario];
+      if (!vence) return null;
+      const renglones = VIEJOS.filter((a) => a.prestadora_id === prestadoraDelUsuario
+        && Date.parse(a.momento) >= Date.parse(vence.desde) && Date.parse(a.momento) < Date.parse(vence.hasta));
+      const pacientes = PACIENTES.filter((p) => p.prestadora_id === prestadoraDelUsuario && renglones.some((r) => r.paciente_id === p.id))
+        .map((p) => ({ id: p.id, nombre_visible: p.persona.nombre_visible }));
+      return { anio: vence.anio, desde: vence.desde, hasta: vence.hasta, renglones, pacientes };
     });
-    respuestas.set('GET /rest/v1/pacientes', () => PACIENTES.filter((p) => p.prestadora_id === prestadoraDelUsuario));
   });
 
   const pedir = async (ruta = '') => {
@@ -451,7 +454,7 @@ describe('el año del registro de accesos que se va a borrar', () => {
     assert.deepEqual((await pedir()).cuerpo, {});
     const { cuerpo } = await pedir('/renglones');
     assert.deepEqual(cuerpo.accesos, []);
-    assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/consultas_a_hce'), false);
+    assert.equal(llamadas.some((l) => l.clave === 'POST /rest/v1/rpc/exportar_registro_de_accesos_por_borrar'), false);
   });
 
   it('sin plazo para el país no hay aviso', async () => {
@@ -470,7 +473,8 @@ describe('el año del registro de accesos que se va a borrar', () => {
     assert.equal(cuerpo.accesos[0].persona, 'Coordinación Inventada A');
     assert.equal(cuerpo.accesos[0].paciente, 'Paciente Inventado A');
     assert.equal(cuerpo.accesos[0].lugar, 'panel');
-    assert.notEqual(credencialDe('GET /rest/v1/consultas_a_hce').role, 'trabajo_sin_persona', 'el registro se leyó sin la sesión');
+    assert.notEqual(credencialDe('POST /rest/v1/rpc/exportar_registro_de_accesos_por_borrar').role, 'trabajo_sin_persona', 'el registro se leyó sin la sesión');
+    assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/consultas_a_hce'), false, 'el registro no se lee directo');
   });
 
   it('el Coordinador no lo ve ni lo baja, y no se pregunta nada', async () => {
@@ -478,7 +482,7 @@ describe('el año del registro de accesos que se va a borrar', () => {
     prestadoraDelUsuario = PRESTADORA_A;
     assert.equal((await pedir()).estado, 403);
     assert.equal((await pedir('/renglones')).estado, 403);
-    assert.equal(llamadas.some((l) => l.clave.startsWith('POST /rest/v1/rpc/') || l.clave === 'GET /rest/v1/consultas_a_hce'), false);
+    assert.equal(llamadas.some((l) => l.clave.startsWith('POST /rest/v1/rpc/') && !l.clave.endsWith('/estado_de_la_consulta_de_la_sesion')), false);
   });
 
   it('la descarga queda anotada como exportación, sin la parte de la consulta', async () => {

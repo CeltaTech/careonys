@@ -136,12 +136,11 @@ panelCuentasRouter.get('/modalidades-activas', requiereRolPanel, async (req, res
   if (!req.usuarioPanel.prestadoraId) {
     return res.json({ modalidades: [] });
   }
-  const { data, error } = await clienteDelPedido(req)
-    .from('prestadora_modalidades')
-    .select('modalidad')
-    .eq('activa', true);
+  // Las lee una función de la base, que sigue contestando al Administrador mientras la Prestadora
+  // está suspendida: el menú del Panel las necesita para llegar a las exportaciones.
+  const { data, error } = await clienteDelPedido(req).rpc('modalidades_activas_de_la_sesion');
   if (error) return responderError(res, error);
-  res.json({ modalidades: (data || []).map((f) => f.modalidad) });
+  res.json({ modalidades: Array.isArray(data) ? data : [] });
 });
 
 // Inicia el Proceso de Incorporación de Asistentes (uso interno del Panel, ver glosario

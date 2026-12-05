@@ -1,4 +1,5 @@
 import { enSoloLectura } from './exigirFuncion.js';
+import { MOTIVO_SOLO_LECTURA, MOTIVO_PRESTADORA_SUSPENDIDA } from '../utils/errorConMotivo.js';
 
 // El candado de solo lectura.
 // ==========================
@@ -23,8 +24,13 @@ import { enSoloLectura } from './exigirFuncion.js';
 //
 // FALLA CERRADO (CLAUDE.md §5). Si no se pudo saber el estado, el pedido que escribe no pasa.
 
+// La base tiene el mismo freno, como respaldo: rechaza con el código CT423 toda carga de una persona
+// con sesión en una Prestadora en solo lectura, y `utils/errorConMotivo.js` lo traduce a este mismo
+// 423. Lo que queda abierto acá queda abierto allá: la lista de tablas libres de la base cubre
+// estas mismas rutas.
+
 /** El código con el que la interfaz encuentra la frase traducida. */
-export const MOTIVO_SOLO_LECTURA = 'prestadora_en_solo_lectura';
+export { MOTIVO_SOLO_LECTURA };
 
 const METODOS_QUE_SOLO_LEEN = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -77,4 +83,78 @@ export async function frenarSiEstaEnSoloLectura(req, res) {
     return true;
   }
   return false;
+}
+
+// El freno de la suspensión.
+// ==========================
+//
+// QUÉ HACE. Mientras la Prestadora está suspendida, entra sólo su Administrador —y el soporte con un
+// permiso de acceso abierto—, que consulta y exporta durante los días de consulta. Pasados esos
+// días, sólo exporta. Coordinadores, Asistentes y Clientes no leen nada.
+//
+// QUIÉN DECIDE. La base: `estado_de_la_consulta_de_la_sesion` contesta en qué punto está la persona
+// que pide. La base además lo hace cumplir por su lado, con el portero de cada pedido y con la
+// política de lectura de cada tabla; este freno contesta antes y con el código que la interfaz ya
+// reconoce.
+//
+// QUÉ CONTESTA.
+//   - 'afuera': la persona perdió el acceso. 403 con el motivo `prestadora_suspendida`, el mismo que
+//     usa la entrada, así que la sesión abierta se cierra en el próximo pedido.
+//   - 'vencida': pasaron los días de consulta. Pasan sólo las rutas de la lista de abajo y las que
+//     siguen abiertas para entrar y salir. Cualquier otra, también una ruta nueva: 423.
+//   - Cualquier otro estado que no se conoce, o una falla al preguntar: 503. Falla cerrado.
+
+// Lo único que el Administrador lee pasados los días de consulta: lo que hace falta para que el
+// Panel arme el menú, llegar a los botones de las tres exportaciones, y las tres exportaciones.
+// Sólo lectura (GET). La lista es cerrada: una ruta que no está acá no pasa.
+const LECTURAS_PASADOS_LOS_DIAS_DE_CONSULTA = [
+  // El menú del Panel: qué funciones tiene, qué permisos y qué modalidades.
+  /^\/api\/panel\/funciones-habilitadas\/?$/,
+  /^\/api\/panel\/cuentas\/(permisos-efectivos|modalidades-activas)\/?$/,
+  // Facturación: si sigue la facturación del Panel, que es lo que muestra el botón, y la exportación.
+  /^\/api\/panel\/cobros\/(configuracion|para-facturar)\/?$/,
+  // Auditoría: el año por borrar y la descarga de sus renglones.
+  /^\/api\/panel\/auditoria\/registro-de-accesos-por-borrar(\/renglones)?\/?$/,
+  // Derechos de la persona: la lista de pedidos, los tipos, y la exportación de los datos de una persona.
+  /^\/api\/panel\/derechos-de-la-persona(\/tipos)?\/?$/,
+  /^\/api\/panel\/derechos-de-la-persona\/personas\/[0-9a-f-]{36}\/exportacion\/?$/i,
+];
+
+export function pasaPasadosLosDiasDeConsulta(req) {
+  const ruta = rutaDelPedido(req);
+  if (SIGUEN_ABIERTAS.some((patron) => patron.test(ruta))) return true;
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  return LECTURAS_PASADOS_LOS_DIAS_DE_CONSULTA.some((patron) => patron.test(ruta));
+}
+
+const ESTADOS_QUE_PASAN = new Set(['activa', 'en_consulta', 'sin_prestadora']);
+
+/**
+ * Corre adentro del middleware de rol, con el cliente de la base de la persona que pide, antes de
+ * cualquier otra lectura.
+ *
+ * Devuelve `true` si ya contestó —y entonces el pedido no sigue— o `false` si el pedido puede
+ * seguir.
+ */
+export async function frenarPorLaSuspension(req, res, db) {
+  let estado = null;
+  try {
+    const { data, error } = await db.rpc('estado_de_la_consulta_de_la_sesion');
+    if (!error && typeof data === 'string') estado = data;
+  } catch {
+    estado = null;
+  }
+
+  if (ESTADOS_QUE_PASAN.has(estado)) return false;
+  if (estado === 'afuera') {
+    res.status(403).json({ error: MOTIVO_PRESTADORA_SUSPENDIDA, motivo: MOTIVO_PRESTADORA_SUSPENDIDA });
+    return true;
+  }
+  if (estado === 'vencida') {
+    if (pasaPasadosLosDiasDeConsulta(req)) return false;
+    res.status(423).json({ error: MOTIVO_SOLO_LECTURA, motivo: MOTIVO_SOLO_LECTURA });
+    return true;
+  }
+  res.status(503).json({ error: 'No se pudo comprobar el estado de la cuenta. Intente nuevamente.' });
+  return true;
 }

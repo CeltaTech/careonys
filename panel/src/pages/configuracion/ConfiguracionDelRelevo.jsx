@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
+import { useFunciones } from '../../context/FuncionesContext';
 import { llamarApiConfiguracion as llamarApi } from '../../lib/apiConfiguracion';
 import { mensajeDeError } from '../../lib/errores';
 import { avisar } from '../../lib/mensajeEmergente';
@@ -16,7 +17,7 @@ import {
   gruposQueFaltan,
   bordesDeMinutos,
   moverEnLaLista,
-  problemasDelRelevo,
+  problemasDelRelevo as problemasDeTodoElRelevo,
   quitarGrupo,
 } from '../../lib/configuracionDelRelevo';
 import { Button } from '../../components/ui/Button';
@@ -47,8 +48,20 @@ import './configuracion.css';
 
    `onGuardado` avisa a la tarjeta de la escalada, que muestra el Coordinador de respaldo y la
    convocatoria automática en su resumen y tiene que volver a leerlos. */
+
+// Los campos de la convocatoria automática. Sin el relevo automático comprado no se dibujan ni se
+// revisan; lo guardado en ellos viaja tal cual estaba.
+const CAMPOS_DEL_RELEVO_AUTOMATICO = ['fase_automatica_activa', 'convocatoria_arranque', 'minutos_antes_fase_automatica'];
+
 export function ConfiguracionDelRelevo({ onGuardado }) {
   const { t } = useLocale();
+  const { tieneFuncion, estado: estadoFunciones } = useFunciones();
+  const conRelevoAutomatico = tieneFuncion('directa.relevo_automatico');
+  const seMuestra = (campo) => conRelevoAutomatico || !CAMPOS_DEL_RELEVO_AUTOMATICO.includes(campo.clave);
+  // Los datos mal cargados, sólo de los campos que se ven: uno escondido no puede marcarse.
+  const problemasDelRelevo = (relevo) => Object.fromEntries(
+    Object.entries(problemasDeTodoElRelevo(relevo)).filter(([clave]) => seMuestra({ clave })),
+  );
   const [estado, setEstado] = useState('cargando');
   const [errorDeCarga, setErrorDeCarga] = useState(null);
   const [form, setForm] = useState(null);
@@ -335,7 +348,7 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
   return (
     <section className="config-tarjeta config-ancho">
       <h2>{t.configuracion.relevo_titulo}</h2>
-      <EstadoLista estado={estado} error={errorDeCarga} vacio={false} recargar={recargar}>
+      <EstadoLista estado={estadoFunciones === 'cargando' ? 'cargando' : estado} error={errorDeCarga} vacio={false} recargar={recargar}>
         {form && (
           <>
             {!confirmado && <Alert variant="warning">{t.configuracion.relevo_sin_confirmar}</Alert>}
@@ -345,7 +358,7 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
               valor={alertas.sonido_de_alarma_activo === true}
               guardar={(activa) => cambiarAlerta('sonido_de_alarma_activo', activa)}
             />
-            {CAMPOS_DEL_RELEVO.filter((campo) => esVisible(campo, form)).map((campo) => (
+            {CAMPOS_DEL_RELEVO.filter((campo) => seMuestra(campo) && esVisible(campo, form)).map((campo) => (
               <Fragment key={campo.clave}>{campoDibujado(campo)}</Fragment>
             ))}
             {!confirmado && (

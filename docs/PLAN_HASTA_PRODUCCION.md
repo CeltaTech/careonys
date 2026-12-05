@@ -144,46 +144,24 @@ comprobante y faltan datos de la corrección.
 
 **107. Usted** — ¿Diez pedidos por minuto y por persona es el número? El contador compartido hace falta el día que el backend se reparta en varios servicios; hoy corre en uno solo.
 
-**111.** **El alta de una Prestadora ya entra por una puerta firmada**
-(`backend/src/routes/altaDePrestadora.js`). **Por esa misma puerta tiene que entrar qué tiene
-habilitado cada Prestadora:** hoy llega y se descarta. CeltaTech le vende un plan, y ese plan dice qué puede usar. Eso se lo informa al
-producto. **Y ahí termina: CeltaTech no tiene injerencia, bajo ninguna circunstancia, en el
-negocio de ninguna Prestadora.** Le habilita funciones del software y nada más; qué cobra, a
-quién, cuánto y con qué condiciones lo decide ella sola.
+**111.** **Lo que CeltaTech le habilita a cada Prestadora ya llega, se obedece y se esconde en
+el Panel lo que no compró.** Lo que falta:
 
-**Son tres niveles, uno arriba del otro, y falta el primero:**
-
-- **Lo que CeltaTech le habilita**, según el plan que contrató. **No existe.**
-- **Lo que la Prestadora decide usar**, adentro de eso, desde su Configuración. **Tampoco existe
-  para las modalidades:** la Prestadora las ve y no las puede encender ni apagar, y hoy se cargan
-  sólo desde la base.
-- **Lo que el Legajo de cada Asistente permite**, adentro de lo que la Prestadora usa. Existe.
-
-Del lado de CeltaTech el mecanismo ya está construido —un catálogo de capacidades que cada
-producto declara, asignadas a planes y resueltas por suscripción, guardadas como texto que no
-interpreta—. Lo que no existe es el canal por donde eso llegue acá.
-
-**Y no es sólo al dar el alta: después también llega la orden de deshabilitar**, la aplicación
-entera o una parte. **Por qué, Careonys no lo sabe ni lo pregunta**: recibe la orden y la ejecuta.
-**Es un apagado distinto del de la Prestadora, aunque hoy los dos se dirían igual:**
-
-- **El de la Prestadora** es una decisión de negocio de ella: deja de operar con una modalidad.
-  No tiene que poder apagarla si quedan Asistentes trabajando o Clientes con acceso abierto. Esa
-  comprobación no existe, porque tampoco existe el apagado.
-- **La orden que llega no se puede bloquear.** Con esa misma comprobación, alcanzaría con tener un
-  Asistente trabajando para que la orden nunca se cumpla.
+- **El apagado de la Prestadora.** Las modalidades las sigue viendo sin poder encenderlas ni
+  apagarlas. No tiene que poder apagar una si quedan Asistentes trabajando o Clientes con acceso
+  abierto; la orden que llega de CeltaTech, en cambio, no se bloquea nunca.
+- **Qué pasa con lo que queda en curso cuando llega la orden de apagar una modalidad**: las
+  guardias ya programadas, los accesos de Match abiertos y las indicaciones de medicación
+  pendientes. Pregunta para usted.
+- **Rutas del backend sin candado de función**: el cálculo de candidatos, la escalada del relevo y
+  los motivos de viático. En el Panel ya no se ven sin la función comprada, pero el backend todavía
+  las atiende.
 
 **113.** Terminar el alta y construir lo contratado. Lo que falta del lado de CeltaTech —generar y
 cargar la clave compartida de la firma, firmar y mandar el alta, y entregarle al Administrador su
 primera contraseña— está en la lista de CeltaTech, `panel/docs/PENDIENTES.md`, `X-21` y `X-24`.
 Falta acá la región por país: con una sola región alcanza; con más de una, el alta elige según el
 país.
-
-**Después,** recibir qué tiene habilitado cada Prestadora y que su
-Configuración ofrezca solamente eso; y recibir la orden de deshabilitar, sin la comprobación que
-lleva el apagado de ella, haciendo con lo que quede en curso lo que se conteste arriba. **La lista
-de capacidades la declara este producto**, que es el que sabe qué significan; del otro lado son
-texto opaco. Lo que cada Prestadora tenga hoy en uso se conserva.
 
 ### El cumplimiento que se agrega encima
 

@@ -6,6 +6,7 @@ import { EmpresaProvider } from './context/EmpresaContext';
 import { UmbralesProvider } from './context/UmbralesContext';
 import { PermisosProvider } from './context/PermisosContext';
 import { ModalidadesProvider } from './context/ModalidadesContext';
+import { FuncionesProvider } from './context/FuncionesContext';
 import { ConfirmacionProvider } from './context/ConfirmacionContext';
 import { AdvertenciaLegalProvider } from './context/AdvertenciaLegalContext';
 import { PedidosDeAutorizacionProvider } from './context/PedidosDeAutorizacionContext';
@@ -78,6 +79,7 @@ function App() {
         <AuthProvider>
           <PermisosProvider>
           <ModalidadesProvider>
+          <FuncionesProvider>
           <ConfirmacionProvider>
             {/* Los pedidos que trae son los de la Prestadora en la que se está trabajando ahora.
                 Va afuera del enrutador porque el menú lo consulta desde cualquier pantalla: un
@@ -280,6 +282,7 @@ function App() {
             </EmergenciasSinAtenderProvider>
             </PedidosDeAutorizacionProvider>
           </ConfirmacionProvider>
+          </FuncionesProvider>
           </ModalidadesProvider>
           </PermisosProvider>
         </AuthProvider>

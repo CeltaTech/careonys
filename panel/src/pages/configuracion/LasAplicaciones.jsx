@@ -4,6 +4,7 @@ import { llamarApiConfiguracion as llamarApi } from '../../lib/apiConfiguracion'
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { useConfirmacion } from '../../context/ConfirmacionContext';
+import { useFunciones } from '../../context/FuncionesContext';
 import { Desplegable, Interruptor, Numero, Paso } from './Interruptor';
 
 /* Qué muestran las dos aplicaciones del teléfono.
@@ -29,17 +30,35 @@ import { Desplegable, Interruptor, Numero, Paso } from './Interruptor';
 
 const APLICACIONES = ['clientes', 'asistentes'];
 
+// Los interruptores que existen sólo si la Prestadora compró la función de la que dependen. El que
+// no está acá se ve siempre.
+const FUNCION_DEL_INTERRUPTOR = {
+  cliente_ubicacion_en_vivo: 'directa.mapa',
+  cliente_pide_medicacion: 'directa.pedido_de_medicacion',
+  cliente_pagos_y_suscripcion: 'directa.facturas_para_la_familia',
+  asistente_relato_con_ia: 'directa.reporte_por_voz',
+  asistente_foto_en_el_reporte: 'directa.reporte_con_foto',
+  asistente_carga_sus_documentos: 'asistentes.documentos',
+};
+
 export function ConfiguracionAplicaciones() {
+  const { tieneFuncion, estado } = useFunciones();
+
+  // Mientras no se sabe qué compró la Prestadora no se dibuja ninguna tarjeta, para que ninguna
+  // aparezca y desaparezca de golpe. Con error, lo condicionado queda escondido.
+  if (estado === 'cargando') return <EstadoLista estado="cargando" />;
+
   return (
     <div className="config-grilla">
       <QueMuestranLasAplicaciones />
-      <UbicacionDelAsistente />
+      {tieneFuncion('directa.ubicacion') && <UbicacionDelAsistente />}
     </div>
   );
 }
 
 function QueMuestranLasAplicaciones() {
   const { t } = useLocale();
+  const { tieneFuncion } = useFunciones();
   const [interruptores, setInterruptores] = useState([]);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
@@ -78,10 +97,15 @@ function QueMuestranLasAplicaciones() {
     );
   }
 
-  return APLICACIONES.map((app) => (
+  const compradas = interruptores.filter(
+    (interruptor) => !FUNCION_DEL_INTERRUPTOR[interruptor.clave] || tieneFuncion(FUNCION_DEL_INTERRUPTOR[interruptor.clave])
+  );
+
+  // Una aplicación sin ningún interruptor comprado no deja la tarjeta con el título solo.
+  return APLICACIONES.filter((app) => compradas.some((interruptor) => interruptor.app === app)).map((app) => (
     <section key={app} className="config-tarjeta">
       <h2>{t.configuracion[`visibilidad_grupo_${app}`]}</h2>
-      {interruptores
+      {compradas
         .filter((interruptor) => interruptor.app === app)
         .map((interruptor) => (
           <Interruptor
@@ -106,6 +130,7 @@ function QueMuestranLasAplicaciones() {
    están guardados. Con «Sólo viaje» los números se esconden y conservan lo que tenían. */
 function UbicacionDelAsistente() {
   const { t } = useLocale();
+  const { tieneFuncion } = useFunciones();
   const { pedirConfirmacion } = useConfirmacion();
   const [guardados, setGuardados] = useState(null);
   const [estado, setEstado] = useState('cargando');
@@ -200,15 +225,18 @@ function UbicacionDelAsistente() {
                   unidad={minutos}
                   guardar={(nuevo) => mandar('minutos_de_aplicacion_cerrada_tolerados', nuevo)}
                 />
-                <Numero
-                  etiqueta={t.configuracion.presencia_minutos_salida}
-                  nombre="minutos_maximos_de_salida_con_el_paciente"
-                  valor={guardados.minutos_maximos_de_salida_con_el_paciente}
-                  minimo={10}
-                  maximo={720}
-                  unidad={minutos}
-                  guardar={(nuevo) => mandar('minutos_maximos_de_salida_con_el_paciente', nuevo)}
-                />
+                {/* La Salida con el Paciente es otra función comprada aparte. */}
+                {tieneFuncion('directa.salida_con_el_paciente') && (
+                  <Numero
+                    etiqueta={t.configuracion.presencia_minutos_salida}
+                    nombre="minutos_maximos_de_salida_con_el_paciente"
+                    valor={guardados.minutos_maximos_de_salida_con_el_paciente}
+                    minimo={10}
+                    maximo={720}
+                    unidad={minutos}
+                    guardar={(nuevo) => mandar('minutos_maximos_de_salida_con_el_paciente', nuevo)}
+                  />
+                )}
               </>
             )}
           </>

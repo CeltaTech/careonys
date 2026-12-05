@@ -3,6 +3,7 @@ import { con } from '../../lib/textos';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useConfirmarDestructivo } from '../../context/ConfirmacionContext';
 import { useEmpresa } from '../../context/EmpresaContext';
+import { useFunciones } from '../../context/FuncionesContext';
 import { llamarApiConfiguracion as llamarApi } from '../../lib/apiConfiguracion';
 import { avisar } from '../../lib/mensajeEmergente';
 import { Button } from '../../components/ui/Button';
@@ -28,18 +29,26 @@ import '../../styles/molde-paginas.css';
    piden, la inscripción de sus bases de datos personales. Tarjetas en grilla, como la maqueta;
    las que llevan una tabla ocupan el ancho entero. */
 export function ConfiguracionPrestadora() {
+  const { tieneFuncion, estado } = useFunciones();
+
+  // Mientras no se sabe qué compró la Prestadora no se dibuja ninguna tarjeta, para que ninguna
+  // aparezca y desaparezca de golpe. Con error, lo condicionado queda escondido.
+  if (estado === 'cargando') return <EstadoLista estado="cargando" />;
+
+  const conFacturacion = tieneFuncion('directa.facturacion');
+
   return (
     <div className="config-grilla">
       <TabEmpresa />
       <LaMoneda />
-      <FacturarSinReporte />
+      {conFacturacion && <FacturarSinReporte />}
       <TabZonas />
       <TabLugares />
-      <FacturacionClientesTab />
+      {conFacturacion && <FacturacionClientesTab />}
       <EleccionesDeHoras />
-      <IndicesDeActualizacion />
+      {conFacturacion && <IndicesDeActualizacion />}
       <ConsentimientoPagadorTab />
-      <ConsentimientoMedicacionTab />
+      {tieneFuncion('directa.medicacion') && <ConsentimientoMedicacionTab />}
       <InscripcionDeLasBasesDeDatos />
     </div>
   );
@@ -52,7 +61,7 @@ const CAMPOS_DE_LA_EMPRESA = [
   { campo: 'nombre', etiqueta: 'empresa_nombre', requerido: true },
   { campo: 'telefono', etiqueta: 'empresa_telefono' },
   { campo: 'telefono_emergencias', etiqueta: 'empresa_telefono_emergencias', type: 'tel' },
-  { campo: 'whatsapp_numero', etiqueta: 'empresa_whatsapp' },
+  { campo: 'whatsapp_numero', etiqueta: 'empresa_whatsapp', funcion: 'whatsapp.habilitado' },
   { campo: 'email', etiqueta: 'empresa_email', type: 'email' },
   { campo: 'dominio', etiqueta: 'empresa_dominio' },
   { campo: 'zona_cobertura_texto', etiqueta: 'empresa_zona_texto' },
@@ -61,6 +70,7 @@ const CAMPOS_DE_LA_EMPRESA = [
 function TabEmpresa() {
   const { t } = useLocale();
   const { recargar: recargarEmpresa } = useEmpresa();
+  const { tieneFuncion } = useFunciones();
   const [form, setForm] = useState(null);
   const ultimo = useRef(null);
   const [estado, setEstado] = useState('cargando');
@@ -111,7 +121,9 @@ function TabEmpresa() {
       <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
         {form && (
           <>
-            {CAMPOS_DE_LA_EMPRESA.map(({ campo, etiqueta, requerido, type }) => (
+            {/* El casillero atado a una función no comprada no se dibuja; su valor guardado viaja
+                igual con los demás, así que no se pierde. */}
+            {CAMPOS_DE_LA_EMPRESA.filter(({ funcion }) => !funcion || tieneFuncion(funcion)).map(({ campo, etiqueta, requerido, type }) => (
               <Casillero
                 key={campo}
                 name={campo}

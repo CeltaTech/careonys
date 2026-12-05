@@ -16,6 +16,7 @@ import { con } from '../../lib/textos';
 import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
+import { useFunciones } from '../../context/FuncionesContext';
 import { ElCalculoDeCandidatos } from './ElCalculoDeCandidatos';
 import { LaFirmaDelResponsableDePagos } from './LaFirmaDelResponsableDePagos';
 import { TurnosGuardiaSinCubrirTab } from './TurnosGuardiaSinCubrirTab';
@@ -30,28 +31,54 @@ import '../../styles/molde-paginas.css';
 import './configuracion.css';
 
 /* Las reglas del cuidado en sí: cómo se arman los Servicios y sus turnos de guardia, qué
-   signos vitales se toman. */
+   signos vitales se toman.
+
+   Cada bloque aparece sólo si la Prestadora compró la función de la que trata. Lo que no compró
+   desaparece entero: título, controles y tarjeta. Mientras se averigua qué compró, la página
+   muestra el mismo «cargando» de siempre; si no se pudo averiguar, no muestra ningún bloque
+   condicionado, porque `tieneFuncion` contesta que no. */
 export function ConfiguracionCuidado() {
   const { t } = useLocale();
+  const { tieneFuncion, estado: estadoFunciones } = useFunciones();
+
+  if (estadoFunciones === 'cargando') {
+    return (
+      <div className="config-grilla">
+        <EstadoLista estado="cargando" />
+      </div>
+    );
+  }
+
+  // Todo lo que trata de los Servicios y sus turnos de guardia es la prestación directa.
+  const conPrestacionDirecta = tieneFuncion('directa.habilitado');
+
   return (
     <div className="config-grilla">
-      <TabServicios />
-      <PagoDeLasSuplencias />
-      <LaFirmaDelResponsableDePagos />
-      <ElCalculoDeCandidatos />
-      <TurnosGuardiaSinCubrirTab />
-      <ListaPropiaDeLaPrestadora
-        ruta="/motivos-viatico-turno-guardia"
-        prefijoDeFrases={PREFIJO_DE_LA_FRASE}
-        textos={{
-          titulo: t.configuracion.motivos_viatico.titulo,
-          agregar: t.configuracion.motivos_viatico.agregar,
-          vacio: t.configuracion.motivos_viatico.vacio,
-          confirmar_borrar: t.configuracion.motivos_viatico.confirmar_borrar,
-          col_nombre: t.configuracion.motivos_viatico.col_nombre,
-        }}
-      />
-      <TabVitales />
+      {conPrestacionDirecta && (
+        <>
+          <TabServicios />
+          <PagoDeLasSuplencias />
+          <LaFirmaDelResponsableDePagos />
+        </>
+      )}
+      {tieneFuncion('directa.candidatos') && <ElCalculoDeCandidatos />}
+      {conPrestacionDirecta && (
+        <>
+          <TurnosGuardiaSinCubrirTab />
+          <ListaPropiaDeLaPrestadora
+            ruta="/motivos-viatico-turno-guardia"
+            prefijoDeFrases={PREFIJO_DE_LA_FRASE}
+            textos={{
+              titulo: t.configuracion.motivos_viatico.titulo,
+              agregar: t.configuracion.motivos_viatico.agregar,
+              vacio: t.configuracion.motivos_viatico.vacio,
+              confirmar_borrar: t.configuracion.motivos_viatico.confirmar_borrar,
+              col_nombre: t.configuracion.motivos_viatico.col_nombre,
+            }}
+          />
+        </>
+      )}
+      {tieneFuncion('directa.signos_vitales') && <TabVitales />}
     </div>
   );
 }
@@ -60,6 +87,11 @@ const TIPOS_PERSONAL_EMERGENCIA = ['franquero', 'emergencia'];
 
 function TabServicios() {
   const { t } = useLocale();
+  const { tieneFuncion } = useFunciones();
+  // La fila de la ausencia automática y del pase de guardia está detrás del candado del check-in:
+  // sin esa función no se la pide, porque la negativa del servidor tiraría abajo toda la tarjeta.
+  const conCheckIn = tieneFuncion('directa.check_in');
+  const conAusenteSinRelevo = tieneFuncion('directa.ausente_sin_relevo');
   const confirmarDestructivo = useConfirmarDestructivo();
   const [niveles, setNiveles] = useState([]);
   const [estado, setEstado] = useState('cargando');
@@ -79,17 +111,20 @@ function TabServicios() {
     setEstado('cargando');
     setError(null);
     try {
-      const [{ niveles: filas }, { dias_generacion_series_turno_guardia }, { configuracion }] = await Promise.all([
+      const [{ niveles: filas }, { dias_generacion_series_turno_guardia }, deLaFila] = await Promise.all([
         llamarApi('/escalada-relevo'),
         llamarApi('/turnos-guardia/horizonte-generacion'),
-        llamarApi('/ausencia-automatica'),
+        conCheckIn ? llamarApi('/ausencia-automatica') : null,
       ]);
-      const deLaAusencia = {
-        activo: configuracion.activo,
-        minutos_tolerancia_checkin: configuracion.minutos_tolerancia_checkin,
-        metros_tolerancia_checkin: configuracion.metros_tolerancia_checkin,
-        segundos_codigo_en_pantalla: configuracion.segundos_codigo_en_pantalla,
-      };
+      const configuracion = deLaFila?.configuracion;
+      const deLaAusencia = configuracion
+        ? {
+            activo: configuracion.activo,
+            minutos_tolerancia_checkin: configuracion.minutos_tolerancia_checkin,
+            metros_tolerancia_checkin: configuracion.metros_tolerancia_checkin,
+            segundos_codigo_en_pantalla: configuracion.segundos_codigo_en_pantalla,
+          }
+        : null;
       setNiveles(filas);
       setDiasGeneracion(dias_generacion_series_turno_guardia);
       ausenciaGuardada.current = deLaAusencia;
@@ -99,7 +134,7 @@ function TabServicios() {
       setError(mensajeDeError(err, t));
       setEstado('error');
     }
-  }, [t]);
+  }, [t, conCheckIn]);
 
   useEffect(() => {
     recargar();
@@ -131,6 +166,16 @@ function TabServicios() {
     }
   }
 
+  const casilleroDeMetros = ausencia && (
+    <Numero
+      etiqueta={t.configuracion.servicios_ausencia_metros}
+      nombre="metros_tolerancia_checkin"
+      minimo={1}
+      valor={ausencia.metros_tolerancia_checkin}
+      guardar={(metros) => guardarAusencia({ metros_tolerancia_checkin: metros })}
+    />
+  );
+
   return (
     <>
       <section className="config-tarjeta">
@@ -146,6 +191,7 @@ function TabServicios() {
         </EstadoLista>
       </section>
 
+      {conAusenteSinRelevo && (
       <section className="config-tarjeta">
         <h2>{t.configuracion.servicios_ausencia_titulo}</h2>
         <EstadoLista estado={estado} error={error} recargar={recargar}>
@@ -162,34 +208,36 @@ function TabServicios() {
                 minimo={1}
                 guardar={(minutos) => guardarAusencia({ minutos_tolerancia_checkin: minutos })}
               />
-              <Numero
-                etiqueta={t.configuracion.servicios_ausencia_metros}
-                nombre="metros_tolerancia_checkin"
-                minimo={1}
-                valor={ausencia.metros_tolerancia_checkin}
-                guardar={(metros) => guardarAusencia({ metros_tolerancia_checkin: metros })}
-              />
+              {casilleroDeMetros}
             </>
           )}
         </EstadoLista>
       </section>
+      )}
 
       {/* El pase de guardia (pendiente #113) es otra pregunta para quien configura, aunque se
           guarde en la misma fila que la ausencia automática: por eso va en su propia tarjeta. */}
+      {conCheckIn && (
       <section className="config-tarjeta">
         <h2>{t.configuracion.servicios_pase_titulo}</h2>
         <EstadoLista estado={estado} error={error} recargar={recargar}>
           {ausencia && (
-            <Numero
-              etiqueta={t.configuracion.servicios_pase_segundos}
-              nombre="segundos_codigo_en_pantalla"
-              minimo={1}
-              valor={ausencia.segundos_codigo_en_pantalla}
-              guardar={(segundos) => guardarAusencia({ segundos_codigo_en_pantalla: segundos })}
-            />
+            <>
+              <Numero
+                etiqueta={t.configuracion.servicios_pase_segundos}
+                nombre="segundos_codigo_en_pantalla"
+                minimo={1}
+                valor={ausencia.segundos_codigo_en_pantalla}
+                guardar={(segundos) => guardarAusencia({ segundos_codigo_en_pantalla: segundos })}
+              />
+              {/* Los metros miden el check-in contra el domicilio aunque no haya ausencia
+                  automática: sin ella, el casillero vive acá. */}
+              {!conAusenteSinRelevo && casilleroDeMetros}
+            </>
           )}
         </EstadoLista>
       </section>
+      )}
 
       <section className="config-tarjeta config-ancho">
         <div className="config-titulo-con-accion">

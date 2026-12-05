@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useConfirmarDestructivo } from '../../context/ConfirmacionContext';
 import { useAuth } from '../../context/AuthContext';
+import { useFunciones } from '../../context/FuncionesContext';
 import { esAdminDePrestadora } from '../../lib/roles';
 import { supabase } from '../../lib/supabaseClient';
 import { llamarApiConfiguracion as llamarApi } from '../../lib/apiConfiguracion';
@@ -32,11 +33,18 @@ import './configuracion.css';
    Todo se guarda al tocarlo: los interruptores y los números con «−» y «+» en el momento, y los
    casilleros de texto al salir de ellos. No hay botón «Guardar». */
 export function ConfiguracionAvisos() {
+  // Lo que la Prestadora no compró no se dibuja: ni la tarjeta ni su título. Mientras las funciones
+  // se cargan, o si su lectura falla, `tieneFuncion` contesta que no.
+  const { tieneFuncion } = useFunciones();
+
   return (
     <div className="config-grilla">
       <TabNotificaciones />
-      <TabAlertasIA />
-      <TabWhatsapp />
+      {tieneFuncion('directa.alertas_de_la_ia') && <TabAlertasIA />}
+      {tieneFuncion('whatsapp.habilitado') && <TabWhatsapp />}
+      {/* El relevo, la escalada y el tiempo para tomar una alarma no son de WhatsApp: se muestran
+          siempre. Sin el relevo confirmado la base no deja asignar turnos de guardia. */}
+      <TabWhatsappEscaladaCoordinador />
     </div>
   );
 }
@@ -110,6 +118,8 @@ const enListaDeCorreos = (texto) => texto.split(',').map((s) => s.trim()).filter
    `admite_mensaje_de_texto`), no según una comparación con un nombre de aviso escrita acá. */
 function TabNotificaciones() {
   const { t } = useLocale();
+  const { tieneFuncion, estado: estadoFunciones } = useFunciones();
+  const conWhatsapp = tieneFuncion('whatsapp.habilitado');
   const [notificaciones, setNotificaciones] = useState([]);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
@@ -125,27 +135,34 @@ function TabNotificaciones() {
          Meta lo entrega solamente con una de ellas, así que ofrecerle las demás sería ofrecerle
          mensajes que no van a salir. Si la consulta falla, la pantalla igual sirve para todo lo
          demás y el selector queda vacío. */
-      const { plantillas: todas } = await llamarApi('/whatsapp/plantillas').catch(() => ({ plantillas: [] }));
+      // Sin WhatsApp comprado no hay plantillas que pedir.
+      const { plantillas: todas } = conWhatsapp
+        ? await llamarApi('/whatsapp/plantillas').catch(() => ({ plantillas: [] }))
+        : { plantillas: [] };
       setPlantillas((todas ?? []).filter((p) => p.estado === 'aprobada'));
       setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
       setEstado('error');
     }
-  }, [t]);
+  }, [t, conWhatsapp]);
 
   useEffect(() => {
     recargar();
   }, [recargar]);
 
+  // Mientras se sabe qué compró la Prestadora, la lista sigue cargando: así los controles de
+  // WhatsApp no aparecen y desaparecen de golpe.
+  const estadoDeLaLista = estadoFunciones === 'cargando' ? 'cargando' : estado;
+
   return (
     <>
       <section className="config-tarjeta config-ancho">
         <h2>{t.configuracion.tab_notificaciones}</h2>
-        <EstadoLista estado={estado} error={error} vacio={estado === 'listo' && notificaciones.length === 0} recargar={recargar}>
+        <EstadoLista estado={estadoDeLaLista} error={error} vacio={estadoDeLaLista === 'listo' && notificaciones.length === 0} recargar={recargar}>
           <div className="avisos-eventos">
             {notificaciones.map((fila) => (
-              <AvisoDeUnEvento key={fila.evento} fila={fila} plantillas={plantillas} />
+              <AvisoDeUnEvento key={fila.evento} fila={fila} plantillas={plantillas} conWhatsapp={conWhatsapp} />
             ))}
           </div>
         </EstadoLista>
@@ -181,7 +198,7 @@ function TabNotificaciones() {
 
 /* Un aviso: sus vías y sus destinatarios. Cada control manda el aviso entero con su cambio, que
    es lo que la ruta del servidor recibe. */
-function AvisoDeUnEvento({ fila, plantillas }) {
+function AvisoDeUnEvento({ fila, plantillas, conWhatsapp }) {
   const { t } = useLocale();
   const idTitulo = useId();
   const { registro, poner, guardarCampo } = useRegistroAlTocar(async (aviso) => {
@@ -216,7 +233,7 @@ function AvisoDeUnEvento({ fila, plantillas }) {
           guardar={(valor) => guardarCampo({ activo: valor })}
         />
       )}
-      {aviso.admite_whatsapp && (
+      {conWhatsapp && aviso.admite_whatsapp && (
         <>
           <Interruptor
             etiqueta={t.configuracion.notificaciones_col_whatsapp_activo}
@@ -672,6 +689,7 @@ function TabMensajeTurnoGuardiaSinCubrir() {
 function TabWhatsapp() {
   const { t } = useLocale();
   const { usuario } = useAuth();
+  const { tieneFuncion } = useFunciones();
   const puedeVerLaConexion = esAdminDePrestadora(usuario?.rol);
 
   return (
@@ -685,8 +703,8 @@ function TabWhatsapp() {
         </section>
       )}
       <TabWhatsappPlantillas />
-      <TabWhatsappRespuestaAutomatica />
-      <TabWhatsappEscaladaCoordinador />
+      {/* Las horas sin mensajes sólo sirven para devolverle la conversación a la respuesta con IA. */}
+      {tieneFuncion('whatsapp.respuesta_con_ia') && <TabWhatsappRespuestaAutomatica />}
     </>
   );
 }
@@ -896,6 +914,8 @@ function DireccionParaMeta({ prestadoraId }) {
 
 function TabWhatsappPlantillas() {
   const { t } = useLocale();
+  const { tieneFuncion } = useFunciones();
+  const conIA = tieneFuncion('whatsapp.plantillas_con_ia');
   const confirmarDestructivo = useConfirmarDestructivo();
   const [plantillas, setPlantillas] = useState([]);
   const [estado, setEstado] = useState('cargando');
@@ -1052,7 +1072,7 @@ function TabWhatsappPlantillas() {
                       <Button variant="secondary" onClick={() => borrar(p)} disabled={actualizandoId === p.id}>
                         {t.comun.borrar}
                       </Button>
-                      {p.motivo_rechazo && (
+                      {conIA && p.motivo_rechazo && (
                         <Button variant="secondary" onClick={() => corregirConIA(p)} disabled={actualizandoId === p.id}>
                           {t.configuracion.whatsapp_plantillas_corregir_ia}
                         </Button>
@@ -1072,7 +1092,7 @@ function TabWhatsappPlantillas() {
       </EstadoLista>
 
       {creandoNueva && (
-        <NuevaPlantillaWhatsapp onClose={() => setCreandoNueva(false)} onCreada={() => { setCreandoNueva(false); recargar(); }} />
+        <NuevaPlantillaWhatsapp conIA={conIA} onClose={() => setCreandoNueva(false)} onCreada={() => { setCreandoNueva(false); recargar(); }} />
       )}
 
       {corrigiendo && (
@@ -1142,7 +1162,7 @@ function CorreccionDeLaIA({ plantilla, propuesta, aplicando, onAplicar, onClose 
   );
 }
 
-function NuevaPlantillaWhatsapp({ onClose, onCreada }) {
+function NuevaPlantillaWhatsapp({ conIA, onClose, onCreada }) {
   const modal = useModalAccesible(onClose);
   const { t } = useLocale();
   const [nombreInterno, setNombreInterno] = useState('');
@@ -1202,26 +1222,30 @@ function NuevaPlantillaWhatsapp({ onClose, onCreada }) {
           {/* La IA escribe el texto a partir de para qué es el mensaje. Lo que devuelve entra en el
               cuadro de abajo, que se sigue pudiendo editar: la plantilla sale hacia Meta cuando la
               aprueba quien coordina, nunca sola. */}
-          <div className="molde-ancho">
-            <FormField
-              label={t.configuracion.whatsapp_plantillas_proposito}
-              name="proposito"
-              type="textarea"
-              value={proposito}
-              onChange={(e) => setProposito(e.target.value)}
-              placeholder={t.configuracion.whatsapp_plantillas_proposito_ejemplo}
-            />
-          </div>
-          <div className="molde-ancho">
-            <Button variant="secondary" onClick={redactarConIA} disabled={redactando || !proposito.trim()}>
-              {redactando ? t.configuracion.whatsapp_plantillas_redactando : t.configuracion.whatsapp_plantillas_redactar_ia}
-            </Button>
-          </div>
+          {conIA && (
+            <>
+              <div className="molde-ancho">
+                <FormField
+                  label={t.configuracion.whatsapp_plantillas_proposito}
+                  name="proposito"
+                  type="textarea"
+                  value={proposito}
+                  onChange={(e) => setProposito(e.target.value)}
+                  placeholder={t.configuracion.whatsapp_plantillas_proposito_ejemplo}
+                />
+              </div>
+              <div className="molde-ancho">
+                <Button variant="secondary" onClick={redactarConIA} disabled={redactando || !proposito.trim()}>
+                  {redactando ? t.configuracion.whatsapp_plantillas_redactando : t.configuracion.whatsapp_plantillas_redactar_ia}
+                </Button>
+              </div>
+            </>
+          )}
           <div className="molde-ancho">
             <FormField label={t.configuracion.whatsapp_plantillas_col_cuerpo} name="cuerpo_texto" type="textarea" value={cuerpoTexto} onChange={(e) => setCuerpoTexto(e.target.value)} required />
           </div>
         </div>
-        <QueDijoLaIA propuesta={propuesta} />
+        {conIA && <QueDijoLaIA propuesta={propuesta} />}
         <div className="panel-modal-acciones">
           <Button variant="secondary" onClick={onClose} disabled={guardando}>{t.comun.cancelar}</Button>
           <Button onClick={handleGuardar} disabled={guardando || !nombreInterno || !cuerpoTexto}>
@@ -1272,11 +1296,13 @@ const enNumeroOApagado = (valor) =>
    recalcula mientras escribe. */
 function EscaladaEnOrden({ form }) {
   const { t } = useLocale();
+  // Sin el relevo automático comprado, la convocatoria automática no es un paso de la escalada.
+  const { tieneFuncion } = useFunciones();
 
   const pasos = ordenDeLaEscalada({
     coordinadorBackupId: form.coordinador_backup_id,
     minutosAntesBackup: form.minutos_antes_backup,
-    faseAutomaticaActiva: form.fase_automatica_activa,
+    faseAutomaticaActiva: tieneFuncion('directa.relevo_automatico') && form.fase_automatica_activa,
     // La convocatoria automática que arranca junto con la alarma va desde el inicio.
     minutosAntesFaseAutomatica: form.convocatoria_arranque === 'siempre' ? 0 : form.minutos_antes_fase_automatica,
     minutosAntesTodosLosCoordinadores: form.minutos_antes_todos_los_coordinadores,

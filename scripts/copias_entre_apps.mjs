@@ -64,6 +64,11 @@ export const GRUPOS = [
     copias: ['panel/src/lib/enlaceDeContenidos.js'],
   },
   {
+    que: 'el código con el que CeltaTech conoce al producto, primera parte de toda clave de función',
+    original: 'backend/src/config/codigoEnCeltaTech.js',
+    copias: ['panel/src/lib/codigoEnCeltaTech.js'],
+  },
+  {
     que: 'qué archivo admite una pieza de Contenidos',
     original: 'backend/src/config/archivosDeContenidos.js',
     copias: [

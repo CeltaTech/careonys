@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
+import { useFunciones } from '../../context/FuncionesContext';
 import { llamarApiConfiguracion as llamarApi } from '../../lib/apiConfiguracion';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
@@ -26,11 +27,17 @@ import '../../styles/molde-paginas.css';
 export function ConfiguracionAsistentes() {
   const { t } = useLocale();
   const tr = t.configuracion.relaciones_laborales;
+  const { tieneFuncion, estado } = useFunciones();
+
+  // Mientras no se sabe qué compró la Prestadora no se dibuja ninguna tarjeta, para que ninguna
+  // aparezca y desaparezca de golpe. Con error, lo condicionado queda escondido.
+  if (estado === 'cargando') return <EstadoLista estado="cargando" />;
+
   return (
     <div className="config-grilla">
       <TiposAsistenteTab />
-      <TabDocumentos />
-      <AusenciasTab />
+      {tieneFuncion('asistentes.documentos') && <TabDocumentos conVencimientos={tieneFuncion('asistentes.vencimientos')} />}
+      {tieneFuncion('directa.ausencias') && <AusenciasTab />}
       <ListaPropiaDeLaPrestadora
         ruta="/relaciones-laborales"
         textos={{
@@ -50,7 +57,9 @@ export function ConfiguracionAsistentes() {
 // Las tres formas de vencer que conoce la base (`tipos_documento_asistente.vencimiento`).
 const VENCIMIENTOS = ['no_vence', 'fecha_del_documento', 'plazo_desde_emision'];
 
-function TabDocumentos() {
+// `conVencimientos`: la tarjeta del preaviso de vencimiento sale sólo si la Prestadora compró los
+// avisos de vencimientos; los tipos de documento salen igual.
+function TabDocumentos({ conVencimientos }) {
   const { t } = useLocale();
   const tc = t.configuracion;
   const [tipos, setTipos] = useState([]);
@@ -98,17 +107,19 @@ function TabDocumentos() {
 
   return (
     <>
-      <section className="config-tarjeta">
-        <h2>{tc.documentos_plazo_titulo}</h2>
-        <EstadoLista estado={estado} error={error} recargar={recargar}>
-          <Numero
-            etiqueta={tc.documentos_plazo_dias}
-            valor={diasDePreaviso}
-            minimo={1}
-            guardar={guardarPlazo}
-          />
-        </EstadoLista>
-      </section>
+      {conVencimientos && (
+        <section className="config-tarjeta">
+          <h2>{tc.documentos_plazo_titulo}</h2>
+          <EstadoLista estado={estado} error={error} recargar={recargar}>
+            <Numero
+              etiqueta={tc.documentos_plazo_dias}
+              valor={diasDePreaviso}
+              minimo={1}
+              guardar={guardarPlazo}
+            />
+          </EstadoLista>
+        </section>
+      )}
 
       <section className="config-tarjeta config-ancho">
         <div className="config-tarjeta-cabecera">

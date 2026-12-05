@@ -1935,9 +1935,9 @@ CREATE OR REPLACE FUNCTION "interno"."columnas_que_decide"("p_tabla" "text") RET
       'levantada_desde', 'levantada_at', 'levantada_por']
     WHEN 'turnos_guardia_cobertura' THEN ARRAY['turno_guardia_original_id', 'ausencia_id',
       'cobertura_de_ausencia_id', 'asistente_titular_id', 'asistente_sustituto_id', 'motivo',
-      'motivo_detalle', 'costo_adicional', 'moneda']
+      'motivo_detalle']
     WHEN 'coberturas_de_ausencia' THEN ARRAY['ausencia_id', 'serie_id', 'asistente_sustituto_id',
-      'motivo', 'motivo_detalle', 'costo_adicional', 'moneda', 'objetada_at', 'aceptada_at']
+      'motivo', 'motivo_detalle', 'objetada_at', 'aceptada_at']
     ELSE ARRAY[]::text[]
   END
 $$;
@@ -2001,6 +2001,35 @@ $$;
 
 
 ALTER FUNCTION "interno"."completar_documento_asistente"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "interno"."completar_moneda_de_la_suplencia"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO ''
+    AS $$
+BEGIN
+  IF NEW.penalizar_titular_modo = 'suma_fija' THEN
+    IF NEW.penalizar_titular_moneda IS NULL THEN
+      NEW.penalizar_titular_moneda := interno.moneda_de_prestadora(NEW.prestadora_id);
+    END IF;
+  ELSE
+    NEW.penalizar_titular_moneda := NULL;
+  END IF;
+
+  IF NEW.compensar_suplente_modo = 'suma_fija' THEN
+    IF NEW.compensar_suplente_moneda IS NULL THEN
+      NEW.compensar_suplente_moneda := interno.moneda_de_prestadora(NEW.prestadora_id);
+    END IF;
+  ELSE
+    NEW.compensar_suplente_moneda := NULL;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."completar_moneda_de_la_suplencia"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "interno"."condicion_de_la_fila"("p_tabla" "text") RETURNS "text"
@@ -4212,6 +4241,25 @@ $$;
 ALTER FUNCTION "interno"."es_la_importacion"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."es_opcion_de_lista"("p_prestadora" "uuid", "p_listas" "text"[], "p_clave" "text") RETURNS boolean
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  SELECT EXISTS (
+    SELECT 1
+      FROM public.opciones_de_lista o
+      JOIN public.listas_de_opciones l ON l.id = o.lista_id
+     WHERE l.clave = ANY (p_listas)
+       AND l.activa AND o.activa
+       AND (l.prestadora_id IS NULL OR l.prestadora_id = p_prestadora)
+       AND (o.prestadora_id IS NULL OR o.prestadora_id = p_prestadora)
+       AND o.clave = p_clave);
+$$;
+
+
+ALTER FUNCTION "interno"."es_opcion_de_lista"("p_prestadora" "uuid", "p_listas" "text"[], "p_clave" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION interno.es_personal_de_la_prestadora()
 RETURNS boolean
 LANGUAGE sql
@@ -4607,6 +4655,27 @@ $$;
 ALTER FUNCTION "interno"."exigir_motivo_de_sustitucion_del_catalogo"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."exigir_motivo_de_viatico_del_catalogo"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM motivos_viatico_turno_guardia m
+     WHERE m.prestadora_id = NEW.prestadora_id
+       AND m.activo
+       AND coalesce(m.clave, m.nombre) = NEW.motivo
+  ) THEN
+    RAISE EXCEPTION 'motivo_de_viatico_inexistente:%', NEW.motivo;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."exigir_motivo_de_viatico_del_catalogo"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "interno"."exigir_paciente_y_servicio_del_mismo_contratante"("p_paciente_id" "uuid", "p_servicio_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'interno'
@@ -4790,6 +4859,32 @@ $$;
 ALTER FUNCTION "interno"."fn_modalidad_en_asignacion"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."funcion_habilitada"("p_clave" "text") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  WITH RECURSIVE necesarias(clave, profundidad) AS (
+    SELECT p_clave, 0
+    UNION
+    SELECT unnest(c.necesita), n.profundidad + 1
+      FROM necesarias n JOIN public.catalogo_de_funciones c ON c.clave = n.clave
+     WHERE n.profundidad < 20
+  )
+  SELECT interno.prestadora_actual() IS NOT NULL
+     AND EXISTS (SELECT 1 FROM public.catalogo_de_funciones WHERE clave = p_clave)
+     AND NOT EXISTS (
+       SELECT 1 FROM necesarias n
+        WHERE NOT EXISTS (
+          SELECT 1 FROM public.funciones_contratadas f
+           WHERE f.prestadora_id = interno.prestadora_actual()
+             AND f.clave = n.clave
+             AND f.valor = 'true'::jsonb))
+$$;
+
+
+ALTER FUNCTION "interno"."funcion_habilitada"("p_clave" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "interno"."gestiona_la_facturacion"() RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'interno'
@@ -4879,9 +4974,11 @@ CREATE OR REPLACE FUNCTION "interno"."guardar_el_valor_anterior_del_legajo"() RE
     SET "search_path" TO ''
     AS $$
 BEGIN
-  IF (NEW.valor_hora, NEW.valor_turno_guardia, NEW.valor_semana, NEW.valor_mes, NEW.valor_hora_extra, NEW.moneda, NEW.unidad_medicion)
+  IF (NEW.valor_hora, NEW.valor_turno_guardia, NEW.valor_semana, NEW.valor_mes, NEW.valor_hora_extra, NEW.valor_suplencia,
+      NEW.moneda, NEW.unidad_medicion)
      IS NOT DISTINCT FROM
-     (OLD.valor_hora, OLD.valor_turno_guardia, OLD.valor_semana, OLD.valor_mes, OLD.valor_hora_extra, OLD.moneda, OLD.unidad_medicion) THEN
+     (OLD.valor_hora, OLD.valor_turno_guardia, OLD.valor_semana, OLD.valor_mes, OLD.valor_hora_extra, OLD.valor_suplencia,
+      OLD.moneda, OLD.unidad_medicion) THEN
     IF NEW.rige_desde IS NULL OR NEW.rige_desde < OLD.rige_desde THEN
       NEW.rige_desde := OLD.rige_desde;
     END IF;
@@ -4899,9 +4996,9 @@ BEGIN
   IF NEW.rige_desde > OLD.rige_desde THEN
     INSERT INTO public.remuneraciones_asistente_anteriores (
       prestadora_id, asistente_id, valor_hora, valor_turno_guardia, valor_semana, valor_mes, valor_hora_extra,
-      moneda, unidad_medicion, rige_desde, rige_hasta, reemplazado_por)
+      valor_suplencia, moneda, unidad_medicion, rige_desde, rige_hasta, reemplazado_por)
     VALUES (OLD.prestadora_id, OLD.asistente_id, OLD.valor_hora, OLD.valor_turno_guardia, OLD.valor_semana, OLD.valor_mes,
-            OLD.valor_hora_extra, OLD.moneda, OLD.unidad_medicion, OLD.rige_desde, NEW.rige_desde,
+            OLD.valor_hora_extra, OLD.valor_suplencia, OLD.moneda, OLD.unidad_medicion, OLD.rige_desde, NEW.rige_desde,
             interno.usuario_registrado_de_la_sesion());
   END IF;
 
@@ -4911,6 +5008,79 @@ $$;
 
 
 ALTER FUNCTION "interno"."guardar_el_valor_anterior_del_legajo"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "interno"."guardar_funciones_contratadas"("p_prestadora" "uuid", "p_funciones" "jsonb") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_antes   jsonb;
+  v_despues jsonb;
+  v_modalidad text;
+BEGIN
+  IF p_funciones IS NULL OR jsonb_typeof(p_funciones) <> 'object' THEN
+    RAISE EXCEPTION 'funciones_ilegibles';
+  END IF;
+
+  -- Un valor que no corresponde a su tipo no se adivina: se rechaza el juego entero.
+  IF EXISTS (
+    SELECT 1 FROM jsonb_each(p_funciones) e
+      JOIN public.catalogo_de_funciones c ON c.clave = e.key
+     WHERE (c.tipo = 'funcion' AND jsonb_typeof(e.value) <> 'boolean')
+        OR (c.tipo = 'limite' AND (jsonb_typeof(e.value) <> 'number'
+                                   OR (e.value #>> '{}')::numeric < -1
+                                   OR (e.value #>> '{}')::numeric <> trunc((e.value #>> '{}')::numeric)))
+  ) THEN
+    RAISE EXCEPTION 'funciones_ilegibles';
+  END IF;
+
+  SELECT COALESCE(jsonb_object_agg(clave, valor), '{}'::jsonb) INTO v_antes
+    FROM public.funciones_contratadas WHERE prestadora_id = p_prestadora;
+
+  DELETE FROM public.funciones_contratadas WHERE prestadora_id = p_prestadora;
+  INSERT INTO public.funciones_contratadas (prestadora_id, clave, valor)
+  SELECT p_prestadora, e.key, e.value
+    FROM jsonb_each(p_funciones) e
+    JOIN public.catalogo_de_funciones c ON c.clave = e.key;
+
+  SELECT COALESCE(jsonb_object_agg(clave, valor), '{}'::jsonb) INTO v_despues
+    FROM public.funciones_contratadas WHERE prestadora_id = p_prestadora;
+
+  -- Las dos modalidades siguen donde se leían, y quedan como dice el juego nuevo.
+  FOREACH v_modalidad IN ARRAY ARRAY['directa', 'intermediacion'] LOOP
+    INSERT INTO public.prestadora_modalidades (prestadora_id, modalidad, activa, activada_en)
+    VALUES (p_prestadora, v_modalidad,
+            COALESCE(v_despues -> ('careonys.' || v_modalidad || '.habilitado') = 'true'::jsonb, false),
+            now())
+    ON CONFLICT (prestadora_id, modalidad) DO UPDATE
+       SET activa = EXCLUDED.activa,
+           activada_en    = CASE WHEN EXCLUDED.activa AND NOT prestadora_modalidades.activa THEN now() ELSE prestadora_modalidades.activada_en END,
+           desactivada_en = CASE WHEN NOT EXCLUDED.activa AND prestadora_modalidades.activa THEN now() ELSE prestadora_modalidades.desactivada_en END;
+  END LOOP;
+
+  IF v_antes IS DISTINCT FROM v_despues THEN
+    INSERT INTO public.registro_actividad (prestadora_id, usuario_id, accion, tabla_afectada, registro_id, detalle)
+    VALUES (p_prestadora, NULL, 'funciones_contratadas_cambiadas', 'funciones_contratadas', p_prestadora,
+            jsonb_build_object(
+              'funciones_encendidas', (SELECT COALESCE(jsonb_agg(d.key ORDER BY d.key), '[]'::jsonb)
+                                         FROM jsonb_each(v_despues) d
+                                        WHERE d.value = 'true'::jsonb
+                                          AND v_antes -> d.key IS DISTINCT FROM 'true'::jsonb),
+              'funciones_apagadas',   (SELECT COALESCE(jsonb_agg(a.key ORDER BY a.key), '[]'::jsonb)
+                                         FROM jsonb_each(v_antes) a
+                                        WHERE a.value = 'true'::jsonb
+                                          AND v_despues -> a.key IS DISTINCT FROM 'true'::jsonb),
+              'topes_cambiados',      (SELECT COALESCE(jsonb_object_agg(d.key, d.value), '{}'::jsonb)
+                                         FROM jsonb_each(v_despues) d
+                                        WHERE jsonb_typeof(d.value) = 'number'
+                                          AND v_antes -> d.key IS DISTINCT FROM d.value)));
+  END IF;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."guardar_funciones_contratadas"("p_prestadora" "uuid", "p_funciones" "jsonb") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "interno"."guardia_con_turnos_guardia_no_se_borra"() RETURNS "trigger"
@@ -6083,6 +6253,68 @@ $$;
 
 
 ALTER FUNCTION "interno"."la_persona_tiene_un_rol_que_el_coordinador_ve"("p_persona" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "interno"."la_postulacion_es_valida"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+declare
+  v record;
+  v_inicial text;
+begin
+  if tg_op = 'INSERT' then
+    select clave into v_inicial from public.catalogo_estados_de_postulacion where inicial and activo;
+    if v_inicial is null then
+      raise exception 'falta_el_estado_inicial';
+    end if;
+    new.estado := v_inicial;
+    new.asistente_id := null;
+    new.nota_interna := null;
+  end if;
+
+  if new.genero is null or btrim(new.genero) = '' then
+    raise exception 'falta_el_genero';
+  end if;
+  select * into v
+    from interno.identidad_validada(new.prestadora_id, 'fisica', new.documento_tipo,
+                                    new.documento_numero, new.documento_pais, new.dni, new.genero);
+  new.documento_numero := v.numero;
+  new.documento_pais := v.pais;
+  new.dni := v.dni;
+  new.genero := v.genero;
+
+  if exists (select 1 from unnest(new.especialidades) e
+              where not exists (select 1 from public.especialidades x
+                                 where x.id = e and x.prestadora_id = new.prestadora_id and x.activo)) then
+    raise exception 'especialidad_no_valida';
+  end if;
+  if exists (select 1 from unnest(new.zonas) z
+              where not exists (select 1 from public.zonas_cobertura x
+                                 where x.id = z and x.prestadora_id = new.prestadora_id and x.activa)) then
+    raise exception 'zona_no_valida';
+  end if;
+  if exists (select 1 from unnest(new.disponibilidad) d
+              where not interno.es_opcion_de_lista(new.prestadora_id, array['disponibilidad'], d)) then
+    raise exception 'disponibilidad_no_valida';
+  end if;
+  if not interno.es_opcion_de_lista(new.prestadora_id, array['situacion_fiscal'], new.situacion_fiscal) then
+    raise exception 'situacion_fiscal_no_valida';
+  end if;
+  if exists (select 1 from unnest(new.experiencia_clinica) c
+              where not interno.es_opcion_de_lista(new.prestadora_id, array['experiencia_clinica_discapacidades', 'experiencia_clinica_patologias', 'experiencia_clinica_cuidado_directo', 'experiencia_clinica_acompanamiento', 'experiencia_clinica_tareas_domesticas'], c)) then
+    raise exception 'experiencia_clinica_no_valida';
+  end if;
+  if (tg_op = 'INSERT' or new.honorario_pretendido is distinct from old.honorario_pretendido)
+     and (new.honorario_pretendido is null or new.honorario_pretendido <= 0) then
+    raise exception 'honorario_no_valido';
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "interno"."la_postulacion_es_valida"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "interno"."la_prestadora_pide_la_firma_de_la_medicacion"("p_prestadora_id" "uuid") RETURNS boolean
@@ -7541,7 +7773,7 @@ $$;
 ALTER FUNCTION "interno"."rango_de_la_clase"("p_clase" "text") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "interno"."reasignar_turno_guardia_sin_llegada"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_estados" "text"[]) RETURNS "uuid"
+CREATE OR REPLACE FUNCTION "interno"."reasignar_turno_guardia_sin_llegada"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_estados" "text"[], "p_fuera_de_la_sugerencia" boolean DEFAULT false) RETURNS "uuid"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
     AS $$
@@ -7610,9 +7842,9 @@ BEGIN
   PERFORM set_config('careonys.reasignacion_por_emergencia', p_turno_guardia_id::text, true);
 
   INSERT INTO public.auditoria_reasignaciones_por_emergencia
-    (prestadora_id, turno_guardia_id, usuario_id, asistente_anterior_id, asistente_nuevo_id, motivo)
+    (prestadora_id, turno_guardia_id, usuario_id, asistente_anterior_id, asistente_nuevo_id, motivo, fuera_de_la_sugerencia)
   VALUES
-    (v_prestadora, p_turno_guardia_id, v_usuario, v_turno_guardia.asistente_id, p_asistente_id, v_motivo);
+    (v_prestadora, p_turno_guardia_id, v_usuario, v_turno_guardia.asistente_id, p_asistente_id, v_motivo, COALESCE(p_fuera_de_la_sugerencia, false));
 
   -- Quien la cubre entra ahora: el turno vuelve a esperar su llegada.
   UPDATE public.turnos_guardia
@@ -7633,7 +7865,7 @@ END;
 $$;
 
 
-ALTER FUNCTION "interno"."reasignar_turno_guardia_sin_llegada"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_estados" "text"[]) OWNER TO "postgres";
+ALTER FUNCTION "interno"."reasignar_turno_guardia_sin_llegada"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_estados" "text"[], "p_fuera_de_la_sugerencia" boolean) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "interno"."reevaluar_turno_guardia"("p_turno_guardia" "uuid") RETURNS "void"
@@ -9651,6 +9883,7 @@ DECLARE
   v_semana     numeric;
   v_mes        numeric;
   v_extra      numeric;
+  v_suplencia  numeric;
   v_propuesta  uuid;
 BEGIN
   IF v_prest IS NULL OR coalesce(auth.jwt() ->> 'role', '') <> 'trabajo_sin_persona' THEN
@@ -9665,7 +9898,7 @@ BEGIN
   sin_efecto := 0;
   v_hoy := interno.hoy_de_la_prestadora(v_prest);
 
-  SELECT c.regla INTO v_regla FROM public.configuracion_pago_asistentes c
+  SELECT c.condiciones INTO v_regla FROM public.configuracion_ajuste_del_legajo c
    WHERE c.prestadora_id = v_prest;
 
   SELECT x.indice, x.meses, x.ajuste INTO v_indice, v_meses, v_ajuste
@@ -9689,7 +9922,8 @@ BEGIN
                  AND r.valor_turno_guardia IS NOT DISTINCT FROM pr.valor_turno_guardia_actual
                  AND r.valor_semana IS NOT DISTINCT FROM pr.valor_semana_actual
                  AND r.valor_mes IS NOT DISTINCT FROM pr.valor_mes_actual
-                 AND r.valor_hora_extra IS NOT DISTINCT FROM pr.valor_hora_extra_actual))
+                 AND r.valor_hora_extra IS NOT DISTINCT FROM pr.valor_hora_extra_actual
+                 AND r.valor_suplencia IS NOT DISTINCT FROM pr.valor_suplencia_actual))
     RETURNING pr.id
   )
   SELECT count(*) INTO sin_efecto FROM vencidas;
@@ -9701,14 +9935,15 @@ BEGIN
 
   FOR v IN
     SELECT r.asistente_id, r.valor_hora, r.valor_turno_guardia, r.valor_semana, r.valor_mes, r.valor_hora_extra,
-           r.moneda::text AS moneda, r.unidad_medicion, r.rige_desde
+           r.valor_suplencia, r.moneda::text AS moneda, r.unidad_medicion, r.rige_desde
       FROM public.remuneraciones_asistente r
       JOIN public.asistentes a ON a.id = r.asistente_id AND a.prestadora_id = r.prestadora_id
      WHERE r.prestadora_id = v_prest
        AND a.estado <> 'cesado'
        AND r.rige_desde <= v_hoy
        AND greatest(coalesce(r.valor_hora, 0), coalesce(r.valor_turno_guardia, 0),
-                    coalesce(r.valor_semana, 0), coalesce(r.valor_mes, 0), coalesce(r.valor_hora_extra, 0)) > 0
+                    coalesce(r.valor_semana, 0), coalesce(r.valor_mes, 0), coalesce(r.valor_hora_extra, 0),
+                    coalesce(r.valor_suplencia, 0)) > 0
        AND NOT EXISTS (SELECT 1 FROM public.propuestas_de_ajuste_del_legajo pr
                         WHERE pr.asistente_id = r.asistente_id AND pr.estado = 'pendiente')
      ORDER BY r.asistente_id
@@ -9735,8 +9970,9 @@ BEGIN
     v_semana := round(v.valor_semana * v_factor, 2);
     v_mes := round(v.valor_mes * v_factor, 2);
     v_extra := round(v.valor_hora_extra * v_factor, 2);
-    CONTINUE WHEN (v_hora, v_turno, v_semana, v_mes, v_extra) IS NOT DISTINCT FROM
-                  (v.valor_hora, v.valor_turno_guardia, v.valor_semana, v.valor_mes, v.valor_hora_extra);
+    v_suplencia := round(v.valor_suplencia * v_factor, 2);
+    CONTINUE WHEN (v_hora, v_turno, v_semana, v_mes, v_extra, v_suplencia) IS NOT DISTINCT FROM
+                  (v.valor_hora, v.valor_turno_guardia, v.valor_semana, v.valor_mes, v.valor_hora_extra, v.valor_suplencia);
 
     -- Ya hubo un ajuste para ese mes sobre este valor (rechazado, por ejemplo): no se vuelve a proponer.
     CONTINUE WHEN EXISTS (SELECT 1 FROM public.propuestas_de_ajuste_del_legajo pr
@@ -9749,19 +9985,21 @@ BEGIN
       prestadora_id, asistente_id, indice, periodo_base, periodo_nuevo, factor, valor_rige_desde,
       rige_desde, moneda, unidad_medicion,
       valor_hora_actual, valor_hora_propuesto, valor_turno_guardia_actual, valor_turno_guardia_propuesto,
-      valor_semana_actual, valor_semana_propuesto, valor_mes_actual, valor_mes_propuesto, valor_hora_extra_actual, valor_hora_extra_propuesto,
+      valor_semana_actual, valor_semana_propuesto, valor_mes_actual, valor_mes_propuesto,
+      valor_hora_extra_actual, valor_hora_extra_propuesto, valor_suplencia_actual, valor_suplencia_propuesto,
       estado)
     VALUES (v_prest, v.asistente_id, v_indice, v_base, v_nuevo, v_factor, v.rige_desde,
             v_rige, v.moneda, v.unidad_medicion,
             v.valor_hora, v_hora, v.valor_turno_guardia, v_turno,
-            v.valor_semana, v_semana, v.valor_mes, v_mes, v.valor_hora_extra, v_extra,
+            v.valor_semana, v_semana, v.valor_mes, v_mes,
+            v.valor_hora_extra, v_extra, v.valor_suplencia, v_suplencia,
             CASE WHEN v_ajuste = 'automatico' THEN 'aplicada' ELSE 'pendiente' END)
     RETURNING id INTO v_propuesta;
 
     IF v_ajuste = 'automatico' THEN
       UPDATE public.remuneraciones_asistente
          SET valor_hora = v_hora, valor_turno_guardia = v_turno, valor_semana = v_semana, valor_mes = v_mes,
-             valor_hora_extra = v_extra, rige_desde = v_rige, updated_at = now()
+             valor_hora_extra = v_extra, valor_suplencia = v_suplencia, rige_desde = v_rige, updated_at = now()
        WHERE asistente_id = v.asistente_id AND prestadora_id = v_prest;
 
       INSERT INTO public.registro_actividad (prestadora_id, usuario_id, accion, tabla_afectada, registro_id, detalle)
@@ -10195,6 +10433,89 @@ $$;
 ALTER FUNCTION "public"."anotar_valor_de_indice_publico"("p_indice" "text", "p_periodo" "date", "p_valor" numeric) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."aplicar_aviso_comercial"("p_aviso" "uuid", "p_tipo" "text", "p_emitido_en" timestamp with time zone, "p_suscripcion" "text", "p_funciones" "jsonb") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_pase       jsonb := COALESCE(auth.jwt(), '{}'::jsonb);
+  v_prestadora uuid  := interno.prestadora_actual();
+  v_ultimo     timestamptz;
+  v_juego      jsonb;
+  v_lectura    boolean;
+BEGIN
+  IF v_pase ->> 'role' IS DISTINCT FROM 'trabajo_sin_persona'
+     OR v_pase ->> 'trabajo' IS NOT NULL
+     OR v_prestadora IS NULL THEN
+    RAISE EXCEPTION 'sin_permiso';
+  END IF;
+
+  IF p_aviso IS NULL OR p_tipo IS NULL OR p_emitido_en IS NULL THEN
+    RAISE EXCEPTION 'faltan_datos';
+  END IF;
+
+  IF p_tipo NOT IN ('suscripcion.activada', 'suscripcion.actualizada', 'suscripcion.en_mora',
+                    'suscripcion.suspendida', 'suscripcion.reactivada', 'suscripcion.cancelada',
+                    'entitlements.actualizados') THEN
+    RAISE EXCEPTION 'tipo_desconocido';
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM public.prestadoras
+                  WHERE id = v_prestadora AND referencia_celtatech IS NOT DISTINCT FROM p_suscripcion
+                    AND p_suscripcion IS NOT NULL) THEN
+    RAISE EXCEPTION 'aviso_ajeno';
+  END IF;
+
+  -- Dos avisos de la misma Prestadora no se aplican a la vez.
+  PERFORM 1 FROM public.prestadoras WHERE id = v_prestadora FOR UPDATE;
+
+  IF EXISTS (SELECT 1 FROM public.avisos_comerciales_procesados WHERE id = p_aviso) THEN
+    RETURN jsonb_build_object('aplicado', false, 'repetido', true);
+  END IF;
+
+  SELECT max(emitido_en) INTO v_ultimo
+    FROM public.avisos_comerciales_procesados
+   WHERE prestadora_id = v_prestadora AND aplicado;
+
+  IF v_ultimo IS NOT NULL AND p_emitido_en < v_ultimo THEN
+    INSERT INTO public.avisos_comerciales_procesados (id, prestadora_id, tipo, emitido_en, aplicado)
+    VALUES (p_aviso, v_prestadora, p_tipo, p_emitido_en, false);
+    RETURN jsonb_build_object('aplicado', false, 'repetido', false);
+  END IF;
+
+  IF p_funciones IS NOT NULL THEN
+    v_juego := p_funciones;
+  ELSE
+    SELECT COALESCE(jsonb_object_agg(clave, valor), '{}'::jsonb) INTO v_juego
+      FROM public.funciones_contratadas WHERE prestadora_id = v_prestadora;
+  END IF;
+
+  v_lectura := CASE
+    WHEN p_tipo IN ('suscripcion.suspendida', 'suscripcion.cancelada') THEN true
+    WHEN p_tipo IN ('suscripcion.activada', 'suscripcion.reactivada', 'suscripcion.en_mora') THEN false
+    ELSE NULL
+  END;
+  -- Un aviso que no habla del estado conserva el que había.
+  IF v_lectura IS NULL THEN
+    SELECT valor = 'true'::jsonb INTO v_lectura
+      FROM public.funciones_contratadas
+     WHERE prestadora_id = v_prestadora AND clave = 'careonys.modo_lectura';
+  END IF;
+  v_juego := v_juego || jsonb_build_object('careonys.modo_lectura', COALESCE(v_lectura, false));
+
+  PERFORM interno.guardar_funciones_contratadas(v_prestadora, v_juego);
+
+  INSERT INTO public.avisos_comerciales_procesados (id, prestadora_id, tipo, emitido_en, aplicado)
+  VALUES (p_aviso, v_prestadora, p_tipo, p_emitido_en, true);
+
+  RETURN jsonb_build_object('aplicado', true, 'repetido', false);
+END;
+$$;
+
+
+ALTER FUNCTION "public"."aplicar_aviso_comercial"("p_aviso" "uuid", "p_tipo" "text", "p_emitido_en" timestamp with time zone, "p_suscripcion" "text", "p_funciones" "jsonb") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."asignar_serie"("p_serie_id" "uuid", "p_asistente_id" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
@@ -10341,7 +10662,7 @@ COMMENT ON FUNCTION "public"."asignar_serie_en_curso"("p_serie_id" "uuid", "p_as
 
 
 
-CREATE OR REPLACE FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text" DEFAULT NULL::"text") RETURNS "jsonb"
+CREATE OR REPLACE FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text" DEFAULT NULL::"text", "p_fuera_de_la_sugerencia" boolean DEFAULT false) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
     AS $$
@@ -10431,8 +10752,8 @@ BEGIN
   END IF;
 
   IF p_asistente_id IS NOT NULL THEN
-    INSERT INTO asignaciones_de_turno_guardia (prestadora_id, turno_guardia_id, asistente_id, asistente_anterior_id)
-    VALUES (v_prestadora, v_turno_guardia.id, p_asistente_id, v_anterior)
+    INSERT INTO asignaciones_de_turno_guardia (prestadora_id, turno_guardia_id, asistente_id, asistente_anterior_id, fuera_de_la_sugerencia)
+    VALUES (v_prestadora, v_turno_guardia.id, p_asistente_id, v_anterior, COALESCE(p_fuera_de_la_sugerencia, false))
     RETURNING id INTO v_nueva;
   END IF;
 
@@ -10454,7 +10775,7 @@ END;
 $$;
 
 
-ALTER FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text") OWNER TO "postgres";
+ALTER FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."asistente_asignado_a_cliente"("p_asistente_id" "uuid") RETURNS boolean
@@ -11637,7 +11958,7 @@ $$;
 ALTER FUNCTION "public"."criterios_de_candidatas"("p_servicio" "uuid", "p_asistentes" "uuid"[], "p_turno_guardia" "uuid", "p_meses_de_antecedentes" integer) OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid" DEFAULT NULL::"uuid", "p_cobertura_de_ausencia" "uuid" DEFAULT NULL::"uuid", "p_motivo" "text" DEFAULT NULL::"text", "p_motivo_detalle" "text" DEFAULT NULL::"text", "p_costo_adicional" numeric DEFAULT NULL::numeric) RETURNS "uuid"
+CREATE OR REPLACE FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid" DEFAULT NULL::"uuid", "p_cobertura_de_ausencia" "uuid" DEFAULT NULL::"uuid", "p_motivo" "text" DEFAULT NULL::"text", "p_motivo_detalle" "text" DEFAULT NULL::"text", "p_viaticos" "jsonb" DEFAULT NULL::"jsonb") RETURNS "uuid"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'interno'
     AS $$
@@ -11669,14 +11990,30 @@ BEGIN
   IF p_asistente_sustituto IS NOT DISTINCT FROM v_turno.asistente_id THEN
     RAISE EXCEPTION 'dato_invalido' USING ERRCODE = 'P0001';
   END IF;
+  IF p_viaticos IS NOT NULL AND jsonb_typeof(p_viaticos) <> 'array' THEN
+    RAISE EXCEPTION 'dato_invalido' USING ERRCODE = 'P0001';
+  END IF;
 
   INSERT INTO turnos_guardia_cobertura (
     prestadora_id, ausencia_id, cobertura_de_ausencia_id, turno_guardia_original_id,
-    asistente_titular_id, asistente_sustituto_id, motivo, motivo_detalle, costo_adicional)
+    asistente_titular_id, asistente_sustituto_id, motivo, motivo_detalle)
   VALUES (
     v_prest, p_ausencia, p_cobertura_de_ausencia, v_turno.id,
-    v_turno.asistente_id, p_asistente_sustituto, p_motivo, p_motivo_detalle, p_costo_adicional)
+    v_turno.asistente_id, p_asistente_sustituto, p_motivo, p_motivo_detalle)
   RETURNING id INTO v_constancia;
+
+  IF p_viaticos IS NOT NULL THEN
+    INSERT INTO viaticos_de_cobertura (prestadora_id, turno_guardia_cobertura_id, motivo, importe, moneda)
+    SELECT v_prest, v_constancia, x.motivo, x.importe, nullif(btrim(x.moneda), '')
+      FROM jsonb_to_recordset(p_viaticos) AS x(motivo text, importe numeric, moneda text);
+  ELSIF p_cobertura_de_ausencia IS NOT NULL THEN
+    INSERT INTO viaticos_de_cobertura (prestadora_id, turno_guardia_cobertura_id, motivo, importe, moneda)
+    SELECT v_prest, v_constancia, v.motivo, v.importe, v.moneda
+      FROM viaticos_de_cobertura v
+     WHERE v.cobertura_de_ausencia_id = p_cobertura_de_ausencia
+       AND v.prestadora_id = v_prest
+     ORDER BY v.created_at;
+  END IF;
 
   UPDATE turnos_guardia t SET asistente_id = p_asistente_sustituto
    WHERE t.id = v_turno.id AND t.prestadora_id = v_prest;
@@ -11686,7 +12023,7 @@ END;
 $$;
 
 
-ALTER FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid", "p_cobertura_de_ausencia" "uuid", "p_motivo" "text", "p_motivo_detalle" "text", "p_costo_adicional" numeric) OWNER TO "postgres";
+ALTER FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid", "p_cobertura_de_ausencia" "uuid", "p_motivo" "text", "p_motivo_detalle" "text", "p_viaticos" "jsonb") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."cuenta_del_usuario"("p_usuario" "text") RETURNS TABLE("id" "uuid", "prestadora_id" "uuid")
@@ -11735,8 +12072,21 @@ CREATE TABLE IF NOT EXISTS "public"."asistentes" (
     "documento_numero" "text",
     "documento_pais" "text",
     "genero" "text",
+    "fecha_nacimiento" "date",
+    "nacionalidad" "text",
+    "obra_social" "text",
+    "situacion_fiscal" "text",
+    "experiencia_clinica" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
+    "estudios" "jsonb" DEFAULT '[]'::"jsonb" NOT NULL,
+    "experiencia_laboral" "jsonb" DEFAULT '[]'::"jsonb" NOT NULL,
+    "distancia_maxima_km" numeric,
+    "disponible_urgencias" boolean DEFAULT false NOT NULL,
+    "disponible_con_retiro" boolean DEFAULT false NOT NULL,
+    "disponible_sin_retiro" boolean DEFAULT false NOT NULL,
     CONSTRAINT "asistentes_canales_valido" CHECK ((("canales" <@ ARRAY['directa'::"text", 'intermediacion'::"text"]) AND ("array_length"("canales", 1) > 0))),
+    CONSTRAINT "asistentes_distancia_positiva" CHECK ((("distancia_maxima_km" IS NULL) OR ("distancia_maxima_km" > (0)::numeric))),
     CONSTRAINT "asistentes_estado_check" CHECK (("estado" = ANY (ARRAY['activo'::"text", 'inactivo'::"text", 'cesado'::"text"]))),
+    CONSTRAINT "asistentes_listas_son_listas" CHECK ((("jsonb_typeof"("estudios") = 'array'::"text") AND ("jsonb_typeof"("experiencia_laboral") = 'array'::"text"))),
     CONSTRAINT "la_disponibilidad_es_una_lista_de_opciones" CHECK ((("disponibilidad" IS NULL) OR (("jsonb_typeof"("disponibilidad") = 'array'::"text") AND (NOT "jsonb_path_exists"("disponibilidad", '$[*]?(@.type() != "string")'::"jsonpath")))))
 );
 
@@ -11748,7 +12098,9 @@ COMMENT ON COLUMN "public"."asistentes"."disponibilidad" IS 'En qué horarios su
 
 
 
+
 COMMENT ON COLUMN "public"."asistentes"."canales" IS 'En qué modalidades de trabajo está este Asistente: directa, match, o las dos. Tiene que estar dentro de lo que la Prestadora tenga habilitado. El nombre de la columna quedó de antes y no se renombra; la palabra del producto es modalidad de trabajo.';
+
 
 
 
@@ -11756,11 +12108,14 @@ COMMENT ON COLUMN "public"."asistentes"."tipo_asistente_id" IS 'Que ES este Asis
 
 
 
+
 COMMENT ON COLUMN "public"."asistentes"."disponible" IS 'Lo decide el Asistente desde su aplicacion, no la Prestadora. En false, el aviso automatico de relevo no le escribe y en la lista de candidatos queda con su motivo. No cambia ningun turno de guardia ya asignado. Distinto de asistentes.estado, que es la decision administrativa de la Prestadora.';
 
 
 
+
 COMMENT ON COLUMN "public"."asistentes"."disponibilidad_cambiada_en" IS 'Cuando lo cambio por ultima vez. Sirve para que quien coordina sepa si el "no disponible" es de hoy o de hace tres meses.';
+
 
 
 
@@ -11967,7 +12322,7 @@ $_$;
 ALTER FUNCTION "public"."dar_de_alta_la_cuenta"("p_email" "text", "p_clave" "text", "p_rol" "text", "p_nombre" "text", "p_telefono" "text", "p_nombre_de_usuario" "text") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."dar_de_alta_la_prestadora"("p_referencia" "text", "p_razon_social" "text", "p_identificacion_fiscal" "text", "p_pais" "text", "p_nombre_fantasia" "text", "p_codigo" "text", "p_casilla_envio" "text", "p_email_respuestas" "text", "p_regla_reenvio" "text", "p_admin_nombre" "text", "p_admin_email" "text", "p_admin_telefono" "text") RETURNS "jsonb"
+CREATE OR REPLACE FUNCTION "public"."dar_de_alta_la_prestadora"("p_referencia" "text", "p_razon_social" "text", "p_identificacion_fiscal" "text", "p_pais" "text", "p_nombre_fantasia" "text", "p_codigo" "text", "p_casilla_envio" "text", "p_email_respuestas" "text", "p_regla_reenvio" "text", "p_admin_nombre" "text", "p_admin_email" "text", "p_admin_telefono" "text", "p_funciones" "jsonb") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'interno'
     AS $$
@@ -11994,11 +12349,13 @@ BEGIN
      OR NULLIF(btrim(COALESCE(p_nombre_fantasia, '')), '') IS NULL
      OR NULLIF(btrim(COALESCE(p_codigo, '')), '') IS NULL
      OR NULLIF(btrim(COALESCE(p_admin_nombre, '')), '') IS NULL
-     OR v_email = '' THEN
+     OR v_email = ''
+     OR p_funciones IS NULL OR jsonb_typeof(p_funciones) <> 'object' THEN
     RAISE EXCEPTION 'faltan_datos';
   END IF;
 
-  -- El alta repetida devuelve la misma Prestadora.
+  -- El alta repetida devuelve la misma Prestadora, sin tocar lo que tiene: lo que cambió desde
+  -- entonces llegó por los avisos.
   SELECT id INTO v_id FROM prestadoras WHERE referencia_celtatech = p_referencia;
   IF FOUND THEN
     RETURN jsonb_build_object('prestadora_id', v_id, 'creada', false);
@@ -12055,6 +12412,9 @@ BEGIN
     VALUES (v_id, NULL, 'alta_de_la_prestadora', 'prestadoras', v_id,
             jsonb_build_object('rol_nuevo', 'admin_prestadora'));
 
+    -- Lo que compró. Lo que no vino, no lo tiene.
+    PERFORM interno.guardar_funciones_contratadas(v_id, p_funciones);
+
     PERFORM set_config('request.jwt.claims', COALESCE(v_pase_crudo, ''), true);
 
   EXCEPTION
@@ -12083,6 +12443,7 @@ BEGIN
       RAISE EXCEPTION '%', CASE
         WHEN v_mensaje = 'la_direccion_de_la_prestadora_no_tiene_forma' THEN 'codigo_mal_escrito'
         WHEN v_mensaje LIKE 'No se sabe en qué moneda trabaja%' THEN 'pais_sin_moneda'
+        WHEN v_mensaje = 'funciones_ilegibles' THEN 'funciones_ilegibles'
         ELSE 'alta_rechazada'
       END;
   END;
@@ -12092,10 +12453,7 @@ END;
 $$;
 
 
-ALTER FUNCTION "public"."dar_de_alta_la_prestadora"("p_referencia" "text", "p_razon_social" "text", "p_identificacion_fiscal" "text", "p_pais" "text", "p_nombre_fantasia" "text", "p_codigo" "text", "p_casilla_envio" "text", "p_email_respuestas" "text", "p_regla_reenvio" "text", "p_admin_nombre" "text", "p_admin_email" "text", "p_admin_telefono" "text") OWNER TO "postgres";
-
-
-COMMENT ON FUNCTION "public"."dar_de_alta_la_prestadora"("p_referencia" "text", "p_razon_social" "text", "p_identificacion_fiscal" "text", "p_pais" "text", "p_nombre_fantasia" "text", "p_codigo" "text", "p_casilla_envio" "text", "p_email_respuestas" "text", "p_regla_reenvio" "text", "p_admin_nombre" "text", "p_admin_email" "text", "p_admin_telefono" "text") IS 'El alta de una Prestadora que hace CeltaTech, entera o nada. Sólo la llama la cuenta automática sin Prestadora. No lee ni cambia ninguna Prestadora existente.';
+ALTER FUNCTION "public"."dar_de_alta_la_prestadora"("p_referencia" "text", "p_razon_social" "text", "p_identificacion_fiscal" "text", "p_pais" "text", "p_nombre_fantasia" "text", "p_codigo" "text", "p_casilla_envio" "text", "p_email_respuestas" "text", "p_regla_reenvio" "text", "p_admin_nombre" "text", "p_admin_email" "text", "p_admin_telefono" "text", "p_funciones" "jsonb") OWNER TO "postgres";
 
 
 
@@ -13234,6 +13592,22 @@ ALTER FUNCTION "public"."fn_servicio_de_la_serie"() OWNER TO "postgres";
 COMMENT ON FUNCTION "public"."fn_servicio_de_la_serie"() IS 'Copia el Servicio de la serie al turno de guardia que nace de ella. Está en la base y no en el motor porque por esta puerta entran los turnos de guardia que genera el motor de noche y los que genera el Panel al crear la serie.';
 
 
+CREATE OR REPLACE FUNCTION "public"."funciones_habilitadas"() RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  SELECT COALESCE(jsonb_object_agg(f.clave, f.valor), '{}'::jsonb)
+    FROM public.funciones_contratadas f
+    JOIN public.catalogo_de_funciones c ON c.clave = f.clave
+   WHERE f.prestadora_id = interno.prestadora_actual()
+     AND (c.tipo = 'limite' OR f.valor = 'true'::jsonb)
+     AND NOT EXISTS (SELECT 1 FROM unnest(c.necesita) n WHERE NOT interno.funcion_habilitada(n))
+$$;
+
+
+ALTER FUNCTION "public"."funciones_habilitadas"() OWNER TO "postgres";
+
+
 
 CREATE OR REPLACE FUNCTION "public"."guardar_conexion_con_software_externo"("p_prestadora_id" "uuid", "p_clase" "text", "p_software" "text") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -13586,6 +13960,20 @@ $$;
 ALTER FUNCTION "public"."leer_informacion_de_salud"("p_tabla" "text", "p_origen" "text", "p_columnas" "text"[], "p_filtros" "jsonb", "p_orden" "jsonb", "p_limite" integer, "p_contar" boolean) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."marcar_conversacion_leida"("p_canal" "text", "p_conversacion_id" "uuid") RETURNS "void"
+    LANGUAGE "sql"
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  insert into public.conversaciones_leidas (prestadora_id, usuario_id, canal, conversacion_id, leido_hasta)
+  values (interno.prestadora_actual(), auth.uid(), p_canal, p_conversacion_id, now())
+  on conflict (prestadora_id, usuario_id, canal, conversacion_id)
+  do update set leido_hasta = greatest(public.conversaciones_leidas.leido_hasta, excluded.leido_hasta);
+$$;
+
+
+ALTER FUNCTION "public"."marcar_conversacion_leida"("p_canal" "text", "p_conversacion_id" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."marcar_factura_al_responsable"("p_responsable" "uuid", "p_encendida" boolean) RETURNS TABLE("periodo" "date", "periodo_hasta" "date")
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -13685,6 +14073,47 @@ $$;
 
 
 ALTER FUNCTION "public"."marcar_veto_visto"("p_decision" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."mensajes_sin_leer"() RETURNS TABLE("canal" "text", "conversacion_id" "uuid", "cantidad" integer)
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  select 'interno'::text, m.asistente_id, count(*)::integer
+  from public.mensajes_asistente m
+  left join public.conversaciones_leidas l
+    on l.prestadora_id = m.prestadora_id
+   and l.usuario_id = auth.uid()
+   and l.canal = 'interno'
+   and l.conversacion_id = m.asistente_id
+  where m.prestadora_id = interno.prestadora_actual()
+    and m.usuario_id is distinct from auth.uid()
+    and (
+      m.usuario_id is null
+      or m.usuario_id = m.asistente_id
+      or exists (
+        select 1 from public.asistentes a
+        where a.id = m.asistente_id and a.usuario_id = m.usuario_id
+      )
+    )
+    and (l.leido_hasta is null or m.created_at > l.leido_hasta)
+  group by m.asistente_id
+  union all
+  select 'whatsapp'::text, w.conversacion_id, count(*)::integer
+  from public.mensajes_whatsapp w
+  left join public.conversaciones_leidas l
+    on l.prestadora_id = w.prestadora_id
+   and l.usuario_id = auth.uid()
+   and l.canal = 'whatsapp'
+   and l.conversacion_id = w.conversacion_id
+  where w.prestadora_id = interno.prestadora_actual()
+    and w.direccion = 'entrante'
+    and (l.leido_hasta is null or w.created_at > l.leido_hasta)
+  group by w.conversacion_id;
+$$;
+
+
+ALTER FUNCTION "public"."mensajes_sin_leer"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."modificar_informacion_de_salud"("p_tabla" "text", "p_origen" "text", "p_cambios" "jsonb", "p_filtros" "jsonb", "p_columnas_devueltas" "text"[] DEFAULT NULL::"text"[]) RETURNS "jsonb"
@@ -13993,11 +14422,18 @@ CREATE OR REPLACE FUNCTION "public"."periodos_pagados_de_la_sesion"() RETURNS TA
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'interno'
     AS $$
-  SELECT l.periodo_desde, l.periodo_hasta
-  FROM public.liquidaciones_asistente l
-  WHERE l.estado = 'pagada'
-    AND l.prestadora_id = interno.prestadora_actual()
-    AND l.asistente_id = interno.asistente_de_la_sesion();
+  SELECT DISTINCT l.periodo_desde, l.periodo_hasta
+    FROM public.liquidaciones_asistente l
+   WHERE l.estado = 'pagada'
+     AND l.prestadora_id = interno.prestadora_actual()
+     AND l.asistente_id = interno.asistente_de_la_sesion()
+     AND NOT EXISTS (
+       SELECT 1
+         FROM public.liquidaciones_asistente otra
+        WHERE otra.prestadora_id = l.prestadora_id
+          AND otra.asistente_id = l.asistente_id
+          AND otra.periodo_desde = l.periodo_desde
+          AND otra.estado <> 'pagada');
 $$;
 
 
@@ -14508,19 +14944,46 @@ $$;
 ALTER FUNCTION "public"."reanudar_cobertura"("p_interrupcion" "uuid", "p_desde" "date") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text" DEFAULT NULL::"text") RETURNS "void"
+CREATE OR REPLACE FUNCTION "public"."reaplicar_borrados_de_historia_clinica"() RETURNS integer
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+DECLARE
+  v_prest   uuid := interno.prestadora_actual();
+  v_cuantos integer;
+BEGIN
+  IF v_prest IS NULL OR COALESCE(auth.jwt() ->> 'role', '') <> 'trabajo_sin_persona' THEN
+    RAISE EXCEPTION 'sin_permiso_para_reaplicar_los_borrados' USING ERRCODE = '42501';
+  END IF;
+
+  v_cuantos := interno.reaplicar_borrados_de_historia_clinica(v_prest);
+
+  IF v_cuantos > 0 THEN
+    INSERT INTO registro_actividad (prestadora_id, usuario_id, accion, tabla_afectada, registro_id, detalle)
+    VALUES (v_prest, NULL, 'borrado_de_historia_clinica_reaplicado', 'pacientes', NULL,
+            jsonb_build_object('renglones', v_cuantos));
+  END IF;
+  RETURN v_cuantos;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."reaplicar_borrados_de_historia_clinica"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text" DEFAULT NULL::"text", "p_fuera_de_la_sugerencia" boolean DEFAULT false) RETURNS "void"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
     AS $$
 BEGIN
   PERFORM interno.reasignar_turno_guardia_sin_llegada(
-    p_turno_guardia_id, p_asistente_id, p_motivo, p_motivo_excepcion, ARRAY['ausente']::text[]
+    p_turno_guardia_id, p_asistente_id, p_motivo, p_motivo_excepcion, ARRAY['ausente']::text[], COALESCE(p_fuera_de_la_sugerencia, false)
   );
 END;
 $$;
 
 
-ALTER FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text") OWNER TO "postgres";
+ALTER FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."reemplazar_contactos_de_emergencia"("p_cliente" "uuid", "p_contactos" "jsonb", "p_usuario" "uuid" DEFAULT NULL::"uuid") RETURNS "void"
@@ -15310,15 +15773,17 @@ BEGIN
      OR r.rige_desde <> pr.valor_rige_desde
      OR r.moneda::text <> pr.moneda
      OR r.unidad_medicion <> pr.unidad_medicion
-     OR (r.valor_hora, r.valor_turno_guardia, r.valor_semana, r.valor_mes, r.valor_hora_extra) IS DISTINCT FROM
-        (pr.valor_hora_actual, pr.valor_turno_guardia_actual, pr.valor_semana_actual, pr.valor_mes_actual, pr.valor_hora_extra_actual) THEN
+     OR (r.valor_hora, r.valor_turno_guardia, r.valor_semana, r.valor_mes, r.valor_hora_extra, r.valor_suplencia)
+        IS DISTINCT FROM
+        (pr.valor_hora_actual, pr.valor_turno_guardia_actual, pr.valor_semana_actual, pr.valor_mes_actual,
+         pr.valor_hora_extra_actual, pr.valor_suplencia_actual) THEN
     RAISE EXCEPTION 'ya_reemplazado' USING ERRCODE = 'P0001';
   END IF;
 
   UPDATE public.remuneraciones_asistente
      SET valor_hora = pr.valor_hora_propuesto, valor_turno_guardia = pr.valor_turno_guardia_propuesto,
          valor_semana = pr.valor_semana_propuesto, valor_mes = pr.valor_mes_propuesto,
-         valor_hora_extra = pr.valor_hora_extra_propuesto,
+         valor_hora_extra = pr.valor_hora_extra_propuesto, valor_suplencia = pr.valor_suplencia_propuesto,
          rige_desde = pr.rige_desde, updated_at = now()
    WHERE asistente_id = pr.asistente_id AND prestadora_id = v_prest;
 
@@ -15386,7 +15851,6 @@ BEGIN
     (p_prestadora_id, 'fin_demanda',           false, 10),
     (p_prestadora_id, 'fallecimiento',         false, 20),
     (p_prestadora_id, 'internacion',           false, 30),
-    (p_prestadora_id, 'baja_del_cliente',    false, 40),
     (p_prestadora_id, 'corte_de_pago',         false, 50),
     (p_prestadora_id, 'mudanza_fuera_de_zona', false, 60),
     (p_prestadora_id, 'otro',                  true,  99)
@@ -15397,6 +15861,13 @@ BEGIN
   VALUES
     (p_prestadora_id, 'emergencia', false, 10),
     (p_prestadora_id, 'otro',       true,  99)
+  ON CONFLICT DO NOTHING;
+
+  -- Y los motivos de los viáticos al cubrir un turno de guardia, con el mismo criterio.
+  INSERT INTO motivos_viatico_turno_guardia (prestadora_id, clave, orden)
+  VALUES
+    (p_prestadora_id, 'traslado', 10),
+    (p_prestadora_id, 'comida',   20)
   ON CONFLICT DO NOTHING;
 
   -- Y cómo puede terminar un turno que quedó sin nadie. Los dos primeros los escribe el motor
@@ -16196,6 +16667,43 @@ ALTER FUNCTION "public"."turnos_sin_cubrir"("p_servicio" "uuid", "p_desde" "date
 COMMENT ON FUNCTION "public"."turnos_sin_cubrir"("p_servicio" "uuid", "p_desde" "date", "p_hasta" "date") IS 'Qué días y horarios del cronograma de guardias de un Servicio no cubre ningún turno de guardia, suelto o recurrente vigente, con su Paciente y su Prestación. Sólo dentro de la Prestadora de quien llama.';
 
 
+CREATE OR REPLACE FUNCTION "public"."turnos_sin_cubrir_del_periodo"("p_desde" "date", "p_hasta" "date") RETURNS TABLE("servicio_id" "uuid", "prestacion_id" bigint, "guardia_id" "uuid", "paciente_id" "uuid", "fecha" "date", "hora_inicio" time without time zone, "hora_fin" time without time zone, "dias_hasta_el_fin" smallint)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+#variable_conflict use_column
+DECLARE
+  v_prest uuid := interno.prestadora_actual();
+  v_todos boolean;
+BEGIN
+  IF v_prest IS NULL THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  IF p_desde IS NULL OR p_hasta IS NULL OR p_hasta < p_desde THEN
+    RAISE EXCEPTION 'periodo_invalido' USING ERRCODE = '22023';
+  END IF;
+  IF p_hasta - p_desde > 400 THEN
+    RAISE EXCEPTION 'periodo_demasiado_largo' USING ERRCODE = '22023';
+  END IF;
+
+  v_todos := interno.es_superadmin() OR interno.es_admin_prestadora();
+
+  RETURN QUERY
+  SELECT s.id, u.prestacion_id, u.guardia_id, u.paciente_id,
+         u.inicio::date, u.inicio::time, u.fin::time,
+         (u.fin::date - u.inicio::date)::smallint
+    FROM servicios s
+   CROSS JOIN LATERAL interno.turnos_sin_cubrir(v_prest, s.id, p_desde, p_hasta) u
+   WHERE s.prestadora_id = v_prest
+     AND (v_todos OR interno.coordina_el_servicio(s.id))
+   ORDER BY u.inicio, s.id, u.paciente_id, u.guardia_id;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."turnos_sin_cubrir_del_periodo"("p_desde" "date", "p_hasta" "date") OWNER TO "postgres";
+
+
 
 CREATE OR REPLACE FUNCTION "public"."validar_paciente_de_serie_mismo_cliente"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -16241,19 +16749,19 @@ $$;
 ALTER FUNCTION "public"."valor_del_indice"("p_indice" "text", "p_periodo" "date") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."valor_del_legajo_en"("p_asistente" "uuid", "p_fecha" "date") RETURNS TABLE("valor_hora" numeric, "valor_turno_guardia" numeric, "valor_semana" numeric, "valor_mes" numeric, "valor_hora_extra" numeric, "moneda" "text", "unidad_medicion" "text", "rige_desde" "date")
+CREATE OR REPLACE FUNCTION "public"."valor_del_legajo_en"("p_asistente" "uuid", "p_fecha" "date") RETURNS TABLE("valor_hora" numeric, "valor_turno_guardia" numeric, "valor_semana" numeric, "valor_mes" numeric, "valor_hora_extra" numeric, "valor_suplencia" numeric, "moneda" "text", "unidad_medicion" "text", "rige_desde" "date")
     LANGUAGE "sql" STABLE
     SET "search_path" TO ''
     AS $$
-  SELECT x.valor_hora, x.valor_turno_guardia, x.valor_semana, x.valor_mes, x.valor_hora_extra,
+  SELECT x.valor_hora, x.valor_turno_guardia, x.valor_semana, x.valor_mes, x.valor_hora_extra, x.valor_suplencia,
          x.moneda, x.unidad_medicion, x.rige_desde
     FROM (
-      SELECT r.valor_hora, r.valor_turno_guardia, r.valor_semana, r.valor_mes, r.valor_hora_extra,
+      SELECT r.valor_hora, r.valor_turno_guardia, r.valor_semana, r.valor_mes, r.valor_hora_extra, r.valor_suplencia,
              r.moneda::text AS moneda, r.unidad_medicion, r.rige_desde
         FROM public.remuneraciones_asistente r
        WHERE r.asistente_id = p_asistente
       UNION ALL
-      SELECT h.valor_hora, h.valor_turno_guardia, h.valor_semana, h.valor_mes, h.valor_hora_extra,
+      SELECT h.valor_hora, h.valor_turno_guardia, h.valor_semana, h.valor_mes, h.valor_hora_extra, h.valor_suplencia,
              h.moneda::text, h.unidad_medicion, h.rige_desde
         FROM public.remuneraciones_asistente_anteriores h
        WHERE h.asistente_id = p_asistente
@@ -17085,7 +17593,7 @@ CREATE TABLE IF NOT EXISTS "public"."alarmas_tomadas" (
     "vence_at" timestamp with time zone NOT NULL,
     "soltada_at" timestamp with time zone,
     "nota" "text",
-    CONSTRAINT "alarmas_tomadas_tipo_conocido" CHECK (("tipo" = ANY (ARRAY['alerta_temprana_turno_guardia'::"text", 'incidente_relevo'::"text", 'turno_guardia_sin_cerrar'::"text", 'incidente_turno_guardia_sin_cubrir'::"text", 'emergencia_turno_guardia'::"text"]))),
+    CONSTRAINT "alarmas_tomadas_tipo_conocido" CHECK (("tipo" = ANY (ARRAY['alerta_temprana_turno_guardia'::"text", 'incidente_relevo'::"text", 'turno_guardia_sin_cerrar'::"text", 'incidente_turno_guardia_sin_cubrir'::"text", 'emergencia_turno_guardia'::"text", 'alarma_de_presencia'::"text"]))),
     CONSTRAINT "alarmas_tomadas_vence_despues_de_tomarse" CHECK (("vence_at" > "tomada_at"))
 );
 
@@ -17097,11 +17605,14 @@ COMMENT ON TABLE "public"."alarmas_tomadas" IS 'Quien se hizo cargo de una alarm
 
 
 
+
 COMMENT ON COLUMN "public"."alarmas_tomadas"."referencia_id" IS 'La fila alarmada. La tabla a la que apunta depende del tipo: no hay clave foranea posible.';
 
 
 
+
 COMMENT ON COLUMN "public"."alarmas_tomadas"."vence_at" IS 'Cuando vuelve la alarma si el problema sigue abierto. Cuanto dura la toma lo decide cada Prestadora; el valor de fabrica vive en panel/src/lib/alarmasTomadas.js.';
+
 
 
 
@@ -17262,6 +17773,7 @@ CREATE TABLE IF NOT EXISTS "public"."asignaciones_de_turno_guardia" (
     "asistente_anterior_id" "uuid",
     "serie_id" "uuid",
     "ausencia_id" "uuid",
+    "fuera_de_la_sugerencia" boolean DEFAULT false NOT NULL,
     CONSTRAINT "asignaciones_de_turno_guardia_apunta_a_una_sola_cosa" CHECK (("num_nonnulls"("turno_guardia_id", "serie_id", "ausencia_id") = 1)),
     CONSTRAINT "asignaciones_de_turno_guardia_estado_check" CHECK (("estado" = ANY (ARRAY['sin_responder'::"text", 'aceptada'::"text", 'rechazada'::"text", 'retirada'::"text"]))),
     CONSTRAINT "asignaciones_de_turno_guardia_respondida_check" CHECK ((("respondida_at" IS NOT NULL) = ("estado" = ANY (ARRAY['aceptada'::"text", 'rechazada'::"text"])))),
@@ -17276,11 +17788,14 @@ COMMENT ON TABLE "public"."asignaciones_de_turno_guardia" IS 'Cada vez que un tu
 
 
 
+
 COMMENT ON COLUMN "public"."asignaciones_de_turno_guardia"."estado" IS 'sin_responder al asignarse; de ahi pasa una sola vez a aceptada, rechazada o retirada.';
 
 
 
+
 COMMENT ON COLUMN "public"."asignaciones_de_turno_guardia"."serie_id" IS 'El turno de guardia fijo asignado entero. Se acepta o se rechaza una vez por todos sus días.';
+
 
 
 
@@ -17420,6 +17935,7 @@ CREATE TABLE IF NOT EXISTS "public"."auditoria_reasignaciones_por_emergencia" (
     "asistente_nuevo_id" "uuid" NOT NULL,
     "motivo" "text" NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "fuera_de_la_sugerencia" boolean DEFAULT false NOT NULL,
     CONSTRAINT "auditoria_reasignaciones_por_emergencia_motivo_check" CHECK ((("btrim"("motivo") <> ''::"text") AND ("char_length"("motivo") <= 500)))
 );
 
@@ -17560,6 +18076,20 @@ ALTER TABLE "public"."avisos_baja_servicio_con_deuda" OWNER TO "postgres";
 
 
 COMMENT ON COLUMN "public"."avisos_baja_servicio_con_deuda"."responsables_de_pagos_persona_ids" IS 'Los Responsables de pagos del Servicio el día de la baja. Vacía: no tenía ninguno.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."avisos_comerciales_procesados" (
+    "id" "uuid" NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "tipo" "text" NOT NULL,
+    "emitido_en" timestamp with time zone NOT NULL,
+    "aplicado" boolean NOT NULL,
+    "procesado_en" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."avisos_comerciales_procesados" OWNER TO "postgres";
 
 
 
@@ -17777,6 +18307,27 @@ COMMENT ON TABLE "public"."catalogo_datos_del_registro" IS 'Los unicos datos con
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."catalogo_de_funciones" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "clave" "text" NOT NULL,
+    "tipo" "text" NOT NULL,
+    "modo" "text",
+    "unidad" "text",
+    "necesita" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
+    "descripcion" "jsonb" NOT NULL,
+    "orden" integer NOT NULL,
+    CONSTRAINT "catalogo_de_funciones_clave_check" CHECK (("clave" ~ '^careonys(\.[a-z_]+){1,2}$'::"text")),
+    CONSTRAINT "catalogo_de_funciones_descripcion_check" CHECK (("descripcion" ?& ARRAY['es-AR'::"text", 'en'::"text", 'pt-BR'::"text"])),
+    CONSTRAINT "catalogo_de_funciones_modo_check" CHECK (("modo" = ANY (ARRAY['bloquear'::"text", 'permitir_y_facturar'::"text"]))),
+    CONSTRAINT "catalogo_de_funciones_modo_del_tope" CHECK ((("tipo" = 'limite'::"text") = ("modo" IS NOT NULL))),
+    CONSTRAINT "catalogo_de_funciones_tipo_check" CHECK (("tipo" = ANY (ARRAY['funcion'::"text", 'limite'::"text"])))
+);
+
+
+ALTER TABLE "public"."catalogo_de_funciones" OWNER TO "postgres";
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."catalogo_derechos_de_la_persona" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "clave" "text" NOT NULL,
@@ -17813,6 +18364,21 @@ COMMENT ON TABLE "public"."catalogo_documentos_de_identidad" IS 'Que documentos 
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."catalogo_estados_de_postulacion" (
+    "clave" "text" NOT NULL,
+    "nombre" "jsonb" NOT NULL,
+    "orden" integer NOT NULL,
+    "inicial" boolean DEFAULT false NOT NULL,
+    "activo" boolean DEFAULT true NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "catalogo_estados_de_postulacion_nombre_check" CHECK ("interno"."i18n_completo"("nombre"))
+);
+
+
+ALTER TABLE "public"."catalogo_estados_de_postulacion" OWNER TO "postgres";
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."catalogo_funciones_intermediacion" (
     "clave" "text" NOT NULL,
     "orden" smallint NOT NULL,
@@ -17840,7 +18406,9 @@ CREATE TABLE IF NOT EXISTS "public"."catalogo_generos" (
     "pais" "text" NOT NULL,
     "codigo" "text" NOT NULL,
     "orden" integer NOT NULL,
-    "activo" boolean DEFAULT true NOT NULL
+    "activo" boolean DEFAULT true NOT NULL,
+    "nombre" "jsonb" NOT NULL,
+    CONSTRAINT "catalogo_generos_nombre_en_los_tres_idiomas" CHECK ((("jsonb_typeof"("nombre") = 'object'::"text") AND (COALESCE("btrim"(("nombre" ->> 'es-AR'::"text")), ''::"text") <> ''::"text") AND (COALESCE("btrim"(("nombre" ->> 'en'::"text")), ''::"text") <> ''::"text") AND (COALESCE("btrim"(("nombre" ->> 'pt-BR'::"text")), ''::"text") <> ''::"text")))
 );
 
 
@@ -18049,8 +18617,6 @@ CREATE TABLE IF NOT EXISTS "public"."coberturas_de_ausencia" (
     "asistente_sustituto_id" "uuid" NOT NULL,
     "motivo" "text",
     "motivo_detalle" "text",
-    "costo_adicional" numeric,
-    "moneda" "text",
     "asignada_por" "uuid" DEFAULT "auth"."uid"(),
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "objetada_at" timestamp with time zone,
@@ -18226,6 +18792,21 @@ ALTER TABLE "public"."conexiones_con_software_externo" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."conexiones_con_software_externo" IS 'Cual es el software de facturacion y cual el de creditos y cobranzas de cada Prestadora. La credencial con la que se entra vive cifrada en secretos_de_terceros. Aca no se factura ni se cobra: esto dice unicamente con quien habla.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."configuracion_ajuste_del_legajo" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "condiciones" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "configuracion_ajuste_del_legajo_es_objeto" CHECK (("jsonb_typeof"("condiciones") = 'object'::"text"))
+);
+
+ALTER TABLE ONLY "public"."configuracion_ajuste_del_legajo" FORCE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."configuracion_ajuste_del_legajo" OWNER TO "postgres";
 
 
 
@@ -18442,6 +19023,7 @@ CREATE TABLE IF NOT EXISTS "public"."configuracion_escalada_coordinador" (
     "minutos_aviso_cliente_se_fue" integer,
     "minutos_confirmacion_previa" integer DEFAULT 120 NOT NULL,
     "alerta_sin_confirmacion_activa" boolean DEFAULT true NOT NULL,
+    "sonido_de_alarma_activo" boolean DEFAULT true NOT NULL,
     CONSTRAINT "configuracion_escalada_coord_convocatoria_minutos_por_per_check" CHECK (("convocatoria_minutos_por_persona" > 0)),
     CONSTRAINT "configuracion_escalada_coord_minutos_aviso_cliente_no_vin_check" CHECK ((("minutos_aviso_cliente_no_vino" >= 0) AND ("minutos_aviso_cliente_no_vino" <= 1440))),
     CONSTRAINT "configuracion_escalada_coord_minutos_aviso_cliente_se_fue_check" CHECK ((("minutos_aviso_cliente_se_fue" >= 0) AND ("minutos_aviso_cliente_se_fue" <= 1440))),
@@ -18467,9 +19049,8 @@ COMMENT ON COLUMN "public"."configuracion_escalada_coordinador"."horas_antes_avi
 
 
 
+
 COMMENT ON COLUMN "public"."configuracion_escalada_coordinador"."minutos_antes_todos_los_coordinadores" IS 'Minutos desde que empezo la alarma antes de avisarle a todos los Coordinadores. En nulo, ese escalon queda apagado.';
-
-
 
 
 
@@ -18478,7 +19059,9 @@ COMMENT ON COLUMN "public"."configuracion_escalada_coordinador"."segundos_entre_
 
 
 
+
 COMMENT ON COLUMN "public"."configuracion_escalada_coordinador"."minutos_hasta_el_sonido_mas_rapido" IS 'Cuántos minutos tarda el sonido de alarma en pasar del ritmo del principio al ritmo más rápido.';
+
 
 
 
@@ -18486,7 +19069,9 @@ COMMENT ON COLUMN "public"."configuracion_escalada_coordinador"."segundos_entre_
 
 
 
+
 COMMENT ON COLUMN "public"."configuracion_escalada_coordinador"."minutos_aviso_cliente_no_vino" IS 'Minutos desde que el Asistente no llegó hasta que el Cliente recibe el aviso, si el Coordinador no resolvió.';
+
 
 
 
@@ -18629,8 +19214,24 @@ CREATE TABLE IF NOT EXISTS "public"."configuracion_pago_asistentes" (
     "regla" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "frecuencia_pago" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "penalizar_titular_activa" boolean DEFAULT false NOT NULL,
+    "penalizar_titular_modo" "text",
+    "penalizar_titular_valor" numeric(14,2),
+    "penalizar_titular_moneda" "public"."moneda_iso",
+    "compensar_suplente_activa" boolean DEFAULT false NOT NULL,
+    "compensar_suplente_modo" "text",
+    "compensar_suplente_valor" numeric(14,2),
+    "compensar_suplente_moneda" "public"."moneda_iso",
     CONSTRAINT "configuracion_pago_asistentes_frecuencia_es_objeto" CHECK (("jsonb_typeof"("frecuencia_pago") = 'object'::"text")),
-    CONSTRAINT "configuracion_pago_asistentes_regla_es_objeto" CHECK (("jsonb_typeof"("regla") = 'object'::"text"))
+    CONSTRAINT "configuracion_pago_asistentes_regla_es_objeto" CHECK (("jsonb_typeof"("regla") = 'object'::"text")),
+    CONSTRAINT "pago_compensar_suplente_encendida_completa" CHECK (((NOT "compensar_suplente_activa") OR (("compensar_suplente_modo" IS NOT NULL) AND ("compensar_suplente_valor" IS NOT NULL)))),
+    CONSTRAINT "pago_compensar_suplente_modo_conocido" CHECK (("compensar_suplente_modo" = ANY (ARRAY['suma_fija'::"text", 'porcentaje'::"text"]))),
+    CONSTRAINT "pago_compensar_suplente_suma_fija_con_moneda" CHECK ((("compensar_suplente_modo" IS DISTINCT FROM 'suma_fija'::"text") OR ("compensar_suplente_moneda" IS NOT NULL))),
+    CONSTRAINT "pago_compensar_suplente_valor_razonable" CHECK ((("compensar_suplente_valor" >= (0)::numeric) AND (("compensar_suplente_modo" IS DISTINCT FROM 'porcentaje'::"text") OR ("compensar_suplente_valor" <= (100)::numeric)))),
+    CONSTRAINT "pago_penalizar_titular_encendida_completa" CHECK (((NOT "penalizar_titular_activa") OR (("penalizar_titular_modo" IS NOT NULL) AND ("penalizar_titular_valor" IS NOT NULL)))),
+    CONSTRAINT "pago_penalizar_titular_modo_conocido" CHECK (("penalizar_titular_modo" = ANY (ARRAY['suma_fija'::"text", 'porcentaje'::"text"]))),
+    CONSTRAINT "pago_penalizar_titular_suma_fija_con_moneda" CHECK ((("penalizar_titular_modo" IS DISTINCT FROM 'suma_fija'::"text") OR ("penalizar_titular_moneda" IS NOT NULL))),
+    CONSTRAINT "pago_penalizar_titular_valor_razonable" CHECK ((("penalizar_titular_valor" >= (0)::numeric) AND (("penalizar_titular_modo" IS DISTINCT FROM 'porcentaje'::"text") OR ("penalizar_titular_valor" <= (100)::numeric))))
 );
 
 
@@ -18638,6 +19239,7 @@ ALTER TABLE "public"."configuracion_pago_asistentes" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."configuracion_pago_asistentes" IS 'Como paga esta Prestadora lo que no depende de una persona sola. Solo lo que corrio respecto de fabrica; los valores de fabrica y los bordes viven en panel/src/lib/formaDePago.js.';
+
 
 
 
@@ -19109,6 +19711,21 @@ ALTER TABLE "public"."conversaciones_intermediacion" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."conversaciones_intermediacion" IS 'El hilo entre un Cliente y un Asistente de Match, antes de contratarlo. Una por pareja. El chat es libre; lo que se cobra es el dato de contacto, que viaja tapado hasta que ese contacto se abre.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."conversaciones_leidas" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "usuario_id" "uuid" NOT NULL,
+    "canal" "text" NOT NULL,
+    "conversacion_id" "uuid" NOT NULL,
+    "leido_hasta" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "conversaciones_leidas_canal_conocido" CHECK (("canal" = ANY (ARRAY['interno'::"text", 'whatsapp'::"text"])))
+);
+
+
+ALTER TABLE "public"."conversaciones_leidas" OWNER TO "postgres";
 
 
 
@@ -19682,7 +20299,7 @@ ALTER TABLE "public"."enlaces_consentimiento_pagador" OWNER TO "postgres";
 CREATE TABLE IF NOT EXISTS "public"."entrevistas_postulacion" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "prestadora_id" "uuid" NOT NULL,
-    "postulacion_id" bigint NOT NULL,
+    "postulacion_id" "uuid" NOT NULL,
     "agendada_para" timestamp with time zone NOT NULL,
     "llave_publica" "text" NOT NULL,
     "sala_videollamada" "text",
@@ -19702,6 +20319,7 @@ ALTER TABLE "public"."entrevistas_postulacion" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."entrevistas_postulacion" IS 'La entrevista de la etapa 3 del Proceso de Incorporacion de Asistentes. Guarda cuando es, quien la agendo, como salio y la sala donde se hizo. El postulante entra con una llave, porque todavia no tiene cuenta.';
+
 
 
 
@@ -20186,7 +20804,7 @@ CREATE TABLE IF NOT EXISTS "public"."formulario_campos" (
     CONSTRAINT "formulario_campos_formatos_solo_en_archivo" CHECK (((("tipo" = 'archivo'::"text") AND ("formatos" IS NOT NULL) AND ("array_length"("formatos", 1) > 0)) OR (("tipo" <> 'archivo'::"text") AND ("formatos" IS NULL)))),
     CONSTRAINT "formulario_campos_lista_de_opciones_solo_en_lista" CHECK (((("tipo" = ANY (ARRAY['lista'::"text", 'lista_multiple'::"text"])) AND ("lista_de_opciones" IS NOT NULL)) OR (("tipo" <> ALL (ARRAY['lista'::"text", 'lista_multiple'::"text"])) AND ("lista_de_opciones" IS NULL)))),
     CONSTRAINT "formulario_campos_maximo_positivo" CHECK ((("maximo" IS NULL) OR ("maximo" > 0))),
-    CONSTRAINT "formulario_campos_tipo_check" CHECK (("tipo" = ANY (ARRAY['texto'::"text", 'texto_largo'::"text", 'fecha'::"text", 'anio'::"text", 'mes_anio'::"text", 'casilla'::"text", 'archivo'::"text", 'telefono'::"text", 'lista'::"text", 'lista_multiple'::"text"]))),
+    CONSTRAINT "formulario_campos_tipo_check" CHECK (("tipo" = ANY (ARRAY['texto'::"text", 'texto_largo'::"text", 'fecha'::"text", 'anio'::"text", 'mes_anio'::"text", 'casilla'::"text", 'archivo'::"text", 'telefono'::"text", 'lista'::"text", 'lista_multiple'::"text", 'importe'::"text"]))),
     CONSTRAINT "formulario_campos_una_sola_condicion" CHECK ((("obligatorio_si" IS NULL) OR ("no_obligatorio_si" IS NULL)))
 );
 
@@ -20198,7 +20816,9 @@ COMMENT ON TABLE "public"."formulario_campos" IS 'Los casilleros de cada secció
 
 
 
+
 COMMENT ON COLUMN "public"."formulario_campos"."formatos" IS 'Qué formatos de archivo acepta el casillero. Lo que acepta el depósito manda igual: esto no lo amplía.';
+
 
 
 
@@ -20253,11 +20873,43 @@ COMMENT ON TABLE "public"."formularios_declarados" IS 'Qué formularios existen.
 
 
 
+
 COMMENT ON COLUMN "public"."formularios_declarados"."prestadora_id" IS 'NULL = formulario que trae el producto, lo ven todas las Prestadoras y ninguna lo puede tocar. Con dato = lo agregó esa Prestadora y sólo lo ve ella.';
 
 
 
+
 COMMENT ON COLUMN "public"."formularios_declarados"."titulo" IS 'El título visible en los tres idiomas: es-AR, en y pt-BR. Una restricción rechaza la fila a la que le falte uno.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."frecuencia_pago_asistente" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "asistente_id" "uuid" NOT NULL,
+    "frecuencia_pago" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "frecuencia_pago_asistente_es_objeto" CHECK (("jsonb_typeof"("frecuencia_pago") = 'object'::"text"))
+);
+
+ALTER TABLE ONLY "public"."frecuencia_pago_asistente" FORCE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."frecuencia_pago_asistente" OWNER TO "postgres";
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."funciones_contratadas" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "clave" "text" NOT NULL,
+    "valor" "jsonb" NOT NULL,
+    "recibida_en" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."funciones_contratadas" OWNER TO "postgres";
 
 
 
@@ -20683,11 +21335,13 @@ CREATE TABLE IF NOT EXISTS "public"."liquidaciones_asistente" (
     "periodo_desde" "date" NOT NULL,
     "periodo_hasta" "date" NOT NULL,
     "detalle_horas" "jsonb" DEFAULT '[]'::"jsonb" NOT NULL,
+    "moneda_del_resumen_principal" "text",
     CONSTRAINT "liquidaciones_asistente_base_unidad_check" CHECK (("base_unidad" = ANY (ARRAY['valor_hora'::"text", 'valor_turno_guardia'::"text", 'valor_semana'::"text", 'valor_mes'::"text"]))),
     CONSTRAINT "liquidaciones_asistente_bordes_en_orden" CHECK ((("periodo_desde" <= "periodo_hasta") AND ("periodo" = "periodo_desde"))),
     CONSTRAINT "liquidaciones_asistente_estado_check" CHECK (("estado" = ANY (ARRAY['pendiente'::"text", 'pagada'::"text"]))),
     CONSTRAINT "liquidaciones_asistente_horas_extra_con_valor" CHECK (((("importe_horas_extra" = (0)::numeric) AND ("valor_hora_extra" IS NULL)) OR (("importe_horas_extra" > (0)::numeric) AND ("valor_hora_extra" IS NOT NULL)))),
-    CONSTRAINT "liquidaciones_asistente_pagada_con_fecha" CHECK ((("estado" <> 'pagada'::"text") OR ("fecha_pago" IS NOT NULL)))
+    CONSTRAINT "liquidaciones_asistente_pagada_con_fecha" CHECK ((("estado" <> 'pagada'::"text") OR ("fecha_pago" IS NOT NULL))),
+    CONSTRAINT "liquidaciones_asistente_principal_en_otra_moneda" CHECK ((("moneda_del_resumen_principal" IS NULL) OR ("moneda_del_resumen_principal" <> ("moneda")::"text")))
 );
 
 
@@ -20698,7 +21352,9 @@ COMMENT ON TABLE "public"."liquidaciones_asistente" IS 'Lo que se le liquidó a 
 
 
 
+
 COMMENT ON COLUMN "public"."liquidaciones_asistente"."periodo" IS 'El día en que empieza el período. Es siempre igual a periodo_desde.';
+
 
 
 
@@ -20706,7 +21362,9 @@ COMMENT ON COLUMN "public"."liquidaciones_asistente"."forma_pago" IS 'Con que me
 
 
 
+
 COMMENT ON COLUMN "public"."liquidaciones_asistente"."horas_extra" IS 'Horas de mas pagadas en este periodo, sumadas de los turnos de guardia. Se copian al generar y no se vuelven a mirar de donde salieron.';
+
 
 
 
@@ -20714,11 +21372,14 @@ COMMENT ON COLUMN "public"."liquidaciones_asistente"."valor_hora_extra" IS 'El v
 
 
 
+
 COMMENT ON COLUMN "public"."liquidaciones_asistente"."periodo_desde" IS 'Primer día que entra en esta liquidación.';
 
 
 
+
 COMMENT ON COLUMN "public"."liquidaciones_asistente"."periodo_hasta" IS 'Último día que entra en esta liquidación.';
+
 
 
 
@@ -20739,8 +21400,13 @@ CREATE TABLE IF NOT EXISTS "public"."liquidaciones_asistente_items" (
     "orden" smallint DEFAULT 100 NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "prestadora_id" "uuid" DEFAULT "interno"."prestadora_actual"() NOT NULL,
+    "fecha" "date" NOT NULL,
+    "importe_original" numeric,
+    "moneda_original" "text",
+    "tipo_de_cambio" numeric,
+    CONSTRAINT "liquidaciones_asistente_items_conversion_completa" CHECK (((("importe_original" IS NULL) AND ("moneda_original" IS NULL) AND ("tipo_de_cambio" IS NULL)) OR (("importe_original" IS NOT NULL) AND ("moneda_original" IS NOT NULL) AND ("tipo_de_cambio" > (0)::numeric)))),
     CONSTRAINT "liquidaciones_asistente_items_signo_check" CHECK (("signo" = ANY (ARRAY['suma'::"text", 'resta'::"text"]))),
-    CONSTRAINT "liquidaciones_asistente_items_unidad_check" CHECK (("unidad" = ANY (ARRAY['monto_fijo_mensual'::"text", 'porcentaje'::"text", 'monto_por_hora'::"text", 'base'::"text", 'horas_extra'::"text"])))
+    CONSTRAINT "liquidaciones_asistente_items_unidad_check" CHECK (("unidad" = ANY (ARRAY['monto_fijo_mensual'::"text", 'porcentaje'::"text", 'monto_por_hora'::"text", 'monto_por_turno_guardia'::"text", 'base'::"text", 'horas_extra'::"text"])))
 );
 
 
@@ -20748,6 +21414,11 @@ ALTER TABLE "public"."liquidaciones_asistente_items" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."liquidaciones_asistente_items" IS 'Cada renglón de una liquidación, con el nombre y el valor copiados del momento en que se generó.';
+
+
+
+
+COMMENT ON COLUMN "public"."liquidaciones_asistente_items"."fecha" IS 'El día al que corresponde el renglón: el del turno de guardia, o el del cierre del período si el renglón no tiene uno propio.';
 
 
 
@@ -20802,11 +21473,14 @@ COMMENT ON TABLE "public"."listas_de_opciones" IS 'Las listas de opciones del pr
 
 
 
+
 COMMENT ON COLUMN "public"."listas_de_opciones"."prestadora_id" IS 'Nulo: la lista que trae el producto, igual para todas. Con valor: la que armo esa Prestadora.';
 
 
 
+
 COMMENT ON COLUMN "public"."listas_de_opciones"."clave" IS 'Nombre guardado. Lo cita la pantalla que pide la lista, asi que no se renombra.';
+
 
 
 
@@ -21180,6 +21854,25 @@ COMMENT ON COLUMN "public"."motivos_sustitucion_turno_guardia"."pide_detalle" IS
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."motivos_viatico_turno_guardia" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "clave" "text",
+    "nombre" "text",
+    "activo" boolean DEFAULT true NOT NULL,
+    "orden" integer DEFAULT 100 NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "motivos_viatico_turno_guardia_nombre_segun_nivel" CHECK (((("clave" IS NOT NULL) AND ("nombre" IS NULL)) OR (("clave" IS NULL) AND ("nombre" IS NOT NULL))))
+);
+
+ALTER TABLE ONLY "public"."motivos_viatico_turno_guardia" FORCE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."motivos_viatico_turno_guardia" OWNER TO "postgres";
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."notificaciones_cierre_servicio" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "prestadora_id" "uuid" NOT NULL,
@@ -21255,7 +21948,9 @@ COMMENT ON TABLE "public"."opciones_de_lista" IS 'Las opciones de cada lista: la
 
 
 
+
 COMMENT ON COLUMN "public"."opciones_de_lista"."clave" IS 'Lo que queda guardado en la ficha de quien eligio esta opcion. No se renombra.';
+
 
 
 
@@ -21263,25 +21958,9 @@ COMMENT ON COLUMN "public"."opciones_de_lista"."orden" IS 'En que orden se ofrec
 
 
 
+
 COMMENT ON COLUMN "public"."opciones_de_lista"."activa" IS 'Una opcion no se borra: se apaga. Apagada deja de ofrecerse y sigue nombrando lo que ya se eligio.';
 
-
-
-CREATE TABLE IF NOT EXISTS "public"."opciones_postulacion" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "prestadora_id" "uuid" NOT NULL,
-    "grupo" "text" NOT NULL,
-    "clave" "text" NOT NULL,
-    "etiqueta" "text" NOT NULL,
-    "orden" smallint DEFAULT 100 NOT NULL,
-    "activo" boolean DEFAULT true NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "opciones_postulacion_grupo_conocido" CHECK (("grupo" = ANY (ARRAY['genero'::"text", 'nacionalidad'::"text", 'tipo_registro_afip'::"text", 'especialidad'::"text", 'experiencia_clinica_discapacidades'::"text", 'experiencia_clinica_patologias'::"text", 'experiencia_clinica_cuidado_directo'::"text", 'experiencia_clinica_acompanamiento'::"text", 'experiencia_clinica_tareas_domesticas'::"text"])))
-);
-
-
-ALTER TABLE "public"."opciones_postulacion" OWNER TO "postgres";
 
 
 CREATE TABLE IF NOT EXISTS "public"."organismos_otorgantes" (
@@ -21710,20 +22389,20 @@ COMMENT ON TABLE "public"."plazos_de_ubicacion_avisados" IS 'Asistentes cuyo pla
 
 
 CREATE TABLE IF NOT EXISTS "public"."postulaciones" (
-    "id" bigint NOT NULL,
-    "nombre" character varying(100) NOT NULL,
-    "telefono" character varying(30) NOT NULL,
-    "email" character varying(100) NOT NULL,
-    "especialidades" "text" NOT NULL,
-    "zonas" "text" NOT NULL,
-    "disponibilidad" "text" NOT NULL,
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "nombre" "text" NOT NULL,
+    "telefono" "text" NOT NULL,
+    "email" "text" NOT NULL,
+    "especialidades" "uuid"[] NOT NULL,
+    "zonas" "uuid"[] NOT NULL,
+    "disponibilidad" "text"[] NOT NULL,
     "anios_experiencia" character varying(20),
-    "situacion_fiscal" character varying(50) NOT NULL,
-    "como_conocio" character varying(100),
+    "situacion_fiscal" "text" NOT NULL,
+    "como_conocio" "text",
     "mensaje" "text",
-    "estado" character varying(30) DEFAULT 'pendiente'::character varying,
-    "canal" character varying(50) DEFAULT 'web'::character varying,
-    "creado_en" timestamp with time zone DEFAULT "now"(),
+    "estado" "text" NOT NULL,
+    "canal" "text" DEFAULT 'web'::character varying NOT NULL,
+    "creado_en" timestamp with time zone DEFAULT "now"() NOT NULL,
     "nota_interna" "text",
     "asistente_id" "uuid",
     "dni" "text",
@@ -21736,9 +22415,8 @@ CREATE TABLE IF NOT EXISTS "public"."postulaciones" (
     "localidad" "text",
     "nacionalidad" "text",
     "cuil" "text",
-    "genero" "text",
+    "genero" "text" NOT NULL,
     "foto_perfil_url" "text",
-    "tipo_registro_afip" "text",
     "obra_social" "text",
     "estudios" "jsonb" DEFAULT '[]'::"jsonb" NOT NULL,
     "experiencia_laboral" "jsonb" DEFAULT '[]'::"jsonb" NOT NULL,
@@ -21750,9 +22428,18 @@ CREATE TABLE IF NOT EXISTS "public"."postulaciones" (
     "disponible_sin_retiro" boolean DEFAULT false NOT NULL,
     "honorario_pretendido" numeric(12,2),
     "moneda" "public"."moneda_iso" NOT NULL,
+    "apellido" "text" NOT NULL,
+    "documento_tipo" "text" NOT NULL,
+    "documento_numero" "text" NOT NULL,
+    "documento_pais" "text",
+    "campana" "text",
+    CONSTRAINT "postulaciones_con_disponibilidad" CHECK (("cardinality"("disponibilidad") >= 1)),
+    CONSTRAINT "postulaciones_con_especialidades" CHECK (("cardinality"("especialidades") >= 1)),
+    CONSTRAINT "postulaciones_con_zonas" CHECK (("cardinality"("zonas") >= 1)),
     CONSTRAINT "postulaciones_distancia_positiva" CHECK ((("distancia_maxima_km" IS NULL) OR ("distancia_maxima_km" > (0)::numeric))),
     CONSTRAINT "postulaciones_honorario_positivo" CHECK ((("honorario_pretendido" IS NULL) OR ("honorario_pretendido" > (0)::numeric))),
-    CONSTRAINT "postulaciones_listas_son_listas" CHECK ((("jsonb_typeof"("estudios") = 'array'::"text") AND ("jsonb_typeof"("experiencia_laboral") = 'array'::"text") AND ("jsonb_typeof"("referencias_laborales") = 'array'::"text")))
+    CONSTRAINT "postulaciones_listas_son_listas" CHECK ((("jsonb_typeof"("estudios") = 'array'::"text") AND ("jsonb_typeof"("experiencia_laboral") = 'array'::"text") AND ("jsonb_typeof"("referencias_laborales") = 'array'::"text"))),
+    CONSTRAINT "postulaciones_textos_acotados" CHECK ((("char_length"("nombre") BETWEEN 1 AND 200) AND ("char_length"("apellido") BETWEEN 1 AND 200) AND ("char_length"("email") <= 320) AND ("char_length"("telefono") <= 50) AND ("char_length"("canal") <= 100) AND (("campana" IS NULL) OR ("char_length"("campana") <= 200)) AND (("mensaje" IS NULL) OR ("char_length"("mensaje") <= 5000))))
 );
 
 
@@ -21763,7 +22450,9 @@ COMMENT ON COLUMN "public"."postulaciones"."especialidades" IS 'Claves de opcion
 
 
 
+
 COMMENT ON COLUMN "public"."postulaciones"."fecha_nacimiento" IS 'Fecha de nacimiento que declara quien se postula.';
+
 
 
 
@@ -21771,18 +22460,8 @@ COMMENT ON COLUMN "public"."postulaciones"."experiencia_clinica" IS 'Claves de o
 
 
 
+
 COMMENT ON COLUMN "public"."postulaciones"."honorario_pretendido" IS 'Lo que la persona pretende cobrar por hora. Opcional: no decirlo no traba la postulación.';
-
-
-
-ALTER TABLE "public"."postulaciones" ALTER COLUMN "id" ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME "public"."postulaciones_id_seq"
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
 
 
 
@@ -22092,6 +22771,8 @@ CREATE TABLE IF NOT EXISTS "public"."propuestas_de_ajuste_del_legajo" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "valor_mes_actual" numeric(12,2),
     "valor_mes_propuesto" numeric(12,2),
+    "valor_suplencia_actual" numeric(14,2),
+    "valor_suplencia_propuesto" numeric(14,2),
     CONSTRAINT "propuestas_de_ajuste_del_legajo_estado_check" CHECK (("estado" = ANY (ARRAY['pendiente'::"text", 'aceptada'::"text", 'rechazada'::"text", 'aplicada'::"text", 'sin_efecto'::"text"]))),
     CONSTRAINT "propuestas_de_ajuste_del_legajo_periodos_en_orden" CHECK (("periodo_nuevo" > "periodo_base")),
     CONSTRAINT "propuestas_de_ajuste_del_legajo_revision_completa" CHECK ((("estado" = ANY (ARRAY['aceptada'::"text", 'rechazada'::"text"])) = ("revisada_en" IS NOT NULL))),
@@ -22104,6 +22785,7 @@ ALTER TABLE "public"."propuestas_de_ajuste_del_legajo" OWNER TO "postgres";
 
 
 COMMENT ON COLUMN "public"."propuestas_de_ajuste_del_legajo"."valor_mes_actual" IS 'El importe por mes del Legajo cuando se armó la propuesta.';
+
 
 
 
@@ -22266,7 +22948,9 @@ COMMENT ON TABLE "public"."referencias_laborales_asistente" IS 'Las referencias 
 
 
 
+
 COMMENT ON COLUMN "public"."referencias_laborales_asistente"."vinculo" IS 'Qué relación tuvo con el Asistente. Texto libre: no hay catálogo, y cada Prestadora pregunta lo que quiere.';
+
 
 
 
@@ -22437,11 +23121,11 @@ CREATE TABLE IF NOT EXISTS "public"."remuneraciones_asistente" (
     "valor_turno_guardia" numeric(12,2),
     "valor_semana" numeric(12,2),
     "valor_hora_extra" numeric(12,2),
-    "frecuencia_pago" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
     "rige_desde" "date" NOT NULL,
     "valor_mes" numeric(12,2),
-    CONSTRAINT "remuneraciones_asistente_frecuencia_es_objeto" CHECK (("jsonb_typeof"("frecuencia_pago") = 'object'::"text")),
+    "valor_suplencia" numeric(14,2),
     CONSTRAINT "remuneraciones_asistente_unidad_conocida" CHECK (("unidad_medicion" = ANY (ARRAY['hora'::"text", 'turno_guardia'::"text", 'semana'::"text", 'mes'::"text"]))),
+    CONSTRAINT "remuneraciones_asistente_valor_suplencia_no_negativo" CHECK (("valor_suplencia" >= (0)::numeric)),
     CONSTRAINT "remuneraciones_asistente_valores_no_negativos" CHECK (((COALESCE("valor_hora", (0)::numeric) >= (0)::numeric) AND (COALESCE("valor_turno_guardia", (0)::numeric) >= (0)::numeric) AND (COALESCE("valor_semana", (0)::numeric) >= (0)::numeric) AND (COALESCE("valor_mes", (0)::numeric) >= (0)::numeric) AND (COALESCE("valor_hora_extra", (0)::numeric) >= (0)::numeric)))
 );
 
@@ -22453,15 +23137,14 @@ COMMENT ON TABLE "public"."remuneraciones_asistente" IS 'Lo que cobra cada Asist
 
 
 
+
 COMMENT ON COLUMN "public"."remuneraciones_asistente"."unidad_medicion" IS 'Con que se mide el trabajo de esta persona: hora, turno de guardia, semana o mes. No es cada cuanto se le paga, que es otra cosa y se arregla aparte.';
+
 
 
 
 COMMENT ON COLUMN "public"."remuneraciones_asistente"."valor_hora_extra" IS 'Cuanto se le paga la hora de mas. Puede ser igual o distinto al valor hora normal. Vacio quiere decir que no esta cargado: la liquidacion avisa y no estima.';
 
-
-
-COMMENT ON COLUMN "public"."remuneraciones_asistente"."frecuencia_pago" IS 'Cada cuánto cobra esta persona. Sólo lo corrido respecto de lo de la Prestadora; vacío es lo de ella.';
 
 
 
@@ -22484,6 +23167,8 @@ CREATE TABLE IF NOT EXISTS "public"."remuneraciones_asistente_anteriores" (
     "reemplazado_en" timestamp with time zone DEFAULT "now"() NOT NULL,
     "reemplazado_por" "uuid",
     "valor_mes" numeric(12,2),
+    "valor_suplencia" numeric(14,2),
+    CONSTRAINT "remuneraciones_anteriores_valor_suplencia_no_negativo" CHECK (("valor_suplencia" >= (0)::numeric)),
     CONSTRAINT "remuneraciones_asistente_anteriores_en_orden" CHECK (("rige_hasta" > "rige_desde"))
 );
 
@@ -23107,6 +23792,28 @@ COMMENT ON COLUMN "public"."tipos_asistente"."nombre" IS 'Solo para los tipos qu
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."tipos_de_cambio_del_resumen_de_pago" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" DEFAULT "interno"."prestadora_actual"() NOT NULL,
+    "asistente_id" "uuid" NOT NULL,
+    "periodo_desde" "date" NOT NULL,
+    "moneda_origen" "text" NOT NULL,
+    "moneda_destino" "text" NOT NULL,
+    "tipo_de_cambio" numeric NOT NULL,
+    "cargado_por" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "tipos_de_cambio_del_resumen_de_pago_monedas_distintas" CHECK (("moneda_origen" <> "moneda_destino")),
+    CONSTRAINT "tipos_de_cambio_del_resumen_de_pago_tipo_de_cambio_check" CHECK (("tipo_de_cambio" > (0)::numeric))
+);
+
+ALTER TABLE ONLY "public"."tipos_de_cambio_del_resumen_de_pago" FORCE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."tipos_de_cambio_del_resumen_de_pago" OWNER TO "postgres";
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."tipos_documento_pagador" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "prestadora_id" "uuid" NOT NULL,
@@ -23448,10 +24155,8 @@ CREATE TABLE IF NOT EXISTS "public"."turnos_guardia_cobertura" (
     "turno_guardia_original_id" "uuid",
     "ausencia_id" "uuid",
     "asistente_sustituto_id" "uuid" NOT NULL,
-    "costo_adicional" numeric(12,2),
     "created_at" timestamp with time zone DEFAULT "now"(),
     "prestadora_id" "uuid" NOT NULL,
-    "moneda" "public"."moneda_iso" NOT NULL,
     "asistente_titular_id" "uuid",
     "motivo" "text",
     "motivo_detalle" "text",
@@ -23463,11 +24168,8 @@ CREATE TABLE IF NOT EXISTS "public"."turnos_guardia_cobertura" (
 ALTER TABLE "public"."turnos_guardia_cobertura" OWNER TO "postgres";
 
 
-COMMENT ON COLUMN "public"."turnos_guardia_cobertura"."costo_adicional" IS 'Lo que la sustitución le cuesta de más a la Prestadora, aparte de lo que se le paga al sustituto por el turno de guardia. La remuneración del sustituto no se escribe acá: el turno de guardia quedó a su nombre, así que se liquida con su propio valor, como la de cualquiera.';
-
-
-
 COMMENT ON COLUMN "public"."turnos_guardia_cobertura"."asistente_titular_id" IS 'A quién le tocaba ese turno de guardia antes de la sustitución. El turno de guardia en sí pasa a nombre de quien lo hace, que es el sustituto; que el titular haya faltado se ve en su ausencia, no acá. Vacío en las coberturas anotadas antes de que existiera esta columna.';
+
 
 
 
@@ -23685,6 +24387,27 @@ CREATE TABLE IF NOT EXISTS "public"."vias_que_alcanza_la_prohibicion" (
 ALTER TABLE "public"."vias_que_alcanza_la_prohibicion" OWNER TO "postgres";
 
 
+
+CREATE TABLE IF NOT EXISTS "public"."viaticos_de_cobertura" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "cobertura_de_ausencia_id" "uuid",
+    "turno_guardia_cobertura_id" "uuid",
+    "motivo" "text" NOT NULL,
+    "importe" numeric(14,2) NOT NULL,
+    "moneda" "public"."moneda_iso" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "viaticos_de_cobertura_de_una_sola_cobertura" CHECK (("num_nonnulls"("cobertura_de_ausencia_id", "turno_guardia_cobertura_id") = 1)),
+    CONSTRAINT "viaticos_de_cobertura_importe_positivo" CHECK (("importe" > (0)::numeric)),
+    CONSTRAINT "viaticos_de_cobertura_motivo_cargado" CHECK (("btrim"("motivo") <> ''::"text"))
+);
+
+ALTER TABLE ONLY "public"."viaticos_de_cobertura" FORCE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."viaticos_de_cobertura" OWNER TO "postgres";
+
+
 CREATE TABLE IF NOT EXISTS "public"."zona_lugares" (
     "zona_id" "uuid" NOT NULL,
     "lugar_id" "uuid" NOT NULL,
@@ -23894,6 +24617,11 @@ ALTER TABLE ONLY "public"."avisos_baja_servicio_con_deuda"
 
 
 
+ALTER TABLE ONLY "public"."avisos_comerciales_procesados"
+    ADD CONSTRAINT "avisos_comerciales_procesados_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."avisos_de_documento_enviados"
     ADD CONSTRAINT "avisos_de_documento_enviados_documento_id_clase_key" UNIQUE ("documento_id", "clase");
 
@@ -23954,6 +24682,16 @@ ALTER TABLE ONLY "public"."catalogo_datos_del_registro"
 
 
 
+ALTER TABLE ONLY "public"."catalogo_de_funciones"
+    ADD CONSTRAINT "catalogo_de_funciones_clave_key" UNIQUE ("clave");
+
+
+
+ALTER TABLE ONLY "public"."catalogo_de_funciones"
+    ADD CONSTRAINT "catalogo_de_funciones_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."catalogo_derechos_de_la_persona"
     ADD CONSTRAINT "catalogo_derechos_de_la_persona_clave_key" UNIQUE ("clave");
 
@@ -23966,6 +24704,11 @@ ALTER TABLE ONLY "public"."catalogo_derechos_de_la_persona"
 
 ALTER TABLE ONLY "public"."catalogo_documentos_de_identidad"
     ADD CONSTRAINT "catalogo_documentos_de_identidad_pkey" PRIMARY KEY ("pais", "clase", "codigo");
+
+
+
+ALTER TABLE ONLY "public"."catalogo_estados_de_postulacion"
+    ADD CONSTRAINT "catalogo_estados_de_postulacion_pkey" PRIMARY KEY ("clave");
 
 
 
@@ -24101,6 +24844,16 @@ ALTER TABLE ONLY "public"."conexiones_con_software_externo"
 
 ALTER TABLE ONLY "public"."conexiones_con_software_externo"
     ADD CONSTRAINT "conexiones_con_software_externo_una_por_clase" UNIQUE ("prestadora_id", "clase");
+
+
+
+ALTER TABLE ONLY "public"."configuracion_ajuste_del_legajo"
+    ADD CONSTRAINT "configuracion_ajuste_del_legajo_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."configuracion_ajuste_del_legajo"
+    ADD CONSTRAINT "configuracion_ajuste_del_legajo_una_por_prestadora" UNIQUE ("prestadora_id");
 
 
 
@@ -24351,6 +25104,16 @@ ALTER TABLE ONLY "public"."conversaciones_intermediacion"
 
 ALTER TABLE ONLY "public"."conversaciones_intermediacion"
     ADD CONSTRAINT "conversaciones_intermediacion_una_por_pareja" UNIQUE ("cliente_id", "asistente_id");
+
+
+
+ALTER TABLE ONLY "public"."conversaciones_leidas"
+    ADD CONSTRAINT "conversaciones_leidas_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."conversaciones_leidas"
+    ADD CONSTRAINT "conversaciones_leidas_una_por_persona" UNIQUE ("prestadora_id", "usuario_id", "canal", "conversacion_id");
 
 
 
@@ -24663,6 +25426,26 @@ ALTER TABLE ONLY "public"."formularios_declarados"
 
 
 
+ALTER TABLE ONLY "public"."frecuencia_pago_asistente"
+    ADD CONSTRAINT "frecuencia_pago_asistente_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."frecuencia_pago_asistente"
+    ADD CONSTRAINT "frecuencia_pago_asistente_una_por_asistente" UNIQUE ("asistente_id");
+
+
+
+ALTER TABLE ONLY "public"."funciones_contratadas"
+    ADD CONSTRAINT "funciones_contratadas_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."funciones_contratadas"
+    ADD CONSTRAINT "funciones_contratadas_una_por_clave" UNIQUE ("prestadora_id", "clave");
+
+
+
 ALTER TABLE ONLY "public"."historia_anterior_del_paciente"
     ADD CONSTRAINT "historia_anterior_del_paciente_pkey" PRIMARY KEY ("id");
 
@@ -24789,7 +25572,7 @@ ALTER TABLE ONLY "public"."liquidaciones_asistente"
 
 
 ALTER TABLE ONLY "public"."liquidaciones_asistente"
-    ADD CONSTRAINT "liquidaciones_asistente_una_por_periodo" UNIQUE ("asistente_id", "periodo_desde");
+    ADD CONSTRAINT "liquidaciones_asistente_una_por_periodo_y_moneda" UNIQUE ("asistente_id", "periodo_desde", "moneda");
 
 
 
@@ -24908,6 +25691,16 @@ ALTER TABLE ONLY "public"."motivos_sustitucion_turno_guardia"
 
 
 
+ALTER TABLE ONLY "public"."motivos_viatico_turno_guardia"
+    ADD CONSTRAINT "motivos_viatico_turno_guardia_id_prestadora_id_key" UNIQUE ("id", "prestadora_id");
+
+
+
+ALTER TABLE ONLY "public"."motivos_viatico_turno_guardia"
+    ADD CONSTRAINT "motivos_viatico_turno_guardia_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."notificaciones_cierre_servicio"
     ADD CONSTRAINT "notificaciones_cierre_servicio_pkey" PRIMARY KEY ("id");
 
@@ -24915,11 +25708,6 @@ ALTER TABLE ONLY "public"."notificaciones_cierre_servicio"
 
 ALTER TABLE ONLY "public"."opciones_de_lista"
     ADD CONSTRAINT "opciones_de_lista_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."opciones_postulacion"
-    ADD CONSTRAINT "opciones_postulacion_pkey" PRIMARY KEY ("id");
 
 
 
@@ -25378,6 +26166,16 @@ ALTER TABLE ONLY "public"."tipos_asistente"
 
 
 
+ALTER TABLE ONLY "public"."tipos_de_cambio_del_resumen_de_pago"
+    ADD CONSTRAINT "tipos_de_cambio_del_resumen_de_pago_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."tipos_de_cambio_del_resumen_de_pago"
+    ADD CONSTRAINT "tipos_de_cambio_del_resumen_de_pago_uno_por_operacion" UNIQUE ("prestadora_id", "asistente_id", "periodo_desde", "moneda_origen", "moneda_destino");
+
+
+
 ALTER TABLE ONLY "public"."tipos_documento_asistente"
     ADD CONSTRAINT "tipos_documento_asistente_id_prestadora_id_key" UNIQUE ("id", "prestadora_id");
 
@@ -25558,6 +26356,11 @@ ALTER TABLE ONLY "public"."vias_que_alcanza_la_prohibicion"
 
 
 
+ALTER TABLE ONLY "public"."viaticos_de_cobertura"
+    ADD CONSTRAINT "viaticos_de_cobertura_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."zona_lugares"
     ADD CONSTRAINT "zona_lugares_pkey" PRIMARY KEY ("zona_id", "lugar_id");
 
@@ -25714,6 +26517,10 @@ CREATE INDEX "avisos_baja_servicio_con_deuda_pendientes" ON "public"."avisos_baj
 
 
 
+CREATE INDEX "avisos_comerciales_procesados_por_prestadora" ON "public"."avisos_comerciales_procesados" USING "btree" ("prestadora_id", "emitido_en" DESC);
+
+
+
 CREATE INDEX "bajas_de_servicio_servicio" ON "public"."bajas_de_servicio" USING "btree" ("servicio_id");
 
 
@@ -25727,6 +26534,10 @@ CREATE INDEX "cambios_de_la_decision_por_decision" ON "public"."cambios_de_la_de
 
 
 CREATE INDEX "cargas_sujetas_a_aprobacion_pendientes_idx" ON "public"."cargas_sujetas_a_aprobacion" USING "btree" ("prestadora_id", "paciente_id") WHERE ("estado" = 'pendiente'::"text");
+
+
+
+CREATE UNIQUE INDEX "catalogo_estados_de_postulacion_un_solo_inicial" ON "public"."catalogo_estados_de_postulacion" USING "btree" ("inicial") WHERE "inicial";
 
 
 
@@ -25831,6 +26642,10 @@ CREATE INDEX "controles_de_ubicacion_con_coordenadas" ON "public"."controles_de_
 
 
 CREATE INDEX "controles_de_ubicacion_por_turno_guardia" ON "public"."controles_de_ubicacion_del_turno_guardia" USING "btree" ("turno_guardia_id", "controlado_at" DESC);
+
+
+
+CREATE INDEX "conversaciones_leidas_de_la_persona" ON "public"."conversaciones_leidas" USING "btree" ("prestadora_id", "usuario_id");
 
 
 
@@ -25991,6 +26806,10 @@ CREATE UNIQUE INDEX "formularios_declarados_clave_del_producto" ON "public"."for
 
 
 CREATE UNIQUE INDEX "formularios_declarados_id_prestadora" ON "public"."formularios_declarados" USING "btree" ("id", "prestadora_id");
+
+
+
+CREATE INDEX "frecuencia_pago_asistente_por_prestadora" ON "public"."frecuencia_pago_asistente" USING "btree" ("prestadora_id");
 
 
 
@@ -26462,14 +27281,6 @@ CREATE INDEX "idx_opciones_de_lista_prestadora_id" ON "public"."opciones_de_list
 
 
 
-CREATE INDEX "idx_opciones_postulacion_activas" ON "public"."opciones_postulacion" USING "btree" ("prestadora_id", "grupo", "orden") WHERE ("activo" = true);
-
-
-
-CREATE UNIQUE INDEX "idx_opciones_postulacion_clave" ON "public"."opciones_postulacion" USING "btree" ("prestadora_id", "grupo", "clave");
-
-
-
 CREATE INDEX "idx_pacientes_obra_social_persona" ON "public"."pacientes" USING "btree" ("obra_social_persona_id");
 
 
@@ -26894,6 +27705,18 @@ CREATE UNIQUE INDEX "motivos_sustitucion_turno_guardia_nombre_unico" ON "public"
 
 
 
+CREATE INDEX "motivos_viatico_turno_guardia_activos" ON "public"."motivos_viatico_turno_guardia" USING "btree" ("prestadora_id", "orden") WHERE "activo";
+
+
+
+CREATE UNIQUE INDEX "motivos_viatico_turno_guardia_clave_unica" ON "public"."motivos_viatico_turno_guardia" USING "btree" ("prestadora_id", "clave") WHERE ("clave" IS NOT NULL);
+
+
+
+CREATE UNIQUE INDEX "motivos_viatico_turno_guardia_nombre_unico" ON "public"."motivos_viatico_turno_guardia" USING "btree" ("prestadora_id", "lower"("nombre")) WHERE ("nombre" IS NOT NULL);
+
+
+
 CREATE INDEX "pacientes_de_incidentes_por_paciente" ON "public"."pacientes_de_incidentes" USING "btree" ("prestadora_id", "paciente_id");
 
 
@@ -27206,6 +28029,18 @@ CREATE INDEX "versiones_registro_clinico_por_registro" ON "public"."versiones_re
 
 
 
+CREATE INDEX "viaticos_de_cobertura_por_cobertura_de_ausencia" ON "public"."viaticos_de_cobertura" USING "btree" ("cobertura_de_ausencia_id") WHERE ("cobertura_de_ausencia_id" IS NOT NULL);
+
+
+
+CREATE INDEX "viaticos_de_cobertura_por_prestadora" ON "public"."viaticos_de_cobertura" USING "btree" ("prestadora_id");
+
+
+
+CREATE INDEX "viaticos_de_cobertura_por_turno_cubierto" ON "public"."viaticos_de_cobertura" USING "btree" ("turno_guardia_cobertura_id") WHERE ("turno_guardia_cobertura_id" IS NOT NULL);
+
+
+
 CREATE OR REPLACE TRIGGER "borrar_la_cuenta_automatica" AFTER DELETE ON "interno"."cuentas_automaticas" FOR EACH ROW EXECUTE FUNCTION "interno"."borrar_la_cuenta_automatica"();
 
 
@@ -27366,6 +28201,10 @@ CREATE OR REPLACE TRIGGER "completar_documento_asistente" BEFORE INSERT OR UPDAT
 
 
 
+CREATE OR REPLACE TRIGGER "completar_moneda_de_la_suplencia" BEFORE INSERT OR UPDATE ON "public"."configuracion_pago_asistentes" FOR EACH ROW EXECUTE FUNCTION "interno"."completar_moneda_de_la_suplencia"();
+
+
+
 CREATE OR REPLACE TRIGGER "condiciones_comerciales_marcan_el_cambio" BEFORE UPDATE ON "public"."condiciones_comerciales_servicio" FOR EACH ROW EXECUTE FUNCTION "interno"."condiciones_comerciales_marcan_el_cambio"();
 
 
@@ -27430,7 +28269,7 @@ CREATE OR REPLACE TRIGGER "el_email_del_legajo_pasa_a_la_cuenta" AFTER UPDATE OF
 
 
 
-CREATE OR REPLACE TRIGGER "el_estado_se_resuelve_no_se_pisa" BEFORE UPDATE ON "public"."postulaciones" FOR EACH ROW WHEN ((("new"."estado")::"text" IS DISTINCT FROM ("old"."estado")::"text")) EXECUTE FUNCTION "interno"."el_estado_se_resuelve_no_se_pisa"();
+CREATE OR REPLACE TRIGGER "el_estado_se_resuelve_no_se_pisa" BEFORE UPDATE ON "public"."postulaciones" FOR EACH ROW WHEN (("new"."estado" IS DISTINCT FROM "old"."estado")) EXECUTE FUNCTION "interno"."el_estado_se_resuelve_no_se_pisa"();
 
 
 
@@ -27643,6 +28482,10 @@ CREATE OR REPLACE TRIGGER "la_persona_no_cambia_de_organizacion" BEFORE UPDATE O
 
 
 CREATE OR REPLACE TRIGGER "la_persona_no_se_borra" BEFORE DELETE ON "public"."personas" FOR EACH ROW EXECUTE FUNCTION "interno"."la_persona_no_se_borra"();
+
+
+
+CREATE OR REPLACE TRIGGER "la_postulacion_es_valida" BEFORE INSERT OR UPDATE OF "documento_tipo", "documento_numero", "documento_pais", "dni", "genero", "especialidades", "zonas", "disponibilidad", "situacion_fiscal", "experiencia_clinica", "honorario_pretendido" ON "public"."postulaciones" FOR EACH ROW EXECUTE FUNCTION "interno"."la_postulacion_es_valida"();
 
 
 
@@ -27938,6 +28781,10 @@ CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDAT
 
 
 
+CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."frecuencia_pago_asistente" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."incidentes_relevo" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
 
 
@@ -27963,10 +28810,6 @@ CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDAT
 
 
 CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."notificaciones_cierre_servicio" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
-
-
-
-CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."opciones_postulacion" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
 
 
 
@@ -28050,6 +28893,10 @@ CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDAT
 
 
 
+CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."tipos_de_cambio_del_resumen_de_pago" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."tipos_documento_asistente" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
 
 
@@ -28078,15 +28925,15 @@ CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDAT
 
 
 
+CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."viaticos_de_cobertura" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."zonas_cobertura" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
 
 
 
 CREATE OR REPLACE TRIGGER "trg_completar_moneda" BEFORE INSERT ON "public"."accesos_intermediacion" FOR EACH ROW EXECUTE FUNCTION "public"."fn_completar_moneda"();
-
-
-
-CREATE OR REPLACE TRIGGER "trg_completar_moneda" BEFORE INSERT ON "public"."coberturas_de_ausencia" FOR EACH ROW EXECUTE FUNCTION "public"."fn_completar_moneda"();
 
 
 
@@ -28142,11 +28989,11 @@ CREATE OR REPLACE TRIGGER "trg_completar_moneda" BEFORE INSERT ON "public"."remu
 
 
 
-CREATE OR REPLACE TRIGGER "trg_completar_moneda" BEFORE INSERT ON "public"."turnos_guardia_cobertura" FOR EACH ROW EXECUTE FUNCTION "public"."fn_completar_moneda"();
-
-
-
 CREATE OR REPLACE TRIGGER "trg_completar_moneda" BEFORE INSERT ON "public"."valores_acordados_del_servicio" FOR EACH ROW EXECUTE FUNCTION "public"."fn_completar_moneda"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_completar_moneda" BEFORE INSERT ON "public"."viaticos_de_cobertura" FOR EACH ROW EXECUTE FUNCTION "public"."fn_completar_moneda"();
 
 
 
@@ -28401,6 +29248,10 @@ CREATE OR REPLACE TRIGGER "validar_motivo_cierres_servicio_paciente" BEFORE INSE
 
 
 CREATE OR REPLACE TRIGGER "validar_motivo_turnos_guardia_cobertura" BEFORE INSERT OR UPDATE ON "public"."turnos_guardia_cobertura" FOR EACH ROW EXECUTE FUNCTION "interno"."exigir_motivo_de_sustitucion_del_catalogo"();
+
+
+
+CREATE OR REPLACE TRIGGER "validar_motivo_viaticos_de_cobertura" BEFORE INSERT OR UPDATE ON "public"."viaticos_de_cobertura" FOR EACH ROW EXECUTE FUNCTION "interno"."exigir_motivo_de_viatico_del_catalogo"();
 
 
 
@@ -28691,6 +29542,11 @@ ALTER TABLE ONLY "public"."asistentes"
 
 
 ALTER TABLE ONLY "public"."asistentes"
+    ADD CONSTRAINT "asistentes_nacionalidad_fkey" FOREIGN KEY ("nacionalidad") REFERENCES "public"."catalogo_paises"("codigo");
+
+
+
+ALTER TABLE ONLY "public"."asistentes"
     ADD CONSTRAINT "asistentes_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id");
 
 
@@ -28857,6 +29713,11 @@ ALTER TABLE ONLY "public"."avisos_baja_servicio_con_deuda"
 
 ALTER TABLE ONLY "public"."avisos_baja_servicio_con_deuda"
     ADD CONSTRAINT "avisos_baja_servicio_con_deuda_servicio_id_fkey" FOREIGN KEY ("servicio_id") REFERENCES "public"."servicios"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."avisos_comerciales_procesados"
+    ADD CONSTRAINT "avisos_comerciales_procesados_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
 
 
 
@@ -29152,6 +30013,11 @@ ALTER TABLE ONLY "public"."conexiones_con_software_externo"
 
 ALTER TABLE ONLY "public"."configuracion_incidentes_turno_guardia_sin_cubrir"
     ADD CONSTRAINT "config_incidentes_turno_guardia_sin_cubrir_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."configuracion_ajuste_del_legajo"
+    ADD CONSTRAINT "configuracion_ajuste_del_legajo_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
 
 
 
@@ -29540,6 +30406,16 @@ COMMENT ON CONSTRAINT "conversaciones_intermediacion_cliente_prestadora_fk" ON "
 
 ALTER TABLE ONLY "public"."conversaciones_intermediacion"
     ADD CONSTRAINT "conversaciones_intermediacion_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id");
+
+
+
+ALTER TABLE ONLY "public"."conversaciones_leidas"
+    ADD CONSTRAINT "conversaciones_leidas_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."conversaciones_leidas"
+    ADD CONSTRAINT "conversaciones_leidas_usuario_id_fkey" FOREIGN KEY ("usuario_id") REFERENCES "public"."usuarios"("id") ON DELETE CASCADE;
 
 
 
@@ -30073,6 +30949,26 @@ ALTER TABLE ONLY "public"."formularios_declarados"
 
 
 
+ALTER TABLE ONLY "public"."frecuencia_pago_asistente"
+    ADD CONSTRAINT "frecuencia_pago_asistente_asistente_id_fkey" FOREIGN KEY ("asistente_id") REFERENCES "public"."asistentes"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."frecuencia_pago_asistente"
+    ADD CONSTRAINT "frecuencia_pago_asistente_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."funciones_contratadas"
+    ADD CONSTRAINT "funciones_contratadas_clave_fkey" FOREIGN KEY ("clave") REFERENCES "public"."catalogo_de_funciones"("clave");
+
+
+
+ALTER TABLE ONLY "public"."funciones_contratadas"
+    ADD CONSTRAINT "funciones_contratadas_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."historia_anterior_del_paciente"
     ADD CONSTRAINT "historia_anterior_del_paciente_lote_de_la_prestadora" FOREIGN KEY ("importacion_id", "prestadora_id") REFERENCES "public"."importaciones_prestadora"("id", "prestadora_id");
 
@@ -30468,6 +31364,11 @@ ALTER TABLE ONLY "public"."motivos_sustitucion_turno_guardia"
 
 
 
+ALTER TABLE ONLY "public"."motivos_viatico_turno_guardia"
+    ADD CONSTRAINT "motivos_viatico_turno_guardia_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."notificaciones_cierre_servicio"
     ADD CONSTRAINT "notificaciones_cierre_servicio_asistente_tenant_fk" FOREIGN KEY ("asistente_id", "prestadora_id") REFERENCES "public"."asistentes"("id", "prestadora_id");
 
@@ -30505,11 +31406,6 @@ ALTER TABLE ONLY "public"."opciones_de_lista"
 
 ALTER TABLE ONLY "public"."opciones_de_lista"
     ADD CONSTRAINT "opciones_de_lista_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
-
-
-
-ALTER TABLE ONLY "public"."opciones_postulacion"
-    ADD CONSTRAINT "opciones_postulacion_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
 
 
 
@@ -30765,6 +31661,21 @@ ALTER TABLE ONLY "public"."plazos_de_ubicacion_avisados"
 
 ALTER TABLE ONLY "public"."postulaciones"
     ADD CONSTRAINT "postulaciones_asistente_id_fkey" FOREIGN KEY ("asistente_id") REFERENCES "public"."asistentes"("id");
+
+
+
+ALTER TABLE ONLY "public"."postulaciones"
+    ADD CONSTRAINT "postulaciones_documento_pais_fkey" FOREIGN KEY ("documento_pais") REFERENCES "public"."catalogo_paises"("codigo");
+
+
+
+ALTER TABLE ONLY "public"."postulaciones"
+    ADD CONSTRAINT "postulaciones_estado_fkey" FOREIGN KEY ("estado") REFERENCES "public"."catalogo_estados_de_postulacion"("clave");
+
+
+
+ALTER TABLE ONLY "public"."postulaciones"
+    ADD CONSTRAINT "postulaciones_nacionalidad_fkey" FOREIGN KEY ("nacionalidad") REFERENCES "public"."catalogo_paises"("codigo");
 
 
 
@@ -31228,6 +32139,21 @@ ALTER TABLE ONLY "public"."tipos_asistente"
 
 
 
+ALTER TABLE ONLY "public"."tipos_de_cambio_del_resumen_de_pago"
+    ADD CONSTRAINT "tipos_de_cambio_del_resumen_de_pago_asistente_id_fkey" FOREIGN KEY ("asistente_id") REFERENCES "public"."asistentes"("id");
+
+
+
+ALTER TABLE ONLY "public"."tipos_de_cambio_del_resumen_de_pago"
+    ADD CONSTRAINT "tipos_de_cambio_del_resumen_de_pago_cargado_por_fkey" FOREIGN KEY ("cargado_por") REFERENCES "public"."usuarios"("id");
+
+
+
+ALTER TABLE ONLY "public"."tipos_de_cambio_del_resumen_de_pago"
+    ADD CONSTRAINT "tipos_de_cambio_del_resumen_de_pago_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."tipos_documento_asistente"
     ADD CONSTRAINT "tipos_documento_asistente_periodo_unidad_fkey" FOREIGN KEY ("periodo_unidad") REFERENCES "public"."catalogo_periodos_cobro"("clave");
 
@@ -31520,6 +32446,21 @@ ALTER TABLE ONLY "public"."vias_que_alcanza_la_prohibicion"
 
 ALTER TABLE ONLY "public"."vias_que_alcanza_la_prohibicion"
     ADD CONSTRAINT "vias_que_alcanza_la_prohibicion_via_administracion_id_fkey" FOREIGN KEY ("via_administracion_id") REFERENCES "public"."vias_administracion"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."viaticos_de_cobertura"
+    ADD CONSTRAINT "viaticos_de_cobertura_cobertura_de_ausencia_id_fkey" FOREIGN KEY ("cobertura_de_ausencia_id") REFERENCES "public"."coberturas_de_ausencia"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."viaticos_de_cobertura"
+    ADD CONSTRAINT "viaticos_de_cobertura_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."viaticos_de_cobertura"
+    ADD CONSTRAINT "viaticos_de_cobertura_turno_guardia_cobertura_id_fkey" FOREIGN KEY ("turno_guardia_cobertura_id") REFERENCES "public"."turnos_guardia_cobertura"("id") ON DELETE CASCADE;
 
 
 
@@ -31854,6 +32795,14 @@ CREATE POLICY "admin_prestadora_gestiona_motivos_resolucion" ON "public"."motivo
 
 
 CREATE POLICY "admin_prestadora_gestiona_motivos_sustitucion" ON "public"."motivos_sustitucion_turno_guardia" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+   FROM "public"."usuarios" "u"
+  WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
+
+
+
+CREATE POLICY "admin_prestadora_gestiona_motivos_viatico" ON "public"."motivos_viatico_turno_guardia" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+   FROM "public"."usuarios" "u"
+  WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text"))))))) WITH CHECK ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
@@ -32364,6 +33313,10 @@ ALTER TABLE "public"."autorizaciones_monitoreo_paciente" ENABLE ROW LEVEL SECURI
 ALTER TABLE "public"."avisos_baja_servicio_con_deuda" ENABLE ROW LEVEL SECURITY;
 
 
+
+ALTER TABLE "public"."avisos_comerciales_procesados" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."avisos_de_documento_enviados" ENABLE ROW LEVEL SECURITY;
 
 
@@ -32389,11 +33342,35 @@ CREATE POLICY "borra_domicilio_solo_la_administracion" ON "public"."domicilio_as
 
 
 
+CREATE POLICY "borra_frecuencia_pago_solo_la_administracion" ON "public"."frecuencia_pago_asistente" FOR DELETE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
+
+
+
 CREATE POLICY "borra_remuneraciones_solo_la_administracion" ON "public"."remuneraciones_asistente" FOR DELETE USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
 
 
 
 CREATE POLICY "cada_persona_anota_lo_que_ella_leyo" ON "public"."consultas_a_hce" FOR INSERT TO "authenticated" WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("usuario_id" = "auth"."uid"())));
+
+
+
+CREATE POLICY "cada_persona_anota_sus_marcas" ON "public"."conversaciones_leidas" FOR INSERT TO "authenticated" WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("usuario_id" = "auth"."uid"()) AND "interno"."es_personal_de_la_prestadora"()));
+
+
+
+CREATE POLICY "cada_persona_corre_sus_marcas" ON "public"."conversaciones_leidas" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("usuario_id" = "auth"."uid"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("usuario_id" = "auth"."uid"())));
+
+
+
+CREATE POLICY "cada_persona_lee_sus_marcas" ON "public"."conversaciones_leidas" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("usuario_id" = "auth"."uid"())));
+
+
+
+CREATE POLICY "cada_prestadora_lee_sus_funciones" ON "public"."funciones_contratadas" FOR SELECT TO "authenticated", "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
+
+CREATE POLICY "cada_prestadora_ve_sus_avisos_comerciales" ON "public"."avisos_comerciales_procesados" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
 
 
 
@@ -32416,6 +33393,10 @@ ALTER TABLE "public"."cambios_de_clave_habilitados" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."cambios_de_la_decision" ENABLE ROW LEVEL SECURITY;
 
 
+
+CREATE POLICY "carga_configuracion_ajuste_solo_la_administracion" ON "public"."configuracion_ajuste_del_legajo" FOR INSERT TO "authenticated" WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
+
+
 CREATE POLICY "carga_configuracion_pago_solo_la_administracion" ON "public"."configuracion_pago_asistentes" FOR INSERT WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
 
 
@@ -32425,6 +33406,10 @@ CREATE POLICY "carga_datos_reservados_solo_la_administracion" ON "public"."datos
 
 
 CREATE POLICY "carga_domicilio_quien_puede" ON "public"."domicilio_asistente" FOR INSERT TO "authenticated" WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"() OR ("interno"."tiene_permiso"('ver_domicilio_asistente'::"text") AND "interno"."tiene_permiso"('gestionar_asistentes'::"text") AND "interno"."coordinador_alcanza_asistente"("asistente_id")))));
+
+
+
+CREATE POLICY "carga_frecuencia_pago_solo_la_administracion" ON "public"."frecuencia_pago_asistente" FOR INSERT TO "authenticated" WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
 
 
 
@@ -32448,6 +33433,10 @@ CREATE POLICY "catalogo_datos_del_registro_lo_lee_el_trabajo" ON "public"."catal
 
 
 
+ALTER TABLE "public"."catalogo_de_funciones" ENABLE ROW LEVEL SECURITY;
+
+
+
 ALTER TABLE "public"."catalogo_derechos_de_la_persona" ENABLE ROW LEVEL SECURITY;
 
 
@@ -32455,6 +33444,18 @@ ALTER TABLE "public"."catalogo_documentos_de_identidad" ENABLE ROW LEVEL SECURIT
 
 
 CREATE POLICY "catalogo_documentos_lo_lee_quien_tiene_sesion" ON "public"."catalogo_documentos_de_identidad" FOR SELECT TO "authenticated" USING (true);
+
+
+
+ALTER TABLE "public"."catalogo_estados_de_postulacion" ENABLE ROW LEVEL SECURITY;
+
+
+
+CREATE POLICY "catalogo_estados_de_postulacion_lo_lee_el_trabajo" ON "public"."catalogo_estados_de_postulacion" FOR SELECT TO "trabajo_sin_persona" USING (true);
+
+
+
+CREATE POLICY "catalogo_estados_de_postulacion_lo_lee_quien_tiene_sesion" ON "public"."catalogo_estados_de_postulacion" FOR SELECT TO "authenticated" USING (true);
 
 
 
@@ -32476,6 +33477,10 @@ CREATE POLICY "catalogo_identificadores_lo_lee_quien_tiene_sesion" ON "public"."
 
 
 ALTER TABLE "public"."catalogo_paises" ENABLE ROW LEVEL SECURITY;
+
+
+
+CREATE POLICY "catalogo_paises_lo_lee_el_trabajo" ON "public"."catalogo_paises" FOR SELECT TO "trabajo_sin_persona" USING (true);
 
 
 ALTER TABLE "public"."catalogo_periodos_cobro" ENABLE ROW LEVEL SECURITY;
@@ -32648,6 +33653,10 @@ CREATE POLICY "config_incidentes_turno_guardia_sin_cubrir_la_escribe_la_admin" O
 
 
 CREATE POLICY "config_incidentes_turno_guardia_sin_cubrir_la_lee_su_prestadora" ON "public"."configuracion_incidentes_turno_guardia_sin_cubrir" FOR SELECT TO "authenticated" USING ("interno"."lee_la_configuracion"("prestadora_id"));
+
+
+
+ALTER TABLE "public"."configuracion_ajuste_del_legajo" ENABLE ROW LEVEL SECURITY;
 
 
 
@@ -32864,6 +33873,10 @@ ALTER TABLE "public"."controles_de_ubicacion_del_turno_guardia" ENABLE ROW LEVEL
 
 
 ALTER TABLE "public"."conversaciones_intermediacion" ENABLE ROW LEVEL SECURITY;
+
+
+
+ALTER TABLE "public"."conversaciones_leidas" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."conversaciones_whatsapp" ENABLE ROW LEVEL SECURITY;
@@ -33177,6 +34190,12 @@ CREATE POLICY "coordinador_lee_motivos_sustitucion" ON "public"."motivos_sustitu
 
 
 
+CREATE POLICY "coordinador_lee_motivos_viatico" ON "public"."motivos_viatico_turno_guardia" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
+   FROM "public"."usuarios" "u"
+  WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
+
+
+
 CREATE POLICY "coordinador_lee_pacientes" ON "public"."pacientes" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."coordinador_ve_al_paciente"("id")));
 
 
@@ -33366,6 +34385,10 @@ ALTER TABLE "public"."domicilio_asistente" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."domicilios_temporales_paciente" ENABLE ROW LEVEL SECURITY;
 
 
+
+CREATE POLICY "edita_configuracion_ajuste_solo_la_administracion" ON "public"."configuracion_ajuste_del_legajo" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
+
+
 CREATE POLICY "edita_configuracion_pago_solo_la_administracion" ON "public"."configuracion_pago_asistentes" FOR UPDATE USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
 
 
@@ -33375,6 +34398,10 @@ CREATE POLICY "edita_datos_reservados_solo_la_administracion" ON "public"."datos
 
 
 CREATE POLICY "edita_domicilio_quien_puede" ON "public"."domicilio_asistente" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"() OR ("interno"."tiene_permiso"('ver_domicilio_asistente'::"text") AND "interno"."tiene_permiso"('gestionar_asistentes'::"text") AND "interno"."coordinador_alcanza_asistente"("asistente_id"))))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"() OR ("interno"."tiene_permiso"('ver_domicilio_asistente'::"text") AND "interno"."tiene_permiso"('gestionar_asistentes'::"text") AND "interno"."coordinador_alcanza_asistente"("asistente_id")))));
+
+
+
+CREATE POLICY "edita_frecuencia_pago_solo_la_administracion" ON "public"."frecuencia_pago_asistente" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
 
 
 
@@ -33513,6 +34540,10 @@ ALTER TABLE "public"."especialidades" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."especialidades_asistente" ENABLE ROW LEVEL SECURITY;
 
 
+
+CREATE POLICY "especialidades_asistente_las_anota_el_trabajo" ON "public"."especialidades_asistente" FOR INSERT TO "trabajo_sin_persona" WITH CHECK (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
 ALTER TABLE "public"."estados_de_cuenta_externos" ENABLE ROW LEVEL SECURITY;
 
 
@@ -33556,6 +34587,14 @@ ALTER TABLE "public"."formulario_secciones" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."formularios_declarados" ENABLE ROW LEVEL SECURITY;
 
 
+
+ALTER TABLE "public"."frecuencia_pago_asistente" ENABLE ROW LEVEL SECURITY;
+
+
+
+ALTER TABLE "public"."funciones_contratadas" ENABLE ROW LEVEL SECURITY;
+
+
 CREATE POLICY "gestiona_conceptos_solo_la_administracion" ON "public"."conceptos_liquidacion" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
 
 
@@ -33580,11 +34619,11 @@ CREATE POLICY "gestiona_liquidaciones_solo_la_administracion" ON "public"."liqui
 
 
 
-CREATE POLICY "gestiona_opciones_postulacion_la_administracion" ON "public"."opciones_postulacion" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
-
-
-
 CREATE POLICY "gestiona_relacion_laboral_solo_la_administracion" ON "public"."relacion_laboral_asistente" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
+
+
+
+CREATE POLICY "gestiona_tipos_de_cambio_solo_la_administracion" ON "public"."tipos_de_cambio_del_resumen_de_pago" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
 
 
 
@@ -33968,6 +35007,12 @@ CREATE POLICY "lee_domicilio_quien_tiene_el_permiso" ON "public"."domicilio_asis
 
 
 
+CREATE POLICY "lee_frecuencia_pago_quien_tiene_el_permiso" ON "public"."frecuencia_pago_asistente" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."tiene_permiso"('ver_pagos_asistente'::"text") AND (EXISTS ( SELECT 1
+   FROM "public"."asistentes" "a"
+  WHERE ("a"."id" = "frecuencia_pago_asistente"."asistente_id")))));
+
+
+
 CREATE POLICY "lee_items_quien_puede_leer_la_liquidacion" ON "public"."liquidaciones_asistente_items" FOR SELECT USING ((EXISTS ( SELECT 1
    FROM "public"."liquidaciones_asistente" "l"
   WHERE (("l"."id" = "liquidaciones_asistente_items"."liquidacion_id") AND ("l"."prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."tiene_permiso"('ver_pagos_asistente'::"text")))));
@@ -33992,10 +35037,6 @@ CREATE POLICY "lee_los_valores_anteriores_quien_tiene_el_permiso" ON "public"."r
 
 
 
-CREATE POLICY "lee_opciones_postulacion_el_panel" ON "public"."opciones_postulacion" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_personal_de_la_prestadora"()));
-
-
-
 CREATE POLICY "lee_relacion_laboral_quien_tiene_el_permiso" ON "public"."relacion_laboral_asistente" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."tiene_permiso"('ver_relacion_laboral_asistente'::"text") AND (EXISTS ( SELECT 1
    FROM "public"."asistentes" "a"
   WHERE ("a"."id" = "relacion_laboral_asistente"."asistente_id")))));
@@ -34009,6 +35050,10 @@ CREATE POLICY "lee_remuneraciones_quien_tiene_el_permiso" ON "public"."remunerac
 
 
 CREATE POLICY "lee_sus_propios_datos_bancarios_el_asistente" ON "public"."datos_bancarios_asistente" FOR SELECT TO "authenticated" USING ("interno"."es_su_propio_legajo_de_asistente"("asistente_id"));
+
+
+
+CREATE POLICY "lee_tipos_de_cambio_quien_tiene_el_permiso" ON "public"."tipos_de_cambio_del_resumen_de_pago" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."tiene_permiso"('ver_pagos_asistente'::"text")));
 
 
 
@@ -34158,6 +35203,10 @@ ALTER TABLE "public"."motivos_resolucion" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."motivos_sustitucion_turno_guardia" ENABLE ROW LEVEL SECURITY;
 
 
+
+ALTER TABLE "public"."motivos_viatico_turno_guardia" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."notificaciones_cierre_servicio" ENABLE ROW LEVEL SECURITY;
 
 
@@ -34198,9 +35247,6 @@ CREATE POLICY "opciones_de_lista_las_escribe_el_personal" ON "public"."opciones_
 
 CREATE POLICY "opciones_de_lista_las_lee_su_prestadora" ON "public"."opciones_de_lista" FOR SELECT TO "authenticated" USING ((("prestadora_id" IS NULL) OR "interno"."lee_la_configuracion"("prestadora_id")));
 
-
-
-ALTER TABLE "public"."opciones_postulacion" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."organismos_otorgantes" ENABLE ROW LEVEL SECURITY;
@@ -34379,6 +35425,10 @@ CREATE POLICY "panel_lee_antecedentes_del_cliente" ON "public"."antecedentes_del
 
 
 CREATE POLICY "panel_lee_antecedentes_del_legajo" ON "public"."antecedentes_del_legajo" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"() OR ("interno"."coordinador_alcanza_asistente"("asistente_id") AND (("clase" <> 'columna_sin_lugar'::"text") OR "interno"."tiene_permiso"('ver_datos_reservados_asistente'::"text"))))));
+
+
+
+CREATE POLICY "panel_lee_configuracion_ajuste_del_legajo" ON "public"."configuracion_ajuste_del_legajo" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_personal_de_la_prestadora"()));
 
 
 
@@ -34776,6 +35826,18 @@ CREATE POLICY "quien_ve_la_ausencia_ve_sus_cambios" ON "public"."ausencias_cambi
 
 
 
+CREATE POLICY "quien_ve_la_cobertura_ve_sus_viaticos" ON "public"."viaticos_de_cobertura" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ((EXISTS ( SELECT 1
+   FROM "public"."coberturas_de_ausencia" "c"
+  WHERE ("c"."id" = "viaticos_de_cobertura"."cobertura_de_ausencia_id"))) OR (EXISTS ( SELECT 1
+   FROM "public"."turnos_guardia_cobertura" "t"
+  WHERE ("t"."id" = "viaticos_de_cobertura"."turno_guardia_cobertura_id")))))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ((EXISTS ( SELECT 1
+   FROM "public"."coberturas_de_ausencia" "c"
+  WHERE ("c"."id" = "viaticos_de_cobertura"."cobertura_de_ausencia_id"))) OR (EXISTS ( SELECT 1
+   FROM "public"."turnos_guardia_cobertura" "t"
+  WHERE ("t"."id" = "viaticos_de_cobertura"."turno_guardia_cobertura_id"))))));
+
+
+
 ALTER TABLE "public"."rangos_referencia_vitales" ENABLE ROW LEVEL SECURITY;
 
 
@@ -35079,6 +36141,10 @@ CREATE POLICY "textos_consentimiento_pagador_los_lee_su_prestadora" ON "public".
 ALTER TABLE "public"."tipos_asistente" ENABLE ROW LEVEL SECURITY;
 
 
+
+ALTER TABLE "public"."tipos_de_cambio_del_resumen_de_pago" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."tipos_documento_asistente" ENABLE ROW LEVEL SECURITY;
 
 
@@ -35105,6 +36171,10 @@ CREATE POLICY "titular_lee_sus_instrucciones_acceso_personas_autorizadas" ON "pu
 
 
 CREATE POLICY "todos_leen_campos_visibles" ON "public"."formulario_campos" FOR SELECT USING ((("prestadora_id" IS NULL) OR ("prestadora_id" = "interno"."prestadora_actual"())));
+
+
+
+CREATE POLICY "todos_leen_el_catalogo_de_funciones" ON "public"."catalogo_de_funciones" FOR SELECT TO "authenticated", "trabajo_sin_persona" USING (true);
 
 
 
@@ -35205,6 +36275,26 @@ CREATE POLICY "trabajo_sin_persona_cuenta_el_correo_sin_prestadora" ON "public".
 
 
 CREATE POLICY "trabajo_sin_persona_da_por_leido" ON "public"."mensajes_intermediacion" FOR UPDATE TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"())) WITH CHECK (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
+
+CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."viaticos_de_cobertura" TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"())) WITH CHECK (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
+
+CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."motivos_viatico_turno_guardia" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
+
+CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."frecuencia_pago_asistente" TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"())) WITH CHECK (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
+
+CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."especialidades" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
+
+CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."configuracion_ajuste_del_legajo" TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"())) WITH CHECK (("prestadora_id" = "interno"."prestadora_actual"()));
 
 
 
@@ -35528,10 +36618,6 @@ CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."motivos_sust
 
 
 
-CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."opciones_postulacion" TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"())) WITH CHECK (("prestadora_id" = "interno"."prestadora_actual"()));
-
-
-
 CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."organismos_por_tipo_documento" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
 
 
@@ -35754,6 +36840,14 @@ CREATE POLICY "trabajo_sin_persona_lee_las_de_esta_prestadora" ON "public"."cone
 
 
 
+CREATE POLICY "trabajo_sin_persona_lee_las_listas" ON "public"."listas_de_opciones" FOR SELECT TO "trabajo_sin_persona" USING ((("prestadora_id" IS NULL) OR ("prestadora_id" = "interno"."prestadora_actual"())));
+
+
+
+CREATE POLICY "trabajo_sin_persona_lee_las_opciones" ON "public"."opciones_de_lista" FOR SELECT TO "trabajo_sin_persona" USING ((("prestadora_id" IS NULL) OR ("prestadora_id" = "interno"."prestadora_actual"())));
+
+
+
 CREATE POLICY "trabajo_sin_persona_lee_las_reglas_de_su_pais" ON "public"."reglas_de_conservacion" FOR SELECT TO "trabajo_sin_persona" USING (("jurisdiccion" = ( SELECT "p"."pais"
    FROM "public"."prestadoras" "p"
   WHERE ("p"."id" = "interno"."prestadora_actual"()))));
@@ -35928,6 +37022,10 @@ CREATE POLICY "vias_administracion_las_lee_quien_tiene_sesion" ON "public"."vias
 
 
 ALTER TABLE "public"."vias_que_alcanza_la_prohibicion" ENABLE ROW LEVEL SECURITY;
+
+
+
+ALTER TABLE "public"."viaticos_de_cobertura" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."zona_lugares" ENABLE ROW LEVEL SECURITY;
@@ -37018,6 +38116,11 @@ GRANT ALL ON FUNCTION "interno"."completar_documento_asistente"() TO "trabajo_si
 
 
 
+REVOKE ALL ON FUNCTION "interno"."completar_moneda_de_la_suplencia"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."completar_moneda_de_la_suplencia"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "interno"."condicion_de_la_fila"("p_tabla" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."condicion_de_la_fila"("p_tabla" "text") TO "service_role";
 
@@ -37532,6 +38635,13 @@ GRANT ALL ON FUNCTION "interno"."es_la_importacion"() TO "trabajo_sin_persona";
 
 
 
+REVOKE ALL ON FUNCTION "interno"."es_opcion_de_lista"("p_prestadora" "uuid", "p_listas" "text"[], "p_clave" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."es_opcion_de_lista"("p_prestadora" "uuid", "p_listas" "text"[], "p_clave" "text") TO "service_role";
+GRANT ALL ON FUNCTION "interno"."es_opcion_de_lista"("p_prestadora" "uuid", "p_listas" "text"[], "p_clave" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."es_opcion_de_lista"("p_prestadora" "uuid", "p_listas" "text"[], "p_clave" "text") TO "trabajo_sin_persona";
+
+
+
 REVOKE ALL ON FUNCTION "interno"."es_personal_de_la_prestadora"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."es_personal_de_la_prestadora"() TO "authenticated";
 GRANT ALL ON FUNCTION "interno"."es_personal_de_la_prestadora"() TO "service_role";
@@ -37642,6 +38752,13 @@ GRANT ALL ON FUNCTION "interno"."exigir_motivo_de_sustitucion_del_catalogo"() TO
 
 
 
+REVOKE ALL ON FUNCTION "interno"."exigir_motivo_de_viatico_del_catalogo"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."exigir_motivo_de_viatico_del_catalogo"() TO "service_role";
+GRANT ALL ON FUNCTION "interno"."exigir_motivo_de_viatico_del_catalogo"() TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."exigir_motivo_de_viatico_del_catalogo"() TO "trabajo_sin_persona";
+
+
+
 REVOKE ALL ON FUNCTION "interno"."exigir_paciente_y_servicio_del_mismo_contratante"("p_paciente_id" "uuid", "p_servicio_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."exigir_paciente_y_servicio_del_mismo_contratante"("p_paciente_id" "uuid", "p_servicio_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "interno"."exigir_paciente_y_servicio_del_mismo_contratante"("p_paciente_id" "uuid", "p_servicio_id" "uuid") TO "service_role";
@@ -37684,6 +38801,13 @@ GRANT ALL ON FUNCTION "interno"."fn_modalidad_en_asignacion"() TO "trabajo_sin_p
 
 
 
+REVOKE ALL ON FUNCTION "interno"."funcion_habilitada"("p_clave" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."funcion_habilitada"("p_clave" "text") TO "service_role";
+GRANT ALL ON FUNCTION "interno"."funcion_habilitada"("p_clave" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."funcion_habilitada"("p_clave" "text") TO "trabajo_sin_persona";
+
+
+
 REVOKE ALL ON FUNCTION "interno"."gestiona_la_facturacion"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."gestiona_la_facturacion"() TO "authenticated";
 GRANT ALL ON FUNCTION "interno"."gestiona_la_facturacion"() TO "service_role";
@@ -37707,6 +38831,11 @@ GRANT ALL ON FUNCTION "interno"."gracia_hasta"("p_asistente_id" "uuid", "p_tipo_
 
 REVOKE ALL ON FUNCTION "interno"."guardar_el_valor_anterior_del_legajo"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."guardar_el_valor_anterior_del_legajo"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "interno"."guardar_funciones_contratadas"("p_prestadora" "uuid", "p_funciones" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."guardar_funciones_contratadas"("p_prestadora" "uuid", "p_funciones" "jsonb") TO "service_role";
 
 
 
@@ -37951,6 +39080,13 @@ GRANT ALL ON FUNCTION "interno"."la_persona_no_se_borra"() TO "trabajo_sin_perso
 REVOKE ALL ON FUNCTION "interno"."la_persona_tiene_un_rol_que_el_coordinador_ve"("p_persona" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."la_persona_tiene_un_rol_que_el_coordinador_ve"("p_persona" "uuid") TO "service_role";
 GRANT ALL ON FUNCTION "interno"."la_persona_tiene_un_rol_que_el_coordinador_ve"("p_persona" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "interno"."la_postulacion_es_valida"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."la_postulacion_es_valida"() TO "service_role";
+GRANT ALL ON FUNCTION "interno"."la_postulacion_es_valida"() TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."la_postulacion_es_valida"() TO "trabajo_sin_persona";
 
 
 
@@ -38341,9 +39477,9 @@ GRANT ALL ON FUNCTION "interno"."rango_de_la_clase"("p_clase" "text") TO "servic
 
 
 
-REVOKE ALL ON FUNCTION "interno"."reasignar_turno_guardia_sin_llegada"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_estados" "text"[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION "interno"."reasignar_turno_guardia_sin_llegada"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_estados" "text"[]) TO "service_role";
-GRANT ALL ON FUNCTION "interno"."reasignar_turno_guardia_sin_llegada"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_estados" "text"[]) TO "authenticated";
+REVOKE ALL ON FUNCTION "interno"."reasignar_turno_guardia_sin_llegada"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_estados" "text"[], "p_fuera_de_la_sugerencia" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."reasignar_turno_guardia_sin_llegada"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_estados" "text"[], "p_fuera_de_la_sugerencia" boolean) TO "service_role";
+GRANT ALL ON FUNCTION "interno"."reasignar_turno_guardia_sin_llegada"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_estados" "text"[], "p_fuera_de_la_sugerencia" boolean) TO "authenticated";
 
 
 
@@ -38778,6 +39914,12 @@ GRANT ALL ON FUNCTION "public"."anotar_valor_de_indice_publico"("p_indice" "text
 
 
 
+REVOKE ALL ON FUNCTION "public"."aplicar_aviso_comercial"("p_aviso" "uuid", "p_tipo" "text", "p_emitido_en" timestamp with time zone, "p_suscripcion" "text", "p_funciones" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."aplicar_aviso_comercial"("p_aviso" "uuid", "p_tipo" "text", "p_emitido_en" timestamp with time zone, "p_suscripcion" "text", "p_funciones" "jsonb") TO "service_role";
+GRANT ALL ON FUNCTION "public"."aplicar_aviso_comercial"("p_aviso" "uuid", "p_tipo" "text", "p_emitido_en" timestamp with time zone, "p_suscripcion" "text", "p_funciones" "jsonb") TO "trabajo_sin_persona";
+
+
+
 REVOKE ALL ON FUNCTION "public"."asignar_serie"("p_serie_id" "uuid", "p_asistente_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."asignar_serie"("p_serie_id" "uuid", "p_asistente_id" "uuid") TO "service_role";
 GRANT ALL ON FUNCTION "public"."asignar_serie"("p_serie_id" "uuid", "p_asistente_id" "uuid") TO "authenticated";
@@ -38790,9 +39932,9 @@ GRANT ALL ON FUNCTION "public"."asignar_serie_en_curso"("p_serie_id" "uuid", "p_
 
 
 
-REVOKE ALL ON FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text") TO "service_role";
-GRANT ALL ON FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text") TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) TO "service_role";
+GRANT ALL ON FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) TO "authenticated";
 
 
 
@@ -38942,10 +40084,10 @@ GRANT ALL ON FUNCTION "public"."criterios_de_candidatas"("p_servicio" "uuid", "p
 
 
 
-REVOKE ALL ON FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid", "p_cobertura_de_ausencia" "uuid", "p_motivo" "text", "p_motivo_detalle" "text", "p_costo_adicional" numeric) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid", "p_cobertura_de_ausencia" "uuid", "p_motivo" "text", "p_motivo_detalle" "text", "p_costo_adicional" numeric) TO "service_role";
-GRANT ALL ON FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid", "p_cobertura_de_ausencia" "uuid", "p_motivo" "text", "p_motivo_detalle" "text", "p_costo_adicional" numeric) TO "authenticated";
-GRANT ALL ON FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid", "p_cobertura_de_ausencia" "uuid", "p_motivo" "text", "p_motivo_detalle" "text", "p_costo_adicional" numeric) TO "trabajo_sin_persona";
+REVOKE ALL ON FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid", "p_cobertura_de_ausencia" "uuid", "p_motivo" "text", "p_motivo_detalle" "text", "p_viaticos" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid", "p_cobertura_de_ausencia" "uuid", "p_motivo" "text", "p_motivo_detalle" "text", "p_viaticos" "jsonb") TO "service_role";
+GRANT ALL ON FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid", "p_cobertura_de_ausencia" "uuid", "p_motivo" "text", "p_motivo_detalle" "text", "p_viaticos" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid", "p_cobertura_de_ausencia" "uuid", "p_motivo" "text", "p_motivo_detalle" "text", "p_viaticos" "jsonb") TO "trabajo_sin_persona";
 
 
 
@@ -38970,6 +40112,10 @@ GRANT INSERT("telefono") ON TABLE "public"."asistentes" TO "trabajo_sin_persona"
 
 
 GRANT INSERT("email") ON TABLE "public"."asistentes" TO "trabajo_sin_persona";
+
+
+
+GRANT UPDATE("foto_url") ON TABLE "public"."asistentes" TO "trabajo_sin_persona";
 
 
 
@@ -39037,6 +40183,50 @@ GRANT INSERT("genero") ON TABLE "public"."asistentes" TO "trabajo_sin_persona";
 
 
 
+GRANT INSERT("fecha_nacimiento") ON TABLE "public"."asistentes" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("nacionalidad") ON TABLE "public"."asistentes" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("obra_social") ON TABLE "public"."asistentes" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("situacion_fiscal") ON TABLE "public"."asistentes" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("experiencia_clinica") ON TABLE "public"."asistentes" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("estudios") ON TABLE "public"."asistentes" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("experiencia_laboral") ON TABLE "public"."asistentes" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("distancia_maxima_km") ON TABLE "public"."asistentes" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("disponible_urgencias") ON TABLE "public"."asistentes" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("disponible_con_retiro") ON TABLE "public"."asistentes" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("disponible_sin_retiro") ON TABLE "public"."asistentes" TO "trabajo_sin_persona";
+
+
+
 REVOKE ALL ON FUNCTION "public"."cuenta_desactivada"("a" "public"."asistentes") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."cuenta_desactivada"("a" "public"."asistentes") TO "service_role";
 GRANT ALL ON FUNCTION "public"."cuenta_desactivada"("a" "public"."asistentes") TO "authenticated";
@@ -39062,9 +40252,9 @@ GRANT ALL ON FUNCTION "public"."dar_de_alta_la_cuenta"("p_email" "text", "p_clav
 
 
 
-REVOKE ALL ON FUNCTION "public"."dar_de_alta_la_prestadora"("p_referencia" "text", "p_razon_social" "text", "p_identificacion_fiscal" "text", "p_pais" "text", "p_nombre_fantasia" "text", "p_codigo" "text", "p_casilla_envio" "text", "p_email_respuestas" "text", "p_regla_reenvio" "text", "p_admin_nombre" "text", "p_admin_email" "text", "p_admin_telefono" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."dar_de_alta_la_prestadora"("p_referencia" "text", "p_razon_social" "text", "p_identificacion_fiscal" "text", "p_pais" "text", "p_nombre_fantasia" "text", "p_codigo" "text", "p_casilla_envio" "text", "p_email_respuestas" "text", "p_regla_reenvio" "text", "p_admin_nombre" "text", "p_admin_email" "text", "p_admin_telefono" "text") TO "service_role";
-GRANT ALL ON FUNCTION "public"."dar_de_alta_la_prestadora"("p_referencia" "text", "p_razon_social" "text", "p_identificacion_fiscal" "text", "p_pais" "text", "p_nombre_fantasia" "text", "p_codigo" "text", "p_casilla_envio" "text", "p_email_respuestas" "text", "p_regla_reenvio" "text", "p_admin_nombre" "text", "p_admin_email" "text", "p_admin_telefono" "text") TO "trabajo_sin_persona";
+REVOKE ALL ON FUNCTION "public"."dar_de_alta_la_prestadora"("p_referencia" "text", "p_razon_social" "text", "p_identificacion_fiscal" "text", "p_pais" "text", "p_nombre_fantasia" "text", "p_codigo" "text", "p_casilla_envio" "text", "p_email_respuestas" "text", "p_regla_reenvio" "text", "p_admin_nombre" "text", "p_admin_email" "text", "p_admin_telefono" "text", "p_funciones" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."dar_de_alta_la_prestadora"("p_referencia" "text", "p_razon_social" "text", "p_identificacion_fiscal" "text", "p_pais" "text", "p_nombre_fantasia" "text", "p_codigo" "text", "p_casilla_envio" "text", "p_email_respuestas" "text", "p_regla_reenvio" "text", "p_admin_nombre" "text", "p_admin_email" "text", "p_admin_telefono" "text", "p_funciones" "jsonb") TO "service_role";
+GRANT ALL ON FUNCTION "public"."dar_de_alta_la_prestadora"("p_referencia" "text", "p_razon_social" "text", "p_identificacion_fiscal" "text", "p_pais" "text", "p_nombre_fantasia" "text", "p_codigo" "text", "p_casilla_envio" "text", "p_email_respuestas" "text", "p_regla_reenvio" "text", "p_admin_nombre" "text", "p_admin_email" "text", "p_admin_telefono" "text", "p_funciones" "jsonb") TO "trabajo_sin_persona";
 
 
 
@@ -39251,6 +40441,13 @@ GRANT ALL ON FUNCTION "public"."fn_servicio_de_la_serie"() TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."funciones_habilitadas"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."funciones_habilitadas"() TO "service_role";
+GRANT ALL ON FUNCTION "public"."funciones_habilitadas"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."funciones_habilitadas"() TO "trabajo_sin_persona";
+
+
+
 REVOKE ALL ON FUNCTION "public"."guardar_conexion_con_software_externo"("p_prestadora_id" "uuid", "p_clase" "text", "p_software" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."guardar_conexion_con_software_externo"("p_prestadora_id" "uuid", "p_clase" "text", "p_software" "text") TO "trabajo_sin_persona";
 
@@ -39303,6 +40500,12 @@ GRANT ALL ON FUNCTION "public"."leer_informacion_de_salud"("p_tabla" "text", "p_
 
 
 
+REVOKE ALL ON FUNCTION "public"."marcar_conversacion_leida"("p_canal" "text", "p_conversacion_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."marcar_conversacion_leida"("p_canal" "text", "p_conversacion_id" "uuid") TO "service_role";
+GRANT ALL ON FUNCTION "public"."marcar_conversacion_leida"("p_canal" "text", "p_conversacion_id" "uuid") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."marcar_factura_al_responsable"("p_responsable" "uuid", "p_encendida" boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."marcar_factura_al_responsable"("p_responsable" "uuid", "p_encendida" boolean) TO "service_role";
 GRANT ALL ON FUNCTION "public"."marcar_factura_al_responsable"("p_responsable" "uuid", "p_encendida" boolean) TO "authenticated";
@@ -39317,6 +40520,12 @@ GRANT ALL ON FUNCTION "public"."marcar_prestaciones_a_revisar"() TO "service_rol
 REVOKE ALL ON FUNCTION "public"."marcar_veto_visto"("p_decision" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."marcar_veto_visto"("p_decision" "uuid") TO "service_role";
 GRANT ALL ON FUNCTION "public"."marcar_veto_visto"("p_decision" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."mensajes_sin_leer"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."mensajes_sin_leer"() TO "service_role";
+GRANT ALL ON FUNCTION "public"."mensajes_sin_leer"() TO "authenticated";
 
 
 
@@ -39467,9 +40676,15 @@ GRANT ALL ON FUNCTION "public"."reanudar_cobertura"("p_interrupcion" "uuid", "p_
 
 
 
-REVOKE ALL ON FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text") TO "service_role";
-GRANT ALL ON FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text") TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."reaplicar_borrados_de_historia_clinica"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."reaplicar_borrados_de_historia_clinica"() TO "service_role";
+GRANT ALL ON FUNCTION "public"."reaplicar_borrados_de_historia_clinica"() TO "trabajo_sin_persona";
+
+
+
+REVOKE ALL ON FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) TO "service_role";
+GRANT ALL ON FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) TO "authenticated";
 
 
 
@@ -39673,6 +40888,12 @@ REVOKE ALL ON FUNCTION "public"."turnos_sin_cubrir"("p_servicio" "uuid", "p_desd
 GRANT ALL ON FUNCTION "public"."turnos_sin_cubrir"("p_servicio" "uuid", "p_desde" "date", "p_hasta" "date") TO "service_role";
 GRANT ALL ON FUNCTION "public"."turnos_sin_cubrir"("p_servicio" "uuid", "p_desde" "date", "p_hasta" "date") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."turnos_sin_cubrir"("p_servicio" "uuid", "p_desde" "date", "p_hasta" "date") TO "trabajo_sin_persona";
+
+
+
+REVOKE ALL ON FUNCTION "public"."turnos_sin_cubrir_del_periodo"("p_desde" "date", "p_hasta" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."turnos_sin_cubrir_del_periodo"("p_desde" "date", "p_hasta" "date") TO "service_role";
+GRANT ALL ON FUNCTION "public"."turnos_sin_cubrir_del_periodo"("p_desde" "date", "p_hasta" "date") TO "authenticated";
 
 
 
@@ -40221,6 +41442,10 @@ GRANT UPDATE("visto_por") ON TABLE "public"."avisos_baja_servicio_con_deuda" TO 
 
 
 
+GRANT ALL ON TABLE "public"."avisos_comerciales_procesados" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."avisos_de_documento_enviados" TO "service_role";
 GRANT SELECT,INSERT,DELETE ON TABLE "public"."avisos_de_documento_enviados" TO "trabajo_sin_persona";
 
@@ -40353,6 +41578,12 @@ GRANT SELECT ON TABLE "public"."catalogo_datos_del_registro" TO "trabajo_sin_per
 
 
 
+GRANT ALL ON TABLE "public"."catalogo_de_funciones" TO "service_role";
+GRANT SELECT ON TABLE "public"."catalogo_de_funciones" TO "authenticated";
+GRANT SELECT ON TABLE "public"."catalogo_de_funciones" TO "trabajo_sin_persona";
+
+
+
 GRANT ALL ON TABLE "public"."catalogo_derechos_de_la_persona" TO "service_role";
 GRANT SELECT ON TABLE "public"."catalogo_derechos_de_la_persona" TO "authenticated";
 GRANT SELECT ON TABLE "public"."catalogo_derechos_de_la_persona" TO "trabajo_sin_persona";
@@ -40396,6 +41627,12 @@ GRANT SELECT("contiene_dni") ON TABLE "public"."catalogo_documentos_de_identidad
 
 
 
+GRANT ALL ON TABLE "public"."catalogo_estados_de_postulacion" TO "service_role";
+GRANT SELECT ON TABLE "public"."catalogo_estados_de_postulacion" TO "authenticated";
+GRANT SELECT ON TABLE "public"."catalogo_estados_de_postulacion" TO "trabajo_sin_persona";
+
+
+
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."catalogo_funciones_intermediacion" TO "authenticated";
 GRANT ALL ON TABLE "public"."catalogo_funciones_intermediacion" TO "service_role";
 
@@ -40403,6 +41640,7 @@ GRANT ALL ON TABLE "public"."catalogo_funciones_intermediacion" TO "service_role
 
 GRANT SELECT,MAINTAIN ON TABLE "public"."catalogo_generos" TO "authenticated";
 GRANT ALL ON TABLE "public"."catalogo_generos" TO "service_role";
+GRANT SELECT ON TABLE "public"."catalogo_generos" TO "trabajo_sin_persona";
 
 
 
@@ -40433,6 +41671,7 @@ GRANT SELECT ON TABLE "public"."catalogo_identificadores_de_cuenta" TO "authenti
 
 GRANT SELECT,MAINTAIN ON TABLE "public"."catalogo_paises" TO "authenticated";
 GRANT ALL ON TABLE "public"."catalogo_paises" TO "service_role";
+GRANT SELECT ON TABLE "public"."catalogo_paises" TO "trabajo_sin_persona";
 
 
 
@@ -40634,6 +41873,12 @@ GRANT SELECT("updated_at") ON TABLE "public"."conexiones_con_software_externo" T
 
 
 
+GRANT ALL ON TABLE "public"."configuracion_ajuste_del_legajo" TO "service_role";
+GRANT SELECT,INSERT,UPDATE ON TABLE "public"."configuracion_ajuste_del_legajo" TO "authenticated";
+GRANT SELECT,INSERT,UPDATE ON TABLE "public"."configuracion_ajuste_del_legajo" TO "trabajo_sin_persona";
+
+
+
 GRANT ALL ON TABLE "public"."configuracion_alarmas_tomadas" TO "service_role";
 GRANT SELECT,INSERT,UPDATE ON TABLE "public"."configuracion_alarmas_tomadas" TO "authenticated";
 GRANT SELECT ON TABLE "public"."configuracion_alarmas_tomadas" TO "trabajo_sin_persona";
@@ -40791,6 +42036,7 @@ GRANT SELECT ON TABLE "public"."configuracion_notificaciones" TO "trabajo_sin_pe
 
 GRANT ALL ON TABLE "public"."configuracion_pago_asistentes" TO "service_role";
 GRANT SELECT,INSERT,UPDATE ON TABLE "public"."configuracion_pago_asistentes" TO "authenticated";
+GRANT SELECT,INSERT,UPDATE ON TABLE "public"."configuracion_pago_asistentes" TO "trabajo_sin_persona";
 
 
 
@@ -41094,6 +42340,11 @@ GRANT SELECT("sala_videollamada"),UPDATE("sala_videollamada") ON TABLE "public".
 
 
 GRANT SELECT("sala_abierta_at"),UPDATE("sala_abierta_at") ON TABLE "public"."conversaciones_intermediacion" TO "trabajo_sin_persona";
+
+
+
+GRANT ALL ON TABLE "public"."conversaciones_leidas" TO "service_role";
+GRANT SELECT,INSERT,UPDATE ON TABLE "public"."conversaciones_leidas" TO "authenticated";
 
 
 
@@ -41455,7 +42706,7 @@ GRANT SELECT("marca_verificador"),INSERT("marca_verificador"),UPDATE("marca_veri
 
 
 
-GRANT INSERT("ultima_entrada_en"),UPDATE("ultima_entrada_en") ON TABLE "public"."equipos_conocidos" TO "trabajo_sin_persona";
+GRANT SELECT("ultima_entrada_en"),INSERT("ultima_entrada_en"),UPDATE("ultima_entrada_en") ON TABLE "public"."equipos_conocidos" TO "trabajo_sin_persona";
 
 
 
@@ -41482,11 +42733,24 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."especialidad_que_pide_la_ta
 
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."especialidades" TO "authenticated";
 GRANT ALL ON TABLE "public"."especialidades" TO "service_role";
+GRANT SELECT ON TABLE "public"."especialidades" TO "trabajo_sin_persona";
 
 
 
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."especialidades_asistente" TO "authenticated";
 GRANT ALL ON TABLE "public"."especialidades_asistente" TO "service_role";
+
+
+
+GRANT INSERT("prestadora_id") ON TABLE "public"."especialidades_asistente" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("asistente_id") ON TABLE "public"."especialidades_asistente" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("especialidad_id") ON TABLE "public"."especialidades_asistente" TO "trabajo_sin_persona";
 
 
 
@@ -41575,16 +42839,31 @@ GRANT SELECT ON TABLE "public"."formas_de_cobro_intermediacion" TO "trabajo_sin_
 
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."formulario_campos" TO "authenticated";
 GRANT ALL ON TABLE "public"."formulario_campos" TO "service_role";
+GRANT SELECT ON TABLE "public"."formulario_campos" TO "trabajo_sin_persona";
 
 
 
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."formulario_secciones" TO "authenticated";
 GRANT ALL ON TABLE "public"."formulario_secciones" TO "service_role";
+GRANT SELECT ON TABLE "public"."formulario_secciones" TO "trabajo_sin_persona";
 
 
 
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."formularios_declarados" TO "authenticated";
 GRANT ALL ON TABLE "public"."formularios_declarados" TO "service_role";
+GRANT SELECT ON TABLE "public"."formularios_declarados" TO "trabajo_sin_persona";
+
+
+
+GRANT ALL ON TABLE "public"."frecuencia_pago_asistente" TO "service_role";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."frecuencia_pago_asistente" TO "authenticated";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."frecuencia_pago_asistente" TO "trabajo_sin_persona";
+
+
+
+GRANT ALL ON TABLE "public"."funciones_contratadas" TO "service_role";
+GRANT SELECT ON TABLE "public"."funciones_contratadas" TO "authenticated";
+GRANT SELECT ON TABLE "public"."funciones_contratadas" TO "trabajo_sin_persona";
 
 
 
@@ -41968,6 +43247,7 @@ GRANT ALL ON SEQUENCE "public"."lista_precios_id_seq" TO "service_role";
 
 GRANT ALL ON TABLE "public"."listas_de_opciones" TO "service_role";
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."listas_de_opciones" TO "authenticated";
+GRANT SELECT ON TABLE "public"."listas_de_opciones" TO "trabajo_sin_persona";
 
 
 
@@ -42139,6 +43419,12 @@ GRANT SELECT ON TABLE "public"."motivos_sustitucion_turno_guardia" TO "trabajo_s
 
 
 
+GRANT ALL ON TABLE "public"."motivos_viatico_turno_guardia" TO "service_role";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."motivos_viatico_turno_guardia" TO "authenticated";
+GRANT SELECT ON TABLE "public"."motivos_viatico_turno_guardia" TO "trabajo_sin_persona";
+
+
+
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."notificaciones_cierre_servicio" TO "authenticated";
 GRANT ALL ON TABLE "public"."notificaciones_cierre_servicio" TO "service_role";
 
@@ -42151,12 +43437,7 @@ GRANT SELECT ON TABLE "public"."notificaciones_cierre_servicio_quien_cerro" TO "
 
 GRANT ALL ON TABLE "public"."opciones_de_lista" TO "service_role";
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."opciones_de_lista" TO "authenticated";
-
-
-
-GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."opciones_postulacion" TO "authenticated";
-GRANT ALL ON TABLE "public"."opciones_postulacion" TO "service_role";
-GRANT SELECT ON TABLE "public"."opciones_postulacion" TO "trabajo_sin_persona";
+GRANT SELECT ON TABLE "public"."opciones_de_lista" TO "trabajo_sin_persona";
 
 
 
@@ -42520,16 +43801,15 @@ GRANT SELECT("email") ON TABLE "public"."postulaciones" TO "trabajo_sin_persona"
 
 
 
+GRANT UPDATE("asistente_id") ON TABLE "public"."postulaciones" TO "trabajo_sin_persona";
+
+
+
 GRANT SELECT("idioma") ON TABLE "public"."postulaciones" TO "trabajo_sin_persona";
 
 
 
 GRANT SELECT("prestadora_id") ON TABLE "public"."postulaciones" TO "trabajo_sin_persona";
-
-
-
-GRANT ALL ON SEQUENCE "public"."postulaciones_id_seq" TO "authenticated";
-GRANT ALL ON SEQUENCE "public"."postulaciones_id_seq" TO "service_role";
 
 
 
@@ -42841,11 +44121,27 @@ GRANT DELETE ON TABLE "public"."referencias_laborales_asistente" TO "trabajo_sin
 
 
 
-GRANT SELECT("prestadora_id") ON TABLE "public"."referencias_laborales_asistente" TO "trabajo_sin_persona";
+GRANT SELECT("prestadora_id"),INSERT("prestadora_id") ON TABLE "public"."referencias_laborales_asistente" TO "trabajo_sin_persona";
 
 
 
-GRANT SELECT("asistente_id") ON TABLE "public"."referencias_laborales_asistente" TO "trabajo_sin_persona";
+GRANT SELECT("asistente_id"),INSERT("asistente_id") ON TABLE "public"."referencias_laborales_asistente" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("nombre") ON TABLE "public"."referencias_laborales_asistente" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("telefono") ON TABLE "public"."referencias_laborales_asistente" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("vinculo") ON TABLE "public"."referencias_laborales_asistente" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("resultado") ON TABLE "public"."referencias_laborales_asistente" TO "trabajo_sin_persona";
 
 
 
@@ -42889,6 +44185,10 @@ GRANT SELECT("prestadora_id"),INSERT("prestadora_id") ON TABLE "public"."remuner
 
 
 GRANT INSERT("valor_hora") ON TABLE "public"."remuneraciones_asistente" TO "trabajo_sin_persona";
+
+
+
+GRANT INSERT("moneda") ON TABLE "public"."remuneraciones_asistente" TO "trabajo_sin_persona";
 
 
 
@@ -43250,6 +44550,11 @@ GRANT SELECT("activo") ON TABLE "public"."tipos_asistente" TO "trabajo_sin_perso
 
 
 
+GRANT ALL ON TABLE "public"."tipos_de_cambio_del_resumen_de_pago" TO "service_role";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."tipos_de_cambio_del_resumen_de_pago" TO "authenticated";
+
+
+
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."tipos_documento_pagador" TO "authenticated";
 GRANT ALL ON TABLE "public"."tipos_documento_pagador" TO "service_role";
 
@@ -43506,6 +44811,12 @@ GRANT SELECT ON TABLE "public"."vias_administracion" TO "trabajo_sin_persona";
 
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."vias_que_alcanza_la_prohibicion" TO "authenticated";
 GRANT ALL ON TABLE "public"."vias_que_alcanza_la_prohibicion" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."viaticos_de_cobertura" TO "service_role";
+GRANT SELECT,INSERT,DELETE ON TABLE "public"."viaticos_de_cobertura" TO "authenticated";
+GRANT SELECT,INSERT,DELETE ON TABLE "public"."viaticos_de_cobertura" TO "trabajo_sin_persona";
 
 
 
@@ -44217,7 +45528,9 @@ BEGIN
       FROM interno.borrados_de_historia_clinica d
      WHERE d.prestadora_id = p_prestadora
      GROUP BY d.paciente_id
+     ORDER BY d.paciente_id
   LOOP
+    PERFORM pg_advisory_xact_lock(hashtextextended('historia_clinica:' || b.paciente_id::text, 0));
     v_cuantos := v_cuantos + interno.vaciar_historia_clinica(p_prestadora, b.paciente_id, b.hasta);
   END LOOP;
   RETURN v_cuantos;

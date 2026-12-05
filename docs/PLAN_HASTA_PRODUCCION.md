@@ -147,12 +147,9 @@ comprobante y faltan datos de la corrección.
 **111.** **Lo que CeltaTech le habilita a cada Prestadora ya llega, se obedece y se esconde en
 el Panel lo que no compró.** Lo que falta:
 
-- **El apagado de la Prestadora.** Las modalidades las sigue viendo sin poder encenderlas ni
-  apagarlas. No tiene que poder apagar una si quedan Asistentes trabajando o Clientes con acceso
-  abierto; la orden que llega de CeltaTech, en cambio, no se bloquea nunca.
-- **Qué pasa con lo que queda en curso cuando llega la orden de apagar una modalidad**: las
-  guardias ya programadas, los accesos de Match abiertos y las indicaciones de medicación
-  pendientes. Pregunta para usted.
+- **Qué pasa con la prestación directa en curso cuando CeltaTech la apaga**: las guardias ya
+  programadas y las indicaciones de medicación pendientes. Pregunta para usted. En Match no hay
+  nada en curso que sea de la Prestadora: lo que pactan el Cliente y el Asistente es entre ellos.
 - **Rutas del backend sin candado de función**: el cálculo de candidatos, la escalada del relevo y
   los motivos de viático. En el Panel ya no se ven sin la función comprada, pero el backend todavía
   las atiende.

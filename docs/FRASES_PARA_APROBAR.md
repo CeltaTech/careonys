@@ -2026,7 +2026,7 @@ Las tres frases de la aplicación del Cliente sobre los datos de contacto de un 
 
 ## Acceso suspendido (3)
 
-### 182. Panel: la Prestadora está suspendida
+### 202. Panel: la Prestadora está suspendida
 
 | | |
 |---|---|
@@ -2042,7 +2042,7 @@ Las tres frases de la aplicación del Cliente sobre los datos de contacto de un 
 | **Cómo se muestra** | franja. |
 | **Decisión** | |
 
-### 183. Aplicación de Asistentes: el acceso está suspendido
+### 203. Aplicación de Asistentes: el acceso está suspendido
 
 | | |
 |---|---|
@@ -2058,7 +2058,7 @@ Las tres frases de la aplicación del Cliente sobre los datos de contacto de un 
 | **Cómo se muestra** | franja. |
 | **Decisión** | |
 
-### 184. Aplicación de Clientes: el acceso está suspendido
+### 204. Aplicación de Clientes: el acceso está suspendido
 
 | | |
 |---|---|

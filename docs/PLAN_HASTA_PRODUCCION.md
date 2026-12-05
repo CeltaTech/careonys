@@ -147,8 +147,12 @@ comprobante y faltan datos de la corrección.
 **111.** **Lo que CeltaTech le habilita a cada Prestadora ya llega, se obedece y se esconde en
 el Panel lo que no compró.** Lo que falta:
 
-- **Qué pasa con la prestación directa en curso cuando CeltaTech la apaga**: las guardias ya
-  programadas y las indicaciones de medicación pendientes. Pregunta para usted. En Match no hay
+- **Qué pasa con la prestación directa cuando CeltaTech la apaga.** Decidido: se cancelan las
+  guardias programadas y no se carga nada nuevo de esa modalidad. Durante los días de consulta
+  —los mismos de la suspensión, 30 si CeltaTech no manda otro número— la Prestadora sigue
+  viendo la historia clínica electrónica (HCE) y las indicaciones de medicación. Pasado ese
+  plazo, de esa modalidad sólo puede exportar. La exportación está disponible siempre, en
+  cualquier situación de la Prestadora, y no se apaga nunca. Falta construirlo. En Match no hay
   nada en curso que sea de la Prestadora: lo que pactan el Cliente y el Asistente es entre ellos.
 - **Rutas del backend sin candado de función**: el cálculo de candidatos, la escalada del relevo y
   los motivos de viático. En el Panel ya no se ven sin la función comprada, pero el backend todavía

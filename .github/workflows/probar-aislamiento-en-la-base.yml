@@ -45,6 +45,21 @@ jobs:
       - name: Probar el aislamiento en la base
         run: node scripts/probar_aislamiento_en_la_base.mjs
 
+      # El esquema declarado tiene que decir lo mismo que la base armada con las migraciones:
+      # otro control lee ese archivo para exigir la protección por fila, y si se atrasa deja de
+      # ver las tablas nuevas. Cualquier diferencia que devuelva la comparación hace fallar la
+      # publicación. Ver «Dónde vive el esquema» en `docs/MIGRACIONES.md`.
+      - name: Comparar el esquema declarado con la base
+        if: always()
+        run: |
+          supabase db diff --local > diferencias.sql
+          if grep -q '[^[:space:]]' diferencias.sql; then
+            echo "El esquema declarado y las migraciones no coinciden. Diferencias:"
+            cat diferencias.sql
+            exit 1
+          fi
+          echo "El esquema declarado coincide con la base."
+
       # Un cambio de Responsable de pagos no puede borrar una factura sin mandar que tiene
       # correcciones: la base tiene que rechazarlo. Ver el encabezado de
       # `scripts/probar_cambio_de_responsable_de_pagos.mjs`.

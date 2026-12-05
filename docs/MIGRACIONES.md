@@ -137,7 +137,10 @@ Una tabla sin RLS no se sube. No hay caso en el que "después la agrego".
   node scripts/probar_aislamiento_en_la_base.mjs
   ```
 
-Los dos tienen su automatismo en `.github/workflows/`.
+Los dos tienen su automatismo en `.github/workflows/`. **Y el primero sólo sirve si el esquema
+declarado está al día**: por eso el automatismo de la prueba de aislamiento, con la base recién
+armada desde las migraciones, corre también `supabase db diff --local` y falla si devuelve
+cualquier diferencia (§2).
 
 ## 5. Qué permisos abre cada migración
 

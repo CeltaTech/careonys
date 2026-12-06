@@ -130,7 +130,7 @@ Lo pidió el Desarrollador porque se repetía en cada pantalla:
 ### Minimalismo y claridad en los textos (Microcopy)
 - **Interfaz limpia:** construye únicamente los elementos funcionales necesarios. Evita ruido visual, decoraciones superfluas o contenedores redundantes.
 - **Cero textos de relleno:** no incluyas descripciones obvias, subtítulos de relleno ni explicaciones redundantes. La interfaz debe ser autoexplicativa.
-- **Textos según la guía:** todo texto visible (etiquetas, botones, avisos, errores, correos) sigue `docs/GUIA_DE_TEXTOS.md`. Los textos que ya existen no son modelo: si uno no cumple la guía, no se copia.
+- **Textos según la guía:** todo texto visible (etiquetas, botones, avisos, errores, correos) sigue `docs/GUIA_DE_TEXTOS.md`. Los textos que ya existen no son modelo: si uno no cumple la guía, no se copia. El texto tiene que comunicar claro, no confundir y no cansar: se escribe pensando en castellano, con las palabras que usa la gente del rubro, nunca traduciendo del inglés (guía, principio y regla 10).
 - **Listas y acciones claras:** si un campo nombra algo que ya existe (persona, obra social, localidad), usa una lista seleccionable (con buscador si corresponde), nunca texto libre. Las altas nuevas se hacen desde Contactos o Padrón con su botón correspondiente; las correcciones usan *Guardar*.
 
 ### Experiencia de usuario de baja fricción

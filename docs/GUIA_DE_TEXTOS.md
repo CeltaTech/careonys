@@ -5,6 +5,8 @@ Las reglas de forma (signos, fechas, siglas, palabras prohibidas) siguen en el g
 
 Quien lee es gente ocupada: administración, coordinación, Asistentes y familias. Nadie lee una pantalla: la recorre con la vista buscando qué hacer.
 
+**Principio que manda sobre todo lo demás:** el texto tiene que comunicar claro, no confundir y no cansar. Si hay que hacer un esfuerzo para entenderlo, está mal, aunque sea correcto: se reescribe más corto y como lo diría cualquiera. Un sistema que cansa al leerlo es un sistema que nadie quiere usar. Toda frase se controla con dos cosas: las buenas prácticas de experiencia de usuario (`docs/Estándares de UX.md`) y las palabras que usa la gente del rubro en su trabajo diario.
+
 ## 1. Hablar como una persona
 De usted, en frases cortas y en voz activa. Si nadie lo diría en voz alta, se reescribe.
 
@@ -44,7 +46,7 @@ Una sección o un concepto se llama como lo diría quien trabaja en el rubro. Si
 | Continuidad de guardia | Ausencias y reemplazos |
 | Alerta temprana | Posible ausencia |
 | Convocatoria | Búsqueda de reemplazo |
-| Pase de guardia | Registrar la llegada con código QR |
+| Pase de guardia | Fichar entrada / Fichar salida |
 
 ## 6. Una sola palabra para cada cosa
 | Se dice | No se dice |
@@ -58,8 +60,18 @@ Una sección o un concepto se llama como lo diría quien trabaja en el rubro. Si
 | resumen de pago | liquidación |
 | descargar | bajar |
 
+Quién cubre a quién (cada palabra es una sola cosa):
+
+| Palabra | Quién es |
+|---|---|
+| Franquero | El que cubre los francos del Asistente |
+| Reemplazo | El que cubre una falta imprevista del Asistente |
+| Relevo | El Asistente que toma el turno de guardia siguiente |
+| Coordinador suplente | El que cubre al Coordinador en una ausencia prevista |
+| Coordinador de respaldo | El que recibe los avisos cuando el Coordinador no responde |
+
 ## 7. Sin jerga del sistema ni inglés
-Nada de: lote, mapeo, inbox, token visible para la persona, identificador interno, horizonte, serie, gracia.
+Nada de: lote, mapeo, inbox, token visible para la persona, identificador interno, horizonte, serie. «Gracia» sola tampoco; «período de gracia» o «prorrogado» sí, según el contexto.
 
 ## 8. Concordancia
 El género y el número siguen a la palabra: «turno abierto», «acceso guardado», «Asistentes retirados».
@@ -74,11 +86,24 @@ Cada frase dice de quién o de qué habla. Si se puede entender de dos maneras, 
 | Alertas sobre cada Paciente que todavía nadie atendió. | Alertas que el Coordinador todavía no revisó. |
 | Esto ya está cerrado. | Este resumen de pago ya está pagado. |
 
+## 10. Pensar en castellano, no traducir
+Se escribe como lo diría una persona de acá que trabaja en el rubro, no como la traducción de una frase en inglés. Cada palabra y cada artículo tienen que estar justificados en castellano, en ese contexto. No alcanza con que una palabra exista: tiene que ser la que se usa.
+- Señales de traducción: palabras técnicas castellanizadas que nadie usa así (escalada, mapeo, horizonte, incidente), sustantivos donde iría un verbo y frases que nadie diría en voz alta.
+- Los títulos, etiquetas, columnas y opciones van sin artículo, salvo que el castellano lo pida.
+- Al cambiar un texto, el nuevo dice exactamente lo mismo que el anterior: ni más ni menos. Antes de proponerlo, se mira en la pantalla qué abarca.
+
+| No | Sí |
+|---|---|
+| Horizonte de generación de turnos de guardia | Turnos de guardia generados por adelantado |
+| Revisión del mapeo propuesto | Revise a qué dato va cada columna |
+| La Prestadora (como título de sección) | Prestadora |
+
 ## Antes de escribir un texto nuevo
 1. ¿Hace falta, o la pantalla se entiende sin él?
 2. ¿Lo entendería alguien que nunca vio Careonys?
 3. ¿Se puede decir con menos palabras?
 4. ¿Usa las mismas palabras que el resto del producto?
 5. ¿Se puede entender de una sola manera?
+6. ¿Se entiende a la primera, sin esfuerzo?
 
 Si una respuesta es no, el texto no va así.

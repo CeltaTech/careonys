@@ -64,10 +64,21 @@ Nada de: lote, mapeo, inbox, token visible para la persona, identificador intern
 ## 8. Concordancia
 El género y el número siguen a la palabra: «turno abierto», «acceso guardado», «Asistentes retirados».
 
+## 9. Que no se pueda entender de dos maneras
+Cada frase dice de quién o de qué habla. Si se puede entender de dos maneras, se reescribe. En un sistema de salud, un texto mal entendido puede hacer que alguien no actúe a tiempo.
+- Nombrar el sujeto: «la alerta», «el Asistente», «el turno de guardia». Evitar «esto», «lo», «la» o «que» cuando pueden referirse a dos cosas.
+- Un mensaje que sirve para varias situaciones distintas dice menos y se entiende peor: cada situación lleva su propio texto.
+
+| No | Sí |
+|---|---|
+| Alertas sobre cada Paciente que todavía nadie atendió. | Alertas que el Coordinador todavía no revisó. |
+| Esto ya está cerrado. | Este resumen de pago ya está pagado. |
+
 ## Antes de escribir un texto nuevo
 1. ¿Hace falta, o la pantalla se entiende sin él?
 2. ¿Lo entendería alguien que nunca vio Careonys?
 3. ¿Se puede decir con menos palabras?
 4. ¿Usa las mismas palabras que el resto del producto?
+5. ¿Se puede entender de una sola manera?
 
 Si una respuesta es no, el texto no va así.

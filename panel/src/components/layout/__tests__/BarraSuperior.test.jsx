@@ -136,7 +136,7 @@ describe('el desplegable de alarmas', () => {
     alarmas = contextoDeAlarmas({ estado: 'error' });
     expect(dibujar(<ListaDeAlarmas ahora={AHORA} />)).toContain('role="alert"');
     alarmas = contextoDeAlarmas();
-    expect(dibujar(<ListaDeAlarmas ahora={AHORA} />)).toContain(tb.sin_alarmas);
+    expect(dibujar(<ListaDeAlarmas ahora={AHORA} />)).toBe('');
   });
 });
 

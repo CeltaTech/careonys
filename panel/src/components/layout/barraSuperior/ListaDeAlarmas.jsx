@@ -36,7 +36,6 @@ export function ListaDeAlarmas({ ahora, onAtender, onCerrar }) {
     <EstadoDeLaLista
       estado={alarmas.length > 0 ? 'listo' : estado}
       vacia={alarmas.length === 0}
-      textoVacio={tb.sin_alarmas}
       onReintentar={recargar}
     />
   );

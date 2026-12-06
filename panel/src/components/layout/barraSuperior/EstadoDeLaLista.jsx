@@ -17,6 +17,7 @@ export function EstadoDeLaLista({ estado, error, vacia, textoVacio, onReintentar
       </div>
     );
   }
-  if (vacia) return <p className="barra-sup-nada">{textoVacio}</p>;
+  // Sin texto para la lista vacía no se dice nada (así las alarmas: si no hay, no hay nada que decir).
+  if (vacia) return textoVacio ? <p className="barra-sup-nada">{textoVacio}</p> : null;
   return null;
 }

@@ -29,7 +29,6 @@ export default function Alertas() {
 
   if (error) return <div className="alert alert-error" role="alert">{error}</div>;
   if (alertas === null) return <div className="estado-cargando" role="status">{t.comun.cargando}</div>;
-  if (alertas.length === 0) return <div className="pwa-card estado-vacio" role="status">{t.alertas.sin_alertas}</div>;
 
   return (
     <>

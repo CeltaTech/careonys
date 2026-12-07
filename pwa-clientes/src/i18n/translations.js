@@ -10,7 +10,6 @@ export const T = {
       enviar: 'Enviar solicitud',
       enviada: 'Solicitud enviada.',
       solicitudes: 'Solicitudes',
-      solicitudes_vacio: 'Sin solicitudes.',
       recibida_el: 'Recibida:',
       vence_el: 'Vence:',
       respondida_el: 'Respondida:',
@@ -359,7 +358,6 @@ export const T = {
     },
     alertas: {
       titulo: 'Alertas',
-      sin_alertas: 'No hay alertas para este Paciente.',
       nivel_roja: 'Alerta',
       nivel_amarilla: 'Atención',
       nivel_verde: 'Sin novedades',
@@ -833,7 +831,6 @@ export const T = {
       enviar: 'Send request',
       enviada: 'Request sent.',
       solicitudes: 'Requests',
-      solicitudes_vacio: 'No requests.',
       recibida_el: 'Received:',
       vence_el: 'Due:',
       respondida_el: 'Answered:',
@@ -1123,7 +1120,6 @@ export const T = {
     },
     alertas: {
       titulo: 'Alerts',
-      sin_alertas: 'There are no alerts for this Patient.',
       nivel_roja: 'Alert',
       nivel_amarilla: 'Attention',
       nivel_verde: 'No news',
@@ -1554,7 +1550,6 @@ export const T = {
       enviar: 'Enviar solicitação',
       enviada: 'Solicitação enviada.',
       solicitudes: 'Solicitações',
-      solicitudes_vacio: 'Sem solicitações.',
       recibida_el: 'Recebida:',
       vence_el: 'Vence:',
       respondida_el: 'Respondida:',
@@ -1844,7 +1839,6 @@ export const T = {
     },
     alertas: {
       titulo: 'Alertas',
-      sin_alertas: 'Não há alertas para este Paciente.',
       nivel_roja: 'Alerta',
       nivel_amarilla: 'Atenção',
       nivel_verde: 'Sem novidades',

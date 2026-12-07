@@ -134,10 +134,8 @@ export default function DerechosSobreLosDatos() {
             </form>
           )}
 
-          <h3 className="pwa-card-dato">{textos.solicitudes}</h3>
-          {solicitudes.length === 0 ? (
-            <p className="tarjeta-detalle">{textos.solicitudes_vacio}</p>
-          ) : (
+          {solicitudes.length > 0 && <h3 className="pwa-card-dato">{textos.solicitudes}</h3>}
+          {solicitudes.length === 0 ? null : (
             <ul className="lista-tareas">
               {solicitudes.map((s) => (
                 <li key={s.id}>

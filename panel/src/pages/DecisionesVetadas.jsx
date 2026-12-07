@@ -39,7 +39,7 @@ export function DecisionesVetadas() {
       <Cabecera titulo={d.vetadas_titulo} />
       {errorAlMarcar && <Alert variant="error">{errorAlMarcar}</Alert>}
       <section className="panel-tarjeta">
-        <EstadoLista estado={estado} error={error} recargar={recargar} vacio={vetadas.length === 0} mensajeVacio={d.sin_vetadas}>
+        <EstadoLista estado={estado} error={error} recargar={recargar} vacio={vetadas.length === 0}>
           <div className="tarjeta-desplazable"><table className="panel-tabla">
             <thead>
               <tr>

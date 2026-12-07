@@ -102,8 +102,8 @@ describe('La página de decisiones vetadas del Coordinador', () => {
     expect(html).toContain('listado-fila-abre');
   });
 
-  it('sin decisiones vetadas, dice que no hay', () => {
+  it('sin decisiones vetadas no se dice nada', () => {
     contexto = { estado: 'listo', error: null, recargar: () => {}, marcarVista: () => {}, vetadas: [] };
-    expect(dibujar()).toContain(T['es-AR'].decisiones.sin_vetadas);
+    expect(dibujar()).not.toContain('estado-vacio');
   });
 });

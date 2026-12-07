@@ -89,7 +89,6 @@ export function ConsentimientosVigentes() {
         error={error}
         vacio={estado === 'listo' && filas.length === 0}
         recargar={recargar}
-        mensajeVacio={t.continuidad.consentimientos_vacio}
       >
         {filas.map((c) => (
           <div key={c.id} className="panel-fila-alerta seguimiento-fila">

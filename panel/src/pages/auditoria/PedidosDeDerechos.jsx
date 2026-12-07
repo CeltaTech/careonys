@@ -95,7 +95,7 @@ export function PedidosDeDerechos() {
       )}
       {errorDeAccion && <Alert variant="error">{errorDeAccion}</Alert>}
 
-      <EstadoLista estado={estado} error={error} recargar={recargar} mensajeVacio={textos.vacio}>
+      <EstadoLista estado={estado} error={error} recargar={recargar}>
         <TablaDeSolicitudes
           t={t}
           locale={locale}

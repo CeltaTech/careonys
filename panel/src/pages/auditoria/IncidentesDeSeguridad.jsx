@@ -95,7 +95,7 @@ export function IncidentesDeSeguridad() {
       )}
       {errorDeAlta && <Alert variant="error">{errorDeAlta}</Alert>}
 
-      <EstadoLista estado={estado} error={error} recargar={recargar} mensajeVacio={textos.vacio}>
+      <EstadoLista estado={estado} error={error} recargar={recargar}>
         <TablaDeIncidentes
           t={t}
           locale={locale}

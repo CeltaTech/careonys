@@ -7,7 +7,6 @@ const base = T['es-AR'];
 const nuevos = {
   derechos_de_la_persona: {
     titulo: 'Solicitudes de derechos',
-    vacio: 'No hay solicitudes de derechos.',
     col_persona: 'Persona',
     col_tipo: 'Derecho',
     col_recibida: 'Recibida',
@@ -27,7 +26,6 @@ const nuevos = {
   },
   incidentes_seguridad: {
     titulo: 'Incidentes de seguridad',
-    vacio: 'No hay incidentes de seguridad registrados.',
     col_ocurrido: 'Ocurrido',
     col_conocido: 'Conocido',
     col_descripcion: 'Descripción',

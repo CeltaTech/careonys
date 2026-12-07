@@ -119,7 +119,6 @@ export function ConservacionDeDatos() {
           error={error}
           recargar={recargar}
           vacio={!vencidas.length}
-          mensajeVacio={textos.vencidas_vacio}
         >
           <TablaDeVencidas t={t} locale={locale} vencidas={vencidas} enCurso={enCurso} alBorrar={alBorrar} />
         </EstadoLista>
@@ -143,7 +142,6 @@ export function ConservacionDeDatos() {
           error={error}
           recargar={recargar}
           vacio={!congelamientos.length}
-          mensajeVacio={textos.congelamientos_vacio}
         >
           <TablaDeCongelamientos
             t={t}

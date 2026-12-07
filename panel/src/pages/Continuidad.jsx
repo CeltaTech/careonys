@@ -372,7 +372,6 @@ export function Continuidad({ incrustada = false }) {
         error={error}
         vacio={estado === 'listo' && incidentes.length === 0}
         recargar={recargar}
-        mensajeVacio={t.continuidad.vacio}
       >
         {incidentes.map((i) => (
           <Fragment key={i.id}>
@@ -423,7 +422,6 @@ export function Continuidad({ incrustada = false }) {
         error={null}
         vacio={estado === 'listo' && alertas.length === 0}
         recargar={recargar}
-        mensajeVacio={t.continuidad.alertas_tempranas_vacio}
       >
         {alertas.map((a) => (
           <div
@@ -483,7 +481,6 @@ export function Continuidad({ incrustada = false }) {
         error={null}
         vacio={estado === 'listo' && notificacionesCierre.length === 0}
         recargar={recargar}
-        mensajeVacio={t.continuidad.notificaciones_cierre_vacio}
       >
         {notificacionesCierre.map((n) => (
           <div
@@ -524,7 +521,6 @@ export function Continuidad({ incrustada = false }) {
         error={null}
         vacio={estado === 'listo' && excepciones.length === 0}
         recargar={recargar}
-        mensajeVacio={t.continuidad.excepciones_vacio}
       >
         {excepciones.map((e) => (
           <div

@@ -60,7 +60,6 @@ export function AlarmasDePresencia() {
         error={error}
         vacio={estado === 'listo' && filas.length === 0}
         recargar={recargar}
-        mensajeVacio={tp.vacio}
       >
         {filas.map((f) => (
           <div

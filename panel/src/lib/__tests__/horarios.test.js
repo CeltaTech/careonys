@@ -155,7 +155,6 @@ describe('los textos de las casas donde se quedó el Cliente o una persona autor
     const textos = T[idioma].continuidad;
     for (const clave of [
       'excepciones_titulo',
-      'excepciones_vacio',
       'excepciones_col_quien_se_quedo',
       'excepciones_col_desde',
       'excepciones_abierta_hoy',

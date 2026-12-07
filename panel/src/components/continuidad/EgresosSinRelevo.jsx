@@ -73,7 +73,6 @@ export function EgresosSinRelevo() {
         error={error}
         vacio={estado === 'listo' && filas.length === 0}
         recargar={recargar}
-        mensajeVacio={te.egresos_vacio}
       >
         {filas.map((f) => (
           <div

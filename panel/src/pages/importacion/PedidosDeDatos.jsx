@@ -73,7 +73,6 @@ export function PedidosDeDatos({ importacionId = null, soloSiHay = false }) {
         error={error}
         recargar={cargar}
         vacio={estado === 'listo' && pedidos.length === 0}
-        mensajeVacio={textos.vacio}
       >
         <div className="molde-pila">
           {pedidos.map((pedido) => (

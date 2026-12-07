@@ -63,7 +63,6 @@ export function Pendientes({ estado, error, recargar, grupos, hoy }) {
         error={error}
         recargar={recargar}
         vacio={estado === 'listo' && total === 0}
-        mensajeVacio={tx.sin_pendientes}
       >
         <div className="inicio-grupos">
           {(grupos ?? []).map((grupo) => (

@@ -182,8 +182,8 @@ describe('avisos y mensajes', () => {
     expect(html).toContain('href="/salud-del-paciente?vista=estado"');
   });
 
-  it('sin avisos, el texto de vacío', () => {
-    expect(dibujar(<ListaDeAvisos avisos={[]} estado="listo" />)).toContain(tb.sin_avisos);
+  it('sin avisos no se dice nada', () => {
+    expect(dibujar(<ListaDeAvisos avisos={[]} estado="listo" />)).toBe('');
   });
 
   it('cada conversación abre Comunicación con ella abierta', () => {
@@ -193,9 +193,9 @@ describe('avisos y mensajes', () => {
     expect(html).toContain('>3<');
   });
 
-  it('sin mensajes, el texto de vacío y el enlace a Comunicación', () => {
+  it('sin mensajes no se dice nada, pero queda el enlace a Comunicación', () => {
     const html = dibujar(<ListaDeMensajes porConversacion={{}} estado="listo" recargar={() => {}} />);
-    expect(html).toContain(tb.sin_mensajes);
+    expect(html).not.toContain('barra-sup-nada');
     expect(html).toContain(tb.ir_a_comunicacion);
   });
 });

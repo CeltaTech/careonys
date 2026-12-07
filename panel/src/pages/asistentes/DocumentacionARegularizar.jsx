@@ -52,7 +52,6 @@ export function DocumentacionARegularizar({ datos, conTitulo = false }) {
         recargar={recargar}
         filtrado={hayFiltros}
         onLimpiarFiltros={limpiar}
-        mensajeVacio={td.vacio}
       >
         <table className="panel-tabla">
           <thead>

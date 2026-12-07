@@ -63,7 +63,6 @@ export function ListaDeMensajes({ porConversacion, estado, error, recargar, onCe
           estado={errorDeNombres ? 'error' : estado}
           error={errorDeNombres ?? error}
           vacia
-          textoVacio={tb.sin_mensajes}
           onReintentar={reintentar}
         />
         {enlaceAComunicacion}

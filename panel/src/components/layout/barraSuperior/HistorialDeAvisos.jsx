@@ -15,7 +15,6 @@ export function HistorialDeAvisos() {
         estado={estado}
         error={error}
         vacia={avisos.length === 0}
-        textoVacio={t.barra_superior.sin_historial}
         onReintentar={recargar}
       />
     );

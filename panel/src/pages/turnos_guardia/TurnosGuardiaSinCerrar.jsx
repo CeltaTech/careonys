@@ -135,17 +135,12 @@ export function TurnosGuardiaSinCerrar({ onCerrada }) {
 
       {/* `vacio` va en falso a propósito: el cartel de vacío que trae EstadoLista invita a crear
           el primer dato, y acá que la lista esté vacía es la buena noticia —no hay nada que
-          cerrar—. Los estados de cargando y de error sí salen de ahí, que es donde tienen que
+          cerrar— y no se dice nada. Los estados de cargando y de error sí salen de ahí, que es donde tienen que
           estar escritos una sola vez. */}
       {errorDeLaToma && <Alert variant="error">{errorDeLaToma}</Alert>}
 
       <EstadoLista estado={estadoCarga} error={error} vacio={false} recargar={cargar}>
-        {filas.length === 0 ? (
-          <div className="estado-vacio-bloque">
-            <p className="estado-vacio-titulo">{t.turnos_guardia_sin_cerrar.vacio_titulo}</p>
-            <p className="estado-vacio">{t.turnos_guardia_sin_cerrar.vacio_ayuda}</p>
-          </div>
-        ) : (
+        {filas.length === 0 ? null : (
           <table className="panel-tabla">
             <thead>
               <tr>

@@ -397,7 +397,6 @@ export function Facturacion() {
             estado={estado}
             error={error}
             vacio={estado === 'listo' && restricciones.length === 0}
-            mensajeVacio={t.facturacion.restricciones_vacio}
             recargar={recargar}
           >
             <div className="tarjeta-desplazable"><table className="panel-tabla">

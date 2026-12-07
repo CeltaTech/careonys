@@ -142,7 +142,6 @@ export function TurnosGuardiaSinCubrirAbiertos() {
         error={error}
         vacio={estado === 'listo' && abiertos.length === 0}
         recargar={recargar}
-        mensajeVacio={t.continuidad.turnos_guardia_vacios_vacio}
       >
         {abiertos.map((i) => (
           <div

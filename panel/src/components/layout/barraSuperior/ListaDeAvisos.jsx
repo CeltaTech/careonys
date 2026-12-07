@@ -9,7 +9,7 @@ export function ListaDeAvisos({ avisos, estado, error, recargar, onCerrar }) {
   const tb = t.barra_superior;
   if (avisos.length === 0) {
     return (
-      <EstadoDeLaLista estado={estado} error={error} vacia textoVacio={tb.sin_avisos} onReintentar={recargar} />
+      <EstadoDeLaLista estado={estado} error={error} vacia onReintentar={recargar} />
     );
   }
   return (

@@ -20,9 +20,7 @@ const t = {
   ...base,
   conservacion: {
     titulo_vencidas: 'Historias clínicas vencidas',
-    vencidas_vacio: 'No hay historias clínicas con el plazo de conservación cumplido.',
     titulo_congelamientos: 'Congelamientos por reclamo',
-    congelamientos_vacio: 'No hay congelamientos vigentes.',
     col_paciente: 'Paciente',
     col_desde: 'Plazo desde',
     col_vencio: 'Vencimiento',

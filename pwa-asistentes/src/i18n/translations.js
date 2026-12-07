@@ -82,8 +82,8 @@ export const T = {
         salida_sin_comprobar: 'Para salir, escanee el código QR o pida autorización al Coordinador.',
         // Los del descargo ante una calificación. Se escribe una sola vez, así que el segundo
         // intento no es un choque de datos: es que ya está dicho lo que había para decir.
-        descargo_vacio: 'El descargo está vacío. Escriba el descargo antes de guardarlo.',
-        descargo_ya_cargado: 'Esta calificación ya tiene su descargo escrito, y un descargo no se edita.',
+        descargo_vacio: 'Escriba el descargo.',
+        descargo_ya_cargado: 'Esta calificación ya tiene descargo y no se puede editar.',
         calificacion_no_encontrada: 'Esa calificación ya no está.',
         // Los de la cuenta adonde se le paga. Ninguna de estas frases repite lo que se escribió:
         // es el dato sensible, y una advertencia se lee en voz alta o queda a la vista de otro.
@@ -553,7 +553,7 @@ export const T = {
       campo_observaciones: 'Observaciones',
       agregar_foto: 'Agregar foto',
       foto_requiere_conexion: 'Sin conexión. Podrá agregar la foto cuando vuelva la señal. El resto del reporte se guarda igual.',
-      ia_requiere_conexion: 'Sin conexión. El análisis con IA necesita internet. Para seguir con el reporte, elija "Completar a mano".',
+      ia_requiere_conexion: 'Sin conexión, el análisis con IA no está disponible. Elija «Completar a mano».',
       completar_a_mano: 'Completar a mano',
       confirmar: 'Confirmar y guardar',
       confirmando: 'Guardando…',

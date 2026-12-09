@@ -529,6 +529,13 @@ void palabrasExactas;
    (`clave`), o bien el texto exacto (`texto`). La clave de la base es
    «tabla.columna:fila». Ninguna excepción apaga una regla entera. */
 export const EXCEPCIONES = [
+  ...['pase_de_turno_guardia.titulo_checkin', 'pase_de_turno_guardia.titulo_checkout'].map((clave) => ({
+    regla: 'nunca_decir',
+    clave,
+    motivo:
+      'Decisión del Desarrollador: «Fichar entrada» y «Fichar salida» son los títulos de la ventana del ' +
+      'código QR, el único lugar donde se usa «fichar» (glosario, Check-in y check-out).',
+  })),
   {
     regla: 'verbos',
     clave: 'configuracion.ubicacion_dias',

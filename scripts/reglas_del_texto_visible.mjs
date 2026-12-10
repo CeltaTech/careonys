@@ -529,6 +529,12 @@ void palabrasExactas;
    (`clave`), o bien el texto exacto (`texto`). La clave de la base es
    «tabla.columna:fila». Ninguna excepción apaga una regla entera. */
 export const EXCEPCIONES = [
+  ...['pasiva', 'palabra_corta'].map((regla) => ({
+    regla,
+    clave: 'email_cambiado.texto',
+    motivo: 'Decisión del Desarrollador: el texto del correo de cambio de correo queda como él lo escribió ' +
+      '(«fue actualizado», «solicitó»).',
+  })),
   ...['pase_de_turno_guardia.titulo_checkin', 'pase_de_turno_guardia.titulo_checkout'].map((clave) => ({
     regla: 'nunca_decir',
     clave,

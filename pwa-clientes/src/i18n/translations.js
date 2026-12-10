@@ -36,21 +36,21 @@ export const T = {
     },
     paciente_sin_asistente: {
       boton: 'Paciente sin Asistente',
-      confirmar: '¿Confirma que el Paciente está sin Asistente? El Coordinador recibe el aviso en este momento.',
+      confirmar: '¿El Paciente está sin Asistente?',
       enviado: 'Aviso enviado.',
     },
     // Las ocho situaciones en las que algo puede salir mal, dichas de manera que se
     // entiendan. Ningún error técnico llega a la pantalla: lib/errores.js lo clasifica en
     // una de estas ocho y muestra la frase; el texto crudo queda en la consola.
     errores: {
-      sin_conexion: 'Sin conexión con el servidor. Verifique su conexión a internet e intente nuevamente.',
+      sin_conexion: 'Sin conexión. Revise su internet.',
       sesion_vencida: 'Sesión vencida. Ingrese nuevamente.',
       sin_permiso: 'Este usuario no tiene permiso para hacer esto.',
       no_encontrado: 'No se encontró lo que se buscaba. Puede que ya no exista.',
       duplicado: 'Ya existe un registro con esos datos.',
       en_uso: 'No se puede borrar: hay otros registros que dependen de esto.',
       dato_invalido: 'Datos no válidos.',
-      falla_del_sistema: 'Ocurrió un error en el servidor. Intente nuevamente en unos minutos.',
+      falla_del_sistema: 'Error del servidor. Intente más tarde.',
       // Los motivos: cuando el backend sabe exactamente qué pasó, lo dice con un código y la
       // frase se busca acá. Ganan siempre por sobre las ocho de arriba, que son lo genérico.
       // Están solo los que puede recibir esta aplicación: cuando se pide una función que la
@@ -66,7 +66,7 @@ export const T = {
         prestadora_en_solo_lectura: 'Fallo de comunicación en la aplicación. Comuníquese con quien le brinda el servicio.',
         prestadora_suspendida: 'Fallo de comunicación en la aplicación. Comuníquese con quien le brinda el servicio.',
         falta_la_firma: 'Falta la firma.',
-        firma_no_sirve: 'No se pudo realizar la validación biométrica. Intente nuevamente.',
+        firma_no_sirve: 'No se pudo validar la huella o la cara. Intente de nuevo.',
         // No es lo mismo que el de arriba y no se dicen igual. Arriba: la Prestadora no ofrece
         // esto. Acá: existe, pero el titular de la cuenta no se lo dio a esta persona. Quien lee
         // "no está activada" cuando en realidad no se lo dieron va a reclamarle a la Prestadora
@@ -83,8 +83,8 @@ export const T = {
         // Dos frases que se parecen y dicen cosas distintas (pendiente #177). Los intentos son de
         // la instrucción y no del código: pedir uno nuevo ya no los devuelve, así que esperar no
         // arregla nada y la salida es otra. El tope de pedidos por minuto sí se arregla esperando.
-        demasiados_pedidos: 'Demasiadas solicitudes. Espere un minuto e intente nuevamente.',
-        sin_codigo: 'Todavía no pidió un código. Pídalo e intente nuevamente.',
+        demasiados_pedidos: 'Demasiados intentos. Espere un minuto.',
+        sin_codigo: 'Primero pida un código.',
         ya_cerrada: 'Ya está firmada.',
         // Los del alta de una persona autorizada, con las mismas frases que el Panel.
         ya_es_persona_autorizada: 'Esa persona ya está autorizada en esta cuenta.',
@@ -110,7 +110,7 @@ export const T = {
         // Los de la activación de la cuenta. Son cinco frases distintas porque son cinco
         // problemas distintos y cada uno se sale de una manera: el enlace equivocado o
         // vencido obliga a pedir uno nuevo, y el ya usado se saltea entrando derecho.
-        faltan_datos: 'Faltan datos obligatorios. Revise el formulario e intente nuevamente.',
+        faltan_datos: 'Faltan datos obligatorios.',
         ya_hay_una_autorizacion: 'Ya hay una autorización cargada. Actualice la página.',
         sin_texto: 'No hay texto de autorización para este país.',
         el_texto_cambio: 'El texto de la autorización cambió. Léalo nuevamente antes de firmar.',
@@ -125,7 +125,7 @@ export const T = {
     },
     comun: {
       cargando: 'Cargando…',
-      error_generico: 'Ocurrió un error. Intente nuevamente.',
+      error_generico: 'Ocurrió un error. Intente de nuevo.',
       vacio: 'No hay resultados.',
       // El botón que vuelve a pedir lo que no se pudo traer. Lo que ya está en pantalla se queda
       // donde está: un intento que falla no borra lo que se leyó.
@@ -213,18 +213,18 @@ export const T = {
       clave_nueva_codigo: 'Código',
       clave_nueva_confirmar: 'Guardar la contraseña',
       clave_nueva_guardando: 'Guardando…',
-      clave_nueva_exito: 'La contraseña quedó cambiada. Ya se puede entrar con la nueva.',
+      clave_nueva_exito: 'Contraseña cambiada.',
       clave_nueva_plazo_vencido: 'Plazo vencido. Vuelva a pedir el cambio de contraseña.',
 
       clave_nueva_codigo_incorrecto: 'Código incorrecto.',
 
       clave_nueva_codigo_vencido: 'Código vencido. Se envió un código nuevo por WhatsApp.',
 
-      clave_nueva_demasiados_intentos: 'Demasiados intentos. Aguarde unos minutos e intente nuevamente.',
+      clave_nueva_demasiados_intentos: 'Demasiados intentos. Espere unos minutos.',
 
-      clave_nueva_demasiados_intentos_minutos: 'Demasiados intentos. Aguarde {minutos} minutos e intente nuevamente.',
+      clave_nueva_demasiados_intentos_minutos: 'Demasiados intentos. Espere {minutos} minutos.',
 
-      clave_nueva_demasiados_intentos_minutos_uno: 'Demasiados intentos. Aguarde 1 minuto e intente nuevamente.',
+      clave_nueva_demasiados_intentos_minutos_uno: 'Demasiados intentos. Espere 1 minuto.',
       mi_clave: 'Contraseña',
       mi_clave_titulo: 'Cambiar la contraseña',
       mi_clave_actual: 'Contraseña actual',
@@ -635,7 +635,7 @@ export const T = {
       notificaciones_activas: 'Notificaciones activadas en este dispositivo.',
       notificaciones_no_soportadas: 'Este navegador no admite notificaciones.',
       notificaciones_permiso_denegado: 'El permiso de notificaciones está denegado. Actívelo en la configuración del navegador.',
-      notificaciones_error: 'No se pudieron activar las notificaciones. Intente nuevamente.',
+      notificaciones_error: 'No se pudieron activar las notificaciones. Intente de nuevo.',
     },
     medicacion: {
       titulo: 'Medicación',
@@ -776,7 +776,7 @@ export const T = {
       telefono: 'Teléfono',
       guardar: 'Guardar',
       guardando: 'Guardando…',
-      guardado: 'Se guardaron los contactos de emergencia.',
+      guardado: 'Contactos guardados.',
       // El aviso de cada casillero que quedó vacío, nombrado por el casillero.
       falta: {
         persona: 'Elija una persona.',

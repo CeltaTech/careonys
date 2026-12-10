@@ -19,14 +19,14 @@ export const T = {
     // entiendan. Ningún error técnico llega a la pantalla: lib/errores.js lo clasifica en
     // una de estas ocho y muestra la frase; el texto crudo queda en la consola.
     errores: {
-      sin_conexion: 'Sin conexión con el servidor. Verifique su conexión a internet e intente nuevamente.',
+      sin_conexion: 'Sin conexión. Revise su internet.',
       sesion_vencida: 'Sesión vencida. Ingrese nuevamente.',
       sin_permiso: 'Este usuario no tiene permiso para hacer esto.',
       no_encontrado: 'No se encontró lo que se buscaba. Puede que ya no exista.',
       duplicado: 'Ya existe un registro con esos datos.',
       en_uso: 'No se puede borrar: hay otros registros que dependen de esto.',
       dato_invalido: 'Datos no válidos.',
-      falla_del_sistema: 'Ocurrió un error en el servidor. Intente nuevamente en unos minutos.',
+      falla_del_sistema: 'Error del servidor. Intente más tarde.',
       // Los motivos: cuando el backend sabe exactamente qué pasó, lo dice con un código y la
       // frase se busca acá. Ganan siempre por sobre las ocho de arriba, que son lo genérico.
       // Están solo los que puede recibir esta aplicación —los que manda el backend en las
@@ -44,7 +44,7 @@ export const T = {
         // Los de la activación de la cuenta. Son cinco frases distintas porque son cinco
         // problemas distintos y cada uno se sale de una manera: el enlace equivocado o
         // vencido obliga a pedir uno nuevo, y el ya usado se saltea entrando derecho.
-        faltan_datos: 'Faltan datos obligatorios. Revise el formulario e intente nuevamente.',
+        faltan_datos: 'Faltan datos obligatorios.',
         password_debil: 'La contraseña tiene que tener al menos 8 caracteres.',
         token_invalido: 'El enlace no es válido. Pida uno nuevo.',
         token_ya_usado: 'Esta cuenta ya está activada. Ingrese con su usuario y la contraseña que eligió.',
@@ -62,7 +62,7 @@ export const T = {
         documentos_bloquean: 'No puede aceptar este turno de guardia porque tiene documentos pendientes.',
         documento_no_encontrado: 'No se encontró el documento. Actualice la página.',
         documento_ya_vencido: 'Este documento ya no es válido. Suba uno más reciente.',
-        fecha_invalida: 'La fecha no es válida. Revísela e intente nuevamente.',
+        fecha_invalida: 'Fecha no válida.',
         numero_requerido: 'Ingrese el número del documento.',
         organismo_requerido: 'Elija quién otorgó el documento.',
         organismo_no_otorga_ese_documento: 'Ese organismo no otorga este documento. Elija otro.',
@@ -76,7 +76,7 @@ export const T = {
         // Dos frases que se parecen y dicen cosas distintas (pendiente #177). Los intentos son de
         // esta llegada y no del código: que la Prestadora suelte uno nuevo ya no los devuelve, y
         // la salida es el piso de siempre. El tope de pedidos por minuto sí se arregla esperando.
-        demasiados_pedidos: 'Demasiados intentos. Espere un minuto o elija un motivo.',
+        demasiados_pedidos: 'Demasiados intentos. Espere un minuto.',
         ya_comprobada: 'Esta llegada ya quedó comprobada.',
         // La salida no tiene piso: sin el código QR ni la autorización, el pase se queda abierto.
         salida_sin_comprobar: 'Para salir, escanee el código QR o pida autorización al Coordinador.',
@@ -98,7 +98,7 @@ export const T = {
     },
     comun: {
       cargando: 'Cargando…',
-      error_generico: 'Ocurrió un error. Intente nuevamente.',
+      error_generico: 'Ocurrió un error. Intente de nuevo.',
       vacio: 'No hay resultados.',
       // El botón que vuelve a pedir lo que no se pudo traer. Lo que ya está en pantalla se queda
       // donde está: un intento que falla no borra lo que se leyó.
@@ -206,13 +206,13 @@ export const T = {
       clave_nueva_codigo: 'Código',
       clave_nueva_confirmar: 'Guardar la contraseña',
       clave_nueva_guardando: 'Guardando…',
-      clave_nueva_exito: 'La contraseña quedó cambiada. Ya se puede entrar con la nueva.',
+      clave_nueva_exito: 'Contraseña cambiada.',
       clave_nueva_plazo_vencido: 'Plazo vencido. Vuelva a pedir el cambio de contraseña.',
       clave_nueva_codigo_incorrecto: 'Código incorrecto.',
       clave_nueva_codigo_vencido: 'Código vencido. Se envió un código nuevo por WhatsApp.',
-      clave_nueva_demasiados_intentos: 'Demasiados intentos. Aguarde unos minutos e intente nuevamente.',
-      clave_nueva_demasiados_intentos_minutos: 'Demasiados intentos. Aguarde {minutos} minutos e intente nuevamente.',
-      clave_nueva_demasiados_intentos_minutos_uno: 'Demasiados intentos. Aguarde 1 minuto e intente nuevamente.',
+      clave_nueva_demasiados_intentos: 'Demasiados intentos. Espere unos minutos.',
+      clave_nueva_demasiados_intentos_minutos: 'Demasiados intentos. Espere {minutos} minutos.',
+      clave_nueva_demasiados_intentos_minutos_uno: 'Demasiados intentos. Espere 1 minuto.',
       mi_clave: 'Contraseña',
       mi_clave_titulo: 'Cambiar la contraseña',
       mi_clave_actual: 'Contraseña actual',
@@ -271,7 +271,7 @@ export const T = {
       coberturas_titulo: 'Turnos de guardia que cubre',
       cobertura_desde_hasta: 'Del {desde} al {hasta}',
       no_puedo_cubrirlo: 'No puedo cubrirlo',
-      confirmar_objecion: '¿Confirma que no puede cubrir este turno de guardia? Su Coordinador recibe un aviso.',
+      confirmar_objecion: '¿No puede cubrir este turno?',
       objecion_enviada: 'Aviso enviado a su Coordinador.',
       dias: { lunes: 'Lun', martes: 'Mar', miercoles: 'Mié', jueves: 'Jue', viernes: 'Vie', sabado: 'Sáb', domingo: 'Dom' },
     },
@@ -704,7 +704,7 @@ export const T = {
       notificaciones_activas: 'Notificaciones activadas en este dispositivo.',
       notificaciones_no_soportadas: 'Este navegador no admite notificaciones.',
       notificaciones_permiso_denegado: 'El permiso de notificaciones está denegado. Actívelo en la configuración del navegador.',
-      notificaciones_error: 'No se pudieron activar las notificaciones. Intente nuevamente.',
+      notificaciones_error: 'No se pudieron activar las notificaciones. Intente de nuevo.',
       // El enlace a las calificaciones vive en Mi Perfil y no en la barra de abajo: la barra es
       // para el trabajo del día —los turnos de guardia y las asignaciones—, y esto se mira cada tanto.
       ver_calificaciones: 'Ver las calificaciones',
@@ -778,7 +778,7 @@ export const T = {
       enviar: 'Enviar',
       enviando: 'Enviando…',
       enviado: 'Documento enviado.',
-      no_se_pudo_enviar: 'No se pudo enviar el documento. Intente nuevamente.',
+      no_se_pudo_enviar: 'No se pudo enviar el documento. Intente de nuevo.',
       no_encontrado: 'No se encontró el documento.',
       pendientes: 'Documentos pendientes: {documentos}.',
       vence_el: 'vence el {fecha}',

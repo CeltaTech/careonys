@@ -17,7 +17,6 @@ function Detalle({ renglon, hoy, tx, onCerrar }) {
       <div className="inicio-detalle-cabecera">
         <div>
           <h3>{tx[`renglon_${renglon.id}`]}</h3>
-          <p>{tx[`subtitulo_${renglon.id}`]}</p>
         </div>
         <div className="inicio-detalle-acciones">
           {renglon.cantidad > 0 && (

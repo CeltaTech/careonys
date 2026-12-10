@@ -291,7 +291,6 @@ export function TurnoGuardiaAcciones({ turno_guardia, onReasignar, onClose, onAc
   }
 
   async function handleRegistrarAvisoPrevio() {
-    if (!(await confirmarDestructivo(t.turnos_guardia.detalle.confirmar_aviso_previo))) return;
     setError(null);
     setProcesando(true);
 

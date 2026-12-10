@@ -384,7 +384,6 @@ export const T = {
       motivo_salud: 'Salud',
       motivo_imprevisto_familiar: 'Imprevisto familiar',
       motivo_otro: 'Otro',
-      ya_llego: 'La llegada de este turno de guardia ya está marcada, así que este aviso no cambia nada.',
       sin_conexion: 'Sin conexión. Queda guardado en el teléfono y se envía solo cuando vuelva la señal.',
     },
     // El botón de emergencia del turno de guardia en curso. Dos cosas se dicen sin rodeos: que esto no
@@ -1168,7 +1167,6 @@ export const T = {
       motivo_salud: 'Health',
       motivo_imprevisto_familiar: 'Family emergency',
       motivo_otro: 'Other',
-      ya_llego: 'Arrival for this guard shift is already recorded, so this notice changes nothing.',
       sin_conexion: 'No connection. It is saved on the phone and will be sent on its own once the signal is back.',
     },
     emergencia: {
@@ -1913,7 +1911,6 @@ export const T = {
       motivo_salud: 'Saúde',
       motivo_imprevisto_familiar: 'Imprevisto familiar',
       motivo_otro: 'Outro',
-      ya_llego: 'A chegada deste turno de plantão já está marcada, então este aviso não muda nada.',
       sin_conexion: 'Sem conexão. Fica salvo no telefone e é enviado sozinho quando o sinal voltar.',
     },
     emergencia: {

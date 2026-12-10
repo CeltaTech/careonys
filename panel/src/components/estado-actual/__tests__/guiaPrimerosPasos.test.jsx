@@ -96,9 +96,7 @@ describe('Guía de primeros pasos', () => {
       const enlace = todos.find((a) => a.includes(`aria-labelledby="guia-paso-${clave}-titulo"`));
       expect(enlace, clave).toBeTruthy();
       expect(enlace).toContain(`href="${RUTA_DE_CADA_PASO[clave]}"`);
-      expect(enlace).toContain(`aria-describedby="guia-paso-${clave}-consecuencia"`);
       expect(html).toContain(`id="guia-paso-${clave}-titulo">${textos[`paso_${clave}_titulo`]}</b>`);
-      expect(html).toContain(textos[`paso_${clave}_consecuencia`]);
     }
     expect(html.match(/class="panel-fila-flecha"/g)).toHaveLength(2);
   });
@@ -118,7 +116,6 @@ describe('Guía de primeros pasos', () => {
     expect(enlace).toBeTruthy();
     expect(enlace).toContain('href="/configuracion/avisos"');
     expect(html).toContain(textos.paso_relevo_titulo);
-    expect(html).toContain(textos.paso_relevo_consecuencia);
   });
 
   it('el relevo confirmado dice Completado y no lleva a ningún lado', () => {
@@ -141,7 +138,14 @@ describe('Guía de primeros pasos', () => {
     expect(enlaces(html)).toHaveLength(0);
     expect(html).not.toMatch(/panel-fila-flecha/);
     expect(html).toContain(textos.paso_cliente_titulo);
-    expect(html).toContain(textos.paso_cliente_consecuencia);
+  });
+
+  it('los pasos no llevan texto de consecuencia: el título alcanza', () => {
+    expect(dibujar()).not.toMatch(/-consecuencia/);
+    for (const idioma of ['es-AR', 'en', 'pt-BR']) {
+      const claves = Object.keys(T[idioma].guia_primeros_pasos).filter((k) => /_consecuencia$/.test(k));
+      expect(claves, idioma).toEqual([]);
+    }
   });
 
   it('ya no quedan textos de botón de los pasos en ningún idioma', () => {

@@ -459,7 +459,6 @@ export function Importacion() {
           </div>
 
           {revisionFinal === 'conformada' && <Alert variant="success">{t.importacion.conformidad_exito}</Alert>}
-          {revisionFinal === 'rechazada' && <Alert variant="info">{t.importacion.rechazo_exito}</Alert>}
 
           {!revisionFinal && (
             <div className="importacion-desplazable">

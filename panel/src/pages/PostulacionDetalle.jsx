@@ -151,11 +151,6 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
     const nuevoEstado = motivoElegido?.estado ?? null;
     const cambiaElEstado = Boolean(nuevoEstado) && nuevoEstado !== postulacion.estado;
 
-    if (cambiaElEstado) {
-      const confirmado = await confirmarDestructivo(t.postulaciones.confirmar_cambio_estado);
-      if (!confirmado) return;
-    }
-
     setGuardando(true);
     setError(null);
 

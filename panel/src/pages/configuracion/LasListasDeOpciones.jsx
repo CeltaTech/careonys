@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
-import { useConfirmarDestructivo } from '../../context/ConfirmacionContext';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { useCatalogo } from '../../hooks/useCatalogo';
 import { supabase } from '../../lib/supabaseClient';
@@ -90,7 +89,6 @@ export function LasListasDeOpciones() {
 function OpcionesDeLaLista({ lista }) {
   const { t, locale } = useLocale();
   const prestadoraId = usePrestadoraActual();
-  const confirmarDestructivo = useConfirmarDestructivo();
 
   // Se piden también las apagadas: ésta es la pantalla donde se vuelven a encender, y una opción
   // que no se ve no se puede encender.
@@ -128,9 +126,6 @@ function OpcionesDeLaLista({ lista }) {
   // Lo llama el interruptor de la fila. Devuelve false si se canceló la confirmación de apagar,
   // y lanza el error si la base lo rechaza: el interruptor vuelve atrás y lo muestra al pie.
   async function guardarActiva(opcion, activa) {
-    if (!activa && !(await confirmarDestructivo(t.configuracion.listas_confirmar_apagar))) {
-      return false;
-    }
     const { error: errorUpdate } = await supabase
       .from('opciones_de_lista')
       .update({ activa })

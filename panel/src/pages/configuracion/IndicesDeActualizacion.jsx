@@ -118,7 +118,6 @@ export function IndicesDeActualizacion() {
   }
 
   async function borrarValor(valor) {
-    if (!(await confirmarDestructivo(ta.confirmar_borrar_valor))) return;
     setBorrandoId(valor.id);
     setErrorCarga(null);
     try {

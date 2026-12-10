@@ -8,7 +8,6 @@ import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { ESTADO_ACTIVO } from '../../lib/candidatos';
-import { minutosDeDemoraTolerados } from '../../lib/llegadaEstimada';
 import { mensajeDeError } from '../../lib/errores';
 import { avisar } from '../../lib/mensajeEmergente';
 import { esMotivoDeFabrica, nombreMotivo } from '../../lib/motivoDeCierre';
@@ -242,15 +241,7 @@ function TabServicios() {
       <section className="config-tarjeta config-ancho">
         <div className="config-titulo-con-accion">
           <h2>{t.configuracion.servicios_escalada_titulo}</h2>
-          {/* El atraso que rige hoy (pendiente #101) se muestra porque el número se usa aunque
-              no haya ningún nivel cargado. Sale de `minutosDeDemoraTolerados`, la misma función
-              que usa el backend, así que la pantalla no puede decir uno y el sistema usar otro. */}
           <div className="config-acciones-en-fila">
-            <span className="panel-mini">
-              {minutosDeDemoraTolerados(niveles) === 1
-                ? t.configuracion.escalada_demora_en_uso_uno
-                : con(t.configuracion.escalada_demora_en_uso, { minutos: minutosDeDemoraTolerados(niveles) })}
-            </span>
             <Button onClick={() => setCreandoNuevo(true)}>{t.configuracion.escalada_nuevo_nivel}</Button>
           </div>
         </div>

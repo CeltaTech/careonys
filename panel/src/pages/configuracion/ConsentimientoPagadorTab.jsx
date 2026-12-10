@@ -138,7 +138,6 @@ function ElTextoQueFirma() {
    exige ninguno», y es una respuesta válida. */
 function LosDocumentosQueSePiden() {
   const { t } = useLocale();
-  const confirmarDestructivo = useConfirmarDestructivo();
   const [tipos, setTipos] = useState([]);
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
@@ -164,7 +163,6 @@ function LosDocumentosQueSePiden() {
   // Encender vuelve a pedirlo. Apagar es «dejar de pedirlo»: no se borra, se apaga, porque un tipo
   // borrado se llevaría puestos los documentos ya cargados con él. Por eso apagar se confirma.
   async function cambiarActivo(tipo, activo) {
-    if (!activo && !(await confirmarDestructivo(t.configuracion.documentos_pagador_confirmar_apagar))) return false;
     await llamarApi(`/documentos-pagador/${tipo.id}`, {
       method: 'PATCH',
       body: JSON.stringify({ activo }),

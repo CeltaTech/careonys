@@ -834,7 +834,6 @@ function DetalleLiquidacion({ id, esAdmin, onCerrar, onCambio }) {
 
 function ConceptosTab() {
   const { t, locale } = useLocale();
-  const confirmarDestructivo = useConfirmarDestructivo();
 
   const [conceptos, setConceptos] = useState([]);
   const [estado, setEstado] = useState('cargando');
@@ -864,7 +863,6 @@ function ConceptosTab() {
      que ya se hizo. Reactivar no necesita advertencia; dar de baja sí, porque cambia lo que se va a
      liquidar de acá en adelante (regla 4). */
   async function alternarActivo(concepto) {
-    if (concepto.activo && !(await confirmarDestructivo(t.pagos_asistentes.confirmar_baja))) return;
     setOcupadoId(concepto.id);
     setError(null);
     try {

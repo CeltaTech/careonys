@@ -67,8 +67,7 @@ export default function AntesDeLlegar({ t, locale, turnoGuardiaId, turno_guardia
     const datos = { ...punto, medioTransporte: medioTransporte.trim() || undefined, clienteUuid };
     try {
       const resultado = await api.registrarSalida(turnoGuardiaId, datos);
-      if (resultado.yaLlego) setAdvertencia(t.antes_de_llegar.ya_llego);
-      else if (!punto) setAdvertencia(t.antes_de_llegar.salida_sin_ubicacion);
+      if (!resultado.yaLlego && !punto) setAdvertencia(t.antes_de_llegar.salida_sin_ubicacion);
       setAbriendoSalida(false);
       setMedioTransporte('');
       alRegistrar?.();
@@ -99,8 +98,7 @@ export default function AntesDeLlegar({ t, locale, turnoGuardiaId, turno_guardia
     const datos = { motivo, clienteUuid };
     try {
       const resultado = await api.avisarDemora(turnoGuardiaId, datos);
-      if (resultado.yaLlego) setAdvertencia(t.antes_de_llegar.ya_llego);
-      else {
+      if (!resultado.yaLlego) {
         setDemoraEnEsteTelefono({ at: resultado.avisoAt, motivo: resultado.motivo ?? motivo });
         setAdvertencia(t.antes_de_llegar.aviso_enviado);
       }

@@ -98,7 +98,7 @@ export function DocumentosDelAsistente({ asistenteId, documentos, estado, error,
           onClose={() => setAbierto(null)}
           onCambiado={(aviso) => {
             setAbierto(null);
-            avisar(aviso);
+            if (aviso) avisar(aviso);
             recargar();
           }}
         />
@@ -499,7 +499,7 @@ function ProrrogarGracia({ asistenteId, documento, onVolver, onCambiado }) {
           dias: Number(dias),
         }),
       });
-      onCambiado(td.gracia_prorrogada);
+      onCambiado();
     } catch (e) {
       setError(mensajeDeError(e, t, 'prorrogar gracia'));
       setGuardando(false);

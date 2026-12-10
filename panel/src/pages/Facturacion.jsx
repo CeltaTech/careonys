@@ -272,7 +272,6 @@ export function Facturacion() {
         return;
       }
       bajarComoArchivo(`para-facturar-${tramo.desde}_${tramo.hasta}.csv`, armarArchivo(filas));
-      setMensajeIntercambio(filas.length === 1 ? t.facturacion.exportar_listo_uno : t.facturacion.exportar_listo.replace('{cantidad}', filas.length));
     } catch (e) {
       setError(mensajeDeError(e, t, 'archivo para facturar'));
     } finally {

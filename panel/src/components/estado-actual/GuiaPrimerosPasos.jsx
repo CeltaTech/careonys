@@ -78,17 +78,9 @@ export function GuiaPrimerosPasos() {
         {pasos.map((paso) => {
           const textos = t.guia_primeros_pasos;
           const idTitulo = `guia-paso-${paso.clave}-titulo`;
-          const idConsecuencia = `guia-paso-${paso.clave}-consecuencia`;
           const contenido = (
             <div className="panel-fila-texto">
               <b id={idTitulo}>{textos[`paso_${paso.clave}_titulo`]}</b>
-              {/* La consecuencia sólo se muestra en lo que falta: al lado de un paso ya hecho
-                  sería la advertencia de algo que no va a pasar. */}
-              {!paso.hecho && (
-                <span id={idConsecuencia} className="panel-mini">
-                  {textos[`paso_${paso.clave}_consecuencia`]}
-                </span>
-              )}
             </div>
           );
 
@@ -101,7 +93,6 @@ export function GuiaPrimerosPasos() {
                 to={paso.ruta}
                 className="panel-fila-alerta panel-fila-tocable"
                 aria-labelledby={idTitulo}
-                aria-describedby={idConsecuencia}
               >
                 {contenido}
                 <span className="panel-fila-flecha" aria-hidden="true">›</span>

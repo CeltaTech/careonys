@@ -35,12 +35,12 @@ export const T = {
         turno_guardia_ya_empezado: 'El turno de guardia ya empezó. Registre la llegada.',
         // La videollamada pedida en una Prestadora que no configuró dónde se hacen las suyas. La
         // pantalla no ofrece el botón; esto se lee si se llegó por otro camino.
-        videollamada_no_configurada: 'Esta Prestadora todavía no configuró las videollamadas, así que por ahora la conversación sigue por escrito.',
-        falta_checkin: 'Este turno de guardia todavía no tiene el check-in marcado, así que no se puede cerrar.',
-        no_disponible: 'Esta función no está activada en esta Prestadora.',
+        videollamada_no_configurada: 'Videollamadas no disponibles.',
+        falta_checkin: 'Registre la llegada primero.',
+        no_disponible: 'Función no disponible.',
         funcion_no_contratada: 'Esta función no está disponible. Comuníquese con la administración.',
         prestadora_en_solo_lectura: 'Fallo de comunicación en la aplicación. Comuníquese con su coordinador.',
-        prestadora_suspendida: 'Fallo de comunicación en la aplicación. Comuníquese con su coordinador.',
+        prestadora_suspendida: 'Fallo de comunicación en la aplicación. Comuníquese con su Coordinador.',
         // Los de la activación de la cuenta. Son cinco frases distintas porque son cinco
         // problemas distintos y cada uno se sale de una manera: el enlace equivocado o
         // vencido obliga a pedir uno nuevo, y el ya usado se saltea entrando derecho.
@@ -67,12 +67,12 @@ export const T = {
         organismo_requerido: 'Elija quién otorgó el documento.',
         organismo_no_otorga_ese_documento: 'Ese organismo no otorga este documento. Elija otro.',
         archivo_de_documento_invalido: 'El archivo no se puede usar. Suba un PDF o una imagen.',
-        tipo_de_documento_invalido: 'La Prestadora ya no pide este documento. Vuelva a Documentos.',
+        tipo_de_documento_invalido: 'Este documento ya no se pide.',
         // Los del pase de guardia (pendiente #113). Ninguno de los cuatro deja al Asistente
         // afuera: los tres primeros se ven adentro del pase, que se queda abierto para volver a
         // intentar o para entrar igual eligiendo un motivo.
         codigo_incorrecto: 'Este QR no corresponde.',
-        codigo_vencido: 'El código venció. Pida un código nuevo a la Prestadora.',
+        codigo_vencido: 'Código vencido. Pida uno nuevo.',
         // Dos frases que se parecen y dicen cosas distintas (pendiente #177). Los intentos son de
         // esta llegada y no del código: que la Prestadora suelte uno nuevo ya no los devuelve, y
         // la salida es el piso de siempre. El tope de pedidos por minuto sí se arregla esperando.
@@ -84,7 +84,7 @@ export const T = {
         // intento no es un choque de datos: es que ya está dicho lo que había para decir.
         descargo_vacio: 'Escriba el descargo.',
         descargo_ya_cargado: 'Esta calificación ya tiene descargo y no se puede editar.',
-        calificacion_no_encontrada: 'Esa calificación ya no está.',
+        calificacion_no_encontrada: 'Esa calificación ya no existe.',
         // Los de la cuenta adonde se le paga. Ninguna de estas frases repite lo que se escribió:
         // es el dato sensible, y una advertencia se lee en voz alta o queda a la vista de otro.
         identificador_vacio: 'Falta el número de la cuenta.',
@@ -92,8 +92,8 @@ export const T = {
         nombre_del_banco_invalido: 'El nombre del banco no es válido.',
         titular_invalido: 'El nombre del titular no es válido.',
         clase_de_cuenta_invalida: 'Esa manera de identificar la cuenta no se usa en este país.',
-        pais_sin_configurar: 'Esta Prestadora todavía no configuró su país, así que por ahora no se puede cargar una cuenta.',
-        cuenta_no_encontrada: 'No hay ninguna cuenta cargada de esa clase.',
+        pais_sin_configurar: 'Todavía no se pueden cargar cuentas.',
+        cuenta_no_encontrada: 'No tiene cuentas de ese tipo.',
       },
     },
     comun: {
@@ -196,7 +196,7 @@ export const T = {
       activar_confirmar: 'Activar la cuenta',
       activar_enviando: 'Activando…',
       activar_exito: 'Su cuenta quedó activada. Ingrese con la contraseña nueva.',
-      activar_token_invalido: 'El enlace para activar la cuenta no es válido. Pida un enlace nuevo a la Prestadora.',
+      activar_token_invalido: 'Enlace no válido. Pida uno nuevo.',
       activar_enlace_nuevo: 'Enviarme un enlace nuevo',
       activar_enlace_nuevo_enviado: 'Se envió un enlace nuevo a su correo.',
       // Donde se elige la contraseña nueva con el enlace que llegó por correo. Es la hermana de
@@ -315,19 +315,19 @@ export const T = {
     },
     turno_guardia_activo: {
       titulo: 'Turno de guardia',
-      hacer_checkin: 'Marcar check-in',
-      haciendo_checkin: 'Marcando check-in…',
+      hacer_checkin: 'Registrar llegada',
+      haciendo_checkin: 'Registrando…',
       hacer_checkout: 'Cerrar turno de guardia',
       haciendo_checkout: 'Cerrando turno de guardia…',
       cerrar_pregunta: '¿Cerrar el turno de guardia? Quedan registrados la hora y el lugar de salida.',
       cerrar_si: 'Sí, cerrar',
       cerrar_ok: 'Turno de guardia cerrado.',
       reporte_pendiente: 'Su Reporte está pendiente. Preséntelo ahora.',
-      fuera_de_rango: 'El check-in se hizo lejos del domicilio del Paciente. Se registró igual y el Coordinador recibe un mensaje.',
+      fuera_de_rango: 'Llegada registrada lejos del domicilio. Se avisó al Coordinador.',
       // Pendiente #113 — el pase de guardia. Misma idea que fuera_de_rango: el pase nunca traba
       // el check-in ni el check-out, así que esto es una advertencia y no un error.
-      quedo_sin_comprobar: 'Quedó registrado sin comprobar. El Coordinador lo va a ver en su lista y puede llamar para confirmarlo.',
-      sin_conexion_sin_comprobar: 'Sin conexión no se puede comprobar el código, así que esto se va a registrar sin comprobar cuando vuelva la señal. El Coordinador lo va a ver en su lista.',
+      quedo_sin_comprobar: 'Registrado sin comprobar.',
+      sin_conexion_sin_comprobar: 'Sin conexión: se registra sin comprobar.',
       // Cuando el que se va es este Asistente, es él quien le muestra el código al relevo.
       mostrar_mi_codigo: 'Mostrar el código para el relevo',
       ocultar_mi_codigo: 'Ocultar el código',
@@ -343,14 +343,14 @@ export const T = {
       // pantalla se distinguen por el nombre que tienen arriba; dichos en voz alta serían
       // todos la misma frase, así que el nombre se dice adentro del botón.
       ver_reportes_anteriores_de: 'Ver reportes anteriores de {nombre}',
-      tiempo_transcurrido: 'Tiempo desde el check-in',
+      tiempo_transcurrido: 'Desde la llegada',
       paciente: 'Paciente',
       pacientes: 'Pacientes de este turno de guardia',
-      varios_pacientes: 'Este turno de guardia cubre a {n} Pacientes. Marque un solo check-in para todo el turno de guardia.',
+      varios_pacientes: 'Registre una sola llegada para los {n} Pacientes.',
       domicilio: 'Domicilio',
       patologias: 'Patologías',
       tipo: 'Tipo de Asistente',
-      tareas_vacio: 'La Prestadora todavía no cargó esta lista.',
+      tareas_vacio: 'Todavía no hay tareas.',
       contactos_de_emergencia: 'Contactos de emergencia',
       obra_social: 'Obra social',
       numero_afiliado: 'Número de afiliado',
@@ -372,12 +372,12 @@ export const T = {
       medio_transporte_placeholder: 'Colectivo, auto propio, a pie',
       salida_registrada: 'Salida registrada a las {hora}.',
       salida_medio: 'Medio de transporte: {medio}.',
-      salida_sin_ubicacion: 'La salida quedó registrada. Sin ubicación no se puede estimar la hora de llegada, así que el Cliente no va a ver ninguna hora estimada.',
+      salida_sin_ubicacion: 'Salida registrada.',
       voy_demorado: 'Avisar que voy demorado',
       motivo_pregunta: '¿Cuál es el motivo?',
       confirmar_demora: 'Enviar el aviso',
       avisando_demora: 'Enviando el aviso…',
-      aviso_enviado: 'El aviso salió hacia la Prestadora.',
+      aviso_enviado: 'Aviso enviado.',
       demora_dada: 'Aviso de demora dado a las {hora}. Motivo: {motivo}.',
       motivo_transporte: 'Transporte',
       motivo_transito: 'Tránsito',
@@ -398,7 +398,7 @@ export const T = {
       detalle_placeholder: 'Escriba lo que está pasando, con sus palabras.',
       confirmar: 'Enviar el aviso',
       enviando: 'Enviando el aviso…',
-      reportada: 'Aviso enviado a las {hora}. La Prestadora ya lo tiene.',
+      reportada: 'Aviso recibido a las {hora}.',
       sin_conexion: 'Sin conexión. Avise por otro medio.',
       llamar_a_la_prestadora: 'Llamar a {{prestadora}}',
     },
@@ -407,12 +407,12 @@ export const T = {
     // eso no hace falta decir quién faltó.
     extension: {
       titulo: 'Relevo todavía sin llegar',
-      desde: 'Su turno de guardia terminó a las {hora}. Desde esa hora queda registrado que sigue en el domicilio.',
-      sigue_a_cargo: 'Permanezca en el domicilio hasta que llegue el relevo. Dejar sola a la persona cuidada es un riesgo para usted. Las horas de más quedan registradas.',
+      desde: 'Su turno terminó a las {hora}. Las horas extra se registran.',
+      sigue_a_cargo: 'Quédese hasta que llegue el relevo. Las horas extra se registran.',
       busqueda: 'Cómo va la búsqueda del relevo:',
       pasos: {
-        coordinacion_avisada: 'La Prestadora ya está avisada.',
-        escalado: 'El aviso se amplió a más responsables de la Prestadora.',
+        coordinacion_avisada: 'La coordinación ya está avisada.',
+        escalado: 'Se avisó también a otros Coordinadores.',
         relevo_asignado: 'Hay un relevo asignado y todavía no marcó su llegada.',
         sin_novedades: 'Sin novedades por ahora.',
       },
@@ -463,9 +463,9 @@ export const T = {
     // un motivo. La salida no tiene ese piso: queda siempre comprobada. Los cinco motivos son un código técnico fijo, en el mismo
     // espíritu que errores.motivos — no un catálogo de la Prestadora.
     pase_de_turno_guardia: {
-      titulo_checkin: 'Pase de guardia',
-      titulo_checkout: 'Pase de guardia para el cierre',
-      instrucciones: 'Pida que le muestren el código en la pantalla del teléfono y apunte la cámara. Lo puede mostrar el Cliente, o el Asistente que se va si hay relevo.',
+      titulo_checkin: 'Fichar entrada',
+      titulo_checkout: 'Fichar salida',
+      instrucciones: 'Escanee el código QR que le muestren.',
       confirmando: 'Confirmando…',
       pedir_autorizacion: 'Pedir autorización',
       pidiendo_autorizacion: 'Pidiendo autorización…',
@@ -480,7 +480,7 @@ export const T = {
       motivo_sin_camara: 'Este teléfono no puede usar la cámara',
       motivo_sin_conexion: 'No hay conexión',
       motivo_otro: 'Otro motivo',
-      detalle_label: 'Si quiere, agregue un detalle (opcional)',
+      detalle_label: 'Detalle (opcional)',
       sin_comprobar_continuar: 'Continuar sin comprobar',
     },
     // El código que este Asistente muestra en su pantalla cuando el que se va es él y llega el
@@ -507,7 +507,7 @@ export const T = {
     },
     medicacion: {
       titulo: 'Medicación',
-      sin_ordenes: 'No hay órdenes de medicación vigentes de este Paciente que a usted le corresponda administrar.',
+      sin_ordenes: 'No tiene medicación a cargo para este Paciente.',
       desde: 'Desde',
       hasta: 'Hasta',
       ver_receta: 'Ver la receta',
@@ -532,11 +532,11 @@ export const T = {
     dictado: {
       dictar: 'Dictar',
       escuchando: 'Parar el dictado',
-      hable_ahora: 'Hable ahora. Lo que diga se va escribiendo en el casillero.',
+      hable_ahora: 'Hable ahora.',
       error_sin_permiso: 'El teléfono no dio permiso para usar el micrófono. Actívelo en los permisos de esta aplicación.',
       error_sin_voz: 'No se escuchó nada. Pruebe hablando más cerca del teléfono.',
-      error_sin_conexion: 'El dictado necesita internet. Sin señal, el texto se escribe a mano.',
-      error_falla: 'El dictado no pudo arrancar en este teléfono. El texto se puede escribir a mano.',
+      error_sin_conexion: 'Sin conexión. Escriba el texto.',
+      error_falla: 'No se pudo iniciar el dictado.',
     },
     reporte: {
       titulo: 'Reporte',
@@ -677,7 +677,7 @@ export const T = {
     },
     contenidos: {
       titulo: 'Contenidos',
-      sin_contenidos: 'Esta Prestadora todavía no publicó contenidos.',
+      sin_contenidos: 'Todavía no hay contenidos.',
       abrir_enlace: 'Abrir',
       descargar: 'Descargar',
     },
@@ -731,10 +731,10 @@ export const T = {
       descargo_titulo: 'Descargo',
       descargo_en: 'Escrito el {fecha}',
       abrir: 'Dejar un descargo',
-      campo: 'Lo que quiera dejar dicho',
+      campo: 'Descargo',
       // Se avisa antes de guardar: es la única oportunidad que va a tener de decir lo suyo sobre
       // esa calificación.
-      confirmar_aviso: 'Va a quedar guardado tal como está escrito, y no se va a poder corregir.',
+      confirmar_aviso: 'Después no se puede corregir.',
       confirmar: 'Sí, dejarlo así',
       guardando: 'Guardando…',
       guardado: 'El descargo quedó guardado.',
@@ -750,7 +750,7 @@ export const T = {
     documentos: {
       titulo: 'Documentos',
       enviados: 'Enviados {n} de {total}',
-      vacio: 'La Prestadora no pide ningún documento.',
+      vacio: 'No se pide ningún documento.',
       estado_falta: 'Falta cargar',
       estado_en_revision: 'En revisión',
       estado_aprobado: 'Aprobado',
@@ -788,14 +788,14 @@ export const T = {
       certificado_estado_vigente: 'El Certificado está vigente.',
       certificado_estado_por_vencer: 'El Certificado está por vencer.',
       certificado_estado_vencido: 'El Certificado está vencido.',
-      certificado_estado_dado_de_baja: 'La Prestadora dio de baja este Certificado.',
+      certificado_estado_dado_de_baja: 'Certificado dado de baja',
       certificado_emitido_el: 'emitido el {fecha}',
     },
     // Adónde se le paga. La ve y la corrige el dueño de la cuenta.
     datos_bancarios: {
       titulo: 'Datos bancarios',
       vacio: 'No hay ninguna cuenta cargada.',
-      sin_clases: 'Todavía no se puede cargar ninguna cuenta. Consulte a la Prestadora.',
+      sin_clases: 'Todavía no se pueden cargar cuentas.',
       agregar: 'Agregar cuenta',
       corregir_titulo: 'Corregir {sigla}',
       clase: 'Cuenta',
@@ -812,9 +812,9 @@ export const T = {
       falta_identificador: 'Ingrese el número o el alias.',
       identificador_invalido: 'Ingrese entre 4 y 64 letras o números, sin espacios.',
       nombre_largo: 'Ingrese hasta 120 caracteres.',
-      pais_sin_configurar: 'Todavía no se puede cargar ninguna cuenta. Consulte a la Prestadora.',
+      pais_sin_configurar: 'Todavía no se pueden cargar cuentas.',
       clase_de_cuenta_invalida: 'Esa cuenta no se usa en este país. Elija otra.',
-      cuenta_no_encontrada: 'Esa cuenta ya no estaba cargada.',
+      cuenta_no_encontrada: 'Esa cuenta ya no existe.',
     },
     // La seguridad de la propia cuenta: el teléfono con que se verifica la identidad y la salida
     // de todas las sesiones.

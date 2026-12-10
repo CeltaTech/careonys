@@ -60,8 +60,8 @@ export const T = {
         sin_turno_guardia_en_curso: 'El Paciente no tiene un turno de guardia en curso en este momento. Comuníquese con su Coordinador.',
         // La videollamada pedida en una Prestadora que no configuró dónde se hacen las suyas. La
         // pantalla no ofrece el botón; esto se lee si se llegó por otro camino.
-        videollamada_no_configurada: 'Esta Prestadora todavía no configuró las videollamadas, así que por ahora la conversación sigue por escrito.',
-        no_disponible: 'Esta función no está activada en esta Prestadora.',
+        videollamada_no_configurada: 'Videollamadas no disponibles.',
+        no_disponible: 'Función no disponible.',
         funcion_no_contratada: 'Esta función no está disponible. Comuníquese con la administración.',
         prestadora_en_solo_lectura: 'Fallo de comunicación en la aplicación. Comuníquese con quien le brinda el servicio.',
         prestadora_suspendida: 'Fallo de comunicación en la aplicación. Comuníquese con quien le brinda el servicio.',
@@ -71,7 +71,7 @@ export const T = {
         // esto. Acá: existe, pero el titular de la cuenta no se lo dio a esta persona. Quien lee
         // "no está activada" cuando en realidad no se lo dieron va a reclamarle a la Prestadora
         // algo que sólo puede pedir el titular.
-        sin_acceso: 'El titular de la cuenta no incluyó esto en lo que usted puede ver. El cambio se lo pide él a la Prestadora.',
+        sin_acceso: 'No tiene acceso a esta información.',
         // Los tres del código para firmar la instrucción. Cada uno se sale distinto: el
         // equivocado se vuelve a escribir, el vencido obliga a pedir otro, y el tercero avisa
         // que ya no se puede seguir probando.
@@ -85,7 +85,7 @@ export const T = {
         // arregla nada y la salida es otra. El tope de pedidos por minuto sí se arregla esperando.
         demasiados_pedidos: 'Demasiadas solicitudes. Espere un minuto e intente nuevamente.',
         sin_codigo: 'Todavía no pidió un código. Pídalo e intente nuevamente.',
-        ya_cerrada: 'Esa autorización ya está firmada. No queda nada por confirmar.',
+        ya_cerrada: 'Ya está firmada.',
         // Los del alta de una persona autorizada, con las mismas frases que el Panel.
         ya_es_persona_autorizada: 'Esa persona ya está autorizada en esta cuenta.',
         correo_de_otra_cuenta: 'Correo en uso. Ingrese otro.',
@@ -100,13 +100,13 @@ export const T = {
         // La vidriera de Match pedida en una Prestadora que no trabaja de esa manera. No
         // es una función apagada: es que esa Prestadora asigna ella a su gente, y decirlo así
         // evita que alguien le reclame que le "active" algo que no ofrece.
-        intermediacion_no_habilitado: 'Esta Prestadora asigna ella misma a sus Asistentes, así que no hay una lista para elegir.',
+        intermediacion_no_habilitado: 'Los Asistentes los asigna la coordinación.',
         // Los tres de ver cómo llegar a una persona. Ninguno es una falla, y cada uno se sale de
         // una manera distinta: el primero contratando, el segundo renovando y el tercero pidiendo
         // otro paquete. Los tres nombran a la Prestadora, que es con quien se resuelve.
-        sin_acceso_de_intermediacion: 'Para ver los datos de contacto de esta persona, contrate el servicio con la Prestadora.',
-        acceso_no_vigente: 'El servicio contratado venció. Renuévelo con la Prestadora para ver estos datos.',
-        saldo_agotado: 'Usó todos los contactos incluidos. Pida otro paquete a la Prestadora para ver los datos de contacto.',
+        sin_acceso_de_intermediacion: 'Contrate el servicio para ver los datos de contacto.',
+        acceso_no_vigente: 'Servicio vencido. Renuévelo para ver estos datos.',
+        saldo_agotado: 'Usó todos los contactos. Pida otro paquete.',
         // Los de la activación de la cuenta. Son cinco frases distintas porque son cinco
         // problemas distintos y cada uno se sale de una manera: el enlace equivocado o
         // vencido obliga a pedir uno nuevo, y el ya usado se saltea entrando derecho.
@@ -203,7 +203,7 @@ export const T = {
       activar_confirmar: 'Activar la cuenta',
       activar_enviando: 'Activando…',
       activar_exito: 'Su cuenta quedó activada. Ingrese con la contraseña nueva.',
-      activar_token_invalido: 'El enlace para activar la cuenta no es válido. Pida un enlace nuevo a la Prestadora.',
+      activar_token_invalido: 'Enlace no válido. Pida uno nuevo.',
       activar_enlace_nuevo: 'Enviarme un enlace nuevo',
       activar_enlace_nuevo_enviado: 'Se envió un enlace nuevo a su correo.',
       // Donde se elige la contraseña nueva con el enlace que llegó por correo. Es la hermana de
@@ -233,10 +233,10 @@ export const T = {
       mi_clave_guardando: 'Guardando…',
       mi_clave_exito: 'La contraseña quedó cambiada.',
       llave_entrar: 'Ingresar con biometría',
-      llave_esperando: 'Esperando el aparato…',
+      llave_esperando: 'Esperando el dispositivo…',
       // Una sola advertencia para todo lo que puede salir mal con la llave, igual que con la contraseña:
       // el backend tampoco dice cuál de las cosas falló, y no hay nada que agregar acá.
-      llave_error: 'No se pudo entrar con este aparato. Puede ingresar con su contraseña.',
+      llave_error: 'No se pudo ingresar. Use su contraseña.',
       llave_o: 'o',
       // Qué caracteres admite el nombre de usuario: va en la «i» al lado de la etiqueta y, si se
       // escribió mal, al pie del casillero.
@@ -256,10 +256,10 @@ export const T = {
       agregando: 'Esperando el aparato…',
       agregada: 'Acceso guardado.',
       error_alta: 'No se pudo guardar el acceso.',
-      cancelado: 'Quedó sin guardar.',
+      cancelado: 'No se guardó.',
       ninguna: 'No hay accesos guardados.',
-      agregada_el: 'Guardada el {fecha}',
-      ultimo_uso: 'Usada por última vez el {fecha}',
+      agregada_el: 'Guardado el {fecha}',
+      ultimo_uso: 'Último uso: {fecha}',
       nunca_usada: 'Todavía no se usó',
       sacar: 'Revocar',
       sacando: 'Revocando…',
@@ -299,7 +299,7 @@ export const T = {
       acciones: 'Acciones',
       ver_reportes: 'Ver Reportes',
       ver_alertas: 'Ver Alertas',
-      ver_asistente: 'Ver Asistente Asignado',
+      ver_asistente: 'Ver Asistente',
       ver_acceso: 'Ver acceso',
       ver_medicacion: 'Ver Medicación',
     },
@@ -322,7 +322,7 @@ export const T = {
       estado_ausente: 'El Asistente no se presentó',
       estado_pausada: 'En pausa',
       cancelo_cliente: 'Cancelado por el Cliente',
-      cancelo_prestadora: 'Cancelado por la Prestadora',
+      cancelo_prestadora: 'Cancelado por la coordinación',
       llegada: 'Llegó a las {hora}',
       salida: 'Se retiró a las {hora}',
     },
@@ -368,7 +368,7 @@ export const T = {
     // Cómo llegar a la Prestadora. Los canales son los que ella cargó, y si no cargó
     // ninguno la pantalla no muestra nada: acá sólo está el marco.
     contacto: {
-      titulo: 'Hablar con la Prestadora',
+      titulo: 'Contacto',
       titulo_con_nombre: 'Hablar con {prestadora}',
       whatsapp: 'Escribir por WhatsApp',
       llamar: 'Llamar al {telefono}',
@@ -479,9 +479,9 @@ export const T = {
       detalle_acompanamiento_terapeutico_de_patologias_graves: 'Acompañamiento terapéutico de patologías psiquiátricas graves sin el título de Acompañante terapéutico.',
     },
     asistente: {
-      titulo: 'Asistente Asignado',
+      titulo: 'Asistente asignado',
       tipo: 'Tipo de Asistente',
-      tareas_vacio: 'La Prestadora todavía no cargó esta lista.',
+      tareas_vacio: 'Todavía no hay tareas.',
       certificado_vigente: 'Certificado de Aptitud vigente',
       sin_certificado: 'Sin certificado',
       // El estado documental. Dos reglas gobiernan estos textos y las dos son legales, no de
@@ -491,19 +491,19 @@ export const T = {
       // verificación que no hacía.
       documentacion_titulo: 'Documentación',
       documentacion_cuenta: 'Al día: {alDia} de {total}.',
-      documentacion_sin_exigencias: 'Esta Prestadora no registró exigencias documentales para su personal.',
-      documentacion_al_dia: 'Los documentos que esta Prestadora exige están al día.',
-      documentacion_por_vencer: 'Están todos cargados y vigentes, y alguno vence dentro de poco.',
-      documentacion_incompleta: 'Falta cargar alguno de los documentos que esta Prestadora exige.',
-      documentacion_vencida: 'Alguno de los documentos que esta Prestadora exige está vencido.',
-      documentacion_que_no_se_verifica: 'Qué no dice esto: no se verifica la identidad de la persona, no se consultan antecedentes penales y no se comprueba que los documentos presentados sean auténticos. Quien controla los documentos de su personal es la Prestadora.',
+      documentacion_sin_exigencias: 'No se exigen documentos.',
+      documentacion_al_dia: 'Documentos al día',
+      documentacion_por_vencer: 'Al día. Alguno vence pronto.',
+      documentacion_incompleta: 'Faltan documentos',
+      documentacion_vencida: 'Hay documentos vencidos',
+      documentacion_que_no_se_verifica: 'No verifica identidad, antecedentes ni autenticidad de documentos.',
       evaluaciones_titulo: 'Evaluaciones anteriores',
       sin_evaluaciones: 'Todavía no hay evaluaciones de este Asistente.',
       calificar_titulo: 'Calificar este turno de guardia',
       // El nombre del grupo de cinco botones de estrella. Sin él se escuchan cinco botones
       // sueltos, sin saber que son las cinco opciones de un mismo puntaje.
       calificar_estrellas_grupo: 'Puntaje en estrellas',
-      calificar_sin_acceso: 'Calificar al Asistente no está entre lo que el titular de la cuenta le dio a usted. El cambio se lo pide él a la Prestadora.',
+      calificar_sin_acceso: 'No tiene permiso para calificar.',
       comentario_placeholder: 'Comentario (opcional)',
       enviar_calificacion: 'Enviar calificación',
       enviando_calificacion: 'Enviando…',
@@ -523,31 +523,31 @@ export const T = {
       todas_las_zonas: 'Todas las zonas',
       todos_los_tipos: 'Todos los tipos',
       zonas: 'Zonas',
-      antiguedad: 'Hace {meses} meses en esta Prestadora.',
+      antiguedad: 'Antigüedad: {meses} meses',
       sin_resultados: 'No hay Asistentes que coincidan con lo que se buscó.',
-      orden_neutro: 'Esta lista no es una clasificación: el orden es aleatorio y cambia todos los días. Nadie aparece primero por ser quien es.',
-      orden_por_calificacion: 'Esta lista está ordenada por calificación, de mayor a menor. Quien todavía no tiene ninguna aparece al final.',
+      orden_neutro: 'Orden al azar. Cambia cada día.',
+      orden_por_calificacion: 'Ordenados por calificación',
       sin_calificaciones: 'Todavía no tiene calificaciones.',
       calificacion_cuenta: '{promedio} de 5, sobre {cuantas} calificaciones.',
       calificacion_cuenta_uno: '{promedio} de 5, sobre 1 calificación.',
       opiniones_titulo: 'Qué dijeron otros Clientes',
       sin_opiniones: 'Todavía no hay comentarios de otros Clientes.',
-      contacto_aparte: 'Este perfil no muestra los datos de contacto de la persona. Se piden aparte, cuando usted decida avanzar.',
+      contacto_aparte: 'Los datos de contacto se piden aparte.',
       // Ver cómo llegar a la persona por afuera de la aplicación. La confirmación se arma con
       // varias frases sueltas y no con una sola: qué se cobra, si se renueva, si termina la
       // prueba y cuántos contactos quedan no aparecen siempre los cuatro, y una frase larga con
       // huecos que a veces quedan vacíos se lee peor que tres cortas.
-      contacto_titulo: 'Cómo llegar a esta persona',
+      contacto_titulo: 'Contacto',
       contacto_ver: 'Ver los datos de contacto',
       contacto_telefono: 'Teléfono',
       contacto_email: 'Correo',
       contacto_domicilio: 'Domicilio',
-      contacto_ya_abierto: 'Estos datos ya están disponibles para esta cuenta y no se vuelven a cobrar.',
+      contacto_ya_abierto: 'Ya tiene acceso, sin costo.',
       contacto_confirmar_titulo: 'Antes de ver los datos',
       contacto_confirmar_importe: 'Se activa el cobro de {forma}: {importe}.',
-      contacto_confirmar_renueva: 'Ese paquete se renueva solo hasta que se le pida la baja a la Prestadora.',
-      contacto_confirmar_termina_gratis: 'Con esto termina el período de prueba: desde hoy el cobro queda firme.',
-      contacto_confirmar_saldo: 'Quedan {n} contactos incluidos, y ver éste usa uno.',
+      contacto_confirmar_renueva: 'Se renueva solo hasta que pida la baja.',
+      contacto_confirmar_termina_gratis: 'Con este contacto empieza el cobro.',
+      contacto_confirmar_saldo: 'Le quedan {n} contactos. Ver este usa uno.',
       contacto_confirmar_saldo_uno: 'Queda 1 contacto incluido, y ver éste lo usa.',
       contacto_confirmar_si: 'Sí, ver los datos',
     },
@@ -586,14 +586,14 @@ export const T = {
     // escribió una persona de la Prestadora y sale tal cual: acá se traduce el marco y nada más.
     contenidos: {
       titulo: 'Para cuidar en casa',
-      sin_contenidos: 'Esta Prestadora todavía no publicó contenidos para cuidar en casa.',
+      sin_contenidos: 'Todavía no hay contenidos.',
       abrir_enlace: 'Abrir',
       descargar: 'Descargar',
     },
     facturas: {
       titulo: 'Facturas',
       sin_facturas: 'Todavía no hay ninguna factura.',
-      no_encontrada: 'Esa factura no está entre las suyas.',
+      no_encontrada: 'Factura no encontrada.',
       col_facturado: 'Facturado',
       col_cobrado: 'Cobrado',
       col_saldo: 'Saldo',
@@ -603,31 +603,31 @@ export const T = {
       estado_pendiente: 'Pendiente',
       estado_pagada: 'Cobrada',
       estado_vencida: 'Vencida',
-      renglones_titulo: 'De qué es',
+      renglones_titulo: 'Concepto',
       sin_renglones: 'Esta factura no tiene el detalle cargado.',
       cobros_titulo: 'Pagos registrados',
-      sin_cobros: 'Todavía no se registró ningún pago contra esta factura.',
-      cobro_anulado: 'Anulado, no cuenta',
+      sin_cobros: 'Sin pagos registrados.',
+      cobro_anulado: 'Anulado',
       medio_transferencia: 'Transferencia',
       medio_efectivo: 'Efectivo',
       medio_tarjeta: 'Tarjeta',
       medio_debito_automatico: 'Débito automático',
       medio_cheque: 'Cheque',
       medio_otro: 'Otro',
-      bajar_comprobante: 'Bajar la factura',
-      no_es_comprobante: 'Esta pantalla muestra lo que la Prestadora facturó y lo que registró como cobrado. No es un comprobante fiscal.',
+      bajar_comprobante: 'Descargar',
+      no_es_comprobante: 'No es un comprobante fiscal.',
     },
     perfil: {
       titulo: 'Perfil',
       nombre: 'Nombre',
       email: 'Correo',
       telefono: 'Teléfono',
-      acceso_titulo: 'Qué ve usted',
-      acceso_titular: 'Usted es el titular de la cuenta: ve todo lo que la Prestadora ofrece, y es quien decide qué ve cada persona autorizada.',
-      acceso_ve: 'Lo que usted ve',
+      acceso_titulo: 'Sus accesos',
+      acceso_titular: 'Usted es el titular: ve todo y decide qué ve cada persona autorizada.',
+      acceso_ve: 'Puede ver',
       acceso_ve_vacio: 'Por ahora no hay nada incluido.',
-      acceso_no_ve: 'Lo que usted no ve',
-      acceso_no_ve_vacio: 'No hay nada afuera: usted ve todo lo que la Prestadora ofrece.',
+      acceso_no_ve: 'No puede ver',
+      acceso_no_ve_vacio: 'Ve todo.',
       notificaciones_titulo: 'Notificaciones',
       notificaciones_activar: 'Activar notificaciones',
       notificaciones_desactivar: 'Desactivar notificaciones',
@@ -650,7 +650,7 @@ export const T = {
       campo_prescripcion: 'Prescripción médica (opcional, foto o PDF)',
       enviar: 'Enviar solicitud',
       enviando: 'Enviando…',
-      enviada_exito: 'Se envió la solicitud. La Prestadora la va a revisar antes de activarla.',
+      enviada_exito: 'Solicitud enviada.',
       error_campos_obligatorios: 'Complete los campos marcados.',
       // El aviso de cada casillero que quedó vacío, nombrado por el casillero.
       falta: {
@@ -660,7 +660,7 @@ export const T = {
         via: 'Elija la vía de administración.',
         fecha_desde: 'Ingrese la fecha de inicio.',
       },
-      sin_acceso_pedir: 'Pedir un cambio de medicación no está entre lo que el titular de la cuenta le dio a usted. El cambio se lo pide él a la Prestadora.',
+      sin_acceso_pedir: 'No tiene permiso para pedir cambios de medicación.',
       estado_pendiente: 'Pendiente de revisión',
       estado_aceptada: 'Aceptada',
       estado_rechazada: 'Rechazada',
@@ -670,7 +670,7 @@ export const T = {
       hasta: 'Hasta',
       acepto_terminos: 'Acepto los términos, la responsabilidad por los datos y deslindo de responsabilidad a {{prestadora}} y al personal de cuidado.',
       aceptar_con_firma_holografa: 'Firmar a mano',
-      aviso_firma_holografa: 'La conformidad con esta indicación se prestará mediante firma hológrafa (manuscrita).',
+      aviso_firma_holografa: 'Se firma a mano.',
       falta_la_firma: 'Falta la firma',
       ver_documento_firmado: 'Ver documento firmado',
       quienes_pueden_dar_la_via: 'Esta medicación, por vía {via}, la puede administrar: {tipos}.',

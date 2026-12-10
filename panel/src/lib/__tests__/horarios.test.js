@@ -147,7 +147,7 @@ describe('diasDeEspera', () => {
 const IDIOMAS = ['es-AR', 'en', 'pt-BR'];
 
 // Las tres formas que devuelve `diasDeEspera` —cero, uno y varios— se dicen con tres textos
-// distintos, porque «Abierta hace 1 días» está mal escrito en los tres idiomas. Si falta alguno,
+// distintos, porque «Abierto hace 1 días» está mal escrito en los tres idiomas. Si falta alguno,
 // la tarjeta de la excepción muestra un renglón en blanco justo en el dato que dice cuál mirar
 // primero.
 describe('los textos de las casas donde se quedó el Cliente o una persona autorizada', () => {

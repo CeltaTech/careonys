@@ -91,6 +91,16 @@ export function PedidosDeDatos({ importacionId = null, soloSiHay = false }) {
   );
 }
 
+// Motivos que la pantalla ya muestra sin decirlos: el casillero vacío con el nombre del dato, o el
+// valor de la planilla al lado del casillero para corregirlo.
+const MOTIVOS_QUE_SE_VEN = new Set([
+  'campo_obligatorio', 'faltan_datos', 'falta_domicilio',
+  'fecha_invalida', 'numero_invalido', 'dato_invalido',
+  'via_no_reconocida', 'signo_no_reconocido', 'tipo_servicio_no_reconocido', 'horario_no_reconocido',
+  'localidad_no_reconocida', 'localidad_ambigua', 'lugar_de_trabajo_no_reconocido', 'genero_no_reconocido',
+  'coordinador_no_encontrado', 'asistente_no_encontrado', 'persona_no_encontrada',
+]);
+
 // Quién es, qué valor traía el archivo y por qué quedó abierto el pedido.
 function EncabezadoDelPedido({ pedido }) {
   const { t, locale } = useLocale();
@@ -105,9 +115,10 @@ function EncabezadoDelPedido({ pedido }) {
   const delHallazgo = pedido.dato === 'hallazgo' && Object.hasOwn(t.importacion.pedidos.hallazgos ?? {}, codigo)
     ? t.importacion.pedidos.hallazgos[codigo]
     : '';
-  // Un dato que falta no lleva motivo: el casillero de abajo ya nombra qué dato es, y una frase
-  // que sólo dice «falta» no agrega nada (decisión del Desarrollador).
-  const sinMotivo = codigo === 'campo_obligatorio';
+  // Sin motivo cuando la pantalla ya lo muestra: el dato que falta lo nombra el casillero, y el
+  // que vino mal o no se reconoció se ve en «En la planilla» junto al casillero para corregirlo.
+  // El sistema es minimalista: ningún mensaje repite lo que ya se ve (decisión del Desarrollador).
+  const sinMotivo = MOTIVOS_QUE_SE_VEN.has(codigo.split(':')[0]);
   const frase = delHallazgo || (codigo && !sinMotivo
     ? mensajeDeModalidad(codigo, t.modalidades) ?? mensajeDeError({ motivo: codigo.split(':')[0] }, t, 'pedido de dato')
     : '');

@@ -145,6 +145,7 @@ Lo pidió el Desarrollador porque se repetía en cada pantalla:
 
 Antes de tocar la base de datos, las traducciones, la identidad del producto, la marca de la Prestadora o las copias entre carpetas, se lee `docs/REFERENCIA_TECNICA.md` y se usa lo que ya existe. Las reglas son estas:
 
+- **Los textos viven en la base:** todo texto que ven los usuarios, con sus traducciones, va en la base, nunca en el código, porque el texto en el código rigidiza el sistema. En el código sólo van los comentarios, que son para el Desarrollador. Hoy los textos de las pantallas siguen en los `translations.js` de cada aplicación; la mudanza a la base es un cambio pendiente decidido por el Desarrollador (glosario, «Cómo se programan los textos»).
 - **Nombre del producto:** nunca escrito a mano; sale de `src/config/identidadProducto.js`. `scripts/verificar_identidad.mjs` hace fallar cada `push` si no.
 - **Prompts de IA:** el trato al modelo se define una sola vez en `backend/src/utils/tratoIA.js`; los prompts no repiten ese párrafo ni tutean al modelo.
 - **Copias entre carpetas desplegables:** el Panel, las dos aplicaciones y el backend no pueden importarse entre sí. Hay un original y copias idénticas listadas en `scripts/copias_entre_apps.mjs`, regeneradas con `scripts/sincronizar_copias.mjs`. **Nunca editar una copia a mano.**

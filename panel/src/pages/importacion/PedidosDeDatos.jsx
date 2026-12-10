@@ -105,7 +105,10 @@ function EncabezadoDelPedido({ pedido }) {
   const delHallazgo = pedido.dato === 'hallazgo' && Object.hasOwn(t.importacion.pedidos.hallazgos ?? {}, codigo)
     ? t.importacion.pedidos.hallazgos[codigo]
     : '';
-  const frase = delHallazgo || (codigo
+  // Un dato que falta no lleva motivo: el casillero de abajo ya nombra qué dato es, y una frase
+  // que sólo dice «falta» no agrega nada (decisión del Desarrollador).
+  const sinMotivo = codigo === 'campo_obligatorio';
+  const frase = delHallazgo || (codigo && !sinMotivo
     ? mensajeDeModalidad(codigo, t.modalidades) ?? mensajeDeError({ motivo: codigo.split(':')[0] }, t, 'pedido de dato')
     : '');
   const motivo = frase

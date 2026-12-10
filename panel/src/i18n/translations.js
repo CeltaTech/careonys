@@ -130,7 +130,7 @@ export const T = {
         quien_se_quedo_no_es_cliente_ni_persona_autorizada: 'La persona elegida no es el Cliente ni una persona autorizada de este Servicio. Elija a una de ellas.',
         relevo_sin_configurar: 'La administración todavía no confirmó la configuración de las suplencias, y hasta entonces no se pueden asignar turnos de guardia. Avísele a la administración.',
         alerta_apagada: 'No se puede registrar esta alerta porque está apagada en la configuración. Avísele a la administración.',
-        tipo_de_importacion_invalido: 'El sistema no reconoce esa clase de importación. Elija una clase de la lista e intente nuevamente.',
+        tipo_de_importacion_invalido: 'Selección de datos no válida. Intente nuevamente.',
         falta_el_archivo: 'Error en la carga de datos. Elija un archivo o pegue el texto nuevamente.',
         archivo_demasiado_grande: 'El archivo supera el tamaño permitido. Divídalo en partes más chicas e impórtelas por separado.',
         importacion_incompleta: 'Faltan datos para importar. Revise las columnas de cada hoja y, en un documento, elija el Paciente.',

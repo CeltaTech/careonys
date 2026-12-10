@@ -11,7 +11,6 @@ import {
 } from '../utils/habilitarCambioDeClave.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
 import { emitirElEnlaceYAvisar } from '../utils/recuperacionDeClave.js';
-import { avisarDeSeguridad, MENSAJE_CAMBIO_HABILITADO } from '../utils/avisoDeSeguridad.js';
 import { registrarActividad, yaQuedoRegistrado } from '../utils/registroDeActividad.js';
 import { enlaceDeLaFotoDelAsistente } from '../utils/enlaceTemporal.js';
 
@@ -139,9 +138,8 @@ panelHabilitarClaveRouter.post(
       });
       yaQuedoRegistrado(res);
 
-      // El mensaje sale igual que la puerta: al correo de esa persona. Es la única forma que tiene de
-      // enterarse si nadie llamó en su nombre.
-      await avisarDeSeguridad(MENSAJE_CAMBIO_HABILITADO, cuenta);
+      // Sin aviso aparte de que se habilitó el cambio (decisión del Desarrollador): el enlace va al
+      // correo de esa persona, y cuando la contraseña cambia le llega «Se cambió su contraseña».
       if (cuenta.email) await emitirElEnlaceYAvisar(cuenta, cuenta.email);
 
       res.json({ ok: true, minutos: minutosDeLaHabilitacion() });

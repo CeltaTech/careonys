@@ -415,7 +415,7 @@ export async function datosDeLosTurnosGuardia(prestadoraId, turnoGuardiaIds, zon
 
   const { data: turnos_guardia, error } = await supabase
     .from('turnos_guardia')
-    .select('id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, paciente_id, servicio_id')
+    .select('id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, paciente_id, servicio_id, asistentes(nombre)')
     .eq('prestadora_id', prestadoraId)
     .in('id', ids);
   if (error) {
@@ -447,6 +447,7 @@ export async function datosDeLosTurnosGuardia(prestadoraId, turnoGuardiaIds, zon
       horaInicio: turno_guardia.hora_inicio,
       horaFin: turno_guardia.hora_fin,
       pacientes: (pacientesPorTurnoGuardia.get(turno_guardia.id) ?? []).map((p) => p.nombre),
+      asistente: turno_guardia.asistentes?.nombre ?? '',
       inicio,
       fin: finDelTurnoGuardia(turno_guardia, zona),
       coordinadorId: coordinadorDeCadaServicio.get(turno_guardia.servicio_id) ?? null,
@@ -535,7 +536,11 @@ async function revisarAlertas(config, ahora, idioma, reglaDeLasTomas) {
       ) {
         const mensaje = mensajeDelSistema('alerta_temprana_sin_resolver', idioma, {
           ...turno_guardia,
-          origen: mensajeDelSistema('origen_de_alerta', idioma, { fuente: alerta.fuente }).texto,
+          origen: mensajeDelSistema('origen_de_alerta', idioma, {
+            fuente: alerta.fuente,
+            nombre: turno_guardia.asistente,
+            pacientes: turno_guardia.pacientes,
+          }).texto,
           motivo: alerta.motivo,
           minutos: minutosPremura,
         });

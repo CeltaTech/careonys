@@ -187,8 +187,13 @@ const CLAVE_POR_ESTADO_DE_POSTULACION = {
 /* Cada mensaje, armado. `t` es la frase en el idioma de quien lo va a leer, y ya trae resuelto el
    piso de la Prestadora cuando ella escribió el suyo. */
 const ARMADORES = {
-  origen_de_alerta: (t, { fuente }) => ({
-    texto: t(CLAVE_POR_FUENTE[fuente] ?? 'origen_de_alerta.sin_registrar'),
+  // La llegada tarde calculada nombra al Asistente y a los Pacientes (decisión del Desarrollador);
+  // las demás fuentes no usan esos datos y los ignoran.
+  origen_de_alerta: (t, { fuente, nombre, pacientes }) => ({
+    texto: t(CLAVE_POR_FUENTE[fuente] ?? 'origen_de_alerta.sin_registrar', {
+      nombre: nombre || t('comun.un_asistente'),
+      pacientes: pacientesDe(t, pacientes ?? []),
+    }),
   }),
 
   turno_guardia_sin_cerrar: (t, d) => ({

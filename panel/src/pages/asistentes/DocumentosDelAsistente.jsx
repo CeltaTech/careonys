@@ -181,7 +181,7 @@ function VerDocumento({ documento, onModo, onClose, onCambiado }) {
     setError(null);
     try {
       await llamarApiDocumentos(`/${documento.documento_id}/aprobar`, { method: 'POST' });
-      onCambiado(td.documento_aprobado);
+      onCambiado();
     } catch (e) {
       setError(mensajeDeError(e, t, 'aprobar documento'));
       setOcupado(null);
@@ -402,7 +402,7 @@ function CargarDocumento({ asistenteId, documento, onVolver, onCambiado }) {
       if (tipo.lleva_numero) cuerpo.append('numero', form.numero.trim());
       if (form.organismo_id) cuerpo.append('organismo_id', form.organismo_id);
       await llamarApiDocumentos('/', { method: 'POST', body: cuerpo });
-      onCambiado(td.documento_cargado);
+      onCambiado();
     } catch (e) {
       setError(mensajeDeError(e, t, 'cargar documento'));
       setGuardando(false);

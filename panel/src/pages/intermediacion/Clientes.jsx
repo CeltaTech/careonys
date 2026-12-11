@@ -80,11 +80,6 @@ export function IntermediacionClientes() {
         `match-para-facturar-${mes}.csv`,
         new Blob([armarArchivo(filas)], { type: 'text/csv;charset=utf-8' })
       );
-      setMensajeExito(
-        filas.length === 1
-          ? t.intermediacion.exportar_para_facturar_listo_uno
-          : t.intermediacion.exportar_para_facturar_listo.replace('{cantidad}', filas.length)
-      );
     } catch (err) {
       setError(mensajeDeError(err, t));
     } finally {

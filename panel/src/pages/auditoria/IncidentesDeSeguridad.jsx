@@ -231,7 +231,6 @@ export function TablaDeIncidentes({ t, locale, incidentes, abierto, alAbrir, aho
    evaluación y cada aviso. */
 function DetalleDelIncidente({ id, alCerrar, alCambiar }) {
   const { t, locale } = useLocale();
-  const textos = t.incidentes_seguridad;
   const prestadoraId = usePrestadoraActual();
   const [detalle, setDetalle] = useState(null);
   const [pacientesDeLaPrestadora, setPacientesDeLaPrestadora] = useState([]);

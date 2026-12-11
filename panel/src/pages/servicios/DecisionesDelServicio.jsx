@@ -71,7 +71,7 @@ export function DecisionesDelServicio({ servicio }) {
     setErrorDelVeto(null);
     try {
       const { salteados } = await vetarDecision(decision.id, motivo);
-      avisar(salteados > 0 ? con(d.vetada_ok_con_salteados, { n: salteados }) : d.vetada_ok);
+      if (salteados > 0) avisar(con(d.vetada_ok_con_salteados, { n: salteados }));
       await recargar();
     } catch (e) {
       setErrorDelVeto(mensajeDeError(e, t));

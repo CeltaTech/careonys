@@ -4,7 +4,6 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { mensajeDeError } from '../../lib/errores';
-import { avisar } from '../../lib/mensajeEmergente';
 import {
   LARGO_MAXIMO_DE_LA_ACLARACION,
   agregarAclaracion,
@@ -62,7 +61,6 @@ export function AclaracionesDelReporte({ reporteId }) {
       setAclaraciones((anteriores) => [...anteriores, nueva]);
       setEscribiendo(false);
       setTexto('');
-      avisar(t.reportes.aclaracion_agregada);
     } catch (err) {
       setErrorAlGuardar(mensajeDeError(err, t));
     } finally {

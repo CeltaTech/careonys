@@ -20,9 +20,9 @@ describe('mensaje emergente', () => {
   });
 
   it('el catálogo trae la frase del enlace nuevo en los tres idiomas', () => {
-    expect(T['es-AR'].auth.activar_enlace_nuevo_enviado).toBe('Se envió un enlace nuevo a su correo.');
-    expect(T.en.auth.activar_enlace_nuevo_enviado).toBe('A new link was sent to your email.');
-    expect(T['pt-BR'].auth.activar_enlace_nuevo_enviado).toBe('Um novo link foi enviado para o seu e-mail.');
+    expect(T['es-AR'].auth.activar_enlace_nuevo_enviado).toBe('Enlace nuevo enviado a su correo.');
+    expect(T.en.auth.activar_enlace_nuevo_enviado).toBe('New link sent to your email.');
+    expect(T['pt-BR'].auth.activar_enlace_nuevo_enviado).toBe('Novo link enviado ao seu e-mail.');
   });
 
   it('la zona anunciable está puesta aunque no haya mensaje', () => {

@@ -144,7 +144,6 @@ export default function Medicacion() {
     const sinCompletar = CAMPOS_OBLIGATORIOS.filter((campo) => !valores[campo]);
     setFaltantes(sinCompletar);
     if (sinCompletar.length > 0) {
-      setError(t.medicacion.error_campos_obligatorios);
       document.getElementById(`medicacion-${sinCompletar[0]}`)?.focus();
       return false;
     }

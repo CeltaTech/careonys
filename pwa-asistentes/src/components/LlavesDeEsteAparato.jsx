@@ -34,7 +34,6 @@ export default function LlavesDeEsteAparato() {
   const [puedeGuardar, setPuedeGuardar] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [sacando, setSacando] = useState('');
-  const [aviso, setAviso] = useState('');
   const [errorDeAccion, setErrorDeAccion] = useState('');
 
   useEffect(() => {
@@ -63,7 +62,6 @@ export default function LlavesDeEsteAparato() {
   }
 
   async function alGuardar() {
-    setAviso('');
     setErrorDeAccion('');
     setGuardando(true);
     try {
@@ -78,11 +76,9 @@ export default function LlavesDeEsteAparato() {
       if (secreto && usuarioId) {
         await prepararAccesoGuardado({ usuarioId, llaveId: llave.id, credencialId, parteConfiable, sal, secreto });
       }
-      setAviso(t.llaves.agregada);
     } catch (errorAlta) {
       // Cancelar no es fallar: quien cierra el pedido del aparato a propósito ya sabe lo que hizo.
       setErrorDeAccion(loCancelaronAMano(errorAlta) ? '' : t.llaves.error_alta);
-      if (loCancelaronAMano(errorAlta)) setAviso(t.llaves.cancelado);
     } finally {
       setGuardando(false);
     }
@@ -90,14 +86,12 @@ export default function LlavesDeEsteAparato() {
 
   async function alSacar(id) {
     if (!window.confirm(t.llaves.sacar_confirmar)) return;
-    setAviso('');
     setErrorDeAccion('');
     setSacando(id);
     try {
       await api.sacarLlave(id);
       if (llaveDelAccesoGuardado() === id) olvidarAccesoGuardado();
       setLlaves((anteriores) => (anteriores || []).filter((llave) => llave.id !== id));
-      setAviso(t.llaves.sacada);
     } catch {
       setErrorDeAccion(t.llaves.error_baja);
     } finally {
@@ -155,7 +149,6 @@ export default function LlavesDeEsteAparato() {
             <p className="tarjeta-detalle" style={{ marginTop: '1rem' }}>{t.llaves.no_disponible}</p>
           )}
 
-          {aviso && <div className="alert" role="status">{aviso}</div>}
           {errorDeAccion && <div className="alert alert-error" role="alert">{errorDeAccion}</div>}
         </>
       )}

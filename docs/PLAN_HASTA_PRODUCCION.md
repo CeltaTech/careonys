@@ -87,7 +87,9 @@ la nombra.
 
 **167.** **Los textos que ven los usuarios viven en la base.** Decisión del Desarrollador: todo
 texto visible, con sus traducciones, va en la base y nunca en el código; en el código sólo van los
-comentarios. Hoy las tres aplicaciones leen sus frases de los `translations.js`. Mudarlas a la
+comentarios. Las listas de opciones y los mensajes que manda el producto (`mensajes_del_sistema`) ya
+viven en la base; el Panel ya lee de ahí el pie de firmas (`panel/src/hooks/useFrasesDelSistema.js`).
+Lo que falta son las frases de las pantallas, que las tres aplicaciones leen de los `translations.js`. Mudarlas a la
 base con sus tres idiomas y cambiar cómo las leen el Panel y las dos aplicaciones (glosario, «Cómo
 se programan los textos»).
 
@@ -1444,34 +1446,10 @@ Prestadora no ve ni sabe que existe; y la advertencia legal escrita adentro del
 código de la aplicación del Asistente, que según la regla tiene que salir del documento legal de ese
 país.
 
-**153. Usted** — Las fichas de `docs/FRASES_PARA_APROBAR.md` que tienen la decisión en blanco.
-
 **61.** Aplicar todo lo contestado.
-
-**63. Usted** — Aprobar las 43 fichas de redacción de `docs/RELEVAMIENTO_DE_TEXTOS.md`: 10 textos
-al pie del campo, 7 mensajes de «se guardó», 17 ventanas de confirmación, 3 carteles de las dos
-aplicaciones del teléfono y 6 textos que no cumplen las cuatro fuentes de `..\..\CLAUDE.md` §8. El
-relevamiento está hecho: no hay tuteo ni voseo en las traducciones, y el botón «Habilitar cambio de
-contraseña» no necesita cambio. Se cierra cuando usted contesta cada ficha y se aplica.
 
 Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
 
-
----
-
-**108. Usted** — ¿Los idiomas siguen en un archivo o pasan a la base? De esto depende si sumar un
-idioma es una publicación o una carga de datos. **Y está contestado a medias sin que nadie lo
-anotara**, así que la pregunta es más chica de lo que parece:
-
-- **Las listas de opciones ya viven en la base**, con la traducción adentro de cada opción.
-- **Los mensajes que manda el producto también**, en `mensajes_del_sistema`, con su columna de
-  traducciones. Admite una fila propia por Prestadora, y hoy no hay ninguna. El Panel ya lee de ahí
-  el pie de firmas (`panel/src/hooks/useFrasesDelSistema.js:27`).
-- **Lo que sigue en un archivo es el resto del texto de las pantallas del Panel** —`panel/src/i18n/translations.js`—.
-
-Así que lo único que esto decide es ese último resto. **Y se contesta después de los
-carteles**, que están más arriba en esta misma sección: es justamente ese archivo el que se barre ahí, y no tiene sentido mudar
-texto que va a salir.
 
 ---
 

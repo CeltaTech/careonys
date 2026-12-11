@@ -204,7 +204,9 @@ const ARMADORES = {
         asistente: d.asistente || t('comun.asistente_sin_asignar'),
         atraso: enMinutosUHoras(d.minutosDeAtraso, t),
       }),
-      t(d.salidaMarcada ? 'turno_guardia_sin_cerrar.salida_marcada' : 'turno_guardia_sin_cerrar.salida_sin_marcar'),
+      // Un turno con la salida marcada ya está cerrado (la salida pasa por la función de cierre), así
+      // que acá nunca llega uno con la salida marcada.
+      t('turno_guardia_sin_cerrar.salida_sin_marcar'),
       d.veces > 1 ? t('comun.aviso_repetido_turno_guardia', { veces: d.veces }) : null,
     ].filter(Boolean).join('\n'),
   }),
@@ -218,9 +220,7 @@ const ARMADORES = {
         atraso: enMinutosUHoras(d.minutosDeAtraso, t),
       }),
       t('turno_guardia_sin_cerrar_grave.hace_falta_autoridad'),
-      t(d.salidaMarcada
-        ? 'turno_guardia_sin_cerrar_grave.salida_marcada'
-        : 'turno_guardia_sin_cerrar_grave.salida_sin_marcar'),
+      t('turno_guardia_sin_cerrar_grave.salida_sin_marcar'),
     ].join('\n'),
   }),
 

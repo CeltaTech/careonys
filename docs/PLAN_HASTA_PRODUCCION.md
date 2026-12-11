@@ -85,6 +85,53 @@ habilitado cada Prestadora: hoy no entra nada por ahí. Mientras tanto, «Presta
 «Match» siguen escritos en los textos del Panel. Con una sola modalidad habilitada, el Panel ya no
 la nombra.
 
+**167.** **Los textos que ven los usuarios viven en la base.** Decisión del Desarrollador: todo
+texto visible, con sus traducciones, va en la base y nunca en el código; en el código sólo van los
+comentarios. Hoy las tres aplicaciones leen sus frases de los `translations.js`. Mudarlas a la
+base con sus tres idiomas y cambiar cómo las leen el Panel y las dos aplicaciones (glosario, «Cómo
+se programan los textos»).
+
+**168.** **«Faltan datos obligatorios» sobra donde la pantalla ya marca el casillero.** El motivo
+`faltan_datos` sale en 43 lugares. Revisar pantalla por pantalla: donde el casillero vacío ya se
+marca, el mensaje general no aparece. Ningún mensaje repite lo que la pantalla ya muestra.
+
+**169.** **Tres errores que dicen lo mismo para situaciones distintas.** Cada uno se separa para que
+diga lo que pasó:
+- `ya_cerrada` («Ya se encuentra autorizada.»): sale también para un resumen de pago ya pagado
+  (`pagoAsistentes/rutas/liquidaciones.js`) y para un pedido de reemplazo ya contestado
+  (`routes/appAsistentes.js`).
+- `periodo_invalido` («Cada cuántos se cobra…»): sale también en la Auditoría por un rango de
+  fechas mal puesto (`routes/panelAuditoria.js`).
+- `codigo_incorrecto` («Este QR no corresponde.»): sale también para el código que llega por
+  mensaje al teléfono (`utils/codigoAlTelefono.js`, `routes/cuentaSegura.js`).
+
+**170.** **El texto de prueba de los consentimientos no se le muestra al Asistente.** La aplicación
+muestra «Este texto es un borrador de prueba y no tiene validez legal» cuando el texto es borrador
+(`pwa-asistentes/src/pages/TextoDeConsentimiento.jsx`). Decisión del Desarrollador: se carga el
+texto legal real o se esconde la sección mientras sea borrador.
+
+**171.** **Datos bancarios: sólo los tipos de cuenta válidos en el país de la empresa.** Con eso el
+error «Esa manera de identificar la cuenta no se usa en este país» deja de hacer falta y se borra.
+
+**172.** **Etapas de incorporación sin «Identificador interno (sin espacios)».** El sistema lo arma
+solo a partir del nombre y el casillero se saca (Configuración › Reclutamiento).
+
+**173.** **Quién modifica un turno asignado.** Si el turno lo asignó el Coordinador del Servicio,
+solo pueden modificarlo él, el administrador o quien el administrador delegue. Excepción: si el
+Coordinador no está disponible, quien lo esté supliendo. Hoy el sistema no guarda quién asignó
+cada turno: hace falta guardarlo.
+
+**174.** **La vuelta de una ausencia.** Francos: la vuelta es automática en la fecha, sin ningún
+mensaje. Vacaciones: el Asistente avisa desde su aplicación que vuelve y que está disponible para
+retomar sus tareas; si no avisa, el Coordinador tiene que llamarlo con tiempo suficiente para que
+no se produzca una ausencia. Para un Coordinador, la misma rutina con la administración.
+Reemplaza los mensajes `vuelta_de_ausencia_sin_confirmar` y `vuelta_de_coordinador_sin_confirmar`
+(`backend/src/utils/revisarAusenciasAvisadas.js`), que se borran.
+
+**175.** **La campanita de avisos en las aplicaciones.** Como en cualquier aplicación de celular: la
+notificación dice qué pasó, y adentro hay una campanita con el número de avisos sin leer y la
+lista. Ningún mensaje remite a la aplicación.
+
 ### Las dos aplicaciones
 
 **74. Usted** — La alerta por salida del domicilio, dos decisiones que no puedo tomar yo. Hoy la cuenta se hace con una velocidad media única y distancia en línea recta (`backend/src/utils/llegadaEstimada.js:39-45`), se dispara recién cuando alguien marcó la salida, y mide llegada tarde, no que el Asistente siga en su casa.

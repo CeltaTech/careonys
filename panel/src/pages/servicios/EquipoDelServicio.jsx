@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../context/AuthContext';
-import { useConfirmarDestructivo } from '../../context/ConfirmacionContext';
 import { supabase } from '../../lib/supabaseClient';
 import { ORIGEN } from '../../lib/equipoDelServicio';
 import { leerEquipoCompletoDelServicio } from '../../lib/leerEquipoDelServicio';
@@ -31,7 +30,6 @@ export function EquipoDelServicio({ servicio, puedeEditar, onClose }) {
   const { t } = useLocale();
   const { usuario } = useAuth();
   const e = t.equipo_servicio;
-  const confirmarDestructivo = useConfirmarDestructivo();
 
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
@@ -120,8 +118,7 @@ export function EquipoDelServicio({ servicio, puedeEditar, onClose }) {
     recargar();
   }
 
-  async function sacar(fila) {
-    if (!(await confirmarDestructivo(e.confirmar_retirar))) return;
+  function sacar(fila) {
     decidir(fila, { situacion: 'sacada', cubre_francos: false });
   }
 

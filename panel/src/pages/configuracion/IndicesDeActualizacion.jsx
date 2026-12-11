@@ -9,7 +9,6 @@ import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
-import { avisar } from '../../lib/mensajeEmergente';
 import '../../styles/molde-paginas.css';
 import './configuracion.css';
 
@@ -108,7 +107,6 @@ export function IndicesDeActualizacion() {
         body: JSON.stringify({ periodo: carga.periodo, valor: carga.valor }),
       });
       setCarga((c) => ({ ...VACIO_CARGA, indice: c.indice }));
-      avisar(ta.valor_guardado);
       await recargar();
     } catch (err) {
       setErrorCarga(mensajeDeError(err, t, 'carga de un valor del índice'));

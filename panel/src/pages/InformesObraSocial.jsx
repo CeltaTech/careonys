@@ -14,7 +14,6 @@ import { con } from '../lib/textos';
 import { mensajeDeError, errorDeLaRespuesta } from '../lib/errores';
 import { hoyISO } from '../lib/horarios';
 import { fechaVisible } from '../lib/fechaVisible';
-import { avisar } from '../lib/mensajeEmergente';
 import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
 import { useModalAccesible } from '../hooks/useModalAccesible';
 import '../styles/molde-paginas.css';
@@ -300,7 +299,6 @@ export function InformesObraSocial() {
         method: 'POST',
         body: JSON.stringify({ paciente_id: pacienteId, tipo, periodo_desde: periodoDesde, periodo_hasta: periodoHasta }),
       });
-      avisar(t.informesObraSocial.informe_validado_exito);
       setPreview(null);
       recargarHistorial();
     } catch (err) {

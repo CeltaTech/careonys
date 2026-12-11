@@ -3,7 +3,6 @@ import { api } from '../lib/api';
 import { useLocale } from '../i18n/LocaleContext';
 import { con } from '../lib/textos';
 import { mensajeDeError } from '../lib/errores';
-import { avisar } from '../lib/mensajeEmergente';
 import { useOfreceIntermediacion } from '../context/PerfilContext';
 
 // Las calificaciones que le pusieron a este Asistente, y el descargo que puede dejar ante cada
@@ -195,7 +194,6 @@ export default function MisCalificaciones() {
               t={t}
               locale={locale}
               onGuardado={async () => {
-                avisar(t.calificaciones.guardado);
                 await cargar();
               }}
             />

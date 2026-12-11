@@ -24,7 +24,7 @@ export const T = {
       sin_permiso: 'No tiene permiso.',
       no_encontrado: 'Ya no existe. Actualice la página.',
       duplicado: 'Esos datos ya están cargados.',
-      en_uso: 'No se puede borrar: hay otros registros que dependen de esto.',
+      en_uso: 'No se puede borrar porque está en uso.',
       dato_invalido: 'Datos no válidos.',
       falla_del_sistema: 'Error del servidor. Intente más tarde.',
       // Los motivos: cuando el backend sabe exactamente qué pasó, lo dice con un código y la
@@ -224,7 +224,7 @@ export const T = {
       llave_esperando: 'Esperando el aparato…',
       // Una sola advertencia para todo lo que puede salir mal con la llave, igual que con la contraseña:
       // el backend tampoco dice cuál de las cosas falló, y no hay nada que agregar acá.
-      llave_error: 'No se pudo entrar con este aparato. Puede ingresar con su contraseña.',
+      llave_error: 'No se pudo entrar con este dispositivo. Ingrese con su contraseña.',
       llave_o: 'o',
       // Qué caracteres admite el nombre de usuario: va en la «i» al lado de la etiqueta y, si se
       // escribió mal, al pie del casillero.
@@ -703,7 +703,7 @@ export const T = {
       notificaciones_activando: 'Activando…',
       notificaciones_activas: 'Notificaciones activadas en este dispositivo.',
       notificaciones_no_soportadas: 'Este navegador no admite notificaciones.',
-      notificaciones_permiso_denegado: 'El permiso de notificaciones está denegado. Actívelo en la configuración del navegador.',
+      notificaciones_permiso_denegado: 'Notificaciones bloqueadas. Actívelas en la configuración del navegador.',
       notificaciones_error: 'No se pudieron activar las notificaciones. Intente de nuevo.',
       // El enlace a las calificaciones vive en Mi Perfil y no en la barra de abajo: la barra es
       // para el trabajo del día —los turnos de guardia y las asignaciones—, y esto se mira cada tanto.
@@ -736,7 +736,6 @@ export const T = {
       confirmar_aviso: 'Después no se puede corregir.',
       confirmar: 'Sí, dejarlo así',
       guardando: 'Guardando…',
-      guardado: 'Descargo guardado.',
     },
     // La tarjeta Privacidad de Perfil: lo que el Asistente firmó.
     consentimientos: {
@@ -872,7 +871,7 @@ export const T = {
       sin_permiso: 'You do not have permission.',
       no_encontrado: 'It no longer exists. Refresh the page.',
       duplicado: 'That data is already added.',
-      en_uso: 'This cannot be deleted: other records depend on it.',
+      en_uso: 'It cannot be deleted because it is in use.',
       dato_invalido: 'Data not valid.',
       falla_del_sistema: 'Server error. Try again later.',
       motivos: {
@@ -1028,7 +1027,7 @@ export const T = {
       mi_clave_exito: 'Password changed.',
       llave_entrar: 'Sign in with biometrics',
       llave_esperando: 'Waiting for the device…',
-      llave_error: 'This device could not sign you in. You can log in with your password.',
+      llave_error: 'Could not sign in with this device. Sign in with your password.',
       llave_o: 'or',
       // Qué caracteres admite el nombre de usuario: va en la «i» al lado de la etiqueta y, si se
       // escribió mal, al pie del casillero.
@@ -1462,7 +1461,7 @@ export const T = {
       notificaciones_activando: 'Enabling…',
       notificaciones_activas: 'Notifications enabled on this device.',
       notificaciones_no_soportadas: 'This browser does not support notifications.',
-      notificaciones_permiso_denegado: 'Notification permission is denied. Turn it on in your browser settings.',
+      notificaciones_permiso_denegado: 'Notifications blocked. Turn them on in the browser settings.',
       notificaciones_error: 'Could not turn on notifications. Try again.',
       ver_calificaciones: 'See the ratings',
       disponibilidad_titulo: 'Availability',
@@ -1486,7 +1485,6 @@ export const T = {
       confirmar_aviso: 'It cannot be corrected afterwards.',
       confirmar: 'Yes, leave it like this',
       guardando: 'Saving…',
-      guardado: 'Reply saved.',
     },
     consentimientos: {
       titulo: 'Privacy',
@@ -1616,7 +1614,7 @@ export const T = {
       sin_permiso: 'Você não tem permissão.',
       no_encontrado: 'Já não existe. Atualize a página.',
       duplicado: 'Esses dados já estão cadastrados.',
-      en_uso: 'Não é possível apagar: outros registros dependem disto.',
+      en_uso: 'Não é possível excluir porque está em uso.',
       dato_invalido: 'Dados não válidos.',
       falla_del_sistema: 'Erro do servidor. Tente mais tarde.',
       motivos: {
@@ -1772,7 +1770,7 @@ export const T = {
       mi_clave_exito: 'Senha alterada.',
       llave_entrar: 'Entrar com biometria',
       llave_esperando: 'Aguardando o aparelho…',
-      llave_error: 'Não foi possível entrar com este aparelho. Pode entrar com a sua senha.',
+      llave_error: 'Não foi possível entrar com este dispositivo. Entre com sua senha.',
       llave_o: 'ou',
       // Qué caracteres admite el nombre de usuario: va en la «i» al lado de la etiqueta y, si se
       // escribió mal, al pie del casillero.
@@ -2206,7 +2204,7 @@ export const T = {
       notificaciones_activando: 'Ativando…',
       notificaciones_activas: 'Notificações ativadas neste dispositivo.',
       notificaciones_no_soportadas: 'Este navegador não suporta notificações.',
-      notificaciones_permiso_denegado: 'A permissão de notificações está negada. Ative-a nas configurações do navegador.',
+      notificaciones_permiso_denegado: 'Notificações bloqueadas. Ative-as nas configurações do navegador.',
       notificaciones_error: 'Não foi possível ativar as notificações. Tente de novo.',
       ver_calificaciones: 'Ver as avaliações',
       disponibilidad_titulo: 'Disponibilidade',
@@ -2230,7 +2228,6 @@ export const T = {
       confirmar_aviso: 'Depois não pode ser corrigido.',
       confirmar: 'Sim, deixar assim',
       guardando: 'Salvando…',
-      guardado: 'Resposta salva.',
     },
     consentimientos: {
       titulo: 'Privacidade',

@@ -48,7 +48,7 @@ export const T = {
       sin_permiso: 'No tiene permiso.',
       no_encontrado: 'Ya no existe. Actualice la página.',
       duplicado: 'Esos datos ya están cargados.',
-      en_uso: 'No se puede borrar: hay otros registros que dependen de esto.',
+      en_uso: 'No se puede borrar porque está en uso.',
       dato_invalido: 'Datos no válidos.',
       falla_del_sistema: 'Error del servidor. Intente más tarde.',
       // Los motivos: cuando el backend sabe exactamente qué pasó, lo dice con un código y la
@@ -634,7 +634,7 @@ export const T = {
       notificaciones_activando: 'Activando…',
       notificaciones_activas: 'Notificaciones activadas en este dispositivo.',
       notificaciones_no_soportadas: 'Este navegador no admite notificaciones.',
-      notificaciones_permiso_denegado: 'El permiso de notificaciones está denegado. Actívelo en la configuración del navegador.',
+      notificaciones_permiso_denegado: 'Notificaciones bloqueadas. Actívelas en la configuración del navegador.',
       notificaciones_error: 'No se pudieron activar las notificaciones. Intente de nuevo.',
     },
     medicacion: {
@@ -868,7 +868,7 @@ export const T = {
       sin_permiso: 'You do not have permission.',
       no_encontrado: 'It no longer exists. Refresh the page.',
       duplicado: 'That data is already added.',
-      en_uso: 'This cannot be deleted: other records depend on it.',
+      en_uso: 'It cannot be deleted because it is in use.',
       dato_invalido: 'Data not valid.',
       falla_del_sistema: 'Server error. Try again later.',
       motivos: {
@@ -1365,7 +1365,7 @@ export const T = {
       notificaciones_activando: 'Enabling…',
       notificaciones_activas: 'Notifications enabled on this device.',
       notificaciones_no_soportadas: 'This browser does not support notifications.',
-      notificaciones_permiso_denegado: 'Notification permission is denied. Turn it on in your browser settings.',
+      notificaciones_permiso_denegado: 'Notifications blocked. Turn them on in the browser settings.',
       notificaciones_error: 'Could not turn on notifications. Try again.',
     },
     medicacion: {
@@ -1586,7 +1586,7 @@ export const T = {
       sin_permiso: 'Você não tem permissão.',
       no_encontrado: 'Já não existe. Atualize a página.',
       duplicado: 'Esses dados já estão cadastrados.',
-      en_uso: 'Não é possível apagar: outros registros dependem disto.',
+      en_uso: 'Não é possível excluir porque está em uso.',
       dato_invalido: 'Dados não válidos.',
       falla_del_sistema: 'Erro do servidor. Tente mais tarde.',
       motivos: {
@@ -2083,7 +2083,7 @@ export const T = {
       notificaciones_activando: 'Ativando…',
       notificaciones_activas: 'Notificações ativadas neste dispositivo.',
       notificaciones_no_soportadas: 'Este navegador não suporta notificações.',
-      notificaciones_permiso_denegado: 'A permissão de notificações está negada. Ative-a nas configurações do navegador.',
+      notificaciones_permiso_denegado: 'Notificações bloqueadas. Ative-as nas configurações do navegador.',
       notificaciones_error: 'Não foi possível ativar as notificações. Tente de novo.',
     },
     medicacion: {

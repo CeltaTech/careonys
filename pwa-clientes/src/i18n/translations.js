@@ -653,11 +653,11 @@ export const T = {
       enviada_exito: 'Solicitud enviada.',
       // El aviso de cada casillero que quedó vacío, nombrado por el casillero.
       falta: {
-        medicamento: 'Ingrese el medicamento.',
-        dosis: 'Ingrese la dosis.',
-        frecuencia: 'Ingrese la frecuencia.',
+        medicamento: 'Falta el medicamento.',
+        dosis: 'Falta la dosis.',
+        frecuencia: 'Falta la frecuencia.',
         via: 'Elija la vía de administración.',
-        fecha_desde: 'Ingrese la fecha de inicio.',
+        fecha_desde: 'Falta la fecha de inicio.',
       },
       sin_acceso_pedir: 'No tiene permiso para pedir cambios de medicación.',
       estado_pendiente: 'Pendiente de revisión',
@@ -750,11 +750,11 @@ export const T = {
       guardando: 'Guardando…',
       // El aviso de cada casillero que quedó vacío, nombrado por el casillero.
       falta: {
-        nombre: 'Ingrese el nombre.',
-        apellido: 'Ingrese el apellido.',
-        cuil: 'Ingrese el CUIL.',
+        nombre: 'Falta el nombre.',
+        apellido: 'Falta el apellido.',
+        cuil: 'Falta el CUIL.',
         genero: 'Elija el género.',
-        email: 'Ingrese el correo.',
+        email: 'Falta el correo.',
       },
     },
     contactos_de_emergencia: {
@@ -779,9 +779,9 @@ export const T = {
       // El aviso de cada casillero que quedó vacío, nombrado por el casillero.
       falta: {
         persona: 'Elija una persona.',
-        nombre: 'Ingrese el nombre.',
-        apellido: 'Ingrese el apellido.',
-        telefono: 'Ingrese el teléfono.',
+        nombre: 'Falta el nombre.',
+        apellido: 'Falta el apellido.',
+        telefono: 'Falta el teléfono.',
       },
     },
     generos: {
@@ -810,9 +810,9 @@ export const T = {
       cambiando_telefono: 'Cambiando…',
       cerrar_sesiones: 'Cerrar todas las sesiones',
       cerrando_sesiones: 'Cerrando sesiones…',
-      falta_codigo: 'Ingrese el código.',
-      falta_telefono: 'Ingrese el teléfono nuevo.',
-      falta_clave: 'Ingrese la contraseña actual.',
+      falta_codigo: 'Falta el código.',
+      falta_telefono: 'Falta el teléfono nuevo.',
+      falta_clave: 'Falta la contraseña actual.',
       telefono_invalido: 'Ingrese el teléfono con el código de área.',
       clave_actual_incorrecta: 'La contraseña actual no es correcta.',
       codigo_incorrecto: 'Código incorrecto.',
@@ -1384,11 +1384,11 @@ export const T = {
       enviada_exito: 'Request sent.',
       // El aviso de cada casillero que quedó vacío, nombrado por el casillero.
       falta: {
-        medicamento: 'Enter the medication.',
-        dosis: 'Enter the dose.',
-        frecuencia: 'Enter the frequency.',
+        medicamento: 'The medication is missing.',
+        dosis: 'The dose is missing.',
+        frecuencia: 'The frequency is missing.',
         via: 'Select the route of administration.',
-        fecha_desde: 'Enter the start date.',
+        fecha_desde: 'The start date is missing.',
       },
       sin_acceso_pedir: 'You do not have permission to request medication changes.',
       estado_pendiente: 'Pending review',
@@ -1469,11 +1469,11 @@ export const T = {
       guardando: 'Saving…',
       // El aviso de cada casillero que quedó vacío, nombrado por el casillero.
       falta: {
-        nombre: 'Enter the first name.',
-        apellido: 'Enter the last name.',
-        cuil: 'Enter the CUIL.',
+        nombre: 'The first name is missing.',
+        apellido: 'The last name is missing.',
+        cuil: 'The CUIL is missing.',
         genero: 'Select the gender.',
-        email: 'Enter the email address.',
+        email: 'The email address is missing.',
       },
     },
     contactos_de_emergencia: {
@@ -1497,9 +1497,9 @@ export const T = {
       guardado: 'Contacts saved.',
       falta: {
         persona: 'Choose a person.',
-        nombre: 'Enter the first name.',
-        apellido: 'Enter the last name.',
-        telefono: 'Enter the phone number.',
+        nombre: 'The first name is missing.',
+        apellido: 'The last name is missing.',
+        telefono: 'The phone number is missing.',
       },
     },
     generos: {
@@ -1528,9 +1528,9 @@ export const T = {
       cambiando_telefono: 'Changing…',
       cerrar_sesiones: 'Sign out of all sessions',
       cerrando_sesiones: 'Signing out…',
-      falta_codigo: 'Enter the code.',
-      falta_telefono: 'Enter the new phone.',
-      falta_clave: 'Enter the current password.',
+      falta_codigo: 'The code is missing.',
+      falta_telefono: 'The new phone is missing.',
+      falta_clave: 'The current password is missing.',
       telefono_invalido: 'Enter the phone with the area code.',
       clave_actual_incorrecta: 'The current password is not correct.',
       codigo_incorrecto: 'Incorrect code.',
@@ -2102,11 +2102,11 @@ export const T = {
       enviada_exito: 'Solicitação enviada.',
       // El aviso de cada casillero que quedó vacío, nombrado por el casillero.
       falta: {
-        medicamento: 'Informe o medicamento.',
-        dosis: 'Informe a dose.',
-        frecuencia: 'Informe a frequência.',
+        medicamento: 'Falta o medicamento.',
+        dosis: 'Falta a dose.',
+        frecuencia: 'Falta a frequência.',
         via: 'Escolha a via de administração.',
-        fecha_desde: 'Informe a data de início.',
+        fecha_desde: 'Falta a data de início.',
       },
       sin_acceso_pedir: 'Você não tem permissão para pedir mudanças de medicação.',
       estado_pendiente: 'Pendente de revisão',
@@ -2187,11 +2187,11 @@ export const T = {
       guardando: 'Salvando…',
       // El aviso de cada casillero que quedó vacío, nombrado por el casillero.
       falta: {
-        nombre: 'Informe o nome.',
-        apellido: 'Informe o sobrenome.',
-        cuil: 'Informe o CUIL.',
+        nombre: 'Falta o nome.',
+        apellido: 'Falta o sobrenome.',
+        cuil: 'Falta o CUIL.',
         genero: 'Escolha o gênero.',
-        email: 'Informe o e-mail.',
+        email: 'Falta o e-mail.',
       },
     },
     contactos_de_emergencia: {
@@ -2215,9 +2215,9 @@ export const T = {
       guardado: 'Contatos salvos.',
       falta: {
         persona: 'Escolha uma pessoa.',
-        nombre: 'Informe o nome.',
-        apellido: 'Informe o sobrenome.',
-        telefono: 'Informe o telefone.',
+        nombre: 'Falta o nome.',
+        apellido: 'Falta o sobrenome.',
+        telefono: 'Falta o telefone.',
       },
     },
     generos: {
@@ -2246,9 +2246,9 @@ export const T = {
       cambiando_telefono: 'Trocando…',
       cerrar_sesiones: 'Encerrar todas as sessões',
       cerrando_sesiones: 'Encerrando sessões…',
-      falta_codigo: 'Digite o código.',
-      falta_telefono: 'Digite o telefone novo.',
-      falta_clave: 'Digite a senha atual.',
+      falta_codigo: 'Falta o código.',
+      falta_telefono: 'Falta o telefone novo.',
+      falta_clave: 'Falta a senha atual.',
       telefono_invalido: 'Digite o telefone com o código de área.',
       clave_actual_incorrecta: 'A senha atual não está correta.',
       codigo_incorrecto: 'Código incorreto.',

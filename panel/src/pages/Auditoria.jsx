@@ -224,7 +224,6 @@ function RegistroDeAuditoria() {
               <tr>
                 <th>{t.auditoria.col_fecha}</th>
                 <th>{t.auditoria.col_admin}</th>
-                <th>{t.auditoria.col_prestadora}</th>
                 <th>{t.auditoria.col_evento}</th>
               </tr>
             </thead>
@@ -233,7 +232,6 @@ function RegistroDeAuditoria() {
                 <tr key={evento.id}>
                   <td className="panel-mini">{fechaYHoraDelMomento(evento.created_at, locale)}</td>
                   <td><b>{evento.usuarios?.nombre || '—'}</b></td>
-                  <td>{evento.prestadoras?.nombre_fantasia || '—'}</td>
                   <td>{descripcionEvento(evento)}</td>
                 </tr>
               ))}

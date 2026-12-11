@@ -213,6 +213,17 @@ export const REGLAS = [
     en: palabras('file numbers?'),
   },
   {
+    id: 'descartadas',
+    nombre: 'Palabra descartada en la revisión de los textos (para un dato que falta se dice «Falta el…»)',
+    prueba: (t, idioma) => {
+      if (idioma !== 'es') return null;
+      const m = t.match(palabras('¿?confirma', 'alertas? tempranas?', 'convoca\\p{L}*', 'en gracia', 'seleccion[ae]\\p{L}*', 'aparatos?'));
+      if (m) return m[0].trim();
+      const falta = t.trim().match(/^Ingrese (?:el|la|los|las) [^.]{1,60}\.$/u);
+      return falta ? falta[0] : null;
+    },
+  },
+  {
     id: 'palabra_corta',
     nombre: 'Palabra larga donde alcanza la corta y común',
     es: palabras(

@@ -200,8 +200,8 @@ export async function analizarPaciente(pacienteId, prestadoraId, hoy) {
   const avisarCliente = esRoja ? configuracion.roja_avisa_cliente : configuracion.amarilla_avisa_cliente;
 
   // Lo que escribió la revisión sale tal como lo escribió: es el detalle de este Paciente, no
-  // una frase del producto. El catálogo pone el asunto y la frase de reemplazo para cuando la
-  // revisión no dejó ninguna.
+  // una frase del producto. El catálogo pone el asunto y, para quien coordina, la frase de
+  // reemplazo para cuando la revisión no dejó ninguna.
   const idioma = await idiomaDeLaPrestadora(supabase, prestadoraId);
 
   if (avisarCoordinador) {
@@ -220,7 +220,9 @@ export async function analizarPaciente(pacienteId, prestadoraId, hoy) {
     const textos = mensajeDelSistema('alerta_ia_cliente', idioma, { esRoja });
     enviarPushCliente(prestadoraId, paciente.cliente_id, {
       titulo: textos.titulo,
-      cuerpo: resultado.descripcion || textos.cuerpo,
+      // Sin descripción, la notificación lleva sólo el título (decisión del Desarrollador): una frase
+      // que remita a la aplicación no agrega nada.
+      cuerpo: resultado.descripcion || '',
       url: `/pacientes/${pacienteId}/alertas`,
     }).catch((err) => console.error('Error enviando push de alerta roja a Cliente:', err.message));
   }

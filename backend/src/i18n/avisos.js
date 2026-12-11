@@ -551,7 +551,6 @@ const ARMADORES = {
 
   alerta_ia_cliente: (t, d) => ({
     titulo: t(d.esRoja ? 'alerta_ia_cliente.titulo_roja' : 'alerta_ia_cliente.titulo_amarilla'),
-    cuerpo: t(d.esRoja ? 'alerta_ia_cliente.cuerpo_roja' : 'alerta_ia_cliente.cuerpo_amarilla'),
   }),
 
   vencimiento_documentos: (t, d) => ({

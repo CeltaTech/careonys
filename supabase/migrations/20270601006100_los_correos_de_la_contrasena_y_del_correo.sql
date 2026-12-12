@@ -10,7 +10,7 @@ INSERT INTO textos_nuevos (clave, texto) VALUES
   ('recuperacion_clave.asunto', 'Recupere su contraseña'),
   ('recuperacion_clave.cuerpo', 'Recibimos una solicitud para cambiar la contraseña de su cuenta. Haga click en el botón para crear una nueva.'),
   ('recuperacion_clave.boton', 'Restablecer contraseña'),
-  ('recuperacion_clave.pie_de_aviso', 'El enlace es de un solo uso y vence en {{horas}} horas. Si Ud no solicito el cambio, ignore este mensaje.'),
+  ('recuperacion_clave.pie_de_aviso', 'El enlace es de un solo uso y vence en {{horas}} horas. Si Ud. no solicitó el cambio, ignore este mensaje.'),
   ('email_cambiado.asunto', 'Se cambió el correo de su cuenta'),
   ('email_cambiado.texto', 'El correo electrónico asociado a su cuenta fue actualizado. Si usted no solicitó este cambio, avise de inmediato.');
 

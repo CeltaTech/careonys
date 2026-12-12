@@ -8,7 +8,7 @@ CREATE TEMP TABLE textos_nuevos (clave text PRIMARY KEY, texto text NOT NULL) ON
 
 INSERT INTO textos_nuevos (clave, texto) VALUES
   ('recuperacion_clave.asunto', 'Recupere su contraseña'),
-  ('recuperacion_clave.cuerpo', 'Recibimos una solicitud para cambiar la contraseña de su cuenta. Haga click en el botón para crear una nueva.'),
+  ('recuperacion_clave.cuerpo', 'Recibimos una solicitud para cambiar la contraseña de su cuenta. Haga clic en el botón para crear una nueva.'),
   ('recuperacion_clave.boton', 'Restablecer contraseña'),
   ('recuperacion_clave.pie_de_aviso', 'El enlace es de un solo uso y vence en {{horas}} horas. Si Ud. no solicitó el cambio, ignore este mensaje.'),
   ('email_cambiado.asunto', 'Se cambió el correo de su cuenta'),

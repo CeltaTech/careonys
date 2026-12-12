@@ -1864,7 +1864,11 @@ describe('el turno de guardia sin Reporte Diario en la factura', () => {
     ]);
     assert.equal(total, 1600);
 
-    const lecturas = llamadas.filter((l) => l.clave === 'GET /rest/v1/turnos_guardia').map((l) => decodeURIComponent(l.url));
+    // Las continuaciones de los turnos partidos se leen aparte, por el turno del que salen.
+    const lecturas = llamadas
+      .filter((l) => l.clave === 'GET /rest/v1/turnos_guardia')
+      .map((l) => decodeURIComponent(l.url))
+      .filter((url) => !url.includes('turno_guardia_origen_id=in.'));
     assert.equal(lecturas.length, 2);
     // Las dos lecturas salen a la vez: la de los reportes tardíos es la que pide los que esperan.
     const tardia = lecturas.find((url) => url.includes('factura_espera_el_reporte=eq.true'));
@@ -1910,6 +1914,67 @@ describe('el turno de guardia sin Reporte Diario en la factura', () => {
       'pactado_mas_excedente',
     );
     assert.equal(total, 100);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// El turno partido: el titular llegó tarde y se quedó él
+// ---------------------------------------------------------------------------------------
+
+describe('el turno partido en la factura', () => {
+  // De 8 a 16 en Buenos Aires: de 11 a 19 en hora universal. El reemplazo trabajó de 8 a 10; a
+  // las 10 se quedó el titular, en la continuación que conserva el fin programado del original.
+  const delReemplazo = {
+    id: 'g1',
+    fecha: '2026-08-10',
+    servicio_id: SERVICIO,
+    estado: 'completada',
+    cancelacion_origen: null,
+    hora_inicio: '08:00',
+    hora_fin: '16:00',
+    dias_hasta_el_fin: 0,
+    horas_extra: 0,
+    checkin_at: '2026-08-10T11:00:00.000Z',
+    checkout_at: '2026-08-10T13:00:00.000Z',
+    turno_guardia_origen_id: null,
+    turno_guardia_pacientes: [{ paciente_id: PACIENTE }],
+  };
+  const delTitular = (cambios = {}) => ({
+    ...delReemplazo,
+    id: 'g1-continuacion',
+    hora_inicio: '10:00',
+    checkin_at: '2026-08-10T13:00:00.000Z',
+    checkout_at: '2026-08-10T19:00:00.000Z',
+    turno_guardia_origen_id: 'g1',
+    ...cambios,
+  });
+
+  /** Se cobra por hora, a 100 la hora. */
+  async function facturarAgosto(turnos_guardia) {
+    baseConUnCliente({ prestaciones: [unaPrestacion({ precio_final: '100.00' })], turnos_guardia });
+    respuestas.set('GET /rest/v1/condiciones_comerciales_servicio', () => [
+      { servicio_id: SERVICIO, dias_hasta_el_vencimiento: null, medicion: 'hora' },
+    ]);
+    await pedir('POST', '/facturas/generar', { periodo: '2026-08', fecha_vencimiento: '2026-08-31' });
+    const factura = llamadas.find((l) => l.clave === 'POST /rest/v1/facturas_cliente');
+    const renglones = llamadas.find((l) => l.clave === 'POST /rest/v1/facturas_cliente_items');
+    return { total: factura?.cuerpo.monto_total ?? null, renglones: renglones?.cuerpo ?? [] };
+  }
+
+  it('se cobra una sola guardia, con las horas cubiertas de los dos pedazos', async () => {
+    const { total } = await facturarAgosto([delReemplazo, delTitular()]);
+    assert.equal(total, 800);
+  });
+
+  it('las horas en que no hubo nadie entre los dos pedazos no se cobran', async () => {
+    const { total } = await facturarAgosto([delReemplazo, delTitular({ checkin_at: '2026-08-10T14:00:00.000Z' })]);
+    assert.equal(total, 700);
+  });
+
+  it('la continuación de un turno de otro período no se cobra sola en éste', async () => {
+    const original = { ...delReemplazo, fecha: '2026-07-31' };
+    const { total } = await facturarAgosto([original, delTitular({ fecha: '2026-08-01' })]);
+    assert.equal(total, null);
   });
 });
 

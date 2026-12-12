@@ -128,6 +128,8 @@ const DATOS_MINIMOS = {
   historias_clinicas_vencidas: { cantidad: '3' },
   alarma_de_cuenta_automatica: { cuenta: 'trabajo-ejemplo', entradas: 11, minutos: 60 },
   consulta_de_relevo: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00', zona: 'Zona Norte' },
+  reemplazo_cancelado: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
+  reemplazo_relevado: { fecha: '2026-10-07' },
   titular_no_vaya: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
   relevo_elegido: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
   presencia_aplicacion_cerrada: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], minutos: 12 },
@@ -169,6 +171,9 @@ const DATOS_MINIMOS = {
   aviso_demora_asistente: { fecha: '2026-10-07', horaInicio: '08:00', origen: 'un origen', motivo: 'tránsito' },
   incidente_relevo_sin_resolver: {
     fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], minutos: 45,
+  },
+  titular_llego_con_reemplazo: {
+    fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'],
   },
   incidente_relevo_respaldo: {
     fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], minutos: 45,

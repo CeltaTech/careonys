@@ -763,7 +763,11 @@ contratantes. Qué se delega en la aplicación del Contratante se evalúa en la 
     él y al titular se le avisa que no vaya.
   - **Titular que no avisa:** si el GPS no lo muestra en camino a tiempo, el Coordinador recibe un
     preaviso y pone en marcha el reemplazo. Si el titular aparece tarde, esté el suplente trabajando
-    o en camino, el Coordinador decide quién se queda.
+    o en camino, el Coordinador decide quién se queda. Si se queda el titular y el reemplazo iba en
+    camino, al reemplazo se le avisa que el turno se canceló y, si la Prestadora la enciende, cobra
+    una compensación en su resumen de pago, por un importe fijo o un porcentaje del turno. Si el
+    reemplazo ya estaba trabajando, su turno termina en ese momento y el titular sigue hasta el
+    final: a cada uno se le pagan sus horas y al Cliente se le cobra una sola guardia.
   - **Las cuatro alertas tempranas** —aviso telefónico previo, aviso de demora del Asistente,
     llegada tardía calculada y sin aviso ni salida— las enciende o apaga cada Prestadora, una por
     una. Agregar una alerta nueva es programarla, y queda para todas.

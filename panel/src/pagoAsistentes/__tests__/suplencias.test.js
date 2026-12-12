@@ -15,8 +15,9 @@ import {
 /* Lo que se paga cuando un suplente cubre el turno de guardia de un titular. Datos inventados. */
 
 describe('el pago de las suplencias', () => {
-  it('son dos decisiones, y sólo el descuento al titular consulta el documento legal', () => {
-    expect(PAGOS_DE_LA_SUPLENCIA.map((p) => p.prefijo)).toEqual(['penalizar_titular', 'compensar_suplente']);
+  it('son tres decisiones, y sólo el descuento al titular consulta el documento legal', () => {
+    expect(PAGOS_DE_LA_SUPLENCIA.map((p) => p.prefijo)).toEqual(['penalizar_titular', 'compensar_suplente', 'compensar_reemplazo_cancelado']);
+    expect(PAGOS_DE_LA_SUPLENCIA.find((p) => p.prefijo === 'compensar_reemplazo_cancelado').advertencia).toBeNull();
     expect(PAGOS_DE_LA_SUPLENCIA.find((p) => p.prefijo === 'penalizar_titular').advertencia).toBe('penalizacion_inasistencias');
     expect(PAGOS_DE_LA_SUPLENCIA.find((p) => p.prefijo === 'compensar_suplente').advertencia).toBeNull();
   });
@@ -92,7 +93,7 @@ describe('el pago de las suplencias', () => {
     expect(RUTA_DEL_PAGO_DE_LAS_SUPLENCIAS).toBe('/suplencias');
   });
 
-  it('toma los ocho campos sueltos o dentro de un objeto con nombre', () => {
+  it('toma los doce campos sueltos o dentro de un objeto con nombre', () => {
     const campos = {
       penalizar_titular_activa: true,
       penalizar_titular_modo: 'suma_fija',
@@ -102,10 +103,14 @@ describe('el pago de las suplencias', () => {
       compensar_suplente_modo: null,
       compensar_suplente_valor: null,
       compensar_suplente_moneda: null,
+      compensar_reemplazo_cancelado_activa: true,
+      compensar_reemplazo_cancelado_modo: 'porcentaje',
+      compensar_reemplazo_cancelado_valor: 50,
+      compensar_reemplazo_cancelado_moneda: null,
     };
     expect(camposDeLasSuplencias(campos)).toEqual(campos);
     expect(camposDeLasSuplencias({ suplencias: campos })).toEqual(campos);
-    expect(Object.keys(camposDeLasSuplencias({}))).toHaveLength(8);
+    expect(Object.keys(camposDeLasSuplencias({}))).toHaveLength(12);
     expect(pagoDeLaSuplencia(camposDeLasSuplencias(null), 'penalizar_titular').activa).toBe(false);
   });
 });

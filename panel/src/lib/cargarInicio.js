@@ -24,6 +24,7 @@ import { soloSinResolver } from './alertaSinResolver';
 import { cargarEgresosSinAtender } from './egresosSinRelevo';
 import { FICHA_NOMBRE, conSuFicha, conSusFichas } from './fichaDelPaciente';
 import { NIVELES_DEL_PACIENTE, RENGLON, desdeParaComparar } from './situacionOperativa';
+import { FILTRO_DE_LAS_ALARMAS_EN_PIE } from './decisionDelRelevo';
 import {
   ESPERA_FIRMA,
   TURNO_GUARDIA_COMPLETADO,
@@ -190,9 +191,9 @@ export async function cargarSituacion(prestadoraId, hoy) {
   const [inc, al, po, hEmergencias, hAlertas, hIncidentes, hEgresos, hPostulaciones] = await Promise.all([
     supabase
       .from('incidentes_relevo')
-      .select('id, turno_guardia_entrante_id, turno_guardia_saliente_id, iniciado_at')
+      .select('id, turno_guardia_entrante_id, turno_guardia_saliente_id, iniciado_at, titular_llego_at, titular_decision')
       .eq('prestadora_id', prestadoraId)
-      .is('resuelto_at', null),
+      .or(FILTRO_DE_LAS_ALARMAS_EN_PIE),
     soloSinResolver(
       informacionDeSalud.from('alertas').select(`id, created_at, nivel, descripcion, paciente_id, pacientes(${FICHA_NOMBRE})`),
     ),

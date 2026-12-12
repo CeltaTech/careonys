@@ -6,7 +6,7 @@ control de redacción en verde, su ficha queda acá para que él la lea después
 publica un texto nuevo»). Lo que él objete se corrige; lo leído se borra.
 
 Las fichas anteriores se resolvieron en la revisión de textos de diciembre de 2026: quedaron
-aplicadas con sus reglas, y se borraron. Queda una, que espera la mudanza.
+aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes son textos nuevos.
 
 ### 47. Asistente no Activo para el certificado
 
@@ -23,3 +23,74 @@ aplicadas con sus reglas, y se borraron. Queda una, que espera la mudanza.
 | **Qué puede hacer después** | ir a «Perfil», pasarlo a Activo y volver. |
 | **Cómo se muestra** | franja. |
 | **Decisión** | queda para después de la mudanza: se decide con el reclutamiento. |
+
+### 207. Pago al reemplazo cuyo turno de guardia se cancela
+
+| | |
+|---|---|
+| **Texto actual** | «Pagar al reemplazo un adicional cuando se cancela su turno de guardia» (interruptor) y «Adicional» (importe). |
+| **¿Aparece hoy?** | sí |
+| **Quién lo lee** | la administración de la empresa. |
+| **Dónde está** | Panel → Configuración → pago a los Asistentes, parte de las suplencias. |
+| **Qué estaba haciendo** | configura qué se paga cuando cambia quién cubre un turno de guardia. |
+| **Qué pasó** | nada: es una opción nueva, apagada de fábrica, con importe fijo o porcentaje. |
+| **Qué puede hacer después** | encenderla y cargar el importe o el porcentaje. |
+| **Cómo se muestra** | interruptor con su casillero de importe. |
+
+### 208. Quién se queda en el turno de guardia
+
+| | |
+|---|---|
+| **Texto actual** | «Turno de guardia del {día}, {desde} a {hasta}» · «¿Quién se queda?» · «{nombre} llegó a las {hora}.» · «Reemplazo: {nombre}, llegó a las {hora}.» · «Reemplazo: {nombre}, todavía no llegó.» · botón «Queda {nombre}» · «{nombre} se queda en el turno de guardia.» |
+| **¿Aparece hoy?** | sí |
+| **Quién lo lee** | el Coordinador. |
+| **Dónde está** | Panel → Continuidad, en el turno de guardia de la alarma. |
+| **Qué estaba haciendo** | abrió la alarma de que llegó el Asistente asignado y ya había un reemplazo. |
+| **Qué pasó** | los dos están asignados al mismo turno de guardia y uno tiene que irse. |
+| **Qué puede hacer después** | tocar el botón de quien se queda. |
+| **Cómo se muestra** | bloque dentro de la sección, con un botón por persona; al guardar, mensaje emergente. |
+
+### 209. Motivo de cierre «Lo continuó el Asistente asignado»
+
+| | |
+|---|---|
+| **Texto actual** | «Lo continuó el Asistente asignado» |
+| **¿Aparece hoy?** | sí |
+| **Quién lo lee** | el Coordinador y la administración. |
+| **Dónde está** | Panel, en el motivo de cierre del turno de guardia del reemplazo. |
+| **Qué pasó** | el reemplazo trabajó una parte y el Asistente asignado siguió con el resto. |
+| **Cómo se muestra** | texto del motivo, en el renglón del turno de guardia. |
+
+### 210. Aviso al Asistente asignado que llega con el reemplazo ya asignado
+
+| | |
+|---|---|
+| **Texto actual** | «El reemplazo ya llegó y cubre este turno de guardia. No se quede.» · «Llegada registrada. El reemplazo también está asignado. Espere la indicación del Coordinador.» |
+| **¿Aparece hoy?** | sí |
+| **Quién lo lee** | el Asistente que tenía asignado el turno de guardia. |
+| **Dónde está** | aplicación de los Asistentes → turno de guardia en curso. |
+| **Qué estaba haciendo** | hizo el check-in. |
+| **Qué pasó** | el primero: había avisado la ausencia y el reemplazo llegó antes. El segundo: no había avisado y decide el Coordinador. |
+| **Qué puede hacer después** | irse, o esperar la indicación del Coordinador. |
+| **Cómo se muestra** | franja. |
+
+### 211. Mensajes del sistema por el Asistente asignado que llega tarde
+
+| | |
+|---|---|
+| **Texto actual** | Al reemplazo que no llegó a empezar: «Turno de guardia cancelado» / «Se canceló su turno de guardia del {fecha}, de {hora de inicio} a {hora de fin}. No se presente.» · Al reemplazo que ya trabajaba: «Turno de guardia terminado» / «Su turno de guardia del {fecha} terminó. Lo continúa el Asistente que lo tenía asignado.» · Al Coordinador: «Decida quién se queda en el turno de guardia» / «Llegó el Asistente que tenía asignado el turno de guardia, y el reemplazo también está asignado. Elija en el Panel quién se queda.» |
+| **¿Aparece hoy?** | sí |
+| **Quién lo lee** | el reemplazo y el Coordinador. |
+| **Dónde está** | notificación al celular y correo. |
+| **Qué pasó** | el Asistente asignado llegó con un reemplazo ya asignado al mismo turno de guardia. |
+| **Cómo se muestra** | mensaje del sistema. |
+
+### 212. Renglón de la compensación en el resumen de pago
+
+| | |
+|---|---|
+| **Texto actual** | «Compensación por cancelación del turno de guardia del {fecha}» |
+| **¿Aparece hoy?** | sí, sólo si la empresa encendió el pago de la ficha 207. |
+| **Quién lo lee** | el reemplazo y la administración. |
+| **Dónde está** | resumen de pago del Asistente. |
+| **Cómo se muestra** | renglón con su importe. |

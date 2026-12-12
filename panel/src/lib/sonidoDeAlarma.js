@@ -25,6 +25,7 @@
    reproductor se despierta con el primer clic o tecla. */
 
 import { TIPOS_DE_ALARMA } from './alarmasTomadas';
+import { desdeCuandoEstaEnPie, esperaLaDecision } from './decisionDelRelevo';
 
 /** El Egreso sin relevo suena, pero no se toma: no es una de las alarmas tomables. */
 export const EGRESO_SIN_RELEVO = 'egreso_sin_relevo';
@@ -88,7 +89,7 @@ export function tiemposDelSonido(fila) {
  *   `reportado_at`, `detectado_at`, `abierta_at` o `pedidoEn`). Las emergencias entran todas las
  *   que siguen sin atender, pero suenan sólo las del relevo de emergencia. De los Egresos sin
  *   relevo entran todos menos los que anotó el relevo al entrar.
- * @returns {{ tipo: string, id: string, desde: string, turno?: string, suena: boolean, seToma: boolean, pedido?: object }[]}
+ * @returns {{ tipo: string, id: string, desde: string, turno?: string, suena: boolean, seToma: boolean, pedido?: object, esperaLaDecision?: boolean }[]}
  */
 export function alarmasEnPie({ incidentesRelevo = [], sinCubrir = [], emergencias = [], egresosSinRelevo = [], presencia = [], pedidos = [] }) {
   const alarma = (tipo, fila, desde, turno, extra = {}) => ({
@@ -102,7 +103,9 @@ export function alarmasEnPie({ incidentesRelevo = [], sinCubrir = [], emergencia
   });
   const todas = [
     ...incidentesRelevo.map((f) =>
-      alarma(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, f, f.iniciado_at, f.turno_guardia_entrante_id ?? f.turno_guardia_saliente_id)),
+      alarma(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, f, desdeCuandoEstaEnPie(f), f.turno_guardia_entrante_id ?? f.turno_guardia_saliente_id, {
+        esperaLaDecision: esperaLaDecision(f),
+      })),
     ...sinCubrir.map((f) => alarma(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, f, f.abierto_at, f.turno_guardia_id)),
     ...emergencias.map((f) =>
       alarma(TIPOS_DE_ALARMA.EMERGENCIA, f, f.reportado_at, f.turno_guardia_id, { suena: f.relevo_de_emergencia === true })),

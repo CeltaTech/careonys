@@ -60,6 +60,9 @@ const DATOS = {
   incidente_relevo_sin_resolver: {
     fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena', 'Aníbal'], minutos: 45,
   },
+  titular_llego_con_reemplazo: {
+    fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena', 'Aníbal'],
+  },
   incidente_relevo_respaldo: {
     fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], minutos: 45,
   },
@@ -187,6 +190,8 @@ const DATOS = {
   // La convocatoria de relevos: la fecha, el horario y, al Asistente, la zona. Nada del Paciente.
   consulta_de_relevo: { fecha: 'martes 15 de septiembre', horaInicio: '22:00', horaFin: '06:00', zona: 'Zona Norte' },
   relevo_cerrado: {},
+  reemplazo_cancelado: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
+  reemplazo_relevado: { fecha: '2026-10-07' },
   titular_no_vaya: { fecha: 'martes 15 de septiembre', horaInicio: '22:00', horaFin: '06:00' },
   relevo_elegido: { fecha: 'martes 15 de septiembre', horaInicio: '22:00', horaFin: '06:00' },
   relevo_disponible: { nombre: 'Marta Giménez', fecha: 'martes 15 de septiembre', horaInicio: '22:00', horaFin: '06:00', minutos: 25 },

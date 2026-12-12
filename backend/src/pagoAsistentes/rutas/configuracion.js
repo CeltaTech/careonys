@@ -24,25 +24,28 @@ import {
    La Prestadora con la que nace una fila nueva es la que la base ya dejó ver, que la averigua
    el producto por el puerto. */
 
-// Las ocho columnas del pago de las suplencias: las dos decisiones, cada una con su interruptor, su
+// Las doce columnas del pago de las suplencias: las tres decisiones, cada una con su interruptor, su
 // forma de cálculo, su importe y la moneda del importe.
 export const COLUMNAS_DEL_PAGO_DE_LAS_SUPLENCIAS =
   'penalizar_titular_activa, penalizar_titular_modo, penalizar_titular_valor, penalizar_titular_moneda, ' +
-  'compensar_suplente_activa, compensar_suplente_modo, compensar_suplente_valor, compensar_suplente_moneda';
+  'compensar_suplente_activa, compensar_suplente_modo, compensar_suplente_valor, compensar_suplente_moneda, ' +
+  'compensar_reemplazo_cancelado_activa, compensar_reemplazo_cancelado_modo, ' +
+  'compensar_reemplazo_cancelado_valor, compensar_reemplazo_cancelado_moneda';
 
-// --- El pago de las suplencias: descontar al titular que faltó y compensar al suplente ---
+// --- El pago de las suplencias: descontar al titular que faltó, compensar al suplente y compensar
+// al reemplazo al que se le canceló el turno porque se quedó el titular ---
 //
-// Dos decisiones con la misma forma: un interruptor, una forma de cálculo y un importe. Cada envío
+// Tres decisiones con la misma forma: un interruptor, una forma de cálculo y un importe. Cada envío
 // trae sólo lo que cambió —el interruptor solo, o la forma con el importe, o las tres cosas al
 // encender por primera vez— y se guarda sólo eso: el resto de la fila es la regla y el calendario
 // de pago, y no se pisa. La moneda de la suma fija no viaja: la pone la base con la de la
 // Prestadora.
-const PREFIJOS_DEL_PAGO_DE_LAS_SUPLENCIAS = ['penalizar_titular', 'compensar_suplente'];
+const PREFIJOS_DEL_PAGO_DE_LAS_SUPLENCIAS = ['penalizar_titular', 'compensar_suplente', 'compensar_reemplazo_cancelado'];
 const MODOS_DEL_IMPORTE_DE_LA_SUPLENCIA = ['suma_fija', 'porcentaje'];
 const TOPE_DEL_PORCENTAJE = 100;
 
 /**
- * Lo que el envío cambia de las dos decisiones, o el motivo por el que no se acepta.
+ * Lo que el envío cambia de las tres decisiones, o el motivo por el que no se acepta.
  *
  * El problema vuelve como `{ motivo, mensaje }`: la pieza no conoce la forma de los errores de
  * el producto, y la ruta se lo pasa al puerto para que lo conteste.
@@ -188,7 +191,7 @@ export function crearRutasDeConfiguracion(producto) {
       .select(COLUMNAS_DEL_PAGO_DE_LAS_SUPLENCIAS)
       .maybeSingle();
     if (error) return responderError(res, error);
-    // Que la fila no exista quiere decir que las dos decisiones están apagadas y sin importe.
+    // Que la fila no exista quiere decir que las tres decisiones están apagadas y sin importe.
     const suplencias = {};
     for (const prefijo of PREFIJOS_DEL_PAGO_DE_LAS_SUPLENCIAS) {
       suplencias[`${prefijo}_activa`] = data?.[`${prefijo}_activa`] ?? false;

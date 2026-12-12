@@ -73,7 +73,7 @@ async function leerEnTandas(ids, armarConsulta) {
 const ESTADO_HECHA = 'completada';
 
 const COLUMNAS_TURNO =
-  'id, fecha, estado, hora_inicio, hora_fin, dias_hasta_el_fin, checkin_at, checkout_at, asistente_id, salio_sin_reporte, reporte_llego_at';
+  'id, fecha, estado, hora_inicio, hora_fin, dias_hasta_el_fin, checkin_at, checkout_at, asistente_id, salio_sin_reporte, reporte_llego_at, turno_guardia_origen_id';
 
 const COLUMNAS_DEL_LEGAJO =
   'asistente_id, unidad_medicion, valor_hora, valor_turno_guardia, valor_semana, valor_mes, valor_hora_extra, valor_suplencia, moneda, rige_desde';
@@ -134,10 +134,31 @@ async function turnosAPagar(db, { lecturaDesde, hasta, zona, reglaDePago }) {
   );
   const porId = new Map();
   for (const g of [...delTramo, ...conReporteTardio]) porId.set(g.id, g);
-  return [...porId.values()]
+  const aPagar = [...porId.values()]
     .map((g) => ({ ...g, dia_de_pago: fechaDeLiquidacion(g, zona) }))
-    .filter((g) => g.dia_de_pago && g.dia_de_pago >= lecturaDesde && g.dia_de_pago <= hasta)
+    .filter((g) => g.dia_de_pago && g.dia_de_pago >= lecturaDesde && g.dia_de_pago <= hasta);
+  const partidos = await turnosPartidos(db, aPagar);
+  return aPagar
+    .map((g) => (partidos.has(g.id) ? { ...g, turno_partido: true } : g))
     .map((g) => conSusHoras(g, zona, reglaDePago, eleccionesDeHoras || []));
+}
+
+/**
+ * Los turnos de guardia, de entre estos, que son un pedazo de un turno partido: la continuación,
+ * que nombra el turno del que sale, y el turno original, que se reconoce porque otro lo nombra.
+ * La continuación puede caer en otro período que el original, y por eso se le pregunta a la base.
+ */
+async function turnosPartidos(db, turnos_guardia) {
+  const partidos = new Set(turnos_guardia.filter((g) => g.turno_guardia_origen_id).map((g) => g.id));
+  const hechos = turnos_guardia.filter((g) => g.estado === ESTADO_HECHA && !g.turno_guardia_origen_id).map((g) => g.id);
+  const continuaciones = await leerEnTandas(hechos, (tanda) =>
+    // SIN PRESTADORA A PROPÓSITO
+    // `db` es siempre la conexión de quien pide, que la pieza arma con `clienteDelPedido(req)`,
+    // y la Prestadora la pone la protección por fila de la tabla.
+    db.from('turnos_guardia').select('turno_guardia_origen_id').in('turno_guardia_origen_id', tanda)
+  );
+  for (const c of continuaciones) if (c.turno_guardia_origen_id) partidos.add(c.turno_guardia_origen_id);
+  return partidos;
 }
 
 // El renglón de horas y los minutos programados de un turno de guardia hecho. Los que no se
@@ -299,6 +320,60 @@ async function agregarLosViaticos(db, cubiertos, coberturas, { idioma, prestador
   }));
 }
 
+/**
+ * Los turnos de guardia que un reemplazo aceptó cubrir y que después volvieron a su titular,
+ * porque el titular llegó tarde y la Prestadora decidió que se quedara él. Cada uno sale con el
+ * reemplazo que se quedó sin ese trabajo, la fecha del turno y sus minutos programados, que son
+ * la base de la compensación. Entran los turnos con fecha entre `desde` y `hasta`.
+ */
+async function reemplazosCancelados(db, { desde, hasta, zona }) {
+  const cancelaciones = await traerPaginado(() =>
+    // SIN PRESTADORA A PROPÓSITO
+    // `db` es siempre la conexión de quien pide, que la pieza arma con `clienteDelPedido(req)`,
+    // y la Prestadora la pone la protección por fila de la tabla.
+    db
+      .from('incidentes_relevo')
+      .select('id, elegido_asistente_id, turno_guardia_entrante_id, reemplazo_cancelado_at')
+      .not('reemplazo_cancelado_at', 'is', null)
+      .not('elegido_asistente_id', 'is', null)
+      .not('turno_guardia_entrante_id', 'is', null)
+      .order('id', { ascending: true })
+  );
+  if (cancelaciones.length === 0) return [];
+  const turnos = await leerEnTandas(
+    cancelaciones.map((c) => c.turno_guardia_entrante_id),
+    (tanda) =>
+      // SIN PRESTADORA A PROPÓSITO
+      // `db` es siempre la conexión de quien pide, que la pieza arma con `clienteDelPedido(req)`,
+      // y la Prestadora la pone la protección por fila de la tabla.
+      db
+        .from('turnos_guardia')
+        .select('id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin')
+        .eq('canal_modalidad', 'directa')
+        .gte('fecha', desde)
+        .lte('fecha', hasta)
+        .in('id', tanda)
+  );
+  const turnoPorId = new Map(turnos.map((g) => [g.id, g]));
+  // Un mismo reemplazo se compensa una sola vez por turno, aunque el turno tenga más de un
+  // incidente anotado.
+  const vistos = new Set();
+  const resultado = [];
+  for (const c of cancelaciones) {
+    const g = turnoPorId.get(c.turno_guardia_entrante_id);
+    const llave = `${c.turno_guardia_entrante_id}|${c.elegido_asistente_id}`;
+    if (!g || vistos.has(llave)) continue;
+    vistos.add(llave);
+    resultado.push({
+      turno_guardia_id: g.id,
+      asistente_id: c.elegido_asistente_id,
+      fecha: g.fecha,
+      minutos_programados: minutosProgramados(g, zona),
+    });
+  }
+  return resultado;
+}
+
 /** Los nombres de estos Asistentes, para las listas que se muestran en pantalla. */
 async function nombresDeAsistentes(db, ids) {
   if (ids.length === 0) return new Map();
@@ -393,6 +468,7 @@ export function puertoDelProducto() {
     zonaDeLaPrestadora,
     turnosAPagar,
     turnosCubiertos: leerLosTurnosCubiertos,
+    reemplazosCancelados,
     mediosDePagoAlAsistente,
     siglasDeLasCuentas,
     claseDeCuentaAdmitida,

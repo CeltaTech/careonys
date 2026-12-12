@@ -1088,3 +1088,211 @@ export async function elegir(req, incidenteId, body = {}) {
   await sinRomper('el aviso de cierre', incidente.id, () => avisarCierre(prestadoraId, incidente.id, { excepto: [asistenteId] }));
   return { ok: true };
 }
+
+/* ============================================================================================
+ * EL TITULAR LLEGÓ CON EL TURNO DE GUARDIA YA REASIGNADO
+ * ========================================================================================== */
+
+/** Lo que hace falta del pedido para saber quién es el titular y quién el reemplazo. */
+const COLUMNAS_DEL_TITULAR_QUE_LLEGA = 'id, prestadora_id, turno_guardia_entrante_id, resuelto_at, titular_asistente_id, elegido_asistente_id, titular_llego_at, titular_decision';
+
+/** Qué le contesta la base a la decisión del Coordinador, dicho con un motivo y sin el texto crudo. */
+function errorDeLaDecision(error) {
+  const texto = `${error?.message ?? ''} ${error?.details ?? ''} ${error?.hint ?? ''}`;
+  if (texto.includes('alarma_tomada_por_otra_persona')) return new ErrorConMotivo('alarma_tomada_por_otra_persona', 'Otra persona está atendiendo este pedido.');
+  if (texto.includes('sin_permiso')) return new ErrorConMotivo('sin_permiso', 'Sin permiso para decidir sobre este pedido de relevo.');
+  if (texto.includes('falta_un_dato')) return new ErrorConMotivo('faltan_datos', 'Falta decidir quién se queda.');
+  if (texto.includes('relevo_ya_resuelto')) return new ErrorConMotivo('ya_resuelta', 'El pedido de relevo ya se resolvió.');
+  if (texto.includes('turno_guardia_empezado_no_cambia_de_asistente')) return new ErrorConMotivo('ya_resuelta', 'El turno de guardia ya no cambia de Asistente.');
+  if (texto.includes('turno_guardia_ya_cerrado') || texto.includes('turno_guardia_ya_terminado')) {
+    return new ErrorConMotivo('turno_guardia_ya_cerrado', 'El turno de guardia ya terminó.');
+  }
+  if (texto.includes('motivo_de_salida_inexistente')) return new ErrorConMotivo('relevo_sin_configurar', 'Falta el motivo de cierre «relevado por el titular».');
+  if (texto.includes('no_encontrado')) return new ErrorConMotivo('no_encontrado', 'Pedido de relevo inexistente o sin acceso.');
+  console.error('Error decidiendo quién se queda en el turno de guardia:', error?.message);
+  return ERROR_GENERAL();
+}
+
+/** Un aviso a un Asistente con un mensaje del sistema, con la conexión del trabajo de la Prestadora. */
+async function avisarConMensaje(prestadoraId, asistenteId, clave, datos, url = '/') {
+  await enLaPrestadora(prestadoraId, TRABAJO, async (dbP) => {
+    const idioma = await idiomaDeLaPrestadora(dbP, prestadoraId);
+    const mensaje = mensajeDelSistema(clave, idioma, datos ? await datos(idioma, dbP) : {}, prestadoraId);
+    const config = await configuracionEvento(EVENTO, prestadoraId);
+    await avisarAlAsistente(dbP, { prestadoraId, asistenteId, titulo: mensaje.titulo, cuerpo: mensaje.cuerpo, url, config });
+  });
+}
+
+/**
+ * El Coordinador decide quién se queda cuando el titular llegó con el turno de guardia ya
+ * asignado a un reemplazo y la base no pudo resolverlo sola.
+ *
+ * La decisión es una sola operación de la base. Si se queda el reemplazo, al titular se le avisa
+ * que no se presente. Si se queda el titular y el reemplazo todavía no había llegado, el turno
+ * vuelve al titular y al reemplazo se le avisa que ya no hace falta. Si el reemplazo ya estaba
+ * trabajando, su turno se cierra y el titular sigue en uno nuevo: se les avisa a los dos.
+ */
+export async function decidirQuienSeQueda(req, incidenteId, seQueda) {
+  if (seQueda === undefined || seQueda === null || seQueda === '') {
+    throw new ErrorConMotivo('faltan_datos', 'Falta decidir quién se queda.');
+  }
+  if (seQueda !== 'titular' && seQueda !== 'reemplazo') {
+    throw new ErrorConMotivo('dato_invalido', 'Quién se queda es el titular o el reemplazo.');
+  }
+  const prestadoraId = req.usuarioPanel?.prestadoraId;
+  const db = clienteDelPedido(req);
+  const { turno } = await incidenteYTurno(db, prestadoraId, incidenteId);
+
+  const { data: incidente, error: errorIncidente } = await db
+    .from('incidentes_relevo')
+    .select(COLUMNAS_DEL_TITULAR_QUE_LLEGA)
+    .eq('prestadora_id', prestadoraId)
+    .eq('id', incidenteId)
+    .maybeSingle();
+  if (errorIncidente) throw ERROR_GENERAL();
+  if (!incidente) throw new ErrorConMotivo('no_encontrado', 'Pedido de relevo inexistente o sin acceso.');
+  if (!incidente.titular_llego_at || incidente.titular_decision) {
+    throw new ErrorConMotivo('ya_resuelta', 'El pedido de relevo ya se resolvió.');
+  }
+  await puedeActuar(req, db, incidente, turno);
+
+  const { data: resultado, error } = await db.rpc('decidir_quien_se_queda', { p_incidente: incidente.id, p_se_queda: seQueda });
+  if (error) throw errorDeLaDecision(error);
+
+  const titularId = incidente.titular_asistente_id ?? null;
+  const reemplazoId = incidente.elegido_asistente_id ?? null;
+  const delTurno = (t) => async (idioma) => textoDelTurno(null, prestadoraId, t, idioma);
+
+  if (resultado?.se_queda === 'reemplazo') {
+    if (titularId) {
+      await sinRomper('el aviso al titular', incidente.id, () => avisarConMensaje(prestadoraId, titularId, 'titular_no_vaya', delTurno(turno)));
+    }
+    return { ok: true, se_queda: 'reemplazo' };
+  }
+
+  if (reemplazoId) {
+    const clave = resultado?.reemplazo_cancelado === false ? 'reemplazo_relevado' : 'reemplazo_cancelado';
+    await sinRomper('el aviso al reemplazo', incidente.id, () => avisarConMensaje(prestadoraId, reemplazoId, clave, delTurno(turno)));
+  }
+
+  if (resultado?.reemplazo_cancelado === false && titularId) {
+    // El turno de guardia se partió: el titular sigue en uno nuevo, desde ahora hasta la hora de fin.
+    const nuevoId = resultado.turno_guardia_nuevo_id ?? null;
+    await sinRomper('el aviso al titular', incidente.id, () => avisarConMensaje(prestadoraId, titularId, 'relevo_elegido', async (idioma, dbP) => {
+      let nuevo = null;
+      if (nuevoId) {
+        const { data } = await dbP.from('turnos_guardia').select(COLUMNAS_DEL_TURNO).eq('prestadora_id', prestadoraId).eq('id', nuevoId).maybeSingle();
+        nuevo = data ?? null;
+      }
+      return textoDelTurno(null, prestadoraId, nuevo ?? turno, idioma);
+    }));
+    return { ok: true, se_queda: 'titular', reemplazo_cancelado: false, turno_guardia_nuevo_id: nuevoId };
+  }
+
+  return { ok: true, se_queda: 'titular', reemplazo_cancelado: true };
+}
+
+/**
+ * El turno de guardia reasignado de un titular que todavía puede llegar: el pedido de relevo
+ * se resolvió con un reemplazo, el titular no fue dado por resuelto todavía y el turno no se
+ * cerró. Con la sesión del Asistente no se ve —el turno ya es del reemplazo—, así que se lee con
+ * la conexión del trabajo de su Prestadora y sólo para él.
+ *
+ * @returns {Promise<Array<{ incidenteId: string, turnoGuardiaId: string, reemplazoId: string, titularLlegoAt: string|null, iniciadoAt: string|null }>>}
+ */
+export async function turnosReasignadosDelTitular(prestadoraId, asistenteId, { turnoGuardiaId = null } = {}) {
+  if (!prestadoraId || !asistenteId) return [];
+  return enLaPrestadora(prestadoraId, 'turno de guardia reasignado del titular', async (dbP) => {
+    let consulta = dbP
+      .from('incidentes_relevo')
+      .select('id, turno_guardia_entrante_id, elegido_asistente_id, titular_llego_at, titular_decision, resuelto_at, iniciado_at')
+      .eq('prestadora_id', prestadoraId)
+      .eq('titular_asistente_id', asistenteId)
+      .is('titular_decision', null);
+    if (turnoGuardiaId) consulta = consulta.eq('turno_guardia_entrante_id', turnoGuardiaId);
+    const { data: incidentes, error } = await consulta;
+    if (error) throw error;
+    const reasignados = (incidentes ?? []).filter((i) => i.resuelto_at && i.elegido_asistente_id && i.elegido_asistente_id !== asistenteId && !i.titular_decision);
+    if (!reasignados.length) return [];
+    const { data: turnos, error: errorTurnos } = await dbP
+      .from('turnos_guardia')
+      .select('id, estado, checkout_at')
+      .eq('prestadora_id', prestadoraId)
+      .in('id', reasignados.map((i) => i.turno_guardia_entrante_id));
+    if (errorTurnos) throw errorTurnos;
+    const abiertos = new Set((turnos ?? []).filter((t) => (t.estado === 'programada' || t.estado === 'activa') && !t.checkout_at).map((t) => t.id));
+    return reasignados
+      .filter((i) => abiertos.has(i.turno_guardia_entrante_id))
+      .map((i) => ({ incidenteId: i.id, turnoGuardiaId: i.turno_guardia_entrante_id, reemplazoId: i.elegido_asistente_id, titularLlegoAt: i.titular_llego_at ?? null, iniciadoAt: i.iniciado_at ?? null }));
+  });
+}
+
+/** Qué le contesta la base a la llegada del titular, dicho con un motivo y sin el texto crudo. */
+function errorDeLaLlegadaDelTitular(error) {
+  const texto = `${error?.message ?? ''} ${error?.details ?? ''} ${error?.hint ?? ''}`;
+  if (texto.includes('sin_permiso')) return new ErrorConMotivo('sin_permiso', 'Sin permiso para marcar la llegada en este turno de guardia.');
+  if (texto.includes('no_encontrado')) return new ErrorConMotivo('no_encontrado', 'Turno de guardia inexistente o ya cerrado.');
+  console.error('Error marcando la llegada del titular al turno de guardia reasignado:', error?.message);
+  return ERROR_GENERAL();
+}
+
+export const RESULTADOS_DEL_TITULAR = Object.freeze({
+  TURNO_DEVUELTO: 'turno_devuelto',
+  REEMPLAZO_YA_LLEGO: 'reemplazo_ya_llego',
+  DECIDE_EL_COORDINADOR: 'decide_el_coordinador',
+});
+
+/**
+ * El titular marcó la llegada en el turno de guardia que ya se le había dado a un reemplazo. La
+ * base decide qué pasa —con la sesión del titular— y acá salen los avisos de cada caso:
+ *
+ * - El turno vuelve al titular: al reemplazo se le avisa que ya no hace falta.
+ * - El reemplazo ya está trabajando: al titular se le contesta que no se presente.
+ * - La base no puede decidir sola: se le avisa a quien coordina, que decide desde el Panel.
+ */
+export async function llegaElTitular(req, { turnoGuardiaId, lat, lng, reasignado }) {
+  const prestadoraId = req.usuarioAsistente?.prestadoraId;
+  const db = clienteDelPedido(req);
+  const { data: resultado, error } = await db.rpc('el_titular_llega_al_turno_reasignado', { p_turno: turnoGuardiaId, p_lat: lat, p_lng: lng });
+  if (error) throw errorDeLaLlegadaDelTitular(error);
+
+  const incidenteId = reasignado?.incidenteId ?? null;
+  const leerElTurno = (dbP) => dbP
+    .from('turnos_guardia')
+    .select(COLUMNAS_DEL_TURNO)
+    .eq('prestadora_id', prestadoraId)
+    .eq('id', turnoGuardiaId)
+    .maybeSingle()
+    .then(({ data }) => data ?? null);
+
+  if (resultado === RESULTADOS_DEL_TITULAR.TURNO_DEVUELTO) {
+    if (reasignado?.reemplazoId) {
+      await sinRomper('el aviso al reemplazo', incidenteId, () => avisarConMensaje(prestadoraId, reasignado.reemplazoId, 'reemplazo_cancelado', async (idioma, dbP) => {
+        const turno = await leerElTurno(dbP);
+        return turno ? textoDelTurno(dbP, prestadoraId, turno, idioma) : {};
+      }));
+    }
+    return { resultado };
+  }
+
+  if (resultado === RESULTADOS_DEL_TITULAR.REEMPLAZO_YA_LLEGO) {
+    return { resultado };
+  }
+
+  if (resultado === RESULTADOS_DEL_TITULAR.DECIDE_EL_COORDINADOR) {
+    // Sólo la primera llegada avisa: si el titular vuelve a marcar, la alarma ya está sonando.
+    if (!reasignado?.titularLlegoAt) {
+      await sinRomper('el aviso a quien coordina', incidenteId, () => enLaPrestadora(prestadoraId, TRABAJO, async (dbP) => {
+        const turno = await leerElTurno(dbP);
+        if (!turno) return;
+        const idioma = await idiomaDeLaPrestadora(dbP, prestadoraId);
+        const mensaje = mensajeDelSistema('titular_llego_con_reemplazo', idioma, await textoDelTurno(dbP, prestadoraId, turno, idioma), prestadoraId);
+        await avisarCoordinadores(dbP, prestadoraId, turno, mensaje);
+      }));
+    }
+    return { resultado };
+  }
+
+  console.error(`Resultado desconocido de la llegada del titular al turno de guardia ${turnoGuardiaId}:`, resultado);
+  throw ERROR_GENERAL();
+}

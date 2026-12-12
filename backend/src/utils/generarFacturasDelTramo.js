@@ -29,7 +29,7 @@ import {
 } from './facturaDelPeriodo.js';
 import { condicionDe, condicionesDe } from './condicionesDelCliente.js';
 import { horasEntre } from './horasDeTurnoGuardia.js';
-import { horasAInformarOCobrar, QUE_SE_ELIGE } from './eleccionesDeHoras.js';
+import { horasAInformarOCobrarDelTurnoPartido, QUE_SE_ELIGE } from './eleccionesDeHoras.js';
 import { hoyEnLaPrestadora, momentoEnLaZona, zonaDeLaPrestadora } from './relojDeLaPrestadora.js';
 import { sumarDias } from './fechas.js';
 import { comoSeFactura } from './reporteTardio.js';
@@ -47,6 +47,33 @@ async function leerEnLaPrestadora(prestadoraId, trabajo, consulta) {
   const { data, error } = await enLaPrestadora(prestadoraId, trabajo, consulta);
   if (error) throw fallaDeLaBase(error);
   return data || [];
+}
+
+// Cuántos turnos de guardia se nombran en una sola consulta, para que la dirección no crezca sin tope.
+const TURNOS_POR_CONSULTA = 200;
+
+/**
+ * Las continuaciones prestadas de cada turno de guardia: los pedazos que nacieron cuando el titular
+ * llegó tarde y se quedó él. Se leen por el turno del que salen, sin mirar la fecha.
+ * @returns {Promise<Map<string, object[]>>} Por el id del turno original, sus continuaciones.
+ */
+async function continuacionesDeLosTurnos(db, idsDeLosOriginales, columnas) {
+  const porOrigen = new Map();
+  for (let i = 0; i < idsDeLosOriginales.length; i += TURNOS_POR_CONSULTA) {
+    const tanda = idsDeLosOriginales.slice(i, i + TURNOS_POR_CONSULTA);
+    const { data, error } = await db
+      .from('turnos_guardia')
+      .select(columnas)
+      .in('estado', ['completada', 'salida_sin_reporte'])
+      .in('turno_guardia_origen_id', tanda);
+    if (error) throw fallaDeLaBase(error);
+    for (const continuacion of data || []) {
+      const origen = continuacion.turno_guardia_origen_id;
+      if (!porOrigen.has(origen)) porOrigen.set(origen, []);
+      porOrigen.get(origen).push(continuacion);
+    }
+  }
+  return porOrigen;
 }
 
 function agrupadoPorServicio(filas) {
@@ -187,7 +214,8 @@ export async function generarFacturasDelTramo({ req, prestadoraId, tramo, vencim
   if (serviciosConPeriodos.length > 0) {
     const columnas =
       'id, fecha, servicio_id, estado, cancelacion_origen, hora_inicio, hora_fin, dias_hasta_el_fin, horas_extra, '
-      + 'checkin_at, checkout_at, salio_sin_reporte, reporte_llego_at, factura_espera_el_reporte, turno_guardia_pacientes(paciente_id)';
+      + 'checkin_at, checkout_at, salio_sin_reporte, reporte_llego_at, factura_espera_el_reporte, turno_guardia_origen_id, '
+      + 'turno_guardia_pacientes(paciente_id)';
     const [delTramo, tardios] = await Promise.all([
       db
         .from('turnos_guardia')
@@ -219,13 +247,22 @@ export async function generarFacturasDelTramo({ req, prestadoraId, tramo, vencim
       .eq('que_se_elige', QUE_SE_ELIGE.COBRO_CLIENTE);
     if (errorElecciones) throw fallaDeLaBase(errorElecciones);
 
-    turnos_guardia = [...(delTramo.data || []), ...(tardios.data || [])].map((g) => {
+    // El turno partido se cobra como un solo turno de guardia: la continuación no entra sola, y sus
+    // horas cubiertas se suman a las del turno original, en la fecha del original. Las
+    // continuaciones se leen por el turno del que salen, sin mirar su fecha, para que ninguna
+    // quede afuera ni se cobre dos veces.
+    const leidos = [...(delTramo.data || []), ...(tardios.data || [])].filter((g) => !g.turno_guardia_origen_id);
+    const continuacionesPorOrigen = await continuacionesDeLosTurnos(db, leidos.map((g) => g.id), columnas);
+
+    turnos_guardia = leidos.map((g) => {
       const fecha = String(g.fecha).slice(0, 10);
       const programadas = horasEntre(g.hora_inicio, g.hora_fin, g.dias_hasta_el_fin);
       const prestado = g.estado === 'completada' || g.estado === 'salida_sin_reporte';
+      const continuaciones = prestado ? continuacionesPorOrigen.get(g.id) || [] : [];
       const cobro = prestado
-        ? horasAInformarOCobrar({ ...g, fecha }, zona, elecciones || [], QUE_SE_ELIGE.COBRO_CLIENTE)
+        ? horasAInformarOCobrarDelTurnoPartido({ ...g, fecha }, continuaciones, zona, elecciones || [], QUE_SE_ELIGE.COBRO_CLIENTE)
         : { horas: programadas, horas_no_cubiertas: 0 };
+      const horasExtra = [g, ...continuaciones].reduce((total, pedazo) => total + (Number(pedazo.horas_extra) || 0), 0);
       return {
       id: g.id,
       fecha,
@@ -235,7 +272,7 @@ export async function generarFacturasDelTramo({ req, prestadoraId, tramo, vencim
       horas: cobro.horas,
       horas_programadas: programadas,
       horas_no_cubiertas: cobro.horas_no_cubiertas,
-      horas_extra: Number(g.horas_extra) || 0,
+      horas_extra: horasExtra,
       pacientes: (g.turno_guardia_pacientes || []).map((gp) => gp.paciente_id),
       salio_sin_reporte: g.salio_sin_reporte === true,
       reporte_llego_at: g.reporte_llego_at ?? null,

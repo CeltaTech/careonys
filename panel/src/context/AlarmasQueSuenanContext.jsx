@@ -6,6 +6,7 @@ import { useEmergenciasSinAtender } from './EmergenciasSinAtenderContext';
 import { usePedidosDeAutorizacion } from './PedidosDeAutorizacionContext';
 import { alarmasEnPie, alarmasQueSuenan, COLUMNAS_DE_LOS_TIEMPOS, tiemposDelSonido } from '../lib/sonidoDeAlarma';
 import { COLUMNAS_DE_LA_ESCALADA, escaladaDeLaFila } from '../lib/plazoDeLaAlarma';
+import { FILTRO_DE_LAS_ALARMAS_EN_PIE } from '../lib/decisionDelRelevo';
 
 /* LAS ALARMAS QUE HACEN SONAR EL PANEL, en un solo lugar.
    ==========================================================================
@@ -78,7 +79,7 @@ export function AlarmasQueSuenanProvider({ children }) {
       enVuelo = true;
       try {
         const [relevo, sinCubrir, egresos, presencia, configuracion] = await Promise.all([
-          supabase.from('incidentes_relevo').select('id, iniciado_at, turno_guardia_entrante_id, turno_guardia_saliente_id').eq('prestadora_id', prestadoraId).is('resuelto_at', null),
+          supabase.from('incidentes_relevo').select('id, iniciado_at, turno_guardia_entrante_id, turno_guardia_saliente_id, titular_llego_at, titular_decision').eq('prestadora_id', prestadoraId).or(FILTRO_DE_LAS_ALARMAS_EN_PIE),
           supabase.from('incidentes_turno_guardia_sin_cubrir').select('id, abierto_at, turno_guardia_id').eq('prestadora_id', prestadoraId).is('resuelto_at', null),
           supabase.from('egresos_sin_relevo').select('id, detectado_at, origen, turno_guardia_id').eq('prestadora_id', prestadoraId).is('atendido_at', null),
           supabase.from('alarmas_de_presencia').select('id, abierta_at, turno_guardia_id').eq('prestadora_id', prestadoraId).is('resuelta_at', null),

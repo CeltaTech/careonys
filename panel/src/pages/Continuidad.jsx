@@ -26,6 +26,8 @@ import { TurnosGuardiaSinCubrirAbiertos } from '../components/continuidad/Turnos
 import { ConsentimientosVigentes } from '../components/continuidad/ConsentimientosVigentes';
 import { LaTomoYo } from '../components/continuidad/LaTomoYo';
 import { RelevoDelIncidente } from '../components/continuidad/RelevoDelIncidente';
+import { DecisionDelRelevo } from '../components/continuidad/DecisionDelRelevo';
+import { FILTRO_DE_LAS_ALARMAS_EN_PIE, esperaLaDecision } from '../lib/decisionDelRelevo';
 import { EgresosSinRelevo } from '../components/continuidad/EgresosSinRelevo';
 import { AlarmasDePresencia } from '../components/continuidad/AlarmasDePresencia';
 import { useAlarmasTomadas } from '../hooks/useAlarmasTomadas';
@@ -144,7 +146,7 @@ export function Continuidad({ incrustada = false }) {
         { data: notificacionesData, error: errorNotificaciones },
         { data: excepcionesData, error: errorExcepciones },
       ] = await Promise.all([
-        supabase.from('incidentes_relevo').select('*').eq('prestadora_id', prestadoraId).is('resuelto_at', null).order('iniciado_at', { ascending: true }),
+        supabase.from('incidentes_relevo').select('*').eq('prestadora_id', prestadoraId).or(FILTRO_DE_LAS_ALARMAS_EN_PIE).order('iniciado_at', { ascending: true }),
         supabase.from('alertas_tempranas_turno_guardia').select('*').eq('prestadora_id', prestadoraId).is('resuelto_at', null).order('detectado_at', { ascending: true }),
         supabase.from(VISTA_MENSAJES_DE_CIERRE).select('*').eq('prestadora_id', prestadoraId).is('visto_at', null).order('created_at', { ascending: true }),
         supabase.from(TABLA_EXCEPCIONES).select('*').eq('prestadora_id', prestadoraId).is('hasta_at', null).order('desde_at', { ascending: true }),
@@ -167,7 +169,7 @@ export function Continuidad({ incrustada = false }) {
 
       const [{ data: turnosGuardiaData }, { data: coordinados, error: errorCoordinados }, pacientesPorTurnoGuardia] = await Promise.all([
         idsTurnosGuardia.length
-          ? supabase.from('turnos_guardia').select('id, paciente_id, asistente_id, servicio_id, estado, fecha, hora_inicio, hora_fin, dias_hasta_el_fin').in('id', idsTurnosGuardia)
+          ? supabase.from('turnos_guardia').select('id, paciente_id, asistente_id, servicio_id, estado, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, checkin_at').in('id', idsTurnosGuardia)
           : Promise.resolve({ data: [] }),
         supabase.rpc('servicios_que_coordino'),
         cargarPacientesDeTurnosGuardia(idsTurnosGuardia),
@@ -239,6 +241,13 @@ export function Continuidad({ incrustada = false }) {
             paciente_nombre: nombresDelTurnoGuardia(g),
             pacientes: g?.pacientes ?? [],
             asistente_ausente_nombre: g ? asistentesPorId[g.asistente_id] || '—' : '—',
+            // Cuando llegó el Asistente que faltaba, el turno ya lo tiene el reemplazo: el que
+            // faltó es el titular anotado en la alarma, y el del turno es quien lo reemplazó.
+            espera_la_decision: esperaLaDecision(i),
+            titular_nombre: asistentesPorId[i.titular_asistente_id] || '—',
+            reemplazo_nombre:
+              g?.asistente_id && g.asistente_id !== i.titular_asistente_id ? asistentesPorId[g.asistente_id] || '—' : '—',
+            reemplazo_llego_at: g?.asistente_id && g.asistente_id !== i.titular_asistente_id ? g.checkin_at ?? null : null,
             orden: g ? `${g.fecha}T${g.hora_inicio}` : '',
           };
         })
@@ -378,7 +387,7 @@ export function Continuidad({ incrustada = false }) {
           <div
             id={idDelRenglon(i.id)}
             {...propsDelRenglonQueActua(
-              i.turno_guardia && puedeResolverAlTomar(i, usuario, serviciosQueCoordino, tomas) && actualizandoId !== i.id && tomas.trabajando !== i.id
+              i.turno_guardia && !i.espera_la_decision && puedeResolverAlTomar(i, usuario, serviciosQueCoordino, tomas) && actualizandoId !== i.id && tomas.trabajando !== i.id
                 ? () => abrirLaResolucion(i)
                 : null,
               claseDelRenglon('panel-fila-alerta seguimiento-fila', i.id, senalada),
@@ -389,7 +398,11 @@ export function Continuidad({ incrustada = false }) {
               <span className="panel-mini">
                 {/* El pedido se abre también antes de marcar ausente al titular: cuando avisó que
                     se demora más del margen, o cuando no se lo ve en camino a tiempo. */}
-                {con(i.turno_guardia?.estado === 'ausente' ? t.continuidad.no_llego : t.continuidad.se_demora, {
+                {i.espera_la_decision ? con(t.continuidad.relevo_decision_encabezado, {
+                  dia: diaCorto(i.turno_guardia?.fecha, locale),
+                  desde: hhmm(i.turno_guardia?.hora_inicio),
+                  hasta: hhmm(i.turno_guardia?.hora_fin),
+                }) : con(i.turno_guardia?.estado === 'ausente' ? t.continuidad.no_llego : t.continuidad.se_demora, {
                   asistente: i.asistente_ausente_nombre,
                   dia: diaCorto(i.turno_guardia?.fecha, locale),
                   desde: hhmm(i.turno_guardia?.hora_inicio),
@@ -402,12 +415,21 @@ export function Continuidad({ incrustada = false }) {
               <LaTomoYo tipo={TIPOS_DE_ALARMA.INCIDENTE_RELEVO} referenciaId={i.id} {...tomas} />
             </div>
           </div>
-          <RelevoDelIncidente
-            incidenteId={i.id}
-            puedeActuar={Boolean(i.turno_guardia) && puedeResolver(i, usuario, serviciosQueCoordino, tomas)}
-            latido={latido}
-            onResuelto={recargar}
-          />
+          {i.espera_la_decision ? (
+            <DecisionDelRelevo
+              incidente={i}
+              puedeActuar={Boolean(i.turno_guardia) && puedeResolverAlTomar(i, usuario, serviciosQueCoordino, tomas)}
+              antesDeDecidir={() => tomas.tomarAlActuar(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, i.id)}
+              onDecidido={recargar}
+            />
+          ) : (
+            <RelevoDelIncidente
+              incidenteId={i.id}
+              puedeActuar={Boolean(i.turno_guardia) && puedeResolver(i, usuario, serviciosQueCoordino, tomas)}
+              latido={latido}
+              onResuelto={recargar}
+            />
+          )}
           </Fragment>
         ))}
       </EstadoLista>

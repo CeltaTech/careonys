@@ -11,7 +11,7 @@ import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
 import { exigirFuncion } from '../middleware/exigirFuncion.js';
 import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
-import { convocar, descartar, elegir, verDelIncidente } from '../utils/convocatoriaDeRelevo.js';
+import { convocar, descartar, elegir, verDelIncidente, decidirQuienSeQueda } from '../utils/convocatoriaDeRelevo.js';
 
 export const panelRelevoRouter = Router();
 
@@ -74,6 +74,16 @@ panelRelevoRouter.post('/:incidenteId/elegir', async (req, res) => {
       if (!UUID.test(String(body.asistenteId))) throw new ErrorConMotivo('dato_invalido', 'Relevo mal formado.');
     }
     res.json(await elegir(req, req.params.incidenteId, body.titular === true ? { titular: true } : { asistenteId: body.asistenteId }));
+  } catch (error) {
+    responderError(res, error);
+  }
+});
+
+// El titular llegó con el turno de guardia ya dado a un reemplazo, y quien coordina decide quién se queda.
+panelRelevoRouter.post('/:incidenteId/decidir', async (req, res) => {
+  try {
+    idsValidos(req.params.incidenteId);
+    res.json(await decidirQuienSeQueda(req, req.params.incidenteId, req.body?.se_queda));
   } catch (error) {
     responderError(res, error);
   }

@@ -692,9 +692,12 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
 
   const { data: incidentes, error } = await supabase
     .from('incidentes_relevo')
-    .select('id, turno_guardia_entrante_id, nivel_actual, iniciado_at, ultima_notificacion_at, veces_notificado, backup_notificado_at, fase_automatica_notificada_at, cliente_avisado_at')
+    .select('id, turno_guardia_entrante_id, nivel_actual, iniciado_at, ultima_notificacion_at, veces_notificado, backup_notificado_at, fase_automatica_notificada_at, cliente_avisado_at, resuelto_at, titular_llego_at, titular_decision')
     .eq('prestadora_id', prestadoraId)
-    .is('resuelto_at', null);
+    // Las abiertas, y las que se resolvieron con un reemplazo pero el titular llegó después y quien
+    // coordina todavía no decidió cuál de los dos se queda: ésas esperan a una persona igual que una
+    // abierta, y escalan igual.
+    .or('resuelto_at.is.null,and(titular_llego_at.not.is.null,titular_decision.is.null)');
 
   if (error) {
     console.error(`Error consultando incidentes_relevo (prestadora ${prestadoraId}):`, error.message);
@@ -719,11 +722,15 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
   await unaPorUna(incidentes ?? [], 'incidente de relevo', async (incidente) => {
     const pasos = pasosDeLaAlarma('incidente de relevo', incidente.id);
     const turno_guardia = turnos_guardia.get(incidente.turno_guardia_entrante_id) ?? TURNO_GUARDIA_QUE_NO_SE_PUDO_LEER;
+    const esperaLaDecision = Boolean(incidente.resuelto_at);
+    if (esperaLaDecision && (!incidente.titular_llego_at || incidente.titular_decision)) return;
 
     // Terminado el turno, ya no hay a quién mandar: el incidente se cierra solo como que no fue
     // nadie, y deja de avisar. Va antes de mirar si alguien lo tomó, porque tomarlo no cambia que
     // el turno ya pasó.
-    if (elTurnoGuardiaYaTermino(turno_guardia, ahora)) {
+    // La que espera la decisión no se cierra sola: el turno de guardia tiene quién lo cubra, y
+    // falta que quien coordina diga cuál de los dos se queda.
+    if (!esperaLaDecision && elTurnoGuardiaYaTermino(turno_guardia, ahora)) {
       const { error: errorCierre } = await supabase
         .from('incidentes_relevo')
         .update({ resuelto_at: ahora.toISOString(), resuelto_por_tipo: 'nadie', resuelto_por_id: null })
@@ -734,8 +741,9 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
       return;
     }
 
-    // El aviso al Cliente sale aunque alguien haya tomado la alarma: tomarla no es resolverla.
-    await pasos('el aviso al Cliente', () => avisarAlClienteSiVencioElPlazo({
+    // El aviso al Cliente sale aunque alguien haya tomado la alarma: tomarla no es resolverla. Con el
+    // titular y el reemplazo los dos en el domicilio, al Cliente no le falta nadie: no se le avisa.
+    if (!esperaLaDecision) await pasos('el aviso al Cliente', () => avisarAlClienteSiVencioElPlazo({
       tabla: 'incidentes_relevo',
       prestadoraId,
       alarma: incidente,
@@ -748,7 +756,9 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
     }));
 
     if (tomadas.has(incidente.id)) return;
-    const minutosPremura = (ahora.getTime() - new Date(incidente.iniciado_at).getTime()) / 60_000;
+    // La que espera la decisión cuenta desde que llegó el titular, no desde que se abrió el pedido.
+    const desdeCuando = esperaLaDecision ? incidente.titular_llego_at : incidente.iniciado_at;
+    const minutosPremura = (ahora.getTime() - new Date(desdeCuando).getTime()) / 60_000;
     const intervalo = intervaloParaPremura(umbrales, minutosPremura);
 
     await pasos('la insistencia', async () => {
@@ -763,7 +773,7 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
           cambios: { ultima_notificacion_at: ahora.toISOString(), veces_notificado: (incidente.veces_notificado ?? 0) + 1 },
         })
       ) {
-        const mensaje = mensajeDelSistema('incidente_relevo_sin_resolver', idioma, { ...turno_guardia, minutos: minutosPremura });
+        const mensaje = mensajeDelSistema(esperaLaDecision ? 'titular_llego_con_reemplazo' : 'incidente_relevo_sin_resolver', idioma, { ...turno_guardia, minutos: minutosPremura });
         await notificarCoordinador({ evento: 'incidente_relevo_sin_resolver', prestadoraId, ...mensaje });
         await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
       }
@@ -785,7 +795,7 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
           backupId,
           prestadoraId,
           idioma,
-          ...mensajeDelSistema('incidente_relevo_respaldo', idioma, { ...turno_guardia, minutos: minutosPremura }),
+          ...mensajeDelSistema(esperaLaDecision ? 'titular_llego_con_reemplazo' : 'incidente_relevo_respaldo', idioma, { ...turno_guardia, minutos: minutosPremura }),
         });
       }
     });
@@ -800,7 +810,7 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
       idioma,
       ahora,
       yaSalieron: escalonesQueSalieron,
-      texto: mensajeDelSistema('incidente_relevo_respaldo', idioma, {
+      texto: mensajeDelSistema(esperaLaDecision ? 'titular_llego_con_reemplazo' : 'incidente_relevo_respaldo', idioma, {
         ...turno_guardia,
         minutos: minutosPremura,
       }).texto,
@@ -813,6 +823,7 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
     await pasos('la convocatoria automática', async () => {
       if (
         faseAutomaticaActiva
+        && !esperaLaDecision
         && !laConvocatoriaLlevaLaAlarma(config)
         && !incidente.fase_automatica_notificada_at
         && minutosPremura >= minutosAntesFaseAutomatica

@@ -710,6 +710,21 @@ describe('generar el mes', () => {
     assert.equal(llamadas.find((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente').cuerpo.horas, 8);
   });
 
+  it('cada pedazo de un turno partido se paga por sus horas reales, aunque la elección sea pagar las programadas', async () => {
+    // De 8 a 16: el reemplazo trabajó de 8 a 10 y a las 10 se quedó el titular, en la continuación.
+    const turnos_guardia = [
+      { id: 'g-1', fecha: '2026-08-10', estado: 'completada', hora_inicio: '08:00:00', hora_fin: '16:00:00', checkin_at: '2026-08-10T11:00:00Z', checkout_at: '2026-08-10T13:00:00Z', asistente_id: 'a-1', turno_guardia_origen_id: null },
+      { id: 'g-2', fecha: '2026-08-10', estado: 'completada', hora_inicio: '10:00:00', hora_fin: '16:00:00', checkin_at: '2026-08-10T13:00:00Z', checkout_at: '2026-08-10T19:00:00Z', asistente_id: 'a-1', turno_guardia_origen_id: 'g-1' },
+    ];
+    const elecciones = [{ que_se_elige: 'pago_asistente', opcion: 'programadas', minutos_tolerancia: null, rige_desde: '2026-08-01' }];
+    prepararLaBase({ turnos_guardia, elecciones });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    const escritura = llamadas.find((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente').cuerpo;
+    // Dos horas del primer pedazo y seis del segundo: ocho, no las catorce de pagar cada uno entero.
+    assert.equal(escritura.horas, 8);
+    assert.equal(escritura.bruto, 12000);
+  });
+
   it('un mes sin liquidar se genera con los importes de la pantalla', async () => {
     prepararLaBase();
     const { estado, cuerpo } = await pedir('POST', '/generar', { periodo: '2026-08' });
@@ -1291,12 +1306,14 @@ describe('generar el mes', () => {
 describe('el pago de las suplencias al generar el mes', () => {
   const TITULAR = 'a-1';
   const SUPLENTE = 'a-2';
+  const REEMPLAZO = 'a-3';
   // Ocho horas, del 10 de agosto, ya a nombre del suplente.
   const CUBIERTO = { id: 'g-1', fecha: '2026-08-10', estado: 'completada', hora_inicio: '08:00:00', hora_fin: '16:00:00', checkin_at: '2026-08-10T11:00:00Z', checkout_at: '2026-08-10T19:00:00Z', asistente_id: SUPLENTE };
 
   const APAGADA = {
     penalizar_titular_activa: false, penalizar_titular_modo: null, penalizar_titular_valor: null, penalizar_titular_moneda: 'ARS',
     compensar_suplente_activa: false, compensar_suplente_modo: null, compensar_suplente_valor: null, compensar_suplente_moneda: 'ARS',
+    compensar_reemplazo_cancelado_activa: false, compensar_reemplazo_cancelado_modo: null, compensar_reemplazo_cancelado_valor: null, compensar_reemplazo_cancelado_moneda: null,
   };
 
   /**
@@ -1307,17 +1324,23 @@ describe('el pago de las suplencias al generar el mes', () => {
    * @param {object[]} [opciones.justificadas]  ausencias justificadas del titular
    * @param {object} [opciones.suplente]  lo que cambia en el Legajo del suplente
    */
-  function prepararLaSuplencia({ configuracion = {}, camino = 'no_llegada', tipoDeAusencia = 'ausencia_no_justificada', justificadas = [], suplente = {}, viaticos = [], tiposDeCambio = [] } = {}) {
+  function prepararLaSuplencia({ configuracion = {}, camino = 'no_llegada', tipoDeAusencia = 'ausencia_no_justificada', justificadas = [], suplente = {}, viaticos = [], tiposDeCambio = [], cancelados = null, reemplazo = { valor_hora: 1200 } } = {}) {
     respuestas.set('GET /rest/v1/prestadoras', () => [{ id: PRESTADORA, pais: 'AR', moneda: 'ARS', zona_horaria: ZONA }]);
     respuestas.set('GET /rest/v1/turnos_guardia', () => [CUBIERTO]);
+    // El reemplazo que aceptó el turno de guardia y se quedó sin él entra sólo en las pruebas de
+    // la compensación al reemplazo cancelado.
+    const conReemplazo = cancelados !== null;
     respuestas.set('GET /rest/v1/asistentes', () => [
       { id: TITULAR, nombre: 'Titular de prueba', estado: 'activo', relacion_laboral_asistente: null, fecha_alta: '2020-01-01', fecha_baja: null },
       { id: SUPLENTE, nombre: 'Suplente de prueba', estado: 'activo', relacion_laboral_asistente: null, fecha_alta: '2020-01-01', fecha_baja: null },
+      ...(conReemplazo ? [{ id: REEMPLAZO, nombre: 'Reemplazo de prueba', estado: 'activo', relacion_laboral_asistente: null, fecha_alta: '2020-01-01', fecha_baja: null }] : []),
     ]);
     respuestas.set('GET /rest/v1/remuneraciones_asistente', () => [
       { asistente_id: TITULAR, valor_hora: 1500, moneda: 'ARS' },
       { asistente_id: SUPLENTE, valor_hora: 1000, moneda: 'ARS', ...suplente },
+      ...(conReemplazo ? [{ asistente_id: REEMPLAZO, moneda: 'ARS', ...reemplazo }] : []),
     ]);
+    respuestas.set('GET /rest/v1/incidentes_relevo', () => cancelados ?? []);
     respuestas.set('GET /rest/v1/remuneraciones_asistente_anteriores', () => []);
     respuestas.set('GET /rest/v1/configuracion_pago_asistentes', () => [{ regla: null, frecuencia_pago: {}, ...APAGADA, ...configuracion }]);
     respuestas.set('GET /rest/v1/frecuencia_pago_asistente', () => []);
@@ -1429,6 +1452,60 @@ describe('el pago de las suplencias al generar el mes', () => {
     assert.equal(adicionales(guardado.get(SUPLENTE)).length, 0);
     assert.equal(guardado.get(SUPLENTE).cabecera.bruto, 8000);
     assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/ausencias'), false);
+    assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/incidentes_relevo'), false, 'con la compensación apagada no se leen las cancelaciones');
+  });
+
+  // El reemplazo aceptó el turno de guardia del 10 de agosto y el titular llegó y se quedó con él.
+  const CANCELACION = { id: 'ir-1', elegido_asistente_id: REEMPLAZO, turno_guardia_entrante_id: 'g-1', reemplazo_cancelado_at: '2026-08-10T11:20:00Z' };
+  const compensaciones = (guardado) => (guardado?.renglones ?? []).filter((r) => r.signo === 'suma' && r.concepto_id === null && r.unidad !== 'base');
+
+  it('al reemplazo cancelado se le paga la suma fija, con la fecha del turno de guardia', async () => {
+    prepararLaSuplencia({
+      cancelados: [CANCELACION],
+      configuracion: { compensar_reemplazo_cancelado_activa: true, compensar_reemplazo_cancelado_modo: 'suma_fija', compensar_reemplazo_cancelado_valor: 3000, compensar_reemplazo_cancelado_moneda: 'ARS' },
+    });
+    const { estado } = await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(estado, 200);
+    const reemplazo = loGuardado().get(REEMPLAZO);
+    assert.deepEqual(
+      compensaciones(reemplazo).map((r) => [r.unidad, r.valor_aplicado, r.monto, r.fecha]),
+      [['monto_por_turno_guardia', 3000, 3000, '2026-08-10']]
+    );
+    assert.match(compensaciones(reemplazo)[0].descripcion, /compensacion_por_reemplazo_cancelado|10\/8\/2026/);
+    assert.equal(reemplazo.cabecera.total_sumas, 3000);
+    assert.equal(compensaciones(loGuardado().get(TITULAR)).length, 0, 'al titular no se le compensa nada');
+  });
+
+  it('la compensación en porcentaje se calcula sobre el valor del turno en el Legajo del reemplazo', async () => {
+    prepararLaSuplencia({
+      cancelados: [CANCELACION],
+      configuracion: { compensar_reemplazo_cancelado_activa: true, compensar_reemplazo_cancelado_modo: 'porcentaje', compensar_reemplazo_cancelado_valor: 25 },
+    });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    // Ocho horas programadas a 1200 son 9600; la cuarta parte, 2400.
+    assert.deepEqual(
+      compensaciones(loGuardado().get(REEMPLAZO)).map((r) => [r.unidad, r.valor_aplicado, r.monto]),
+      [['porcentaje', 25, 2400]]
+    );
+  });
+
+  it('la misma cancelación anotada dos veces se compensa una sola vez', async () => {
+    prepararLaSuplencia({
+      cancelados: [CANCELACION, { ...CANCELACION, id: 'ir-2' }],
+      configuracion: { compensar_reemplazo_cancelado_activa: true, compensar_reemplazo_cancelado_modo: 'suma_fija', compensar_reemplazo_cancelado_valor: 3000, compensar_reemplazo_cancelado_moneda: 'ARS' },
+    });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(compensaciones(loGuardado().get(REEMPLAZO)).length, 1);
+  });
+
+  it('la cancelación de un turno de guardia de otro mes no entra en este resumen de pago', async () => {
+    prepararLaSuplencia({
+      cancelados: [CANCELACION],
+      configuracion: { compensar_reemplazo_cancelado_activa: true, compensar_reemplazo_cancelado_modo: 'suma_fija', compensar_reemplazo_cancelado_valor: 3000, compensar_reemplazo_cancelado_moneda: 'ARS' },
+    });
+    const { estado } = await pedir('POST', '/generar', { periodo: '2026-09' });
+    assert.equal(estado, 200);
+    assert.equal(compensaciones(loGuardado().get(REEMPLAZO)).length, 0);
   });
 
   it('el suplente recibe el adicional de suma fija, por cualquier tipo de ausencia', async () => {

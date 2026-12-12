@@ -1,27 +1,31 @@
 /* Lo que se paga cuando un suplente cubre el turno de guardia de un titular.
    ==========================================================================
 
-   Dos decisiones de cada Prestadora, independientes entre sí:
+   Tres decisiones de cada Prestadora, independientes entre sí:
    · Descontar al titular: si falta y otro cubre su turno de guardia, se le descuenta del pago una
      suma fija o un porcentaje del valor de ese turno. Apagada, no se descuenta nada.
    · Pagar un adicional al suplente: por cada turno de guardia cubierto recibe una suma fija o un
      porcentaje del valor del turno. Apagada, cobra sólo el turno. Si el Legajo del suplente tiene
      cargado un valor por suplencia, cobra con ese valor y no recibe este adicional.
+   · Pagar un adicional al reemplazo cancelado: llegó a cubrir una ausencia, llegó también el
+     Asistente que faltaba y el Coordinador decidió que se quede ese otro. Por el turno de guardia
+     que se le canceló recibe una suma fija o un porcentaje de su valor. Apagada, no cobra nada.
 
-   Las dos viven en la configuración del pago a los Asistentes, con el mismo molde de campos:
+   Las tres viven en la configuración del pago a los Asistentes, con el mismo molde de campos:
    `<prefijo>_activa`, `<prefijo>_modo`, `<prefijo>_valor` y `<prefijo>_moneda`. Cada cambio se
    guarda solo, de a un campo. */
 
-/** El camino del backend de la pieza que lee estas dos decisiones y las guarda de a un campo por vez. */
+/** El camino del backend de la pieza que lee estas tres decisiones y las guarda de a un campo por vez. */
 export const RUTA_DEL_PAGO_DE_LAS_SUPLENCIAS = '/suplencias';
 
 /** Identificadores guardados del modo: no se renombran nunca. */
 export const MODOS_DEL_IMPORTE = Object.freeze(['suma_fija', 'porcentaje']);
 
-/** Las dos decisiones. `advertencia` es la función del documento legal que se consulta al encender. */
+/** Las tres decisiones. `advertencia` es la función del documento legal que se consulta al encender. */
 export const PAGOS_DE_LA_SUPLENCIA = Object.freeze([
   Object.freeze({ prefijo: 'penalizar_titular', advertencia: 'penalizacion_inasistencias' }),
   Object.freeze({ prefijo: 'compensar_suplente', advertencia: null }),
+  Object.freeze({ prefijo: 'compensar_reemplazo_cancelado', advertencia: null }),
 ]);
 
 /* Un importe en cero no descuenta ni paga nada: para eso está el interruptor. Un porcentaje no
@@ -36,7 +40,7 @@ export function bordesDelImporte(modo) {
   return BORDES_DEL_IMPORTE[modo] ?? null;
 }
 
-/** Lo que está guardado de una de las dos decisiones, leído de la configuración. */
+/** Lo que está guardado de una de las tres decisiones, leído de la configuración. */
 export function pagoDeLaSuplencia(configuracion, prefijo) {
   const modo = configuracion?.[`${prefijo}_modo`];
   const valor = configuracion?.[`${prefijo}_valor`];
@@ -56,7 +60,7 @@ export function pagoCompleto(pago) {
   return Boolean(pago?.modo) && pago?.valor !== null && pago?.valor !== undefined;
 }
 
-/** El cuerpo que se manda al encender o apagar una de las dos decisiones. */
+/** El cuerpo que se manda al encender o apagar una de las tres decisiones. */
 export function cuerpoDelEncendido(prefijo, activa) {
   return { [`${prefijo}_activa`]: activa === true };
 }
@@ -81,13 +85,13 @@ export function cuerpoDelImporte(prefijo, { modo, valor, encender = false }) {
   };
 }
 
-/** Los ocho campos que devuelve la lectura de las dos decisiones. */
+/** Los doce campos que devuelve la lectura de las tres decisiones. */
 const CAMPOS_DE_LAS_SUPLENCIAS = PAGOS_DE_LA_SUPLENCIA.flatMap(({ prefijo }) =>
   ['activa', 'modo', 'valor', 'moneda'].map((campo) => `${prefijo}_${campo}`),
 );
 
 /**
- * Los ocho campos de la respuesta del backend, vengan sueltos o dentro de un objeto con nombre.
+ * Los doce campos de la respuesta del backend, vengan sueltos o dentro de un objeto con nombre.
  * Lo que no llegó queda sin valor, y la pantalla muestra la decisión apagada.
  */
 export function camposDeLasSuplencias(respuesta) {

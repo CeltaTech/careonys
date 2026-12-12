@@ -84,6 +84,7 @@ beforeEach(() => {
   guardado = {
     penalizar_titular_activa: false, penalizar_titular_modo: null, penalizar_titular_valor: null,
     compensar_suplente_activa: false, compensar_suplente_modo: null, compensar_suplente_valor: null,
+    compensar_reemplazo_cancelado_activa: false, compensar_reemplazo_cancelado_modo: null, compensar_reemplazo_cancelado_valor: null,
   };
   respuestas.clear();
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
@@ -126,6 +127,24 @@ describe('el pago de las suplencias en la configuración', () => {
     assert.equal(escrituras().length, 0);
   });
 
+  it('guarda la compensación al reemplazo cancelado, encendida con su forma y su importe', async () => {
+    const { estado } = await guardar({
+      compensar_reemplazo_cancelado_modo: 'porcentaje', compensar_reemplazo_cancelado_valor: 25, compensar_reemplazo_cancelado_activa: true,
+    });
+    assert.equal(estado, 200);
+    const fila = escrituras()[0].cuerpo;
+    assert.equal(fila.compensar_reemplazo_cancelado_activa, true);
+    assert.equal(fila.compensar_reemplazo_cancelado_modo, 'porcentaje');
+    assert.equal(fila.compensar_reemplazo_cancelado_valor, 25);
+    assert.equal(fila.compensar_reemplazo_cancelado_moneda, undefined, 'la moneda la pone la base');
+  });
+
+  it('no enciende la compensación al reemplazo cancelado sin forma ni importe', async () => {
+    const { estado } = await guardar({ compensar_reemplazo_cancelado_activa: true });
+    assert.equal(estado, 400);
+    assert.equal(escrituras().length, 0);
+  });
+
   it('apaga siempre, aunque no haya importe', async () => {
     const { estado } = await guardar({ compensar_suplente_activa: false });
     assert.equal(estado, 200);
@@ -136,6 +155,8 @@ describe('el pago de las suplencias en la configuración', () => {
     ['un importe en cero', { penalizar_titular_modo: 'suma_fija', penalizar_titular_valor: 0 }],
     ['un importe negativo', { compensar_suplente_modo: 'suma_fija', compensar_suplente_valor: -5 }],
     ['un porcentaje de más de cien', { compensar_suplente_modo: 'porcentaje', compensar_suplente_valor: 101 }],
+    ['un porcentaje de más de cien al reemplazo cancelado', { compensar_reemplazo_cancelado_modo: 'porcentaje', compensar_reemplazo_cancelado_valor: 101 }],
+    ['la moneda del reemplazo cancelado', { compensar_reemplazo_cancelado_moneda: 'USD' }],
     ['un importe que no es número', { compensar_suplente_modo: 'suma_fija', compensar_suplente_valor: 'mil' }],
     ['la forma sin el importe', { penalizar_titular_modo: 'porcentaje' }],
     ['el interruptor que no es sí ni no', { penalizar_titular_activa: 'si' }],
@@ -168,17 +189,33 @@ describe('leer el pago de las suplencias', () => {
     return { estado: respuesta.status, cuerpo: await respuesta.json() };
   }
 
-  it('sin nada guardado, las dos decisiones están apagadas y sin importe', async () => {
+  it('sin nada guardado, las tres decisiones están apagadas y sin importe', async () => {
     respuestas.set('GET /rest/v1/configuracion_pago_asistentes', () => []);
     const { estado, cuerpo } = await leer();
     assert.equal(estado, 200);
     assert.deepEqual(cuerpo, {
       penalizar_titular_activa: false, penalizar_titular_modo: null, penalizar_titular_valor: null, penalizar_titular_moneda: null,
       compensar_suplente_activa: false, compensar_suplente_modo: null, compensar_suplente_valor: null, compensar_suplente_moneda: null,
+      compensar_reemplazo_cancelado_activa: false, compensar_reemplazo_cancelado_modo: null,
+      compensar_reemplazo_cancelado_valor: null, compensar_reemplazo_cancelado_moneda: null,
     });
   });
 
-  it('contesta lo guardado, con la moneda, y sólo los ocho campos', async () => {
+  it('contesta la compensación al reemplazo cancelado con su moneda', async () => {
+    respuestas.set('GET /rest/v1/configuracion_pago_asistentes', () => [{
+      ...guardado,
+      compensar_reemplazo_cancelado_activa: true, compensar_reemplazo_cancelado_modo: 'suma_fija',
+      compensar_reemplazo_cancelado_valor: 3000, compensar_reemplazo_cancelado_moneda: 'ARS',
+    }]);
+    const { cuerpo } = await leer();
+    assert.equal(cuerpo.compensar_reemplazo_cancelado_activa, true);
+    assert.equal(cuerpo.compensar_reemplazo_cancelado_valor, 3000);
+    assert.equal(cuerpo.compensar_reemplazo_cancelado_moneda, 'ARS');
+    const pregunta = llamadas.find((l) => l.clave === 'GET /rest/v1/configuracion_pago_asistentes');
+    assert.match(pregunta.filtros.get('select'), /compensar_reemplazo_cancelado_moneda/);
+  });
+
+  it('contesta lo guardado, con la moneda, y sólo los doce campos', async () => {
     respuestas.set('GET /rest/v1/configuracion_pago_asistentes', () => [{
       ...guardado,
       penalizar_titular_activa: true, penalizar_titular_modo: 'suma_fija', penalizar_titular_valor: 1000, penalizar_titular_moneda: 'ARS',
@@ -187,7 +224,7 @@ describe('leer el pago de las suplencias', () => {
     assert.equal(cuerpo.penalizar_titular_activa, true);
     assert.equal(cuerpo.penalizar_titular_valor, 1000);
     assert.equal(cuerpo.penalizar_titular_moneda, 'ARS');
-    assert.equal(Object.keys(cuerpo).length, 8);
+    assert.equal(Object.keys(cuerpo).length, 12);
     const pregunta = llamadas.find((l) => l.clave === 'GET /rest/v1/configuracion_pago_asistentes');
     assert.equal(pregunta.quien, sesionDePrueba(USUARIO));
     assert.doesNotMatch(pregunta.filtros.get('select'), /regla|frecuencia/);

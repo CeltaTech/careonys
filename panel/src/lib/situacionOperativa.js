@@ -16,6 +16,7 @@ import { excepcionPorId, filtrarPorExcepcion } from './excepciones';
 import { NIVEL_CRITICO } from './alertaSinResolver';
 import { ESTADO_VENCIMIENTO, diasParaVencer, estadoDeVencimiento } from './reglaVencimientos';
 import { nombreCompleto } from './nombreDelPostulante';
+import { desdeCuandoEstaEnPie, destinoDeLaDecision, esperaLaDecision } from './decisionDelRelevo';
 
 /** Los renglones, en el orden en que se muestran. Es también la clave de su texto. */
 export const RENGLON = Object.freeze({
@@ -213,11 +214,13 @@ export function armarRenglones(entrada) {
       const g = turnoPorId.get(i.turno_guardia_entrante_id);
       return {
         clave: `ausencia-${i.id}`,
-        momento: i.iniciado_at,
+        momento: desdeCuandoEstaEnPie(i),
         titulo: g?.asistente_nombre ?? null,
         pacientes: pacientesDelTurno(g),
         estado: ESTADO_DEL_CASO.AUSENCIA_SIN_RELEVO,
-        a: i.turno_guardia_entrante_id ? aTurno(i.turno_guardia_entrante_id) : '/turnos-guardia?vista=continuidad',
+        a: esperaLaDecision(i)
+          ? destinoDeLaDecision(i.id)
+          : i.turno_guardia_entrante_id ? aTurno(i.turno_guardia_entrante_id) : '/turnos-guardia?vista=continuidad',
       };
     }),
   ];
@@ -243,11 +246,11 @@ export function armarRenglones(entrada) {
       const g = turnoPorId.get(i.turno_guardia_saliente_id);
       return {
         clave: `relevo-${i.id}`,
-        momento: i.iniciado_at,
+        momento: desdeCuandoEstaEnPie(i),
         titulo: g?.asistente_nombre ?? null,
         pacientes: pacientesDelTurno(g),
         estado: ESTADO_DEL_CASO.RELEVO_NO_LLEGO,
-        a: aTurno(i.turno_guardia_saliente_id),
+        a: esperaLaDecision(i) ? destinoDeLaDecision(i.id) : aTurno(i.turno_guardia_saliente_id),
       };
     }),
     ...egresos.map((e) => ({

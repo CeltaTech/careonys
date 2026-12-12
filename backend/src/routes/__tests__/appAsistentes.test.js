@@ -1058,3 +1058,78 @@ describe('las funciones que CeltaTech no le dejó encendidas a la Prestadora', (
     });
   }
 });
+
+// ============================================================================
+// El titular que llega tarde, con el turno de guardia ya dado a un reemplazo
+// ============================================================================
+
+describe('check-in del titular cuyo turno de guardia se le dio a un reemplazo', () => {
+  const INCIDENTE = '44444444-4444-4444-8444-444444444444';
+  const REEMPLAZO = '55555555-5555-4555-8555-555555555555';
+  let devuelto;
+  let resultadoDeLaBase;
+
+  beforeEach(() => {
+    devuelto = false;
+    resultadoDeLaBase = 'turno_devuelto';
+    // Con la sesión del titular el turno de guardia ya no es suyo: es del reemplazo, hasta que la
+    // base se lo devuelve.
+    respuestas.set('GET /rest/v1/turnos_guardia', ({ url }) => {
+      const delTitular = url.includes(`asistente_id=eq.${LEGAJO}`);
+      if (delTitular && !devuelto) return [];
+      return [{ ...turnoGuardiaActual, asistente_id: devuelto ? LEGAJO : REEMPLAZO }];
+    });
+    respuestas.set('GET /rest/v1/incidentes_relevo', () => [{
+      id: INCIDENTE,
+      turno_guardia_entrante_id: TURNO_GUARDIA,
+      elegido_asistente_id: REEMPLAZO,
+      titular_llego_at: null,
+      titular_decision: null,
+      resuelto_at: haceUnRato(20),
+      iniciado_at: haceUnRato(40),
+    }]);
+    respuestas.set('POST /rest/v1/rpc/el_titular_llega_al_turno_reasignado', () => {
+      if (resultadoDeLaBase === 'turno_devuelto') devuelto = true;
+      return resultadoDeLaBase;
+    });
+  });
+
+  const llegadas = () => llamadas.filter((l) => l.clave === 'POST /rest/v1/rpc/el_titular_llega_al_turno_reasignado');
+
+  it('la base decide con la sesión del titular, y si le devuelve el turno de guardia sigue normal', async () => {
+    const { estado, cuerpo } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, { lat: LAT, lng: LNG });
+    assert.equal(estado, 200);
+    assert.deepEqual(cuerpo, { ok: true, resultadoTitular: 'turno_devuelto' });
+    const [llegada] = llegadas();
+    assert.deepEqual(llegada.cuerpo, { p_turno: TURNO_GUARDIA, p_lat: LAT, p_lng: LNG });
+    // La llegada la marca la base: la ruta no escribe el check-in por su cuenta. Lo único que
+    // anota es que el Cliente ya recibió el mensaje de llegada.
+    const escrituras = llamadas.filter((l) => l.clave === 'PATCH /rest/v1/turnos_guardia');
+    assert.ok(escrituras.every((l) => !('checkin_at' in (l.cuerpo ?? {}))));
+    assert.equal(mensajeDeLlegadaArmado(), true);
+  });
+
+  for (const resultado of ['reemplazo_ya_llego', 'decide_el_coordinador']) {
+    it(`con «${resultado}» contesta sin marcar la llegada como suya`, async () => {
+      resultadoDeLaBase = resultado;
+      const { estado, cuerpo } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, { lat: LAT, lng: LNG });
+      assert.equal(estado, 200);
+      assert.deepEqual(cuerpo, { ok: false, resultadoTitular: resultado });
+      assert.equal(llegadas().length, 1);
+    });
+  }
+
+  it('sin pedido de relevo que lo nombre como titular, sigue siendo un turno de guardia ajeno', async () => {
+    respuestas.set('GET /rest/v1/incidentes_relevo', () => []);
+    const { estado } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, { lat: LAT, lng: LNG });
+    assert.equal(estado, 404);
+    assert.equal(llegadas().length, 0);
+  });
+
+  it('el error de la base sale como motivo, nunca crudo', async () => {
+    respuestas.set('POST /rest/v1/rpc/el_titular_llega_al_turno_reasignado', undefined);
+    const { estado, cuerpo } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, { lat: LAT, lng: LNG });
+    assert.ok(estado >= 400);
+    assert.ok(!JSON.stringify(cuerpo).includes('la prueba no preparó'));
+  });
+});

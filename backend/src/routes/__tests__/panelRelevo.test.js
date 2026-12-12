@@ -51,6 +51,8 @@ let estadoDelTurno;
 let fallanLosAvisos;
 let eligioYa;
 let funciones;
+let decision;
+let falloDeLaDecision;
 
 function leerCredencial(autorizacion) {
   try {
@@ -140,6 +142,11 @@ const baseFalsa = createServer((req, res) => {
       eligioYa = true;
       return responder(200, TITULAR);
     }
+    // Quién se queda cuando el titular llegó con el reemplazo ya elegido.
+    if (clave === 'POST /rest/v1/rpc/decidir_quien_se_queda') {
+      if (falloDeLaDecision) return responder(400, { message: falloDeLaDecision });
+      return responder(200, decision(cuerpo));
+    }
     // Lo que la prueba no preparó: leer devuelve nada, y escribir falla, para que se note.
     if (req.method === 'GET') return responder(200, []);
     return responder(400, { message: `la prueba no preparó respuesta para ${clave}` });
@@ -179,6 +186,10 @@ beforeEach(() => {
   eligioYa = false;
   funciones = { [claveDeFuncion('directa.habilitado')]: true, [claveDeFuncion('directa.relevo_automatico')]: true };
   tomas = [];
+  falloDeLaDecision = null;
+  decision = (cuerpo) => (cuerpo.p_se_queda === 'reemplazo'
+    ? { se_queda: 'reemplazo', turno_guardia_id: TURNO_GUARDIA }
+    : { se_queda: 'titular', reemplazo_cancelado: true, turno_guardia_id: TURNO_GUARDIA });
   incidente = {
     id: INCIDENTE, prestadora_id: PRESTADORA, turno_guardia_entrante_id: TURNO_GUARDIA,
     iniciado_at: '2026-09-15T21:50:00Z', resuelto_at: null, convocatoria_sin_nadie_at: null,
@@ -454,5 +465,98 @@ describe('la función contratada', () => {
     assert.equal(ver.estado, 200);
     const elegido = await pedir('POST', `/${INCIDENTE}/elegir`, { titular: true });
     assert.notEqual(elegido.estado, 403);
+  });
+});
+
+describe('decidir quién se queda cuando el titular llegó tarde', () => {
+  const titularQueLlego = () => ({
+    ...incidente,
+    resuelto_at: '2026-09-15T22:10:00Z',
+    titular_asistente_id: TITULAR,
+    elegido_asistente_id: RELEVO,
+    titular_llego_at: '2026-09-15T22:30:00Z',
+    titular_decision: null,
+  });
+
+  it('pasa la decisión a la base en un solo pedido y la devuelve', async () => {
+    incidente = titularQueLlego();
+    const { estado, cuerpo } = await pedir('POST', `/${INCIDENTE}/decidir`, { se_queda: 'reemplazo' });
+    assert.equal(estado, 200);
+    assert.deepEqual(cuerpo, { ok: true, se_queda: 'reemplazo' });
+    const pedidas = tocadas('POST /rest/v1/rpc/decidir_quien_se_queda');
+    assert.equal(pedidas.length, 1);
+    assert.deepEqual(pedidas[0].cuerpo, { p_incidente: INCIDENTE, p_se_queda: 'reemplazo' });
+    assert.equal(escriturasSueltas().length, 0);
+  });
+
+  it('con el turno de guardia partido, devuelve el turno nuevo del titular', async () => {
+    incidente = titularQueLlego();
+    const NUEVO = '99999999-9999-4999-8999-999999999999';
+    decision = () => ({ se_queda: 'titular', reemplazo_cancelado: false, turno_guardia_id: TURNO_GUARDIA, turno_guardia_nuevo_id: NUEVO });
+    const { estado, cuerpo } = await pedir('POST', `/${INCIDENTE}/decidir`, { se_queda: 'titular' });
+    assert.equal(estado, 200);
+    assert.deepEqual(cuerpo, { ok: true, se_queda: 'titular', reemplazo_cancelado: false, turno_guardia_nuevo_id: NUEVO });
+  });
+
+  it('un mensaje que no sale no deshace la decisión', async () => {
+    incidente = titularQueLlego();
+    fallanLosAvisos = true;
+    eligioYa = false;
+    decision = (cuerpo) => {
+      eligioYa = true;
+      return { se_queda: 'titular', reemplazo_cancelado: true, turno_guardia_id: TURNO_GUARDIA, p: cuerpo.p_se_queda };
+    };
+    const { estado, cuerpo } = await pedir('POST', `/${INCIDENTE}/decidir`, { se_queda: 'titular' });
+    assert.equal(estado, 200);
+    assert.equal(cuerpo.reemplazo_cancelado, true);
+  });
+
+  it('sin decisión, o con una que no es titular ni reemplazo, no llega a la base', async () => {
+    incidente = titularQueLlego();
+    const sinNada = await pedir('POST', `/${INCIDENTE}/decidir`, {});
+    assert.equal(sinNada.estado, 400);
+    assert.equal(sinNada.cuerpo.motivo, 'faltan_datos');
+    const otra = await pedir('POST', `/${INCIDENTE}/decidir`, { se_queda: 'los_dos' });
+    assert.equal(otra.estado, 400);
+    assert.equal(otra.cuerpo.motivo, 'dato_invalido');
+    assert.equal(tocadas('POST /rest/v1/rpc/decidir_quien_se_queda').length, 0);
+  });
+
+  it('si el titular no llegó, o ya se decidió, no hay nada que decidir', async () => {
+    incidente = { ...titularQueLlego(), titular_llego_at: null };
+    const sinLlegada = await pedir('POST', `/${INCIDENTE}/decidir`, { se_queda: 'titular' });
+    assert.equal(sinLlegada.estado, 409);
+    assert.equal(sinLlegada.cuerpo.motivo, 'ya_resuelta');
+    incidente = { ...titularQueLlego(), titular_decision: 'reemplazo' };
+    const decidida = await pedir('POST', `/${INCIDENTE}/decidir`, { se_queda: 'titular' });
+    assert.equal(decidida.estado, 409);
+    assert.equal(tocadas('POST /rest/v1/rpc/decidir_quien_se_queda').length, 0);
+  });
+
+  it('con la alarma tomada por otra persona, no decide', async () => {
+    incidente = titularQueLlego();
+    const ahora = Date.now();
+    tomas = [{
+      referencia_id: INCIDENTE, tomada_por: OTRA_PERSONA, tomada_at: new Date(ahora - 60000).toISOString(),
+      vence_at: new Date(ahora + 10 * 60000).toISOString(), soltada_at: null,
+    }];
+    const { estado, cuerpo } = await pedir('POST', `/${INCIDENTE}/decidir`, { se_queda: 'titular' });
+    assert.equal(estado, 409);
+    assert.equal(cuerpo.motivo, 'alarma_tomada_por_otra_persona');
+    assert.equal(tocadas('POST /rest/v1/rpc/decidir_quien_se_queda').length, 0);
+  });
+
+  it('el error de la base sale como motivo del catálogo, nunca crudo', async () => {
+    incidente = titularQueLlego();
+    for (const [crudo, motivo] of [
+      ['turno_guardia_ya_terminado', 'turno_guardia_ya_cerrado'],
+      ['relevo_ya_resuelto', 'ya_resuelta'],
+      [TEXTO_CRUDO, null],
+    ]) {
+      falloDeLaDecision = crudo;
+      const { cuerpo } = await pedir('POST', `/${INCIDENTE}/decidir`, { se_queda: 'titular' });
+      if (motivo) assert.equal(cuerpo.motivo, motivo, crudo);
+      assert.ok(!JSON.stringify(cuerpo).includes('interno.algo'), crudo);
+    }
   });
 });

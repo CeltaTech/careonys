@@ -341,6 +341,14 @@ const ARMADORES = {
     ].join('\n'),
   }),
 
+  // El Asistente que tenía el turno de guardia llegó cuando el turno ya era de un reemplazo, y la
+  // base no pudo decidir sola: decide quien coordina. Reemplaza al texto del relevo que no llegó,
+  // que acá sería falso.
+  titular_llego_con_reemplazo: (t, d) => ({
+    asunto: t('titular_llego_con_reemplazo.asunto'),
+    texto: [lineaTurnoGuardia(t, d), t('titular_llego_con_reemplazo.texto')].join('\n'),
+  }),
+
   incidente_relevo_respaldo: (t, d) => ({
     texto: [
       lineaTurnoGuardia(t, d),
@@ -863,6 +871,18 @@ const ARMADORES = {
   relevo_cerrado: (t) => ({
     titulo: t('relevo_cerrado.titulo'),
     cuerpo: t('relevo_cerrado.cuerpo'),
+  }),
+
+  // Al reemplazo que todavía no había llegado: el turno de guardia volvió a quien lo tenía.
+  reemplazo_cancelado: (t, d) => ({
+    titulo: t('reemplazo_cancelado.titulo'),
+    cuerpo: t('reemplazo_cancelado.cuerpo', { fecha: d.fecha, horaInicio: d.horaInicio, horaFin: d.horaFin }),
+  }),
+
+  // Al reemplazo que ya estaba trabajando: su turno de guardia termina y lo sigue quien lo tenía.
+  reemplazo_relevado: (t, d) => ({
+    titulo: t('reemplazo_relevado.titulo'),
+    cuerpo: t('reemplazo_relevado.cuerpo', { fecha: d.fecha }),
   }),
 
   titular_no_vaya: (t, d) => ({

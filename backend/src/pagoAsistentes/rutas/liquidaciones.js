@@ -234,6 +234,10 @@ export function crearRutasDeLiquidaciones(producto) {
       idioma,
       prestadoraId: prestadora.id,
     });
+    // La compensación al reemplazo que aceptó un turno de guardia y se quedó sin él porque el
+    // titular llegó y se quedó con su turno. Con la decisión apagada no se lee nada.
+    const reglaDeLaCancelacion = reglaEncendida(filaPago, 'compensar_reemplazo_cancelado');
+    const cancelados = reglaDeLaCancelacion ? await producto.reemplazosCancelados(db, { desde: lecturaDesde, hasta, zona }) : [];
 
     const { data: conceptos, error: errorConceptos } = await db
       .from('conceptos_liquidacion')
@@ -254,10 +258,15 @@ export function crearRutasDeLiquidaciones(producto) {
     // Entra quien trabajó en el tramo —aunque después se haya dado de baja, porque el trabajo que
     // hizo se le paga igual— y también quien está activo sin haber hecho ningún turno de guardia,
     // siempre que su vínculo estuviera en pie: el que cobra por semana cobra esos días lo mismo.
+    // También entra el reemplazo al que se le canceló un turno en el tramo, aunque no haya hecho
+    // ningún otro: la compensación se le paga igual.
+    const conCancelacion = new Set(cancelados.map((c) => c.asistente_id));
     const aLiquidar = asistentes.filter(
       (a) =>
         (asistenteId === null || a.id === asistenteId) &&
-        (acumuladoDelTramo.has(a.id) || (a.estado === 'activo' && vinculoVigenteEnElPeriodo(a, { desde: lecturaDesde, hasta })))
+        (acumuladoDelTramo.has(a.id) ||
+          conCancelacion.has(a.id) ||
+          (a.estado === 'activo' && vinculoVigenteEnElPeriodo(a, { desde: lecturaDesde, hasta })))
     );
 
     // Los resúmenes que ya están, de cualquier período que se pueda generar ahora. Una persona
@@ -503,6 +512,33 @@ export function crearRutasDeLiquidaciones(producto) {
               });
             }
           }
+        }
+        // La compensación al reemplazo cancelado: un renglón por cada turno de guardia que este
+        // Asistente aceptó cubrir y que volvió a su titular. El valor del turno sale de su Legajo
+        // el día del turno, y va en el período que contiene ese día.
+        for (const cancelado of cancelados) {
+          if (cancelado.asistente_id !== asistente.id || cancelado.fecha < unPeriodo.desde || cancelado.fecha > unPeriodo.hasta) continue;
+          const fecha = producto.fechaParaLeer(cancelado.fecha, idioma);
+          const importe = importeDeLaSuplencia(reglaDeLaCancelacion, {
+            fila: valorDelLegajoEnLaFecha(filasPropias, cancelado.fecha),
+            minutosProgramados: cancelado.minutos_programados,
+            monedaPorDefecto: principal,
+          });
+          if (!importe) continue;
+          if (importe.problema) {
+            resultado.suplencias_sin_aplicar.add(
+              producto.frase('liquidacion.suplencia_sin_valor_del_turno', idioma, { nombre: asistente.nombre, fecha }, prestadora.id)
+            );
+            continue;
+          }
+          agregarRenglon({
+            concepto_id: null,
+            fecha: cancelado.fecha,
+            descripcion: producto.frase('liquidacion.compensacion_por_reemplazo_cancelado', idioma, { fecha }, prestadora.id),
+            signo: 'suma',
+            ...importe,
+            orden: 0,
+          });
         }
         for (const [moneda, renglones] of renglonesPorMoneda) {
           const resumen = porMoneda.get(moneda) ?? resumenSinBase(porMoneda.get(principal), moneda);

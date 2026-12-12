@@ -78,12 +78,14 @@ export async function marcarAusenteYCrearIncidente({ db, turno_guardia, prestado
 export async function abrirPedidoDeRelevo({ db, turno_guardia, prestadoraId, unaSolaVez = false }) {
   const { data: previos, error: errorPrevios } = await db
     .from('incidentes_relevo')
-    .select('id, resuelto_at')
+    .select('id, resuelto_at, titular_llego_at, titular_decision')
     .eq('prestadora_id', prestadoraId)
     .eq('turno_guardia_entrante_id', turno_guardia.id);
   if (errorPrevios) return { ok: false, motivo: errorPrevios.message };
 
-  const abiertoYa = (previos ?? []).find((p) => !p.resuelto_at);
+  // También sigue abierto el que se resolvió con un reemplazo si el titular llegó después y quien
+  // coordina todavía no decidió cuál de los dos se queda.
+  const abiertoYa = (previos ?? []).find((p) => !p.resuelto_at || (p.titular_llego_at && !p.titular_decision));
   if (abiertoYa) return { ok: true, incidenteId: abiertoYa.id, abierto: false };
   if (unaSolaVez && (previos ?? []).length > 0) return { ok: true, incidenteId: null, abierto: false };
 

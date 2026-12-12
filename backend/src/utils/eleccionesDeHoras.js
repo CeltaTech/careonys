@@ -149,11 +149,18 @@ export function minutosCubiertos(turno_guardia, zona) {
  *     marcas.
  *
  * Con cualquier elección, sin las dos marcas no se paga nada y se avisa.
+ *
+ * Un pedazo de un turno partido se paga siempre por sus horas reales, con cualquier elección. El
+ * turno se parte cuando el titular llega tarde, el reemplazo ya estaba trabajando y el
+ * Coordinador decide que se quede el titular: el reemplazo cierra su pedazo y el titular sigue en
+ * otro. Pagar el horario programado entero le pagaría a cada uno horas que hizo el otro. Quien
+ * arma el turno lo marca con `turno_partido`.
  */
 export function horasAPagarDelTurnoGuardia(turno_guardia, zona, reglaDePago, historial) {
   const eleccion = eleccionVigente(historial, QUE_SE_ELIGE.PAGO_ASISTENTE, turno_guardia.fecha);
   const renglon = { ...horasRealesDelTurnoGuardia(turno_guardia, zona, reglaDePago), eleccion };
   if (renglon.sin_marca || eleccion.opcion === OPCIONES_DE_HORAS.REALES) return renglon;
+  if (turno_guardia.turno_partido === true) return renglon;
 
   const programados = minutosProgramados(turno_guardia, zona);
   if (eleccion.opcion === OPCIONES_DE_HORAS.PROGRAMADAS) {
@@ -196,6 +203,33 @@ export function horasAInformarOCobrar(turno_guardia, zona, historial, que) {
     return { horas: programados / 60, horas_no_cubiertas: 0, eleccion };
   }
   const cubiertos = minutosCubiertos(turno_guardia, zona) ?? programados;
+  if (eleccion.opcion === OPCIONES_DE_HORAS.CUBIERTAS) {
+    return { horas: cubiertos / 60, horas_no_cubiertas: 0, eleccion };
+  }
+  return { horas: cubiertos / 60, horas_no_cubiertas: (programados - cubiertos) / 60, eleccion };
+}
+
+/**
+ * Las horas que se informan a la obra social o se cobran al Cliente por un turno partido: el turno
+ * de guardia original y sus continuaciones cuentan como un solo turno de guardia, con el horario
+ * programado del original.
+ *
+ * El turno se parte cuando el titular llega tarde, el reemplazo ya estaba trabajando y el
+ * Coordinador decide que se quede el titular. Cada pedazo tiene sus propias marcas, y para el
+ * Cliente sigue siendo un turno de guardia: las horas cubiertas son la suma de las de cada pedazo,
+ * nunca más que el horario programado del original.
+ *
+ * Sin continuaciones da lo mismo que `horasAInformarOCobrar`.
+ */
+export function horasAInformarOCobrarDelTurnoPartido(original, continuaciones, zona, historial, que) {
+  const delOriginal = horasAInformarOCobrar(original, zona, historial, que);
+  if (!continuaciones?.length) return delOriginal;
+  const { eleccion } = delOriginal;
+  const programados = minutosProgramados(original, zona);
+  if (eleccion.opcion === OPCIONES_DE_HORAS.PROGRAMADAS) return delOriginal;
+  const pedazos = [original, ...continuaciones];
+  const sumados = pedazos.reduce((total, g) => total + (minutosCubiertos(g, zona) ?? minutosProgramados(g, zona)), 0);
+  const cubiertos = Math.min(programados, sumados);
   if (eleccion.opcion === OPCIONES_DE_HORAS.CUBIERTAS) {
     return { horas: cubiertos / 60, horas_no_cubiertas: 0, eleccion };
   }

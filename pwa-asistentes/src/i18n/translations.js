@@ -321,6 +321,9 @@ export const T = {
       cerrar_ok: 'Turno de guardia cerrado.',
       reporte_pendiente: 'Su Reporte está pendiente. Preséntelo ahora.',
       fuera_de_rango: 'Llegada registrada lejos del domicilio. Se avisó al Coordinador.',
+      // El titular que llega a un turno de guardia que ya se le había dado a un Reemplazo.
+      titular_reemplazo_ya_llego: 'El reemplazo ya llegó y cubre este turno de guardia. No se quede.',
+      titular_decide_el_coordinador: 'Llegada registrada. El reemplazo también está asignado. Espere la indicación del Coordinador.',
       // Pendiente #113 — el pase de guardia. Misma idea que fuera_de_rango: el pase nunca traba
       // el check-in ni el check-out, así que esto es una advertencia y no un error.
       quedo_sin_comprobar: 'Registrado sin comprobar.',
@@ -1115,6 +1118,8 @@ export const T = {
       cerrar_ok: 'Guard shift closed.',
       reporte_pendiente: 'Your Report is pending. Submit it now.',
       fuera_de_rango: 'Arrival recorded far from the home. The Coordinator was notified.',
+      titular_reemplazo_ya_llego: 'The replacement has already arrived and is covering this guard shift. Do not stay.',
+      titular_decide_el_coordinador: 'Arrival recorded. A replacement is also assigned. Wait for the Coordinator\'s instructions.',
       quedo_sin_comprobar: 'Recorded without verification.',
       sin_conexion_sin_comprobar: 'No connection: recorded without verification.',
       mostrar_mi_codigo: 'Show the code for the handover',
@@ -1855,6 +1860,8 @@ export const T = {
       cerrar_ok: 'Turno de plantão encerrado.',
       reporte_pendiente: 'Seu Relatório está pendente. Apresente-o agora.',
       fuera_de_rango: 'Chegada registrada longe do domicílio. O Coordenador foi avisado.',
+      titular_reemplazo_ya_llego: 'O substituto já chegou e cobre este turno de plantão. Não fique.',
+      titular_decide_el_coordinador: 'Chegada registrada. O substituto também está designado. Aguarde a orientação do Coordenador.',
       quedo_sin_comprobar: 'Registrado sem verificação.',
       sin_conexion_sin_comprobar: 'Sem conexão: registrado sem verificação.',
       mostrar_mi_codigo: 'Mostrar o código para a rendição',

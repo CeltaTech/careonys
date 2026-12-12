@@ -5,6 +5,7 @@ import {
   QUE_SE_ELIGE,
   eleccionVigente,
   horasAInformarOCobrar,
+  horasAInformarOCobrarDelTurnoPartido,
   horasAPagarDelTurnoGuardia,
   minutosCubiertos,
 } from '../eleccionesDeHoras.js';
@@ -93,5 +94,61 @@ describe('las horas que se informan y se cobran', () => {
 
   it('sin marcas no hay de dónde medir y se toma el horario programado', () => {
     assert.equal(horasAInformarOCobrar(turno(null, null), ZONA, [], 'cobro_cliente').horas, 8);
+  });
+});
+
+describe('el turno partido', () => {
+  // El reemplazo llegó a las 8 y se fue a las 10, cuando se quedó el titular; el titular siguió de
+  // 10 a 16 en la continuación, que conserva el fin programado del original.
+  const delReemplazo = turno('2026-08-10T11:00:00Z', '2026-08-10T13:00:00Z');
+  const delTitular = { ...turno('2026-08-10T13:00:00Z', '2026-08-10T19:00:00Z'), id: 'g-2', hora_inicio: '10:00:00', turno_guardia_origen_id: 'g-1' };
+  const conOpcion = (que, opcion) => [{ que_se_elige: que, opcion, minutos_tolerancia: null, rige_desde: '2026-01-01' }];
+  const conPago = (opcion) => [{ que_se_elige: 'pago_asistente', opcion, minutos_tolerancia: opcion === 'programadas_con_tolerancia' ? 15 : null, rige_desde: '2026-01-01' }];
+
+  it('al Cliente se le cobra una sola guardia con las horas cubiertas de los dos pedazos', () => {
+    const r = horasAInformarOCobrarDelTurnoPartido(delReemplazo, [delTitular], ZONA, [], 'cobro_cliente');
+    assert.equal(r.horas, 8);
+    assert.equal(r.horas_no_cubiertas, 0);
+  });
+
+  it('las horas en que no hubo nadie entre los dos pedazos quedan como no cubiertas', () => {
+    const titularTarde = { ...delTitular, checkin_at: '2026-08-10T14:00:00Z' };
+    const r = horasAInformarOCobrarDelTurnoPartido(
+      delReemplazo,
+      [titularTarde],
+      ZONA,
+      conOpcion('cobro_cliente', 'programadas_con_no_cubiertas_aparte'),
+      'cobro_cliente'
+    );
+    assert.equal(r.horas, 7);
+    assert.equal(r.horas_no_cubiertas, 1);
+  });
+
+  it('nunca se cobra más que el horario programado del original', () => {
+    const titularDeMas = { ...delTitular, checkout_at: '2026-08-10T21:00:00Z', hora_fin: '18:00:00' };
+    const r = horasAInformarOCobrarDelTurnoPartido(delReemplazo, [titularDeMas], ZONA, [], 'cobro_cliente');
+    assert.equal(r.horas, 8);
+  });
+
+  it('con las programadas se cobra el horario del original una sola vez', () => {
+    const r = horasAInformarOCobrarDelTurnoPartido(delReemplazo, [delTitular], ZONA, conOpcion('cobro_cliente', 'programadas'), 'cobro_cliente');
+    assert.equal(r.horas, 8);
+  });
+
+  it('sin continuaciones da lo mismo que un turno de guardia entero', () => {
+    const tarde = turno('2026-08-10T13:00:00Z', '2026-08-10T19:00:00Z');
+    assert.deepEqual(
+      horasAInformarOCobrarDelTurnoPartido(tarde, [], ZONA, [], 'cobro_cliente'),
+      horasAInformarOCobrar(tarde, ZONA, [], 'cobro_cliente')
+    );
+  });
+
+  it('al Asistente se le pagan las horas reales de su pedazo con cualquier elección', () => {
+    for (const opcion of ['programadas', 'reales', 'programadas_con_tolerancia']) {
+      const pedazo = horasAPagarDelTurnoGuardia({ ...delReemplazo, turno_partido: true }, ZONA, {}, conPago(opcion));
+      assert.equal(pedazo.minutos, 120, opcion);
+    }
+    const entero = horasAPagarDelTurnoGuardia(delReemplazo, ZONA, {}, conPago('programadas'));
+    assert.equal(entero.minutos, 480);
   });
 });

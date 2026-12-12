@@ -222,6 +222,8 @@ export default function TurnoGuardiaActivo() {
   const [turno_guardia, setTurnoGuardia] = useState(null);
   const [error, setError] = useState('');
   const [advertencia, setAdvertencia] = useState('');
+  // Lo que contestó la base cuando el titular llegó a un turno de guardia que ya era del Reemplazo.
+  const [resultadoTitular, setResultadoTitular] = useState(null);
   const [haciendoCheckin, setHaciendoCheckin] = useState(false);
   // El latido que vuelve a dibujar la pantalla cada medio minuto mientras el turno de guardia está
   // abierta: lo que se ve arriba es cuánto lleva adentro, y eso cambia solo con el reloj. El
@@ -429,6 +431,14 @@ export default function TurnoGuardiaActivo() {
       const clienteUuid = nuevoId();
       try {
         const resultado = await api.checkin(id, { lat, lng, clienteUuid, comprobacion });
+        // El titular que llegó tarde: si el Reemplazo ya está, el turno de guardia no es suyo y no
+        // se recarga —ya no lo vería—; si decide el Coordinador, se recarga para quedar esperando.
+        if (resultado.resultadoTitular && resultado.resultadoTitular !== 'turno_devuelto') {
+          setResultadoTitular(resultado.resultadoTitular);
+          setPasandoCheckin(false);
+          if (resultado.resultadoTitular === 'decide_el_coordinador') cargar();
+          return { ok: true };
+        }
         const advertencias = [];
         if (!resultado.dentroDeRango) advertencias.push(t.turno_guardia_activo.fuera_de_rango);
         if (resultado.comprobacion === 'sin_comprobar') advertencias.push(t.turno_guardia_activo.quedo_sin_comprobar);
@@ -593,8 +603,17 @@ export default function TurnoGuardiaActivo() {
       {/* Los dos actos de antes de llegar (pendiente #101). Se muestran mientras la llegada no
           esté marcada y no se esté haciendo el pase, que es exactamente el rato en que sirven:
           después de llegar, avisar que se sale no describe nada. */}
-      {/* La confirmación de que va: antes de llegar, igual que los dos actos de abajo. */}
-      {!turno_guardia.checkin_at && !checkinPendiente && !pasandoCheckin && (
+      {(resultadoTitular === 'reemplazo_ya_llego' || resultadoTitular === 'decide_el_coordinador' || turno_guardia.esperando_decision) && (
+        <div className="alert alert-alerta" role="status">
+          {resultadoTitular === 'reemplazo_ya_llego'
+            ? t.turno_guardia_activo.titular_reemplazo_ya_llego
+            : t.turno_guardia_activo.titular_decide_el_coordinador}
+        </div>
+      )}
+
+      {/* La confirmación de que va: antes de llegar, igual que los dos actos de abajo. El titular
+          cuyo turno de guardia se le dio a un Reemplazo sólo puede marcar la llegada. */}
+      {!turno_guardia.checkin_at && !checkinPendiente && !pasandoCheckin && !turno_guardia.titular_reasignado && (
         <ConfirmarAsistencia
           t={t}
           locale={locale}
@@ -604,7 +623,7 @@ export default function TurnoGuardiaActivo() {
         />
       )}
 
-      {!turno_guardia.checkin_at && !checkinPendiente && !pasandoCheckin && (
+      {!turno_guardia.checkin_at && !checkinPendiente && !pasandoCheckin && !turno_guardia.titular_reasignado && (
         <AntesDeLlegar
           t={t}
           locale={locale}
@@ -619,7 +638,7 @@ export default function TurnoGuardiaActivo() {
         />
       )}
 
-      {!turno_guardia.checkin_at && !checkinPendiente && !pasandoCheckin && (
+      {!turno_guardia.checkin_at && !checkinPendiente && !pasandoCheckin && !resultadoTitular && !turno_guardia.esperando_decision && (
         <button
           className="btn btn-primary btn-full"
           onClick={() => setPasandoCheckin(true)}

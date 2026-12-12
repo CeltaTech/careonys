@@ -70,7 +70,7 @@ import { periodosPagadosDeLaSesion } from '../pagoAsistentes/index.js';
 import { cerrarLaSalidaDelSaliente, completarSiLlegoElReporte, ESTADO_SALIDA_SIN_REPORTE } from '../utils/salidaSinReporte.js';
 import { egresosAlEntrarConElCodigoDelCliente } from '../utils/egresoSinRelevo.js';
 import { cerrarElTurnoGuardia } from '../utils/cierreDelTurnoGuardia.js';
-import { alContestar, cerrarPorLlegadaDelTitular, zonaDelTurnoGuardia } from '../utils/convocatoriaDeRelevo.js';
+import { alContestar, cerrarPorLlegadaDelTitular, zonaDelTurnoGuardia, turnosReasignadosDelTitular, llegaElTitular, RESULTADOS_DEL_TITULAR } from '../utils/convocatoriaDeRelevo.js';
 import { abrirRelevoPorAvisoDeDemora } from '../utils/revisarLlegadasDemoradas.js';
 import { motivosDeSalida, avisarAlClienteDeLaSalida, opcionesDeLosMotivosDeSalida } from '../utils/salidaConElPaciente.js';
 import {
@@ -146,6 +146,73 @@ async function turnoGuardiaDelAsistente(db, turnoGuardiaId, usuarioAsistente) {
     .maybeSingle();
   if (!data) return null;
   return (await turnosGuardiaEnLicencia(data.prestadora_id, [data])).has(data.id) ? null : data;
+}
+
+// El turno de guardia que se le dio a un reemplazo mientras el titular se demoraba sigue siendo
+// del titular hasta que llega o hasta que alguien decide: tiene que verlo para ir y marcar la
+// llegada. Con su sesión no lo ve —ya es del reemplazo—, así que se lee con el trabajo de la
+// Prestadora y sólo lo que necesita para llegar: cuándo es y a quién va a ver. Nada de la salud
+// del Paciente, ni el Reporte, ni los contactos de emergencia: el turno no está en curso para él.
+// `esperando_decision` dice que ya marcó la llegada y quien coordina todavía no decidió.
+async function turnosReasignadosParaElTitular(req, visibilidad, turnoGuardiaId = null) {
+  const { asistenteId, prestadoraId } = req.usuarioAsistente;
+  const reasignados = await turnosReasignadosDelTitular(prestadoraId, asistenteId, { turnoGuardiaId });
+  if (!reasignados.length) return [];
+  const porTurno = new Map(reasignados.map((r) => [r.turnoGuardiaId, r]));
+  return enLaPrestadora(prestadoraId, 'turno de guardia reasignado del titular', async (dbP) => {
+    const { data, error } = await dbP
+      .from('turnos_guardia')
+      .select('id, paciente_id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, modalidad')
+      .eq('prestadora_id', prestadoraId)
+      .in('id', [...porTurno.keys()]);
+    if (error) throw error;
+    const turnos = (data ?? []).map((g) => ({
+      ...g,
+      estado: 'programada',
+      salida_checkin_at: null,
+      medio_transporte: null,
+      checkin_at: null,
+      checkout_at: null,
+      salio_sin_reporte: false,
+      reporte_llego_at: null,
+      titular_reasignado: true,
+      esperando_decision: Boolean(porTurno.get(g.id)?.titularLlegoAt),
+    }));
+    const conSuGente = await conPacientes(dbP, prestadoraId, turnos, camposDePacienteParaElAsistente(visibilidad));
+    return conDomicilioDelDia(dbP, conSuGente);
+  });
+}
+
+// La llegada del titular a un turno de guardia que ya se le había dado a un reemplazo. La base
+// decide qué pasa y la respuesta lo dice en `resultadoTitular`: el turno vuelve a él, el reemplazo
+// ya está trabajando y no tiene que ir, o lo decide quien coordina. No se mide la distancia ni se
+// pide el código: la llegada todavía no es la suya.
+async function checkinDelTitularReasignado(req, res, db, { lat, lng }) {
+  const { asistenteId, prestadoraId } = req.usuarioAsistente;
+  let reasignado;
+  let resultado;
+  try {
+    [reasignado] = await turnosReasignadosDelTitular(prestadoraId, asistenteId, { turnoGuardiaId: req.params.id });
+    if (!reasignado) return res.status(404).json({ error: 'Turno de guardia no encontrado' });
+    ({ resultado } = await llegaElTitular(req, { turnoGuardiaId: req.params.id, lat, lng, reasignado }));
+  } catch (e) {
+    return responderError(res, e);
+  }
+  if (resultado !== RESULTADOS_DEL_TITULAR.TURNO_DEVUELTO) {
+    return res.json({ ok: false, resultadoTitular: resultado });
+  }
+  // El turno volvió a él con la llegada marcada: el Cliente se entera igual que con cualquier llegada.
+  try {
+    const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
+    if (turno_guardia) {
+      let pacientes = await pacientesDeTurnoGuardia(db, turno_guardia.prestadora_id, turno_guardia, `id, cliente_id, ${FICHA_UBICACION}`);
+      pacientes = await pacientesConDomicilioDelDia(db, turno_guardia, pacientes);
+      await avisarLlegadaAlCliente(db, turno_guardia, pacientes);
+    }
+  } catch (err) {
+    console.error('Error avisando al Cliente la llegada del titular:', err?.message);
+  }
+  return res.json({ ok: true, resultadoTitular: resultado });
 }
 
 // ============================================================================
@@ -480,7 +547,12 @@ appAsistentesRouter.get('/turnos-guardia', requiereRolAsistente, exigirFuncion(c
 
     const visibilidad = await visibilidadDelPedido(req);
     const turnos_guardia = await conPacientes(db, prestadoraId, visibles, camposDePacienteParaElAsistente(visibilidad));
-    res.json({ turnos_guardia: await conDomicilioDelDia(db, turnos_guardia) });
+    // Si no se pudieron leer los que se le dieron a un reemplazo, se muestran igual los suyos.
+    const reasignados = await turnosReasignadosParaElTitular(req, visibilidad).catch((err) => {
+      console.error('Error leyendo los turnos de guardia reasignados del titular:', err?.message);
+      return [];
+    });
+    res.json({ turnos_guardia: [...reasignados, ...(await conDomicilioDelDia(db, turnos_guardia))] });
   } catch (e) {
     responderError(res, e);
   }
@@ -495,6 +567,29 @@ appAsistentesRouter.get('/turnos-guardia/:id', requiereRolAsistente, exigirFunci
     .eq('asistente_id', req.usuarioAsistente.asistenteId)
     .maybeSingle();
 
+  if (!error && !data) {
+    // Puede ser el suyo dado a un reemplazo: lo ve para ir y marcar la llegada, y nada más.
+    try {
+      const [reasignado] = await turnosReasignadosParaElTitular(req, await visibilidadDelPedido(req), req.params.id);
+      if (reasignado) {
+        return res.json({
+          turno_guardia: reasignado,
+          tipo: null,
+          tareas: null,
+          extension: null,
+          descansoAbierto: null,
+          presencia: null,
+          pacientesConReporte: [],
+          reporteCargado: false,
+          vitalesPorPaciente: {},
+          coberturaPorPaciente: {},
+          contactosDeEmergenciaPorPaciente: {},
+        });
+      }
+    } catch (e) {
+      return responderError(res, e);
+    }
+  }
   if (error || !data) {
     return res.status(404).json({ error: 'Turno de guardia no encontrado' });
   }
@@ -764,6 +859,26 @@ async function salidaDelSaliente(turno_guardia, lat, lng) {
   }
 }
 
+// El aviso de llegada al Cliente de cada Paciente del turno de guardia, y la constancia de que salió.
+async function avisarLlegadaAlCliente(db, turno_guardia, pacientes) {
+  const conCliente = pacientes.filter((p) => p.cliente_id);
+  const nombreDelAsistente = await nombreDeAsistente(db, turno_guardia.asistente_id);
+  //
+  // Sigue corriendo después de contestar, así que entra con la credencial de esta Prestadora.
+  for (const p of conCliente) {
+    enLaPrestadora(turno_guardia.prestadora_id, 'aviso de llegada', async (dbTrabajo) => enviarPushCliente(turno_guardia.prestadora_id, p.cliente_id, {
+      ...mensajeDelSistema('llegada_del_asistente', await idiomaDeLaPrestadora(dbTrabajo, turno_guardia.prestadora_id), {
+        asistente: nombreDelAsistente,
+        paciente: p.nombre,
+      }, turno_guardia.prestadora_id),
+      url: `/pacientes/${p.id}`,
+    })).catch((err) => console.error('Error enviando push de llegada a Cliente:', err.message));
+  }
+  if (conCliente.length > 0) {
+    await db.from('turnos_guardia').update({ push_llegada_enviado_at: new Date().toISOString() }).eq('id', turno_guardia.id);
+  }
+}
+
 appAsistentesRouter.post('/turnos-guardia/:id/checkin', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), topeDePedidos({ nombre: 'comprobacion_probar_codigo', soloSi: trajoUnCodigo }), async (req, res) => {
   const { lat, lng } = req.body;
   if (typeof lat !== 'number' || typeof lng !== 'number') {
@@ -782,7 +897,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkin', requiereRolAsistente, ex
   const db = clienteDelPedido(req);
   const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
   if (!turno_guardia) {
-    return res.status(404).json({ error: 'Turno de guardia no encontrado' });
+    return checkinDelTitularReasignado(req, res, db, { lat, lng });
   }
   if (turno_guardia.checkin_at) {
     // Si la llegada ya estaba marcada pero la salida del que sale no llegó a cerrarse, este
@@ -904,22 +1019,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkin', requiereRolAsistente, ex
   //
   // Se envía una sola vez porque checkin_at ya se validó arriba como no seteado antes de este
   // UPDATE.
-  const conCliente = pacientes.filter((p) => p.cliente_id);
-  const nombreDelAsistente = await nombreDeAsistente(db, turno_guardia.asistente_id);
-  //
-  // Sigue corriendo después de contestar, así que entra con la credencial de esta Prestadora.
-  for (const p of conCliente) {
-    enLaPrestadora(turno_guardia.prestadora_id, 'aviso de llegada', async (dbTrabajo) => enviarPushCliente(turno_guardia.prestadora_id, p.cliente_id, {
-      ...mensajeDelSistema('llegada_del_asistente', await idiomaDeLaPrestadora(dbTrabajo, turno_guardia.prestadora_id), {
-        asistente: nombreDelAsistente,
-        paciente: p.nombre,
-      }, turno_guardia.prestadora_id),
-      url: `/pacientes/${p.id}`,
-    })).catch((err) => console.error('Error enviando push de llegada a Cliente:', err.message));
-  }
-  if (conCliente.length > 0) {
-    await db.from('turnos_guardia').update({ push_llegada_enviado_at: new Date().toISOString() }).eq('id', turno_guardia.id);
-  }
+  await avisarLlegadaAlCliente(db, turno_guardia, pacientes);
 
   if (!dentroDeRango && req.usuarioAsistente.prestadoraId) {
     // Nota automática al coordinador (PRD_04_05_App_Servicio.md) — se registra en

@@ -94,18 +94,22 @@ base con sus tres idiomas y cambiar cómo las leen el Panel y las dos aplicacion
 se programan los textos»).
 
 **168.** **«Faltan datos obligatorios» sobra donde la pantalla ya marca el casillero.** El motivo
-`faltan_datos` sale en 43 lugares. Revisar pantalla por pantalla: donde el casillero vacío ya se
+`faltan_datos` sale en 135 lugares. Revisar formulario por formulario: donde el casillero vacío ya se
 marca, el mensaje general no aparece. Ningún mensaje repite lo que la pantalla ya muestra.
 
 **169.** **Tres errores que dicen lo mismo para situaciones distintas.** Cada uno se separa para que
 diga lo que pasó:
 - `ya_cerrada` («Ya se encuentra autorizada.»): sale también para un resumen de pago ya pagado
   (`pagoAsistentes/rutas/liquidaciones.js`) y para un pedido de reemplazo ya contestado
-  (`routes/appAsistentes.js`).
+  (`routes/appAsistentes.js`) y para una instrucción de las personas autorizadas que ya no espera
+  firma (`utils/instruccionesPersonasAutorizadas.js`).
 - `periodo_invalido` («Cada cuántos se cobra…»): sale también en la Auditoría por un rango de
   fechas mal puesto (`routes/panelAuditoria.js`).
 - `codigo_incorrecto` («Este QR no corresponde.»): sale también para el código que llega por
-  mensaje al teléfono (`utils/codigoAlTelefono.js`, `routes/cuentaSegura.js`).
+  mensaje al teléfono (`utils/codigoAlTelefono.js`, `routes/cuentaSegura.js`), para el código
+  que llega al teléfono al activar la aplicación (`utils/telefonoAlActivar.js`), para la
+  comprobación de llegada del Asistente (`utils/comprobacionDePresencia.js`) y para el código de
+  las instrucciones firmadas (`utils/instruccionesPersonasAutorizadas.js`).
 
 **170.** **El texto de prueba de los consentimientos no se le muestra al Asistente.** La aplicación
 muestra «Este texto es un borrador de prueba y no tiene validez legal» cuando el texto es borrador
@@ -120,8 +124,7 @@ solo a partir del nombre y el casillero se saca (Configuración › Reclutamient
 
 **173.** **Quién modifica un turno asignado.** Si el turno lo asignó el Coordinador del Servicio,
 solo pueden modificarlo él, el administrador o quien el administrador delegue. Excepción: si el
-Coordinador no está disponible, quien lo esté supliendo. Hoy el sistema no guarda quién asignó
-cada turno: hace falta guardarlo.
+Coordinador no está disponible, quien lo esté supliendo.
 
 **174.** **La vuelta de una ausencia.** Francos: la vuelta es automática en la fecha, sin ningún
 mensaje. Vacaciones: el Asistente avisa desde su aplicación que vuelve y que está disponible para

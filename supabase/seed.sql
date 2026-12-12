@@ -1437,6 +1437,29 @@ INSERT INTO public.configuracion_visibilidad_app (prestadora_id, clave, visible)
 VALUES ('11111111-1111-4111-8111-111111111111', 'cliente_ubicacion_en_vivo', true),
        ('22222222-2222-4222-8222-222222222222', 'cliente_ubicacion_en_vivo', false);
 
+-- El relevo de cada Prestadora de prueba, configurado y confirmado por su administración, como lo
+-- hace cualquier Prestadora antes de asignar su primer turno de guardia. El producto no trae
+-- valores de fábrica para esto, y sin el relevo confirmado la base no deja asignar ningún turno.
+-- Los números son inventados. El Coordinador de respaldo es la administración de cada una.
+UPDATE public.configuracion_escalada_coordinador c
+   SET coordinador_backup_id            = v.respaldo,
+       minutos_antes_backup             = 15,
+       convocatoria_modo                = 'de_a_uno',
+       convocatoria_minutos_por_persona = 10,
+       orden_de_llamado                 = ARRAY['emergencia', 'franquero', 'padron'],
+       fase_automatica_activa           = false,
+       minutos_insistencia_emergencia   = 5,
+       minutos_confirmacion_previa      = 120,
+       minutos_aviso_cliente_no_vino    = 15,
+       minutos_aviso_cliente_se_fue     = 0,
+       relevo_confirmado_at             = now(),
+       relevo_confirmado_por            = v.respaldo
+  FROM (VALUES
+    ('11111111-1111-4111-8111-111111111111'::uuid, '20000000-0000-4000-8000-000000000002'::uuid),
+    ('22222222-2222-4222-8222-222222222222'::uuid, '50000000-0000-4000-8000-000000000001'::uuid)
+  ) AS v (prestadora, respaldo)
+ WHERE c.prestadora_id = v.prestadora;
+
 
 
 -- ----------------------------------------------------------------------------

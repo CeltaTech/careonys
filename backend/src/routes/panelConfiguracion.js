@@ -738,10 +738,41 @@ panelConfiguracionRouter.get('/escalada-relevo', async (req, res) => {
   res.json({ niveles: data });
 });
 
+// Los minutos de demora de un nivel, si vienen, son un entero de minutos dentro de un día. El más
+// chico de todos los niveles es el margen de espera al titular que avisó que llega tarde.
+const minutosDeDemoraValidos = (valor) => valor === null || valor === undefined || esMinutoValido(valor);
+
+/** Si a los niveles de la Prestadora, cambiando `idQueCambia` por `minutosNuevos`, les queda margen. */
+async function quedaConMargen(db, idQueCambia, minutosNuevos) {
+  const { data, error } = await db.from('configuracion_escalada_relevo').select('id, minutos_demora');
+  if (error) return { error };
+  const quedan = (data ?? []).filter((n) => n.id !== idQueCambia).map((n) => n.minutos_demora);
+  if (minutosNuevos !== undefined) quedan.push(minutosNuevos);
+  return { conMargen: quedan.some((m) => Number.isInteger(m) && m > 0) };
+}
+
+/** Si el relevo ya está confirmado, el cambio no puede dejar a la Prestadora sin margen de espera. */
+async function margenQueSeConservaOContestar(db, res, idQueCambia, minutosNuevos) {
+  const { data: relevo, error } = await db
+    .from('configuracion_escalada_coordinador').select('relevo_confirmado_at').maybeSingle();
+  if (error) { responderError(res, error); return false; }
+  if (!relevo?.relevo_confirmado_at) return true;
+  const { conMargen, error: errorNiveles } = await quedaConMargen(db, idQueCambia, minutosNuevos);
+  if (errorNiveles) { responderError(res, errorNiveles); return false; }
+  if (!conMargen) {
+    responderError(res, new ErrorConMotivo('faltan_los_minutos_de_demora', 'el cambio deja al relevo sin margen de espera'));
+    return false;
+  }
+  return true;
+}
+
 panelConfiguracionRouter.post('/escalada-relevo', async (req, res) => {
   const { nivel, minutos_demora, orden_prioridad, plantilla_mensaje } = req.body;
   if (!nivel || !plantilla_mensaje) {
     return res.status(400).json({ error: 'Faltan nivel o plantilla de mensaje' });
+  }
+  if (!minutosDeDemoraValidos(minutos_demora)) {
+    return responderError(res, new ErrorConMotivo('faltan_datos', 'minutos de demora fuera de rango'));
   }
   const db = clienteDelPedido(req);
   const prestadoraId = await prestadoraVisibleOContestar(db, res);
@@ -755,7 +786,12 @@ panelConfiguracionRouter.post('/escalada-relevo', async (req, res) => {
 
 panelConfiguracionRouter.patch('/escalada-relevo/:id', async (req, res) => {
   const { nivel, minutos_demora, orden_prioridad, plantilla_mensaje } = req.body;
+  if (!minutosDeDemoraValidos(minutos_demora)) {
+    return responderError(res, new ErrorConMotivo('faltan_datos', 'minutos de demora fuera de rango'));
+  }
   const db = clienteDelPedido(req);
+  // Sin los minutos en el pedido, el nivel conserva los suyos y el margen no cambia.
+  if (minutos_demora !== undefined && !(await margenQueSeConservaOContestar(db, res, req.params.id, minutos_demora))) return;
   const { data, error } = await db
     .from('configuracion_escalada_relevo')
     .update({ nivel, minutos_demora, orden_prioridad, plantilla_mensaje })
@@ -768,6 +804,7 @@ panelConfiguracionRouter.patch('/escalada-relevo/:id', async (req, res) => {
 
 panelConfiguracionRouter.delete('/escalada-relevo/:id', async (req, res) => {
   const db = clienteDelPedido(req);
+  if (!(await margenQueSeConservaOContestar(db, res, req.params.id))) return;
   const { data, error } = await db.from('configuracion_escalada_relevo').delete().eq('id', req.params.id).select('id');
   if (error) return responderError(res, error);
   if (!data?.length) return res.status(404).json({ error: 'No se encontró ese nivel de la escalada de relevo' });
@@ -3441,6 +3478,14 @@ panelConfiguracionRouter.put('/relevo', async (req, res) => {
   const fila = relevoQueSePuedeGuardar(req.body, guardado, coordinadorIds);
   if (!fila) {
     return responderError(res, new ErrorConMotivo('faltan_datos', 'configuración del relevo incompleta o inválida'));
+  }
+
+  // El margen de espera no tiene valor de fábrica: sale de los minutos de demora de los niveles de
+  // escalada, y sin ninguno cargado el relevo no se confirma. La base exige lo mismo para asignar.
+  const { conMargen, error: errorNiveles } = await quedaConMargen(db, null);
+  if (errorNiveles) return responderError(res, errorNiveles);
+  if (!conMargen) {
+    return responderError(res, new ErrorConMotivo('faltan_los_minutos_de_demora', 'ningún nivel de escalada con minutos de demora'));
   }
 
   const ahora = new Date().toISOString();

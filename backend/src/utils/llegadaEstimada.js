@@ -18,22 +18,14 @@
 // Prestadora configura es el que absorbe la imprecisión.
 //
 // QUIÉN DECIDE LOS MINUTOS. La Prestadora, en `configuracion_escalada_relevo`.
-// El número de acá abajo es solamente con lo que arranca quien todavía no
-// configuró nada, igual que `METROS_TOLERANCIA_POR_OMISION` en
-// `toleranciaCheckin.js`. No es una regla del producto.
+// No hay valor de fábrica: sin un nivel con minutos, el relevo no se puede
+// confirmar y la base no deja asignar turnos de guardia.
 //
 // Este archivo existe dos veces y las dos son idénticas: el original es
 // `panel/src/lib/llegadaEstimada.js` y la copia del backend la mantiene
 // `scripts/sincronizar_copias.mjs`; `scripts/verificar_identidad.mjs` corta el
 // build si se despegó. Nunca se edita la copia a mano.
 // ---------------------------------------------------------------------------
-
-/**
- * Minutos de atraso a partir de los cuales una llegada tarde deja de ser un
- * detalle y pasa a ser un aviso. Es el valor de arranque: cada Prestadora
- * escribe el suyo en `configuracion_escalada_relevo.minutos_demora`.
- */
-export const MINUTOS_DEMORA_POR_OMISION = 10;
 
 /** Velocidad media de un viaje urbano, en kilómetros por hora. */
 export const VELOCIDAD_MEDIA_KM_H = 20;
@@ -54,13 +46,13 @@ export const FACTOR_RECORRIDO = 1.3;
  * entera a cero.
  *
  * @param {Array<{minutos_demora?: number|null}>|null|undefined} niveles
- * @returns {number} siempre un número usable
+ * @returns {number|null} `null` cuando la Prestadora no configuró ningún margen
  */
 export function minutosDeDemoraTolerados(niveles) {
   const configurados = (niveles ?? [])
     .map((nivel) => nivel?.minutos_demora)
     .filter((minutos) => Number.isFinite(minutos) && minutos > 0);
-  if (configurados.length === 0) return MINUTOS_DEMORA_POR_OMISION;
+  if (configurados.length === 0) return null;
   return Math.min(...configurados);
 }
 
@@ -97,21 +89,19 @@ export function horaEstimadaDeLlegada({ salidaAt, metros }) {
  * ¿La cuenta dice que no va a llegar a horario?
  *
  * Devuelve `true`, `false` o `null`. El `null` es el caso en que no se sabe
- * —falta la estimación o falta la hora de inicio— y no significa que llegue
+ * —falta la estimación, la hora de inicio o el margen— y no significa que llegue
  * bien: significa que no hay con qué contestar. Quien llama tiene que
  * distinguir los tres, nunca leer `null` como un no.
  *
  * @param {object} datos
  * @param {Date|null} datos.llegadaEstimada
  * @param {Date|null} datos.inicio hora de inicio del turno de guardia
- * @param {number} datos.minutosTolerados margen que decidió la Prestadora
+ * @param {number|null} datos.minutosTolerados margen que decidió la Prestadora
  * @returns {boolean|null}
  */
 export function llegaTarde({ llegadaEstimada, inicio, minutosTolerados }) {
   if (!(llegadaEstimada instanceof Date) || Number.isNaN(llegadaEstimada.getTime())) return null;
   if (!(inicio instanceof Date) || Number.isNaN(inicio.getTime())) return null;
-  const margen = Number.isFinite(minutosTolerados) && minutosTolerados > 0
-    ? minutosTolerados
-    : MINUTOS_DEMORA_POR_OMISION;
-  return llegadaEstimada.getTime() > inicio.getTime() + margen * 60_000;
+  if (!Number.isFinite(minutosTolerados) || minutosTolerados <= 0) return null;
+  return llegadaEstimada.getTime() > inicio.getTime() + minutosTolerados * 60_000;
 }

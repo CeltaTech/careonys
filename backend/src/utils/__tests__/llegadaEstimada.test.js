@@ -25,7 +25,6 @@ import { describe, it } from 'node:test';
 
 import {
   FACTOR_RECORRIDO,
-  MINUTOS_DEMORA_POR_OMISION,
   VELOCIDAD_MEDIA_KM_H,
   horaEstimadaDeLlegada,
   llegaTarde,
@@ -36,16 +35,14 @@ import {
 const UN_MINUTO = 60_000;
 
 describe('minutosDeDemoraTolerados — el margen lo decide la Prestadora', () => {
-  it('sin niveles cargados vale el valor de arranque, y no rompe', () => {
-    assert.equal(minutosDeDemoraTolerados([]), MINUTOS_DEMORA_POR_OMISION);
-    assert.equal(minutosDeDemoraTolerados(null), MINUTOS_DEMORA_POR_OMISION);
-    assert.equal(minutosDeDemoraTolerados(undefined), MINUTOS_DEMORA_POR_OMISION);
+  it('sin niveles cargados no hay margen: no se inventa uno de fábrica', () => {
+    assert.equal(minutosDeDemoraTolerados([]), null);
+    assert.equal(minutosDeDemoraTolerados(null), null);
+    assert.equal(minutosDeDemoraTolerados(undefined), null);
   });
 
-  it('con un nivel configurado manda ese número, no el del archivo', () => {
+  it('con un nivel configurado manda ese número', () => {
     assert.equal(minutosDeDemoraTolerados([{ minutos_demora: 45 }]), 45);
-    // Y se nota que manda de verdad: 45 no es el valor de arranque.
-    assert.notEqual(45, MINUTOS_DEMORA_POR_OMISION);
   });
 
   it('con varios niveles manda el menor: el primer escalón es el que avisa', () => {
@@ -60,8 +57,8 @@ describe('minutosDeDemoraTolerados — el margen lo decide la Prestadora', () =>
     assert.equal(minutosDeDemoraTolerados([{ minutos_demora: 'treinta' }, { minutos_demora: 30 }]), 30);
   });
 
-  it('con todos los niveles sin número vuelve al valor de arranque', () => {
-    assert.equal(minutosDeDemoraTolerados([{ minutos_demora: null }, { minutos_demora: 0 }]), MINUTOS_DEMORA_POR_OMISION);
+  it('con todos los niveles sin número no hay margen', () => {
+    assert.equal(minutosDeDemoraTolerados([{ minutos_demora: null }, { minutos_demora: 0 }]), null);
   });
 });
 
@@ -154,12 +151,10 @@ describe('llegaTarde — tres resultados, y el tercero no es un no', () => {
     assert.equal(llegaTarde({ llegadaEstimada, inicio: INICIO, minutosTolerados: 45 }), false);
   });
 
-  it('un margen imposible no deja el sistema sin margen: vale el de arranque', () => {
-    const adentro = new Date(INICIO.getTime() + (MINUTOS_DEMORA_POR_OMISION - 1) * UN_MINUTO);
-    const afuera = new Date(INICIO.getTime() + (MINUTOS_DEMORA_POR_OMISION + 1) * UN_MINUTO);
+  it('sin un margen válido no dice ni que sí ni que no', () => {
+    const llegadaEstimada = new Date(INICIO.getTime() + 300 * UN_MINUTO);
     for (const margen of [null, undefined, 0, -10, NaN, 'diez']) {
-      assert.equal(llegaTarde({ llegadaEstimada: adentro, inicio: INICIO, minutosTolerados: margen }), false);
-      assert.equal(llegaTarde({ llegadaEstimada: afuera, inicio: INICIO, minutosTolerados: margen }), true);
+      assert.equal(llegaTarde({ llegadaEstimada, inicio: INICIO, minutosTolerados: margen }), null);
     }
   });
 });

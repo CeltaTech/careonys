@@ -36,7 +36,9 @@ import {
   FUENTE_SIN_CONFIRMACION_PREVIA,
   laDioUnaPersona,
 } from '../fuentesAlertaTemprana.js';
-import { MINUTOS_DEMORA_POR_OMISION } from '../llegadaEstimada.js';
+// El margen de espera de la Prestadora de estas pruebas: los minutos de demora de su primer nivel
+// de escalada. El producto no trae ninguno de fábrica.
+const MINUTOS_DEMORA_POR_OMISION = 10;
 import { MINUTOS_CONFIRMACION_PREVIA } from '../confirmacionPrevia.js';
 
 // El servidor de verdad cuenta en hora universal y la Prestadora está en Argentina, tres horas
@@ -203,7 +205,7 @@ beforeEach(() => {
   respuestas.clear();
   alertasEnLaBase = [];
   pedidosEnLaBase = [];
-  nivelesDeEscalada = [];
+  nivelesDeEscalada = [{ minutos_demora: MINUTOS_DEMORA_POR_OMISION }];
   turnosGuardiaEnLaBase = [];
   domicilioDelDia = { ...DOMICILIO, es_temporal: false, motivo: null };
 
@@ -321,7 +323,7 @@ describe('el margen lo decide la Prestadora, no el código', () => {
       salida_lng: SALIDA_LEJOS.lng,
     });
 
-    // Primero con lo que trae de fábrica: se anota.
+    // Primero con el margen de la Prestadora: se anota.
     turnosGuardiaEnLaBase = [turno_guardia];
     await revisarLlegadasDemoradas();
     assert.equal(alertasAnotadas().length, 1);
@@ -341,6 +343,14 @@ describe('el margen lo decide la Prestadora, no el código', () => {
     await revisarLlegadasDemoradas();
     // Empezó hace treinta minutos: con el escalón de cinco ya está vencida.
     assert.equal(alertasAnotadas()[0].fuente, FUENTE_SIN_AVISO_NI_SALIDA);
+  });
+
+  it('sin ningún nivel con minutos de demora no anota nada: no hay margen de fábrica', async () => {
+    nivelesDeEscalada = [{ minutos_demora: null }];
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(-300)];
+
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas().length, 0);
   });
 });
 

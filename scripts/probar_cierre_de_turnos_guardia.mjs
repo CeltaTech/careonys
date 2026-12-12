@@ -21,6 +21,8 @@
 //   - el Reporte pendiente nunca traba: el turno queda en Salida sin Reporte; lo que la base no
 //     acepta es un cierre que diga que no falta ninguno cuando falta;
 //   - un cierre válido anota quién cerró, cuándo y con qué motivo, y un segundo cierre se rechaza;
+//   - con la entrada con código QR contratada, la salida del Asistente no cierra sin el código
+//     leído, y el código leído no se guarda sin la ubicación del teléfono;
 //   - el backend cierra la salida del Asistente sin motivo, y la autorización de una salida en
 //     nombre de quien la autorizó, que tiene que ser del Panel de esa misma Prestadora;
 //   - el permiso para que el Paciente quede solo guarda el permiso y cierra el turno en la misma
@@ -107,6 +109,18 @@ BEGIN
   RESET ROLE;
   RETURN v;
 END;
+$f$;
+
+-- Anota que el Asistente leyó el código del Cliente al salir, con la ubicación del teléfono. Sin
+-- latitud, la base tiene que rechazarlo.
+CREATE FUNCTION pg_temp.salida_comprobada(p_turno uuid, p_quien uuid, p_lat double precision) RETURNS void
+LANGUAGE sql AS $f$
+  INSERT INTO turno_guardia_comprobaciones
+    (prestadora_id, turno_guardia_id, asistente_id, momento, estado, medio, sujeto_tipo, sujeto_id,
+     lat, lng, comprobada_en)
+  SELECT g.prestadora_id, g.id, g.asistente_id, 'checkout', 'comprobada', 'codigo_cliente', 'cliente', p_quien,
+         p_lat, CASE WHEN p_lat IS NULL THEN NULL ELSE -58.4 END, now()
+    FROM turnos_guardia g WHERE g.id = p_turno;
 $f$;
 
 -- Pide completar el turno porque llegó el Reporte atrasado, y contesta 'completado', 'no' o el
@@ -259,8 +273,18 @@ BEGIN
   -- Presenta los Reportes de todos los Pacientes del turno. Se usa adentro de los casos que cierran
   -- con el Reporte al día, y se deshace con ellos.
 
+  -- La Prestadora de prueba tiene la entrada con código QR, en la nube y en la base local: así la
+  -- salida del Asistente sólo cierra con el código leído y su ubicación.
+  INSERT INTO funciones_contratadas (prestadora_id, clave, valor)
+  VALUES (v_a, 'careonys.directa.habilitado', 'true'::jsonb), (v_a, 'careonys.directa.check_in', 'true'::jsonb)
+  ON CONFLICT (prestadora_id, clave) DO UPDATE SET valor = 'true'::jsonb;
+
   -- Ningún otro turno del mismo Paciente puede tener una llegada posterior: sería el relevo.
   PERFORM pg_temp.entrar(NULL, v_a);
+  IF NOT interno.funcion_habilitada('careonys.directa.check_in') THEN
+    RESET ROLE;
+    RAISE EXCEPTION 'La Prestadora de prueba no quedó con la entrada con código QR';
+  END IF;
   IF interno.llegada_del_turno_siguiente(v_turno) IS NOT NULL THEN
     RESET ROLE;
     RAISE EXCEPTION 'El turno de prueba ya tiene un relevo registrado';
@@ -282,6 +306,8 @@ BEGIN
       ('el Administrador pone una hora anterior a la llegada', 'hora_de_salida_anterior_a_la_llegada'),
       ('el Administrador pone una hora posterior a la llegada del relevo', 'hora_de_salida_posterior_al_relevo'),
       ('el Administrador dice que no falta Reporte cuando falta', 'reporte_no_coincide'),
+      ('el backend cierra la salida del Asistente sin el código leído', 'salida_sin_comprobar'),
+      ('el código leído a la salida no guarda la ubicación', 'sin_ubicacion'),
       ('el Administrador de otra Prestadora cierra', 'no_encontrado'),
       ('el trabajo de otra Prestadora autoriza en nombre de este Administrador', 'sin_permiso'),
       ('el trabajo de la Prestadora autoriza en nombre de alguien de otra', 'sin_permiso'),
@@ -304,6 +330,13 @@ BEGIN
         v_r := pg_temp.escribir_directo(v_admin, v_turno);
       ELSIF v_caso = 'el trabajo sin persona escribe la salida directo' THEN
         v_r := pg_temp.escribir_directo(NULL, v_turno, v_a);
+      ELSIF v_caso = 'el backend cierra la salida del Asistente sin el código leído' THEN
+        v_r := pg_temp.cerrar(NULL, v_a, v_turno, now(), true, NULL, NULL, NULL);
+      ELSIF v_caso = 'el código leído a la salida no guarda la ubicación' THEN
+        BEGIN
+          PERFORM pg_temp.salida_comprobada(v_turno, v_quien, NULL);
+        EXCEPTION WHEN check_violation THEN v_r := 'sin_ubicacion';
+        END;
       ELSIF v_caso = 'el Administrador cierra sin motivo' THEN
         v_r := pg_temp.cerrar(v_admin, NULL, v_turno, now(), true, NULL, NULL, NULL);
       ELSIF v_caso = 'el Asistente cierra con motivo' THEN
@@ -413,11 +446,13 @@ BEGIN
     IF SQLERRM <> 'deshacer' THEN v_fallas := v_fallas || ('Reporte pendiente: ' || SQLERRM); END IF;
   END;
 
-  -- El backend cierra la salida del Asistente, sin motivo: el cierre queda a nombre del Asistente.
+  -- El backend cierra la salida del Asistente, sin motivo y con el código leído: el cierre queda a
+  -- nombre del Asistente.
   BEGIN
     INSERT INTO reportes (prestadora_id, turno_guardia_id, paciente_id)
     SELECT tp.prestadora_id, tp.turno_guardia_id, tp.paciente_id
       FROM turno_guardia_pacientes tp WHERE tp.turno_guardia_id = v_turno;
+    PERFORM pg_temp.salida_comprobada(v_turno, v_quien, -34.6);
     v_r := pg_temp.cerrar(NULL, v_a, v_turno, now(), false, NULL, NULL, NULL);
     SELECT * INTO v_fila FROM turnos_guardia WHERE id = v_turno;
     IF v_r IS DISTINCT FROM 'completada' OR v_fila.checkout_at IS NULL
@@ -448,6 +483,7 @@ BEGIN
   -- El Asistente sale sin el Reporte y después lo presenta: el turno pasa a completado sólo por su
   -- función, y sólo cuando ya no falta ninguno.
   BEGIN
+    PERFORM pg_temp.salida_comprobada(v_turno, v_quien, -34.6);
     v_r := pg_temp.cerrar(NULL, v_a, v_turno, now() - interval '20 minutes', true, NULL, NULL, NULL);
     IF v_r IS DISTINCT FROM 'salida_sin_reporte' THEN
       RAISE EXCEPTION 'la salida sin Reporte dio %', coalesce(v_r, 'nada');

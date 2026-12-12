@@ -445,6 +445,7 @@ describe('aviso de demora — el acto de la persona, anotado como suyo', () => {
   // El turno de prueba empezó hace rato y el titular sigue sin llegar: ya está fuera del margen de
   // espera, así que el aviso pone en marcha el reemplazo sobre el turno todavía programado.
   it('fuera del margen de espera, el aviso abre el pedido de relevo sin marcar ausente al titular', async () => {
+    respuestas.set('GET /rest/v1/configuracion_escalada_relevo', () => [{ minutos_demora: 10 }]);
     const { estado } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/aviso-demora`, { motivo: 'transito' });
     assert.equal(estado, 200);
 

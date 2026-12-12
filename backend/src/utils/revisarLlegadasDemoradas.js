@@ -84,9 +84,7 @@ export async function revisarLlegadasDemoradas() {
 }
 
 async function revisarPrestadora(prestadoraId, ahora, zona) {
-  // El margen lo decide cada Prestadora en sus niveles de escalada. Sin niveles cargados vale el
-  // valor de arranque de `llegadaEstimada.js`, que no es una regla del producto: es con lo que
-  // funciona quien todavía no configuró nada.
+  // El margen lo decide cada Prestadora en sus niveles de escalada, y no tiene valor de fábrica.
   const { data: niveles, error: errorNiveles } = await supabase
     .from('configuracion_escalada_relevo')
     .select('minutos_demora')
@@ -97,6 +95,9 @@ async function revisarPrestadora(prestadoraId, ahora, zona) {
     return;
   }
   const minutosTolerados = minutosDeDemoraTolerados(niveles);
+  // Sin margen configurado el relevo no está confirmado y la base no deja asignar turnos de guardia:
+  // no hay nada que revisar.
+  if (minutosTolerados === null) return;
 
   // Cada una de las tres alertas se enciende o se apaga en la configuración de la Prestadora. Una
   // apagada no se anota y por lo tanto no le avisa a nadie. Si no se pudo leer, se sigue como
@@ -189,6 +190,11 @@ async function revisarPrestadora(prestadoraId, ahora, zona) {
   }
 }
 
+/** Un margen de espera que se puede usar en una cuenta: entero de minutos mayor que cero. */
+function margenValido(minutos) {
+  return Number.isFinite(minutos) && minutos > 0;
+}
+
 /** Lo que hace falta del turno para estimar el viaje desde el último punto conocido. */
 export const COLUMNAS_DEL_VIAJE =
   'id, asistente_id, paciente_id, fecha, hora_inicio, salida_checkin_at, salida_lat, salida_lng, ubicacion_actual_lat, ubicacion_actual_lng, ubicacion_actual_at, asistencia_confirmada_at';
@@ -214,6 +220,7 @@ export function desdeElUltimoPunto(turno_guardia) {
  * hora, que es la misma regla de la alerta «sin aviso ni salida».
  */
 export function fueraDelMargen({ inicio, ahora, minutosTolerados, llegadaEstimada }) {
+  if (!margenValido(minutosTolerados)) return false;
   if (llegaTarde({ llegadaEstimada, inicio, minutosTolerados }) === true) return true;
   return ahora.getTime() >= inicio.getTime() + minutosTolerados * MS_POR_MINUTO;
 }
@@ -320,6 +327,7 @@ function queHayQueAnotar({ turno_guardia, inicio, ahora, minutosTolerados, llega
   // Sin salida marcada, la cuenta es desde su casa saliendo ahora: si ya no llega dentro del
   // margen, no está en camino a tiempo. Sin esa cuenta, decide la hora de inicio más el margen.
   if (llegaTarde({ llegadaEstimada, inicio, minutosTolerados }) === true) return FUENTE_SIN_AVISO_NI_SALIDA;
+  if (!margenValido(minutosTolerados)) return null;
   const limite = inicio.getTime() + minutosTolerados * MS_POR_MINUTO;
   if (ahora.getTime() >= limite) return FUENTE_SIN_AVISO_NI_SALIDA;
 

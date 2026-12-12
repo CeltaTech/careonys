@@ -1441,6 +1441,12 @@ VALUES ('11111111-1111-4111-8111-111111111111', 'cliente_ubicacion_en_vivo', tru
 -- hace cualquier Prestadora antes de asignar su primer turno de guardia. El producto no trae
 -- valores de fábrica para esto, y sin el relevo confirmado la base no deja asignar ningún turno.
 -- Los números son inventados. El Coordinador de respaldo es la administración de cada una.
+-- El margen de espera al titular que avisó que llega tarde sale de los minutos de demora del
+-- primer nivel de escalada: sin ninguno cargado el relevo no queda configurado.
+INSERT INTO public.configuracion_escalada_relevo (prestadora_id, nivel, minutos_demora, orden_prioridad, plantilla_mensaje)
+VALUES ('11111111-1111-4111-8111-111111111111', 1, 10, ARRAY['franquero', 'emergencia'], 'El turno de guardia de {paciente} sigue sin cubrir.'),
+       ('22222222-2222-4222-8222-222222222222', 1, 15, ARRAY['franquero', 'emergencia'], 'El turno de guardia de {paciente} sigue sin cubrir.');
+
 UPDATE public.configuracion_escalada_coordinador c
    SET coordinador_backup_id            = v.respaldo,
        minutos_antes_backup             = 15,

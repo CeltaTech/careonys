@@ -88,7 +88,9 @@ export function revisarLasAusenciasDeUnaPrestadora(prestadoraId, ahora) {
 
     for (const turno_guardia of vencidos) {
       if (espera.avisados.has(turno_guardia.id)) {
-        const fuera = fueraDelMargen({
+        // Sin margen configurado no hay espera que dar: el turno ya venció y se busca el relevo,
+        // con el turno todavía a nombre del titular por si llega antes que el reemplazo.
+        const fuera = espera.minutosTolerados === null || fueraDelMargen({
           inicio: inicioDeTurnoGuardiaEnLaZona(turno_guardia, zona),
           ahora,
           minutosTolerados: espera.minutosTolerados,

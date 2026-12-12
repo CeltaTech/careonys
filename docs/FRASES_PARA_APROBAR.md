@@ -172,3 +172,16 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Qué pasó** | nada: es un interruptor. Encendido, al titular que avisó que llegaba tarde y no llegó a tiempo se le descuenta el turno igual que al que no avisó. Apagado, no se le descuenta. |
 | **Qué puede hacer después** | tocarlo: se guarda al tocarlo. |
 | **Cómo se muestra** | interruptor. |
+
+### 219. Faltan los minutos de demora del relevo
+
+| | |
+|---|---|
+| **Texto actual** | «Faltan los minutos de demora. Cárguelos en al menos un nivel de escalada.» |
+| **¿Aparece hoy?** | sí |
+| **Quién lo lee** | la administración de la empresa. |
+| **Dónde está** | Panel → Configuración → Relevo, al confirmar la configuración, o al borrar o cambiar un nivel de escalada con el relevo ya confirmado. |
+| **Qué estaba haciendo** | confirmaba la configuración del relevo, o borraba o cambiaba un nivel de escalada. |
+| **Qué pasó** | no se guardó: ningún nivel de escalada tiene minutos de demora, o el cambio dejaba a todos sin minutos. Esos minutos son el tiempo que se espera al Asistente que avisó que llega tarde. |
+| **Qué puede hacer después** | cargar los minutos de demora en un nivel de escalada y volver a guardar. |
+| **Cómo se muestra** | alerta de error. |

@@ -210,14 +210,16 @@ describe('la detección automática de ausencia', () => {
     assert.equal(anotados.length, 0, anotados.join('\n'));
   });
 
-  // Mismo aviso, con el margen de fábrica de 10 minutos ya pasado: se busca reemplazo, pero el
-  // turno sigue siendo del titular para que, si llega primero, se quede con él. Con el sistema
-  // roto —se lo marca ausente— la prueba ve el cambio de estado.
-  it('al titular que avisó y quedó fuera del margen le abre el pedido de relevo sin marcarlo ausente', async () => {
+  // Mismo aviso, con el margen de 10 minutos de la Prestadora ya pasado: se busca reemplazo, pero
+  // el turno sigue siendo del titular para que, si llega primero, se quede con él. Con el sistema
+  // roto —se lo marca ausente— la prueba ve el cambio de estado. Sin ningún margen cargado pasa lo
+  // mismo: no hay margen de fábrica que lo deje esperando.
+  for (const [caso, niveles] of [['con margen de 10 minutos', [{ minutos_demora: 10 }]], ['sin margen cargado', []]]) {
+  it(`al titular que avisó y quedó fuera del margen le abre el pedido de relevo sin marcarlo ausente (${caso})`, async () => {
     respuestas.set(CONFIGURACION, [{ minutos_tolerancia_checkin: 15 }]);
     respuestas.set(TURNOS_GUARDIA, [turnoGuardiaSinLlegada]);
     respuestas.set(AVISOS, [{ turno_guardia_id: TURNO_GUARDIA }]);
-    respuestas.set(NIVELES, []);
+    respuestas.set(NIVELES, niveles);
     respuestas.set(LISTA, lista({ pacientes: ['paciente-1'] }));
     respuestas.set(INCIDENTE, []);
 
@@ -229,6 +231,7 @@ describe('la detección automática de ausencia', () => {
     assert.equal(incidente.cuerpo.turno_guardia_entrante_id, TURNO_GUARDIA);
     assert.equal(anotados.length, 0, anotados.join('\n'));
   });
+  }
 
   // Un pedido de este turno ya resuelto —quien coordina decidió esperar al titular— no se reabre.
   it('fuera del margen no reabre un pedido que ya se resolvió', async () => {

@@ -31,6 +31,8 @@ let llamadas = [];
 let rolDeQuienLlama;
 /** La fila de configuración de la Prestadora, o null si no hay. */
 let guardado;
+/** Los niveles de escalada de la Prestadora, de los que sale el margen de espera. */
+let niveles;
 
 function leerCredencial(autorizacion) {
   try {
@@ -65,6 +67,10 @@ const baseFalsa = createServer((req, res) => {
     if (clave === 'GET /rest/v1/prestadoras') filas = [{ id: PRESTADORA }];
     if (clave === 'GET /rest/v1/configuracion_escalada_coordinador') filas = guardado ? [guardado] : [];
     if (clave === 'POST /rest/v1/rpc/tiene_permiso_la_sesion') filas = true;
+    if (clave === 'GET /rest/v1/configuracion_escalada_relevo') filas = niveles;
+    if (['PATCH', 'DELETE'].includes(req.method) && url.pathname === '/rest/v1/configuracion_escalada_relevo') {
+      filas = [{ id: 'nivel-1' }];
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(unoSolo && Array.isArray(filas) ? (filas[0] ?? null) : filas));
   });
@@ -107,6 +113,7 @@ const RELEVO_COMPLETO = {
 beforeEach(() => {
   llamadas = [];
   rolDeQuienLlama = 'admin_prestadora';
+  niveles = [{ id: 'nivel-1', minutos_demora: 10 }];
   guardado = { prestadora_id: PRESTADORA, coordinador_backup_id: null, minutos_antes_backup: 15, minutos_antes_fase_automatica: 20, fase_automatica_activa: false, relevo_confirmado_at: null, segundos_entre_sonidos_al_principio: 30, minutos_hasta_el_sonido_mas_rapido: 25, segundos_entre_sonidos_mas_rapido: 6 };
 });
 
@@ -456,5 +463,67 @@ describe('los minutos de anticipación de la confirmación del Asistente', () =>
     const { estado } = await pedir('PATCH', '/alertas-tempranas', { minutos_confirmacion_previa: 60 });
     assert.equal(estado, 403);
     assert.equal(escrituras('configuracion_escalada_coordinador').length, 0);
+  });
+});
+
+// El margen de espera al titular que avisó que llega tarde sale de los minutos de demora de los
+// niveles de escalada, y no tiene valor de fábrica. Con el sistema roto —se acepta sin margen— cada
+// caso ve la escritura hecha y un 200.
+describe('el margen de espera es obligatorio', () => {
+  const confirmado = () => {
+    guardado = { ...guardado, relevo_confirmado_at: '2026-12-01T10:00:00Z' };
+  };
+
+  it('sin ningún nivel con minutos de demora el relevo no se confirma', async () => {
+    niveles = [{ id: 'nivel-1', minutos_demora: null }];
+    const { estado, cuerpo } = await pedir('PUT', '/relevo', RELEVO_COMPLETO);
+    assert.equal(estado, 409);
+    assert.equal(cuerpo.motivo, 'faltan_los_minutos_de_demora');
+    assert.equal(escrituras('configuracion_escalada_coordinador').length, 0);
+  });
+
+  it('un nivel con minutos fuera de un día no se guarda', async () => {
+    for (const minutos of [0, -5, 1441, 2.5, 'diez']) {
+      llamadas = [];
+      const alta = await pedir('POST', '/escalada-relevo', { nivel: 2, minutos_demora: minutos, plantilla_mensaje: 'Texto inventado' });
+      assert.equal(alta.estado, 400, `alta con ${minutos}`);
+      const cambio = await pedir('PATCH', '/escalada-relevo/nivel-1', { minutos_demora: minutos });
+      assert.equal(cambio.estado, 400, `cambio con ${minutos}`);
+      assert.equal(escrituras('configuracion_escalada_relevo').length, 0);
+    }
+  });
+
+  it('con el relevo confirmado, borrar el único nivel con margen se rechaza', async () => {
+    confirmado();
+    const { estado, cuerpo } = await pedir('DELETE', '/escalada-relevo/nivel-1');
+    assert.equal(estado, 409);
+    assert.equal(cuerpo.motivo, 'faltan_los_minutos_de_demora');
+    assert.ok(!llamadas.some((l) => l.clave === 'DELETE /rest/v1/configuracion_escalada_relevo'));
+  });
+
+  it('con el relevo confirmado, vaciar los minutos del único nivel se rechaza', async () => {
+    confirmado();
+    const { estado } = await pedir('PATCH', '/escalada-relevo/nivel-1', { minutos_demora: null });
+    assert.equal(estado, 409);
+    assert.equal(escrituras('configuracion_escalada_relevo').length, 0);
+  });
+
+  it('con otro nivel que conserva margen, borrar uno se acepta', async () => {
+    confirmado();
+    niveles = [{ id: 'nivel-1', minutos_demora: 10 }, { id: 'nivel-2', minutos_demora: 30 }];
+    const { estado } = await pedir('DELETE', '/escalada-relevo/nivel-1');
+    assert.equal(estado, 200);
+  });
+
+  it('cambiar sólo el texto de un nivel no mira el margen', async () => {
+    confirmado();
+    niveles = [];
+    const { estado } = await pedir('PATCH', '/escalada-relevo/nivel-1', { plantilla_mensaje: 'Texto inventado' });
+    assert.equal(estado, 200);
+  });
+
+  it('sin el relevo confirmado todavía, se puede borrar el único nivel', async () => {
+    const { estado } = await pedir('DELETE', '/escalada-relevo/nivel-1');
+    assert.equal(estado, 200);
   });
 });

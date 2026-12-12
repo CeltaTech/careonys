@@ -242,15 +242,49 @@ export async function zonaDelTurnoGuardia(db, prestadoraId, turno) {
   }
 }
 
+/** El orden de llamado que sugiere el sistema mientras la Prestadora no confirmó el suyo. */
+export const ORDEN_SUGERIDO = Object.freeze(['emergencia', 'franquero', 'padron']);
+
+/** El orden de grupos de la lista: el que confirmó la Prestadora o, si no hay, la sugerencia. */
+export function ordenDeLlamado(config) {
+  return config?.orden_de_llamado?.length ? config.orden_de_llamado : [...ORDEN_SUGERIDO];
+}
+
+/**
+ * El momento de la alarma: cuándo se abrió el pedido de relevo. La Ponderación se calcula a ese
+ * momento, así la lista es la misma la mire quien la mire y a la hora que sea.
+ */
+export function momentoDeLaAlarma(incidente) {
+  const momento = incidente?.iniciado_at ? new Date(incidente.iniciado_at) : null;
+  return momento && Number.isFinite(momento.getTime()) ? momento : new Date();
+}
+
+/**
+ * La lista del relevo, una sola para el Coordinador y para la convocatoria automática: por grupo en
+ * el orden de llamado y, adentro de cada grupo, por la Ponderación en el momento de la alarma.
+ *
+ * `db` es la conexión del trabajo de la Prestadora. `dbSesion`, si viene, es la de la persona del
+ * Panel; sin ella, los criterios del Servicio y las distancias se le piden a la base con la conexión
+ * del trabajo, igual que se le piden con la sesión.
+ */
+export async function listaDelRelevo(db, prestadoraId, turno, { config, incidente, dbSesion = null } = {}) {
+  return candidatosDelRelevo(db, prestadoraId, turno, {
+    orden: ordenDeLlamado(config),
+    ahora: momentoDeLaAlarma(incidente),
+    dbCriterios: dbSesion ?? db,
+  });
+}
+
 /**
  * La lista de candidatos de un turno de guardia cuyo titular faltó o se demora, armada con la misma
- * cuenta que sugiere Asistentes al asignar. El titular queda afuera de la lista.
+ * cuenta que sugiere Asistentes al asignar. El titular queda afuera de la lista. Se usa por
+ * `listaDelRelevo`, que fija el orden y el momento.
  *
- * `db` es la conexión del trabajo de la Prestadora y lee el Padrón entero. `dbSesion`, si viene, es
- * la de la persona del Panel, y suma lo que la base sólo le contesta al personal: los criterios del
- * Servicio y las distancias. Sin sesión, esas dos cosas no opinan.
+ * `db` lee el Padrón entero con la conexión del trabajo de la Prestadora. `dbCriterios` es la
+ * conexión con la que se piden los criterios del Servicio y las distancias. Si la base no los
+ * contesta, esos dos no opinan y el resto de la cuenta sigue igual.
  */
-export async function candidatosDelRelevo(db, prestadoraId, turno, { orden = [], dbSesion = null, ahora = new Date() } = {}) {
+export async function candidatosDelRelevo(db, prestadoraId, turno, { orden = [], dbCriterios = null, ahora = new Date() } = {}) {
   const pacienteIds = await idsDePacientesDeTurnoGuardia(db, prestadoraId, turno);
   const diasMasLarga = await diasDeLaGuardiaMasLarga(db, prestadoraId);
   const desde = sumarDias(turno.fecha, -(8 + (Number(diasMasLarga) || 0)));
@@ -325,12 +359,12 @@ export async function candidatosDelRelevo(db, prestadoraId, turno, { orden = [],
   const { pesos, topes } = pesosYTopesDe(configuracion);
   let criterios = new Map();
   let distancias = {};
-  if (dbSesion && asistentes.length) {
+  if (dbCriterios && asistentes.length) {
     const ids = asistentes.map((a) => a.id);
     const meses = Math.round(Number(topes?.meses_de_antecedentes));
     const [respuestaCriterios, respuestaDistancias] = await Promise.all([
       turno.servicio_id
-        ? dbSesion.rpc('criterios_de_candidatas', {
+        ? dbCriterios.rpc('criterios_de_candidatas', {
           p_servicio: turno.servicio_id,
           p_asistentes: ids,
           p_turno_guardia: turno.id,
@@ -338,7 +372,7 @@ export async function candidatosDelRelevo(db, prestadoraId, turno, { orden = [],
         })
         : Promise.resolve({ data: [] }),
       pacienteIds.length
-        ? dbSesion.rpc('distancias_de_asistentes_a_pacientes', { p_asistentes: ids, p_pacientes: pacienteIds, p_fecha: turno.fecha })
+        ? dbCriterios.rpc('distancias_de_asistentes_a_pacientes', { p_asistentes: ids, p_pacientes: pacienteIds, p_fecha: turno.fecha })
         : Promise.resolve({ data: [] }),
     ]);
     if (respuestaCriterios.error) console.error('Error leyendo los criterios para el relevo:', respuestaCriterios.error.message);
@@ -586,7 +620,7 @@ export async function avanzarConvocatoria(prestadoraId, incidenteId, { ahora = (
       const consultas = await consultasDe(db, prestadoraId, incidente.id);
       let paso = proximoPaso({ config, incidente, consultas, candidatos, ahora: ahora() });
       if (paso.tipo === 'necesita_candidatos') {
-        candidatos = await candidatosDelRelevo(db, prestadoraId, turno, { orden: config.orden_de_llamado ?? [], ahora: ahora() });
+        candidatos = await listaDelRelevo(db, prestadoraId, turno, { config, incidente });
         paso = proximoPaso({ config, incidente, consultas, candidatos, ahora: ahora() });
       }
       ultimo = paso.tipo;
@@ -679,38 +713,6 @@ export async function alContestar({ prestadoraId, consultaId, incidenteId, respu
     });
   }
   await avanzarConvocatoria(prestadoraId, incidenteId);
-}
-
-/* ============================================================================================
- * EL TITULAR LLEGÓ
- * ========================================================================================== */
-
-/**
- * El titular marcó la llegada con un pedido de relevo abierto sobre su turno de guardia, que ya
- * estaba ausente o seguía programado porque se demoraba: el pedido se cierra a su nombre y se les
- * avisa a los consultados.
- */
-export async function cerrarPorLlegadaDelTitular({ prestadoraId, turnoGuardia }) {
-  const { data: cerrados, error } = await enLaPrestadora(prestadoraId, 'cierre del pedido de relevo por llegada tarde', (db) => db
-    .from('incidentes_relevo')
-    .update({
-      resuelto_at: new Date().toISOString(),
-      resuelto_por_tipo: 'titular',
-      resuelto_por_id: turnoGuardia.asistente_id,
-    })
-    .eq('prestadora_id', prestadoraId)
-    .eq('turno_guardia_entrante_id', turnoGuardia.id)
-    .is('resuelto_at', null)
-    .select('id'));
-  if (error) throw error;
-  for (const { id } of cerrados ?? []) {
-    try {
-      await avisarCierre(prestadoraId, id);
-    } catch (err) {
-      console.error(`Error avisando el cierre del pedido de relevo ${id}:`, err?.message);
-    }
-  }
-  return (cerrados ?? []).length;
 }
 
 /* ============================================================================================
@@ -811,8 +813,7 @@ export async function verDelIncidente(req, incidenteId) {
         configuracionDe(dbP, prestadoraId),
         consultasDe(dbP, prestadoraId, incidente.id),
       ]);
-      const orden = config?.orden_de_llamado?.length ? config.orden_de_llamado : ['emergencia', 'franquero', 'padron'];
-      const lista = await candidatosDelRelevo(dbP, prestadoraId, turno, { orden, dbSesion: db });
+      const lista = await listaDelRelevo(dbP, prestadoraId, turno, { config, incidente, dbSesion: db });
 
       // Quien fue consultado y hoy no está en la lista —dejó el Padrón, es el titular— igual se
       // nombra, para que su respuesta no quede sin nombre.

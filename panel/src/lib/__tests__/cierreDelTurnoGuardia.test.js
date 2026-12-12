@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { T } from '../../i18n/translations.js';
 import {
+  LO_CUBRIO_EL_COORDINADOR,
   MOTIVOS_DE_LA_HORA,
+  autorizaLaSalida,
+  horaPropuestaSegunElMotivo,
+  motivoPorClave,
   errorDeLaHora,
   horaPropuestaDeSalida,
   motivosQueSeEligen,
@@ -105,5 +109,37 @@ describe('revisarCierre', () => {
       detalle: t.cierre_turno_guardia.falta_detalle,
     });
     expect(revisarCierre({ motivo: { pide_detalle: false }, detalle: '', hora: 'x' }, t)).toEqual({});
+  });
+});
+
+describe('horaPropuestaSegunElMotivo', () => {
+  const ahora = new Date('2026-09-16T15:00:00Z');
+  const turno = { checkin_at: '2026-09-16T08:00:00Z', ubicacion_actual_at: '2026-09-16T12:30:00Z' };
+
+  it('la autorización del Coordinador propone la hora del momento', () => {
+    for (const clave of [LO_CUBRIO_EL_COORDINADOR, 'fallo_el_telefono_del_asistente', 'fallo_la_ubicacion_del_asistente']) {
+      expect(horaPropuestaSegunElMotivo({ clave }, turno, [], ahora), clave).toEqual(ahora);
+    }
+  });
+
+  it('el cierre por olvido propone la última presencia del Asistente', () => {
+    const comprobaciones = [{ comprobada_en: '2026-09-16T13:10:00Z' }];
+    expect(horaPropuestaSegunElMotivo({ clave: 'se_olvido_de_marcar_la_salida' }, turno, comprobaciones, ahora))
+      .toEqual(new Date('2026-09-16T13:10:00Z'));
+  });
+
+  it('sin motivo elegido o con un motivo propio de la Prestadora, también la última presencia', () => {
+    expect(horaPropuestaSegunElMotivo(null, turno, [], ahora)).toEqual(new Date('2026-09-16T12:30:00Z'));
+    expect(horaPropuestaSegunElMotivo({ clave: null, nombre: 'Propio' }, turno, [], ahora)).toEqual(new Date('2026-09-16T12:30:00Z'));
+    expect(autorizaLaSalida({ clave: 'otro' })).toBe(false);
+  });
+});
+
+describe('motivoPorClave', () => {
+  it('encuentra el motivo por su clave y da null si la Prestadora no lo tiene activo', () => {
+    const filas = [{ id: 'a', clave: 'otro' }, { id: 'b', clave: LO_CUBRIO_EL_COORDINADOR }];
+    expect(motivoPorClave(filas, LO_CUBRIO_EL_COORDINADOR)?.id).toBe('b');
+    expect(motivoPorClave([{ id: 'a', clave: 'otro' }], LO_CUBRIO_EL_COORDINADOR)).toBeNull();
+    expect(motivoPorClave(null, LO_CUBRIO_EL_COORDINADOR)).toBeNull();
   });
 });

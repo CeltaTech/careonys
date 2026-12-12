@@ -178,10 +178,6 @@ const DATOS_MINIMOS = {
   incidente_relevo_respaldo: {
     fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], minutos: 45,
   },
-  incidente_relevo_fase_automatica: {
-    fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'],
-    minutosUmbral: 60, contactados: 3, sinNivel: false, sinOrden: false,
-  },
   convocatoria_de_relevo: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
   incidente_relevo_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00' },
   egreso_sin_relevo: {

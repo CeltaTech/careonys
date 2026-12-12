@@ -70,7 +70,7 @@ import { periodosPagadosDeLaSesion } from '../pagoAsistentes/index.js';
 import { cerrarLaSalidaDelSaliente, completarSiLlegoElReporte, ESTADO_SALIDA_SIN_REPORTE } from '../utils/salidaSinReporte.js';
 import { egresosAlEntrarConElCodigoDelCliente } from '../utils/egresoSinRelevo.js';
 import { cerrarElTurnoGuardia } from '../utils/cierreDelTurnoGuardia.js';
-import { alContestar, cerrarPorLlegadaDelTitular, zonaDelTurnoGuardia, turnosReasignadosDelTitular, llegaElTitular, RESULTADOS_DEL_TITULAR } from '../utils/convocatoriaDeRelevo.js';
+import { alContestar, avisarCierre, zonaDelTurnoGuardia, turnosReasignadosDelTitular, llegaElTitular, RESULTADOS_DEL_TITULAR } from '../utils/convocatoriaDeRelevo.js';
 import { abrirRelevoPorAvisoDeDemora } from '../utils/revisarLlegadasDemoradas.js';
 import { motivosDeSalida, avisarAlClienteDeLaSalida, opcionesDeLosMotivosDeSalida } from '../utils/salidaConElPaciente.js';
 import {
@@ -213,6 +213,32 @@ async function checkinDelTitularReasignado(req, res, db, { lat, lng }) {
     console.error('Error avisando al Cliente la llegada del titular:', err?.message);
   }
   return res.json({ ok: true, resultadoTitular: resultado });
+}
+
+// El check-in del titular cierra en la base, a su nombre, el pedido de relevo abierto sobre su
+// turno. Acá se les avisa a todos los consultados que ya no hace falta. El aviso no deshace la
+// llegada: si falla, queda en el registro del servidor.
+async function avisarElCierrePorLlegadaDelTitular(turno_guardia) {
+  const prestadoraId = turno_guardia.prestadora_id;
+  try {
+    const { data: cerrados, error } = await enLaPrestadora(prestadoraId, 'aviso del cierre del pedido de relevo por llegada del titular', (dbP) => dbP
+      .from('incidentes_relevo')
+      .select('id')
+      .eq('prestadora_id', prestadoraId)
+      .eq('turno_guardia_entrante_id', turno_guardia.id)
+      .eq('resuelto_por_tipo', 'titular')
+      .eq('resuelto_por_id', turno_guardia.asistente_id));
+    if (error) throw error;
+    for (const { id } of cerrados ?? []) {
+      try {
+        await avisarCierre(prestadoraId, id);
+      } catch (err) {
+        console.error(`Error avisando el cierre del pedido de relevo ${id}:`, err?.message);
+      }
+    }
+  } catch (err) {
+    console.error('Error leyendo el pedido de relevo cerrado por la llegada del titular:', err?.message);
+  }
 }
 
 // ============================================================================
@@ -992,18 +1018,9 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkin', requiereRolAsistente, ex
   // El relevo leyó el código del que sale: esa lectura es la salida del que sale.
   await salidaDelSaliente(turno_guardia, lat, lng);
 
-  // El titular llegó con un pedido de relevo abierto sobre su turno: el turno ya estaba marcado
-  // ausente —la base la anota como llegada tarde— o seguía programado porque se demoraba. En los
-  // dos casos el pedido se cierra como resuelto por él, para que deje de insistirse, y a todos los
-  // consultados se les avisa que ya no hace falta. Si falla, la llegada ya quedó marcada y el
-  // cierre del turno lo cierra igual.
-  if (turno_guardia.estado === 'ausente' || turno_guardia.estado === 'programada') {
-    try {
-      await cerrarPorLlegadaDelTitular({ prestadoraId: turno_guardia.prestadora_id, turnoGuardia: turno_guardia });
-    } catch (err) {
-      console.error('Error cerrando el pedido de relevo por llegada tarde:', err?.message);
-    }
-  }
+  // El titular llegó con un pedido de relevo abierto sobre su turno: la base lo cerró a su nombre
+  // en el mismo check-in. Acá sólo se les avisa a los consultados que ya no hace falta.
+  await avisarElCierrePorLlegadaDelTitular(turno_guardia);
 
   // UN SOLO MENSAJE, Y LO DISPARA FICHAR LA ENTRADA. Antes salían dos que decían casi lo mismo: éste
   // sin ninguna condición, y otro —«el turno de guardia quedó cubierto»— sólo cuando el Cliente no había
@@ -1472,8 +1489,8 @@ appAsistentesRouter.post('/turnos-guardia/:id/relevo-de-emergencia', requiereRol
 
 /* Las consultas por un relevo que este Asistente tiene sin contestar.
    --------------------------------------------------------------------------
-   Cuando nadie cubre un turno de guardia, el sistema les pregunta a varios a la vez quién puede
-   (`utils/faseAutomaticaRelevo.js`) y anota a cada uno en `consultas_de_relevo`. Acá cada uno ve
+   Cuando nadie cubre un turno de guardia, el sistema pregunta quién puede, de a uno o a varios a la vez
+   (`utils/convocatoriaDeRelevo.js`) y anota a cada uno en `consultas_de_relevo`. Acá cada uno ve
    las suyas, mientras el pedido siga abierto, y contesta si puede y en cuánto llega.
 
    La lista va con el trabajo de la Prestadora, porque el consultado no está en ese turno de guardia y la
@@ -2316,6 +2333,10 @@ appAsistentesRouter.post('/turnos-guardia/:id/reporte/confirmar', requiereRolAsi
 // Check-out — cerrar el turno de guardia. Acto con entidad propia desde el 2026-08-06 (tarea 66a):
 // antes ocurría solo como efecto secundario de confirmar el Reporte Diario.
 //
+// La salida del Asistente desde la aplicación existe sólo con la comprobación con código QR. Sin
+// ella, la salida la cierra quien coordina desde el Panel, y esta ruta contesta que la función no
+// está contratada.
+//
 // Dos condiciones, en este orden, porque cada una dice algo distinto al Asistente:
 //   1. sin check-in previo no hay nada que cerrar;
 //   2. la salida queda siempre comprobada, con el código QR o con la autorización del
@@ -2330,7 +2351,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/reporte/confirmar', requiereRolAsi
 // o la cola del teléfono manda dos veces lo mismo— contesta que sí con `yaRegistrado`.
 // ============================================================================
 
-appAsistentesRouter.post('/turnos-guardia/:id/checkout', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), topeDePedidos({ nombre: 'comprobacion_probar_codigo', soloSi: trajoUnCodigo }), async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/checkout', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), exigirFuncion(claveDeFuncion('directa.check_in')), topeDePedidos({ nombre: 'comprobacion_probar_codigo', soloSi: trajoUnCodigo }), async (req, res) => {
   const { lat, lng } = req.body || {};
   if (typeof lat !== 'number' || typeof lng !== 'number') {
     return res.status(400).json({ error: 'Faltan coordenadas GPS' });
@@ -2338,13 +2359,6 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkout', requiereRolAsistente, e
   // El código va junto con el GPS, nunca en lugar de él (decisión del Desarrollador, pendiente
   // #113): se junta además de lat/lng de arriba, no en cambio de ellas.
   const comprobacionPedida = datosDeComprobacion(req.body, 'checkout');
-  // Sin la comprobación con código QR contratada, la salida se marca sin comprobación: exigirla
-  // dejaría el turno de guardia sin poder cerrarse. Un pedido que trae el código o la
-  // autorización está pidiendo justo lo que no está contratado.
-  const conComprobacion = await funcionHabilitada(req, claveDeFuncion('directa.check_in'));
-  if (!conComprobacion && (comprobacionPedida?.codigo || comprobacionPedida?.autorizada)) {
-    return negar(res);
-  }
 
   const db = clienteDelPedido(req);
   const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
@@ -2362,20 +2376,18 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkout', requiereRolAsistente, e
   // La comprobación de la salida se resuelve antes de cerrar, por el mismo motivo que en el
   // check-in: un código equivocado no cierra el turno de guardia. A diferencia de la llegada, la
   // salida no tiene el camino de «salgo igual con un motivo»: sin código ni autorización, no cierra.
-  let comprobacion = { estado: null };
-  if (conComprobacion) {
-    try {
-      // El código vale sólo para el turno de guardia de hoy, y «hoy» es el de la Prestadora: su
-      // zona se lee con la conexión de quien pide.
-      const zona = comprobacionPedida?.codigo
-        ? await zonaDeLaPrestadora(clienteDelPedido(req), turno_guardia.prestadora_id)
-        : null;
-      comprobacion = await registrarComprobacion({
-        turno_guardia, momento: 'checkout', lat, lng, comprobacion: comprobacionPedida, zona,
-      });
-    } catch (e) {
-      return responderError(res, e);
-    }
+  let comprobacion;
+  try {
+    // El código vale sólo para el turno de guardia de hoy, y «hoy» es el de la Prestadora: su
+    // zona se lee con la conexión de quien pide.
+    const zona = comprobacionPedida?.codigo
+      ? await zonaDeLaPrestadora(clienteDelPedido(req), turno_guardia.prestadora_id)
+      : null;
+    comprobacion = await registrarComprobacion({
+      turno_guardia, momento: 'checkout', lat, lng, comprobacion: comprobacionPedida, zona,
+    });
+  } catch (e) {
+    return responderError(res, e);
   }
 
   // El cierre pasa por el único camino. Misma regla que en el check-in: la salida se marca

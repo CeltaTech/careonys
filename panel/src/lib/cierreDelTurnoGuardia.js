@@ -66,3 +66,34 @@ export function revisarCierre({ motivo, detalle, hora }, t) {
   if (!hora) faltan.hora = textos.errores_hora?.hora_de_salida_obligatoria;
   return faltan;
 }
+
+/** La clave del motivo con que el Coordinador registra que cubrió el turno en persona. */
+export const LO_CUBRIO_EL_COORDINADOR = 'lo_cubrio_el_coordinador';
+
+// Los motivos con que el Coordinador autoriza la salida desde el Panel: la registra en el
+// momento, así que la hora que se propone es la de ese momento. El cierre por olvido, en cambio,
+// propone la última vez que se supo que el Asistente estaba en la casa.
+const MOTIVOS_QUE_AUTORIZAN = new Set([
+  LO_CUBRIO_EL_COORDINADOR,
+  'fallo_el_telefono_del_asistente',
+  'fallo_la_ubicacion_del_asistente',
+]);
+
+/** Si el motivo autoriza la salida en el momento en que se registra. */
+export function autorizaLaSalida(motivo) {
+  return Boolean(motivo?.clave) && MOTIVOS_QUE_AUTORIZAN.has(motivo.clave);
+}
+
+/**
+ * La hora que se propone según el motivo: la del momento para la autorización, la última
+ * presencia del Asistente para el cierre por olvido y los demás motivos.
+ */
+export function horaPropuestaSegunElMotivo(motivo, turno_guardia, comprobaciones = [], ahora = new Date()) {
+  if (autorizaLaSalida(motivo)) return ahora;
+  return horaPropuestaDeSalida(turno_guardia, comprobaciones, ahora);
+}
+
+/** El motivo de la lista de la Prestadora que tiene esa clave, o `null` si no lo tiene activo. */
+export function motivoPorClave(filas, clave) {
+  return (filas ?? []).find((fila) => fila?.clave === clave) ?? null;
+}

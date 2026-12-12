@@ -15,6 +15,7 @@ function consulta(tabla) {
     select: () => cadena,
     eq: (columna, valor) => { pedido.filtros.push(['eq', columna, valor]); return cadena; },
     in: (columna, valor) => { pedido.filtros.push(['in', columna, valor]); return cadena; },
+    or: (condiciones) => { pedido.filtros.push(['or', condiciones]); return cadena; },
     order: () => cadena,
     then: (listo, fallo) => Promise.resolve(respuestas.get(tabla) ?? { data: [], error: null }).then(listo, fallo),
   };
@@ -102,7 +103,7 @@ describe('las faltas del Legajo del Asistente', () => {
 
     const pedido = pedidos.find((p) => p.tabla === 'turnos_guardia');
     expect(pedido.filtros).toContainEqual(['eq', 'asistente_id', 'a1']);
-    expect(pedido.filtros).toContainEqual(['eq', 'salio_sin_reporte', true]);
+    expect(pedido.filtros).toContainEqual(['or', 'salio_sin_reporte.eq.true,estado.eq.cubierta_por_el_coordinador']);
     expect(faltas).toHaveLength(1);
     expect(faltas[0].pacientes_nombres).toEqual(['Elsa Prueba']);
     expect(faltas[0].reporteLlegoAt).toBeNull();

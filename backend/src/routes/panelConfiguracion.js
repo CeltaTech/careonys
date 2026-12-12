@@ -84,7 +84,7 @@ import {
   respuestasConfirmadas,
 } from '../utils/reenvioDeRespuestas.js';
 import { LIMITES_PREAVISO_TURNO_GUARDIA, LIMITES_RECORDATORIO_REPORTE, LIMITES_INSISTENCIA_REPORTE } from '../utils/revisarRecordatoriosPush.js';
-import { LIMITES_CONFIRMACION_PREVIA, minutosDeConfirmacionPrevia } from '../utils/confirmacionPrevia.js';
+import { LIMITES_CONFIRMACION_PREVIA, MINUTOS_CONFIRMACION_PREVIA } from '../utils/confirmacionPrevia.js';
 import { ajusteDelPagoDe, ajusteDelPagoQueSePuedeGuardar } from '../utils/ajusteDelPagoPorIndice.js';
 import {
   LARGO_MINIMO_DEL_SECRETO_DEL_AVISO,
@@ -3107,8 +3107,11 @@ panelConfiguracionRouter.patch('/escalada-coordinador', async (req, res) => {
     fase_automatica_activa, minutos_antes_fase_automatica,
     minutos_gracia_cierre_turno_guardia, horas_antes_aviso_grave_sin_cerrar,
     minutos_antes_todos_los_coordinadores,
-    minutos_insistencia_emergencia,
   } = req.body;
+  // La insistencia de la emergencia no tiene valor de fábrica: vacía significa que no se toca.
+  const minutos_insistencia_emergencia = [null, ''].includes(req.body.minutos_insistencia_emergencia)
+    ? undefined
+    : req.body.minutos_insistencia_emergencia;
 
   // Lo mismo que los minutos de abajo: la base rechazaría el valor fuera de borde con un error
   // suyo, y esto contesta uno que se entiende.
@@ -3167,21 +3170,20 @@ panelConfiguracionRouter.patch('/escalada-coordinador', async (req, res) => {
   if (!prestadoraId) return;
 
   // CON EL RELEVO YA CONFIRMADO, ESTE FORMULARIO NO LO PUEDE DEJAR INCOMPLETO. Desde acá se puede
-  // quitar el Coordinador de respaldo o encender la convocatoria automática, que son parte de la
-  // configuración del relevo. La base rechazaría el cambio con un error suyo; esto contesta uno que
-  // se entiende.
-  if (coordinador_backup_id !== undefined || fase_automatica_activa !== undefined) {
+  // quitar el Coordinador de respaldo, encender la convocatoria automática o borrar uno de sus
+  // tiempos, que son parte de la configuración del relevo. La base rechazaría el cambio con un
+  // error suyo; esto contesta uno que se entiende.
+  const cambiosDelRelevo = Object.fromEntries(Object.entries({
+    coordinador_backup_id, fase_automatica_activa, minutos_antes_backup, minutos_antes_fase_automatica,
+  }).filter(([, valor]) => valor !== undefined));
+  if (Object.keys(cambiosDelRelevo).length) {
     const { data: actual, error: errorActual } = await db
       .from('configuracion_escalada_coordinador')
       .select(COLUMNAS_DEL_RELEVO)
       .maybeSingle();
     if (errorActual) return responderError(res, errorActual);
     if (actual?.relevo_confirmado_at) {
-      const resultado = {
-        ...actual,
-        ...(coordinador_backup_id === undefined ? {} : { coordinador_backup_id }),
-        ...(fase_automatica_activa === undefined ? {} : { fase_automatica_activa }),
-      };
+      const resultado = { ...actual, ...cambiosDelRelevo };
       if (loQueFaltaDelRelevo(resultado).length) {
         return responderError(res, new ErrorConMotivo('faltan_datos', 'el cambio deja incompleta la configuración del relevo'));
       }
@@ -3243,10 +3245,15 @@ const GRUPOS_DEL_ORDEN_DE_LLAMADO = ['emergencia', 'franquero', 'padron'];
 // primero al personal de emergencia, después a quien cubre francos y después al resto del Padrón.
 // El arranque sugerido es el que rige hoy: la convocatoria automática empieza cuando vence el plazo
 // sin que el Coordinador haya actuado.
+// Los tiempos sugeridos son los que antes ponía la base sola en cada Prestadora nueva. Ya no los
+// pone: se muestran como sugerencia y sólo quedan guardados cuando la Prestadora confirma.
 const SUGERENCIA_DEL_RELEVO = {
   convocatoria_modo: 'de_a_uno',
   orden_de_llamado: ['emergencia', 'franquero', 'padron'],
   convocatoria_arranque: 'si_no_actua',
+  minutos_antes_backup: 15,
+  minutos_antes_fase_automatica: 120,
+  minutos_confirmacion_previa: MINUTOS_CONFIRMACION_PREVIA,
 };
 
 // Los tiempos del sonido de alarma del Panel: cada cuántos segundos suena al principio, cuántos
@@ -3265,7 +3272,7 @@ const esPlazoDelClienteValido = (valor) => Number.isInteger(valor) && valor >= 0
 const COLUMNAS_DEL_RELEVO = [
   'coordinador_backup_id', 'minutos_antes_backup', 'convocatoria_modo', 'orden_de_llamado',
   'convocatoria_minutos_por_persona', 'fase_automatica_activa', 'convocatoria_arranque',
-  'minutos_antes_fase_automatica', 'relevo_confirmado_at', 'relevo_confirmado_por',
+  'minutos_antes_fase_automatica', 'minutos_confirmacion_previa', 'relevo_confirmado_at', 'relevo_confirmado_por',
   ...TIEMPOS_DEL_SONIDO_DE_ALARMA, ...PLAZOS_DEL_AVISO_AL_CLIENTE,
 ].join(', ');
 
@@ -3273,6 +3280,7 @@ const COLUMNAS_DEL_RELEVO = [
 export function loQueFaltaDelRelevo(relevo) {
   const falta = [];
   if (!relevo?.coordinador_backup_id) falta.push('coordinador_backup_id');
+  if (!esMinutoValido(relevo?.minutos_antes_backup)) falta.push('minutos_antes_backup');
   if (!MODOS_DE_CONVOCATORIA.includes(relevo?.convocatoria_modo)) falta.push('convocatoria_modo');
   if (!Array.isArray(relevo?.orden_de_llamado) || relevo.orden_de_llamado.length === 0) falta.push('orden_de_llamado');
   if (relevo?.convocatoria_modo === 'de_a_uno' && !relevo?.convocatoria_minutos_por_persona) {
@@ -3281,6 +3289,14 @@ export function loQueFaltaDelRelevo(relevo) {
   if (relevo?.fase_automatica_activa === true && !ARRANQUES_DE_CONVOCATORIA.includes(relevo?.convocatoria_arranque)) {
     falta.push('convocatoria_arranque');
   }
+  // La búsqueda automática que espera al Coordinador necesita saber cuánto esperar.
+  if (
+    relevo?.fase_automatica_activa === true && relevo?.convocatoria_arranque === 'si_no_actua'
+    && !esMinutoValido(relevo?.minutos_antes_fase_automatica)
+  ) {
+    falta.push('minutos_antes_fase_automatica');
+  }
+  if (!esConfirmacionPreviaValida(relevo?.minutos_confirmacion_previa)) falta.push('minutos_confirmacion_previa');
   for (const campo of PLAZOS_DEL_AVISO_AL_CLIENTE) {
     if (!esPlazoDelClienteValido(relevo?.[campo])) falta.push(campo);
   }
@@ -3291,13 +3307,14 @@ export function loQueFaltaDelRelevo(relevo) {
 export function sugerenciaDelRelevo(guardado) {
   return {
     coordinador_backup_id: guardado?.coordinador_backup_id ?? null,
-    minutos_antes_backup: guardado?.minutos_antes_backup ?? null,
+    minutos_antes_backup: guardado?.minutos_antes_backup ?? SUGERENCIA_DEL_RELEVO.minutos_antes_backup,
     convocatoria_modo: SUGERENCIA_DEL_RELEVO.convocatoria_modo,
     orden_de_llamado: [...SUGERENCIA_DEL_RELEVO.orden_de_llamado],
     convocatoria_minutos_por_persona: guardado?.convocatoria_minutos_por_persona ?? null,
     fase_automatica_activa: guardado?.fase_automatica_activa ?? false,
     convocatoria_arranque: guardado?.convocatoria_arranque ?? SUGERENCIA_DEL_RELEVO.convocatoria_arranque,
-    minutos_antes_fase_automatica: guardado?.minutos_antes_fase_automatica ?? null,
+    minutos_antes_fase_automatica: guardado?.minutos_antes_fase_automatica ?? SUGERENCIA_DEL_RELEVO.minutos_antes_fase_automatica,
+    minutos_confirmacion_previa: guardado?.minutos_confirmacion_previa ?? SUGERENCIA_DEL_RELEVO.minutos_confirmacion_previa,
     ...Object.fromEntries(TIEMPOS_DEL_SONIDO_DE_ALARMA.map((campo) => [campo, guardado?.[campo] ?? null])),
     // Sin sugerencia: los decide la Prestadora.
     ...Object.fromEntries(PLAZOS_DEL_AVISO_AL_CLIENTE.map((campo) => [campo, guardado?.[campo] ?? null])),
@@ -3305,6 +3322,8 @@ export function sugerenciaDelRelevo(guardado) {
 }
 
 const esMinutoValido = (valor) => Number.isInteger(valor) && valor > 0 && valor <= MINUTOS_DE_UN_DIA;
+const esConfirmacionPreviaValida = (valor) => Number.isInteger(valor)
+  && valor >= LIMITES_CONFIRMACION_PREVIA.minimo && valor <= LIMITES_CONFIRMACION_PREVIA.maximo;
 
 // El tope de los segundos es el del número entero que guarda la base, nada más.
 const MAYOR_ENTERO_DE_LA_BASE = 2147483647;
@@ -3318,7 +3337,7 @@ export function relevoQueSePuedeGuardar(cuerpo, guardado, coordinadorIds) {
   const {
     coordinador_backup_id, convocatoria_modo, orden_de_llamado, convocatoria_minutos_por_persona,
     fase_automatica_activa, convocatoria_arranque, minutos_antes_fase_automatica, minutos_antes_backup,
-    segundos_entre_sonidos_al_principio, minutos_hasta_el_sonido_mas_rapido, segundos_entre_sonidos_mas_rapido,
+    minutos_confirmacion_previa, segundos_entre_sonidos_al_principio, minutos_hasta_el_sonido_mas_rapido, segundos_entre_sonidos_mas_rapido,
   } = cuerpo ?? {};
 
   // Los dos plazos del aviso al Cliente viajan siempre: no tienen valor de fábrica que conservar.
@@ -3361,6 +3380,11 @@ export function relevoQueSePuedeGuardar(cuerpo, guardado, coordinadorIds) {
     if (valor === undefined) continue;
     if (!esMinutoValido(valor)) return null;
     fila[campo] = valor;
+  }
+
+  if (minutos_confirmacion_previa !== undefined) {
+    if (!esConfirmacionPreviaValida(minutos_confirmacion_previa)) return null;
+    fila.minutos_confirmacion_previa = minutos_confirmacion_previa;
   }
 
   for (const [campo, valor, esValido] of [
@@ -3607,11 +3631,12 @@ panelConfiguracionRouter.get('/alertas-tempranas', async (req, res) => {
     .select([...INTERRUPTORES_DE_LA_CONFIGURACION, 'minutos_confirmacion_previa'].join(', '))
     .maybeSingle();
   if (error) return responderError(res, error);
-  // Sin fila rige lo de fábrica de cada columna, que es encendida, y el plazo de fábrica.
+  // Sin fila rige lo de fábrica de cada interruptor, que es encendido. El plazo no tiene valor de
+  // fábrica: sin cargar, viaja vacío.
   const alertas = Object.fromEntries(INTERRUPTORES_DE_LA_CONFIGURACION.map((campo) => [campo, data?.[campo] ?? true]));
   res.json({
     alertas,
-    minutos_confirmacion_previa: minutosDeConfirmacionPrevia(data),
+    minutos_confirmacion_previa: data?.minutos_confirmacion_previa ?? null,
     limites_confirmacion_previa: LIMITES_CONFIRMACION_PREVIA,
   });
 });

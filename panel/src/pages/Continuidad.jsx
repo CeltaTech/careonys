@@ -33,12 +33,17 @@ import { AlarmasDePresencia } from '../components/continuidad/AlarmasDePresencia
 import { useAlarmasTomadas } from '../hooks/useAlarmasTomadas';
 import { TIPOS_DE_ALARMA } from '../lib/alarmasTomadas';
 import { quienPuedeResolverElRelevo, RESOLVER_EL_RELEVO } from '../lib/quienResuelveElRelevo';
-import { ORIGENES } from '../lib/pacienteSolo';
+import { ORIGENES, puedeCargarPacienteSolo } from '../lib/pacienteSolo';
 import { RegistrarConsentimiento, RegistrarQuienSeQuedo } from '../components/continuidad/LoQuePasoEnLaCasa';
 import '../styles/molde-paginas.css';
 import './seguimientoDeTurnosGuardia.css';
 import { FICHA_NOMBRE, conSusFichas } from '../lib/fichaDelPaciente';
 import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
+import { useMotivosCierreTurnoGuardia } from '../hooks/useMotivosCierreTurnoGuardia';
+import { llamarApiPanel } from '../lib/apiPanel';
+import { momentoDelCampo, momentoParaElCampo } from '../lib/horarios';
+import { LO_CUBRIO_EL_COORDINADOR, errorDeLaHora, motivoPorClave } from '../lib/cierreDelTurnoGuardia';
+import { CampoHoraDeSalida } from '../components/turnos_guardia/CampoHoraDeSalida';
 
 /* QUIÉN RESUELVE UN INCIDENTE DE RELEVO
    Resolverlo es mandar a alguien a una casa, o dejar escrito que el Paciente quedó con el Cliente
@@ -660,16 +665,65 @@ function ResolverIncidente({ incidente, onClose, onResuelto }) {
     if (errorIncidente) throw errorIncidente;
   };
 
-  // Fue en persona quien coordina: no hay nada más que anotar en la casa, así que cierra en el acto.
+  // Fue en persona quien coordina. Si el Asistente del turno no llegó, la guardia quedó cubierta:
+  // el turno se cierra por el único camino del cierre, con el motivo del producto y la hora en
+  // que el Coordinador se fue, que se propone con la del momento. La base deja el turno cubierto
+  // por el Coordinador, nunca ausente, y cierra ella misma la alarma. Si el Asistente ya está en
+  // la casa, o el turno no tiene Asistente, no hay turno que cerrar: sólo se cierra la alarma.
+  const prestadoraId = usePrestadoraActual();
+  const motivos = useMotivosCierreTurnoGuardia(prestadoraId);
+  const cierraElTurno = Boolean(
+    turno_guardia?.id && turno_guardia.asistente_id && !turno_guardia.checkin_at
+    && ['ausente', 'programada'].includes(turno_guardia.estado),
+  );
+  const [horaCubierta, setHoraCubierta] = useState('');
+  const [errorHoraCubierta, setErrorHoraCubierta] = useState(null);
+
   async function loCubrioElCoordinador() {
-    setGuardando(true);
     setError(null);
     setDocumentosPendientes(null);
+    if (!cierraElTurno) {
+      setGuardando(true);
+      try {
+        await cerrarComo('coordinador')();
+      } catch (err) {
+        setGuardando(false);
+        setError(mensajeDeError(err, t));
+        return;
+      }
+      setGuardando(false);
+      onResuelto();
+      return;
+    }
+    // Primer toque: abre el casillero de la hora, con la del momento.
+    if (forma !== 'coordinador') {
+      setHoraCubierta(momentoParaElCampo(new Date()));
+      setErrorHoraCubierta(null);
+      setForma('coordinador');
+      return;
+    }
+    const momento = momentoDelCampo(horaCubierta);
+    if (!momento) {
+      setErrorHoraCubierta(t.cierre_turno_guardia.errores_hora.hora_de_salida_obligatoria);
+      document.querySelector('[name="hora-cubierta"]')?.focus();
+      return;
+    }
+    const motivoDelCierre = motivoPorClave(motivos.filas, LO_CUBRIO_EL_COORDINADOR);
+    if (!motivoDelCierre) {
+      setError(motivos.estado === 'error' ? motivos.error : t.continuidad.cubierta_sin_motivo);
+      return;
+    }
+    setGuardando(true);
     try {
-      await cerrarComo('coordinador')();
+      await llamarApiPanel(`/turnos-guardia/${turno_guardia.id}/cerrar`, {
+        method: 'POST',
+        body: JSON.stringify({ motivoId: motivoDelCierre.id, hora: momento.toISOString(), detalle: null }),
+      });
     } catch (err) {
       setGuardando(false);
-      setError(mensajeDeError(err, t));
+      const textoDeLaHora = errorDeLaHora(err, t);
+      if (textoDeLaHora) setErrorHoraCubierta(textoDeLaHora);
+      else setError(mensajeDeError(err, t));
       return;
     }
     setGuardando(false);
@@ -765,14 +819,33 @@ function ResolverIncidente({ incidente, onClose, onResuelto }) {
           </Button>
         </div>
 
+        {forma === 'coordinador' && (
+          <CampoHoraDeSalida
+            name="hora-cubierta"
+            valor={horaCubierta}
+            error={errorHoraCubierta}
+            disabled={guardando}
+            alCambiar={(valor) => {
+              setHoraCubierta(valor);
+              if (valor) setErrorHoraCubierta(null);
+            }}
+          />
+        )}
+
         <div className="seguimiento-otras-formas">
-          <Button variant="secondary" onClick={loCubrioElCoordinador} disabled={guardando}>
-            {t.continuidad.turnos_guardia_vacios_cierre_lo_cubrio_la_coordinadora}
+          <Button
+            variant={forma === 'coordinador' ? 'primary' : 'secondary'}
+            onClick={loCubrioElCoordinador}
+            disabled={guardando || (cierraElTurno && motivos.estado === 'cargando')}
+          >
+            {forma === 'coordinador' && guardando
+              ? t.comun.guardando
+              : t.continuidad.turnos_guardia_vacios_cierre_lo_cubrio_la_coordinadora}
           </Button>
           <Button variant="secondary" onClick={() => setForma('quien_se_quedo')} disabled={guardando}>
             {t.continuidad.quien_se_quedo_boton}
           </Button>
-          {incidente.pacientes.some((p) => p?.id) && (
+          {incidente.pacientes.some((p) => p?.id) && puedeCargarPacienteSolo(usuario) && (
             <Button variant="secondary" onClick={() => setForma('solo')} disabled={guardando}>
               {t.continuidad.paciente_solo_boton}
             </Button>

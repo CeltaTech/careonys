@@ -532,6 +532,10 @@ export default function TurnoGuardiaActivo() {
   // un solo nombre — y por eso el check-in de más abajo es uno solo para todos.
   const pacientes = turno_guardia.pacientes ?? [];
   const sonVarios = pacientes.length > 1;
+
+  // El Asistente no fue y el Coordinador cubrió el turno en persona. El turno está cerrado y la
+  // falta es de este Asistente: no queda nada por hacer antes de llegar, y se le dice por qué.
+  const cubiertaPorElCoordinador = turno_guardia.estado === 'cubierta_por_el_coordinador';
   // La dirección exacta y las patologías se apagan por separado: hay Prestadoras que dan la
   // dirección recién por teléfono al confirmar, y hay otras que no mandan datos clínicos a
   // ningún teléfono. Lo apagado ni siquiera viaja, así que acá solo se deja de dibujar el
@@ -612,8 +616,9 @@ export default function TurnoGuardiaActivo() {
       )}
 
       {/* La confirmación de que va: antes de llegar, igual que los dos actos de abajo. El titular
-          cuyo turno de guardia se le dio a un Reemplazo sólo puede marcar la llegada. */}
-      {!turno_guardia.checkin_at && !checkinPendiente && !pasandoCheckin && !turno_guardia.titular_reasignado && (
+          cuyo turno de guardia se le dio a un Reemplazo sólo puede marcar la llegada, y lo mismo
+          el que ya figura ausente: llega tarde, y lo único que le queda es marcar la llegada. */}
+      {!cubiertaPorElCoordinador && !turno_guardia.checkin_at && !checkinPendiente && !pasandoCheckin && !turno_guardia.titular_reasignado && (
         <ConfirmarAsistencia
           t={t}
           locale={locale}
@@ -623,7 +628,7 @@ export default function TurnoGuardiaActivo() {
         />
       )}
 
-      {!turno_guardia.checkin_at && !checkinPendiente && !pasandoCheckin && !turno_guardia.titular_reasignado && (
+      {!cubiertaPorElCoordinador && !turno_guardia.checkin_at && !checkinPendiente && !pasandoCheckin && !turno_guardia.titular_reasignado && turno_guardia.estado !== 'ausente' && (
         <AntesDeLlegar
           t={t}
           locale={locale}
@@ -638,7 +643,7 @@ export default function TurnoGuardiaActivo() {
         />
       )}
 
-      {!turno_guardia.checkin_at && !checkinPendiente && !pasandoCheckin && !resultadoTitular && !turno_guardia.esperando_decision && (
+      {!cubiertaPorElCoordinador && !turno_guardia.checkin_at && !checkinPendiente && !pasandoCheckin && !resultadoTitular && !turno_guardia.esperando_decision && (
         <button
           className="btn btn-primary btn-full"
           onClick={() => setPasandoCheckin(true)}
@@ -850,7 +855,11 @@ export default function TurnoGuardiaActivo() {
         </section>
       )}
 
-      {turno_guardia.checkout_at && turno_guardia.estado !== 'salida_sin_reporte' && (
+      {cubiertaPorElCoordinador && (
+        <div className="alert alert-alerta" role="status">{t.turno_guardia_activo.cubierta_por_el_coordinador}</div>
+      )}
+
+      {turno_guardia.checkout_at && turno_guardia.estado !== 'salida_sin_reporte' && !cubiertaPorElCoordinador && (
         <div className="alert alert-info" role="status">{t.turno_guardia_activo.cerrar_ok}</div>
       )}
 

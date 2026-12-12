@@ -6,7 +6,7 @@ import { mensajeDeError } from '../../lib/errores';
 import { momentoDelCampo, momentoParaElCampo } from '../../lib/horarios';
 import {
   errorDeLaHora,
-  horaPropuestaDeSalida,
+  horaPropuestaSegunElMotivo,
   nombreDelMotivoDeSalida,
   revisarCierre,
 } from '../../lib/cierreDelTurnoGuardia';
@@ -23,8 +23,9 @@ import { CampoHoraDeSalida } from './CampoHoraDeSalida';
 // La ventana con la que se cierra a mano un turno de guardia empezado. Es una sola para todo el
 // Panel: la usan la lista de turnos sin cerrar y el botón «Registrar check-out» del detalle.
 //
-// Pide el motivo, de la lista de la Prestadora, y la hora de salida. La hora se propone con la
-// última vez que se supo que el Asistente estaba en la casa, o con su llegada. El cierre lo hace
+// Pide el motivo, de la lista de la Prestadora, y la hora de salida. Con el cierre por olvido la
+// hora se propone con la última vez que se supo que el Asistente estaba en la casa, o con su
+// llegada; cuando el motivo es una autorización del Coordinador, con la hora del momento. El cierre lo hace
 // el backend por el único camino del cierre, y la base valida quién cierra, el motivo y la hora.
 // Si el Reporte está pendiente, el turno queda en «Salida sin Reporte».
 //
@@ -42,6 +43,8 @@ export function CerrarTurnoGuardiaModal({ turno_guardia, detalle = null, onClose
   const [motivoId, setMotivoId] = useState('');
   const [textoDetalle, setTextoDetalle] = useState('');
   const [hora, setHora] = useState('');
+  const [presencia, setPresencia] = useState({ turno: null, comprobaciones: [] });
+  const [horaPropuesta, setHoraPropuesta] = useState('');
   const [faltan, setFaltan] = useState({});
   const [procesando, setProcesando] = useState(false);
   const [error, setError] = useState(null);
@@ -60,7 +63,10 @@ export function CerrarTurnoGuardiaModal({ turno_guardia, detalle = null, onClose
       setEstadoHora('error');
       return;
     }
-    setHora(momentoParaElCampo(horaPropuestaDeSalida(turno, comprobaciones)));
+    const propuesta = momentoParaElCampo(horaPropuestaSegunElMotivo(null, turno, comprobaciones));
+    setPresencia({ turno, comprobaciones: comprobaciones ?? [] });
+    setHoraPropuesta(propuesta);
+    setHora(propuesta);
     setEstadoHora('listo');
   }, [turno_guardia.id, t]);
 
@@ -140,6 +146,15 @@ export function CerrarTurnoGuardiaModal({ turno_guardia, detalle = null, onClose
             onChange={(e) => {
               setMotivoId(e.target.value);
               quitarFalta('motivo');
+              // La autorización propone la hora del momento; el cierre por olvido, la última
+              // presencia del Asistente. Si quien cierra ya cambió la hora, se respeta la suya.
+              const elegido = motivos.filas.find((m) => m.id === e.target.value) ?? null;
+              const propuesta = momentoParaElCampo(horaPropuestaSegunElMotivo(elegido, presencia.turno, presencia.comprobaciones));
+              if (hora === horaPropuesta && propuesta) {
+                setHora(propuesta);
+                quitarFalta('hora');
+              }
+              setHoraPropuesta(propuesta);
             }}
             required
           >

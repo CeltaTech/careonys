@@ -64,7 +64,7 @@ import { FICHA_NOMBRE, conSusFichas } from '../lib/fichaDelPaciente';
 import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
 import { estaEnElPadron } from '../lib/candidatos';
 
-const ESTADOS = ['programada', 'activa', 'completada', 'salida_sin_reporte', 'cancelada', 'ausente', 'pausada', 'suspendida'];
+const ESTADOS = ['programada', 'activa', 'completada', 'salida_sin_reporte', 'cubierta_por_el_coordinador', 'cancelada', 'ausente', 'pausada', 'suspendida'];
 
 /** Las dos formas de ver los turnos de guardia que se recuerdan por cuenta. La grilla es la principal. */
 const FORMAS = ['grilla', 'lista'];
@@ -81,6 +81,8 @@ const SIN_COBERTURA = { estado: 'sin_cobertura', tono: TONO.CRITICO };
 const EN_RIESGO = { estado: 'en_riesgo', tono: TONO.ATENCION };
 const CUBIERTA = { estado: 'cubierta', tono: TONO.EXITO };
 const CUBIERTA_POR_SUPLENTE = { estado: 'cubierta_por_suplente', tono: TONO.EXITO };
+// El Asistente no fue y el Coordinador cubrió el turno en persona: para el Paciente está cubierto.
+const CUBIERTA_POR_EL_COORDINADOR = { estado: 'cubierta_por_el_coordinador', tono: TONO.EXITO };
 
 const LECTURA_DE_SITUACION = {
   [SITUACION.HUECO_URGENTE]: SIN_COBERTURA,
@@ -89,6 +91,7 @@ const LECTURA_DE_SITUACION = {
   [SITUACION.SIN_CERRAR]: EN_RIESGO,
   [SITUACION.HUECO]: EN_RIESGO,
   [SITUACION.CANCELADA]: { estado: 'cancelada', tono: TONO.NEUTRO },
+  [SITUACION.CUBIERTA_POR_EL_COORDINADOR]: CUBIERTA_POR_EL_COORDINADOR,
 };
 
 function lecturaDeTurnoGuardia(turno_guardia, ctx) {
@@ -564,7 +567,8 @@ export function TurnosGuardia() {
   }
 
   function textoDelEstado(estado) {
-    return estado === 'cancelada' ? t.turnos_guardia.estado_cancelada : tl[`cobertura_${estado}`];
+    if (estado === 'cancelada' || estado === 'cubierta_por_el_coordinador') return t.turnos_guardia[`estado_${estado}`];
+    return tl[`cobertura_${estado}`];
   }
 
   return (

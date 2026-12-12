@@ -519,7 +519,9 @@ panelTurnosGuardiaRouter.post('/:id/descansos', requiereRolPanel, exigirOrganiza
    (el Administrador, o el Coordinador que ve ese turno de guardia), valida el motivo y la hora, y
    anota quién lo cerró y cuándo. El Reporte Diario no traba el cierre: si queda pendiente, el turno
    queda en «Salida sin Reporte Diario» por el mismo camino que las demás formas de cerrar
-   (`utils/cierreDelTurnoGuardia.js`). */
+   (`utils/cierreDelTurnoGuardia.js`). Por esta misma ruta registra el Coordinador que cubrió en
+   persona un turno al que el Asistente no llegó: con el motivo «lo cubrió el Coordinador», la base
+   deja el turno en «cubierta_por_el_coordinador», no ausente, y resuelve la alarma del relevo. */
 panelTurnosGuardiaRouter.post('/:id/cerrar', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, async (req, res) => {
   try {
     const motivoId = typeof req.body?.motivoId === 'string' ? req.body.motivoId : null;
@@ -544,8 +546,8 @@ panelTurnosGuardiaRouter.post('/:id/cerrar', requiereRolPanel, exigirOrganizacio
   }
 });
 
-/* PERMISO PARA QUE EL PACIENTE QUEDE SOLO. Lo da el Administrador o el Coordinador del Servicio,
-   y la base lo hace cumplir. Guarda el permiso del Cliente y cierra, en la misma operación, el
+/* PERMISO PARA QUE EL PACIENTE QUEDE SOLO. Lo da sólo el Coordinador que coordina el
+   Servicio del turno, y la base lo hace cumplir. Guarda el permiso del Cliente y cierra, en la misma operación, el
    turno de guardia del Asistente que salió, con el motivo del sistema. El turno que se cierra es
    éste si sigue empezado, o el del Asistente que todavía no salió de alguno de sus Pacientes. */
 panelTurnosGuardiaRouter.post('/:id/paciente-solo', requiereRolPanel, exigirOrganizacionActiva, soloConPrestacionDirecta, async (req, res) => {

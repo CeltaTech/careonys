@@ -9,9 +9,10 @@
 -- 3. Se queda el titular y el reemplazo todavía no había llegado: el reemplazo recibe la
 --    cancelación y, si la empresa la encendió, una compensación en su resumen de pago.
 --
--- Si se queda el titular y el reemplazo ya estaba trabajando, el turno se parte en dos: el del
--- reemplazo se cierra en ese momento y el titular sigue en uno nuevo hasta la hora de fin. El
--- nuevo guarda de qué turno salió, para que la facturación cuente una sola guardia.
+-- Si se queda el titular y el reemplazo ya estaba trabajando, el reemplazo entrega la guardia al
+-- titular: su turno de guardia se cierra en ese momento y el titular sigue en otro turno de la
+-- misma guardia hasta la hora de fin. El turno del titular guarda de qué turno salió, para que al
+-- Cliente se le cobre una sola guardia.
 
 -- ---------------------------------------------------------------------------------------------
 -- La alarma del relevo recuerda quién era el titular, cuándo llegó y qué se decidió.

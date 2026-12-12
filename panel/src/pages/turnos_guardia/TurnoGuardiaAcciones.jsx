@@ -331,9 +331,13 @@ export function TurnoGuardiaAcciones({ turno_guardia, onReasignar, onClose, onAc
   // fecha y queda registrado en la base (`reasignar_turno_guardia_por_emergencia`).
   const cubrePorEmergencia = turno_guardia.estado === 'ausente' && !turno_guardia.checkin_at;
   const puedeReasignar = (turno_guardia.estado === 'programada' && !yaEmpezo(turno_guardia)) || cubrePorEmergencia;
-  // Se anotan mientras el turno de guardia está en pie o ya terminó, y nunca en una cancelada: ahí no
-  // hubo trabajo que pagar. Mientras la liquidación del mes no esté hecha se pueden corregir.
-  const puedeAnotarHorasExtra = tieneAsistente && turno_guardia.estado !== 'cancelada' && turno_guardia.estado !== 'ausente';
+  // Se anotan mientras el turno de guardia está en pie o ya terminó, y nunca en una cancelada, una
+  // ausente ni una que cubrió el Coordinador: ahí el Asistente no trabajó y no hay nada que pagarle.
+  // Mientras la liquidación del mes no esté hecha se pueden corregir.
+  const puedeAnotarHorasExtra = tieneAsistente
+    && turno_guardia.estado !== 'cancelada'
+    && turno_guardia.estado !== 'ausente'
+    && turno_guardia.estado !== 'cubierta_por_el_coordinador';
   // Horas de más sin decir por qué deja a quien liquide el mes siguiente sin poder explicar el
   // importe. Volver a cero es sacarlas, y para eso no hace falta ningún motivo.
   const horasExtraListas = Number(horasExtra) === 0 || horasExtraMotivo.trim() !== '';

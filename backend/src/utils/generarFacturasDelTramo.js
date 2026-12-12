@@ -76,6 +76,30 @@ async function continuacionesDeLosTurnos(db, idsDeLosOriginales, columnas) {
   return porOrigen;
 }
 
+/**
+ * Las horas en que el Asistente que salía se quedó esperando al relevo, como pedazos del turno que
+ * debía relevarlo. Sólo las terminadas: la que sigue abierta todavía no tiene hasta cuándo.
+ * @returns {Promise<Map<string, object[]>>} Por el id del turno que debía relevar, sus pedazos.
+ */
+async function extensionesDeLosTurnos(db, idsDeLosTurnos) {
+  const porTurno = new Map();
+  for (let i = 0; i < idsDeLosTurnos.length; i += TURNOS_POR_CONSULTA) {
+    const tanda = idsDeLosTurnos.slice(i, i + TURNOS_POR_CONSULTA);
+    const { data, error } = await db
+      .from('extensiones_de_turno_guardia')
+      .select('relevo_turno_guardia_id, desde_at, hasta_at')
+      .in('relevo_turno_guardia_id', tanda)
+      .not('hasta_at', 'is', null);
+    if (error) throw fallaDeLaBase(error);
+    for (const extension of data || []) {
+      const turno = extension.relevo_turno_guardia_id;
+      if (!porTurno.has(turno)) porTurno.set(turno, []);
+      porTurno.get(turno).push({ checkin_at: extension.desde_at, checkout_at: extension.hasta_at });
+    }
+  }
+  return porTurno;
+}
+
 function agrupadoPorServicio(filas) {
   const mapa = new Map();
   for (const fila of filas) {
@@ -205,6 +229,12 @@ export async function generarFacturasDelTramo({ req, prestadoraId, tramo, vencim
   // descuentan o se cobran; la cancelación dice quién la pidió. La pausada y la suspendida no
   // entran. Las horas se cuentan con la misma regla que usa la Liquidación del Asistente.
   //
+  // La que cubrió el Coordinador en persona se cobra como prestada, desde el comienzo programado
+  // hasta la hora que él registró. La ausente en la que el Asistente que salía se quedó esperando
+  // al relevo también: esas horas son las cubiertas de ese turno. Las horas adicionales de un
+  // turno no se le cobran al Cliente: el tiempo de más del que se quedó es del turno siguiente, y
+  // sumarlo encima cobraría dos veces las mismas horas.
+  //
   // El turno en el que el Asistente salió sin Reporte Diario también entra, y se cobra como
   // completado, salvo que la Prestadora haya elegido esperar al reporte: entonces entra el día en
   // que llegó, si es más tardío que su fecha (`reporteTardio.js`). Por eso se leen además los
@@ -213,14 +243,14 @@ export async function generarFacturasDelTramo({ req, prestadoraId, tramo, vencim
   const serviciosConPeriodos = [...periodosDelServicio.keys()];
   if (serviciosConPeriodos.length > 0) {
     const columnas =
-      'id, fecha, servicio_id, estado, cancelacion_origen, hora_inicio, hora_fin, dias_hasta_el_fin, horas_extra, '
+      'id, fecha, servicio_id, estado, cancelacion_origen, hora_inicio, hora_fin, dias_hasta_el_fin, '
       + 'checkin_at, checkout_at, salio_sin_reporte, reporte_llego_at, factura_espera_el_reporte, turno_guardia_origen_id, '
       + 'turno_guardia_pacientes(paciente_id)';
     const [delTramo, tardios] = await Promise.all([
       db
         .from('turnos_guardia')
         .select(columnas)
-        .in('estado', ['completada', 'ausente', 'cancelada', 'salida_sin_reporte'])
+        .in('estado', ['completada', 'ausente', 'cancelada', 'salida_sin_reporte', 'cubierta_por_el_coordinador'])
         .in('servicio_id', serviciosConPeriodos)
         .gte('fecha', primerDia)
         .lte('fecha', ultimoDia),
@@ -252,31 +282,44 @@ export async function generarFacturasDelTramo({ req, prestadoraId, tramo, vencim
     // continuaciones se leen por el turno del que salen, sin mirar su fecha, para que ninguna
     // quede afuera ni se cobre dos veces.
     const leidos = [...(delTramo.data || []), ...(tardios.data || [])].filter((g) => !g.turno_guardia_origen_id);
-    const continuacionesPorOrigen = await continuacionesDeLosTurnos(db, leidos.map((g) => g.id), columnas);
+    const idsLeidos = leidos.map((g) => g.id);
+    const [continuacionesPorOrigen, extensionesPorTurno] = await Promise.all([
+      continuacionesDeLosTurnos(db, idsLeidos, columnas),
+      extensionesDeLosTurnos(db, idsLeidos),
+    ]);
 
     turnos_guardia = leidos.map((g) => {
       const fecha = String(g.fecha).slice(0, 10);
       const programadas = horasEntre(g.hora_inicio, g.hora_fin, g.dias_hasta_el_fin);
-      const prestado = g.estado === 'completada' || g.estado === 'salida_sin_reporte';
+      const extensiones = extensionesPorTurno.get(g.id) || [];
+      const cubiertaPorElCoordinador = g.estado === 'cubierta_por_el_coordinador';
+      const ausenteCubierta = g.estado === 'ausente' && extensiones.length > 0;
+      const prestado = g.estado === 'completada' || g.estado === 'salida_sin_reporte' || cubiertaPorElCoordinador || ausenteCubierta;
+      // El Coordinador no marca la llegada: estuvo desde el comienzo programado.
+      const original = cubiertaPorElCoordinador
+        ? { ...g, fecha, checkin_at: momentoEnLaZona(fecha, g.hora_inicio, zona).toISOString() }
+        : { ...g, fecha };
       const continuaciones = prestado ? continuacionesPorOrigen.get(g.id) || [] : [];
       const cobro = prestado
-        ? horasAInformarOCobrarDelTurnoPartido({ ...g, fecha }, continuaciones, zona, elecciones || [], QUE_SE_ELIGE.COBRO_CLIENTE)
+        ? horasAInformarOCobrarDelTurnoPartido(original, [...continuaciones, ...extensiones], zona, elecciones || [], QUE_SE_ELIGE.COBRO_CLIENTE, {
+          elOriginalNoCubrio: ausenteCubierta,
+        })
         : { horas: programadas, horas_no_cubiertas: 0 };
-      const horasExtra = [g, ...continuaciones].reduce((total, pedazo) => total + (Number(pedazo.horas_extra) || 0), 0);
       return {
       id: g.id,
       fecha,
       servicio_id: g.servicio_id,
-      estado: g.estado,
+      // Para la cuenta, el turno cubierto es un turno prestado.
+      estado: cubiertaPorElCoordinador || ausenteCubierta ? 'completada' : g.estado,
       cancelacion_origen: g.cancelacion_origen ?? null,
       horas: cobro.horas,
       horas_programadas: programadas,
       horas_no_cubiertas: cobro.horas_no_cubiertas,
-      horas_extra: horasExtra,
       pacientes: (g.turno_guardia_pacientes || []).map((gp) => gp.paciente_id),
       salio_sin_reporte: g.salio_sin_reporte === true,
       reporte_llego_at: g.reporte_llego_at ?? null,
-      factura_espera_el_reporte: g.factura_espera_el_reporte === true,
+      // El turno cubierto no lleva Reporte del Asistente que faltó: no hay nada que esperar.
+      factura_espera_el_reporte: !cubiertaPorElCoordinador && !ausenteCubierta && g.factura_espera_el_reporte === true,
       };
     });
   }

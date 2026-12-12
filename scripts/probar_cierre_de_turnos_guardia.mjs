@@ -24,8 +24,8 @@
 //   - el backend cierra la salida del Asistente sin motivo, y la autorización de una salida en
 //     nombre de quien la autorizó, que tiene que ser del Panel de esa misma Prestadora;
 //   - el permiso para que el Paciente quede solo guarda el permiso y cierra el turno en la misma
-//     operación, lo acepta una persona física de Contactos y no una jurídica, y el Asistente no
-//     puede darlo;
+//     operación, lo acepta una persona física de Contactos y no una jurídica, y lo carga sólo el
+//     Coordinador que coordina el Servicio del turno: ni el Administrador ni el Asistente;
 //   - el Coordinador que coordina el Servicio del turno cierra y da ese permiso, y otro Coordinador
 //     de la misma Prestadora que no lo coordina no puede ninguna de las dos cosas;
 //   - y otra Prestadora no alcanza el turno: ni su Administrador ni su trabajo sin persona.
@@ -47,6 +47,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const DESTINO = process.argv.includes('--local') ? '--local' : '--linked';
+
+// La Prestadora de prueba: en la nube, la ficticia cargada ahí; en la base local, la que siembra la
+// reconstrucción desde cero.
+const PRESTADORA_DE_PRUEBA = DESTINO === '--local'
+  ? '11111111-1111-4111-8111-111111111111'
+  : '4e84b0e7-1729-4d07-9e70-56fdbd54cd89';
 
 const SQL = String.raw`
 BEGIN;
@@ -148,7 +154,7 @@ $f$;
 
 DO $prueba$
 DECLARE
-  v_a uuid := '4e84b0e7-1729-4d07-9e70-56fdbd54cd89';
+  v_a uuid := '${PRESTADORA_DE_PRUEBA}';
   v_b uuid;
   v_admin uuid;
   v_admin_b uuid := gen_random_uuid();
@@ -282,7 +288,8 @@ BEGIN
       ('el Asistente da el permiso para que el Paciente quede solo', 'sin_permiso'),
       ('un Coordinador que no coordina el Servicio cierra', 'sin_permiso'),
       ('un Coordinador que no coordina el Servicio da el permiso para que el Paciente quede solo', 'sin_permiso'),
-      ('el Administrador da el permiso aceptado por una persona jurídica', 'quien_consiente_es_una_persona')
+      ('el Administrador da el permiso para que el Paciente quede solo', 'sin_permiso'),
+      ('el Coordinador del Servicio da el permiso aceptado por una persona jurídica', 'quien_consiente_es_una_persona')
     ) AS casos(caso, esperado)
   LOOP
     v_r := NULL;
@@ -345,8 +352,12 @@ BEGIN
         v_r := pg_temp.paciente_solo(v_coord_ajeno, v_turno, v_paciente, v_quien);
         SELECT count(*) INTO v_n FROM consentimientos_paciente_solo WHERE turno_guardia_id = v_turno AND persona_id = v_quien;
         IF v_n <> 0 THEN v_r := 'quedó guardado el permiso'; END IF;
-      ELSIF v_caso = 'el Administrador da el permiso aceptado por una persona jurídica' THEN
-        v_r := pg_temp.paciente_solo(v_admin, v_turno, v_paciente, v_juridica);
+      ELSIF v_caso = 'el Administrador da el permiso para que el Paciente quede solo' THEN
+        v_r := pg_temp.paciente_solo(v_admin, v_turno, v_paciente, v_quien);
+        SELECT count(*) INTO v_n FROM consentimientos_paciente_solo WHERE turno_guardia_id = v_turno AND persona_id = v_quien;
+        IF v_n <> 0 THEN v_r := 'quedó guardado el permiso'; END IF;
+      ELSIF v_caso = 'el Coordinador del Servicio da el permiso aceptado por una persona jurídica' THEN
+        v_r := pg_temp.paciente_solo(v_coord, v_turno, v_paciente, v_juridica);
         SELECT count(*) INTO v_n FROM consentimientos_paciente_solo WHERE turno_guardia_id = v_turno AND persona_id = v_juridica;
         IF v_n <> 0 THEN v_r := 'quedó guardado el permiso'; END IF;
       END IF;
@@ -497,22 +508,6 @@ BEGIN
     IF SQLERRM <> 'deshacer' THEN v_fallas := v_fallas || ('llegada del Reporte: ' || SQLERRM); END IF;
   END;
 
-  -- El Administrador da el permiso para que el Paciente quede solo: permiso y cierre juntos.
-  BEGIN
-    v_r := pg_temp.paciente_solo(v_admin, v_turno, v_paciente, v_quien);
-    SELECT * INTO v_fila FROM turnos_guardia WHERE id = v_turno;
-    SELECT count(*) INTO v_n FROM consentimientos_paciente_solo
-     WHERE turno_guardia_id = v_turno AND persona_id = v_quien AND registrado_por = v_admin;
-    IF v_r IS DISTINCT FROM 'cerrado' THEN
-      v_fallas := v_fallas || ('el permiso del Administrador dio ' || coalesce(v_r, 'nada'));
-    ELSIF v_n <> 1 OR v_fila.estado <> 'salida_sin_reporte' OR v_fila.cerrada_motivo_id IS DISTINCT FROM v_m_solo THEN
-      v_fallas := v_fallas || text 'el permiso no guardó el permiso y el cierre juntos';
-    END IF;
-    RAISE EXCEPTION 'deshacer';
-  EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM <> 'deshacer' THEN v_fallas := v_fallas || ('Paciente solo: ' || SQLERRM); END IF;
-  END;
-
   -- El Coordinador que coordina el Servicio del turno cierra con motivo: queda a su nombre.
   BEGIN
     v_r := pg_temp.cerrar(v_coord, NULL, v_turno, now(), true, v_m_telefono, NULL, NULL);
@@ -550,32 +545,48 @@ SELECT current_setting('prueba.fallas', true) AS fallas;
 ROLLBACK;
 `;
 
-const carpeta = mkdtempSync(join(tmpdir(), 'cierre-'));
-const archivo = join(carpeta, 'prueba.sql');
-writeFileSync(archivo, SQL);
-
-let salida;
-try {
-  salida = execFileSync('supabase', ['db', 'query', DESTINO, '-o', 'json', '-f', archivo], {
-    encoding: 'utf8',
-    timeout: 120_000,
-    shell: process.platform === 'win32',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-} catch (error) {
-  console.error('La prueba no pudo correr:', error.stderr || error.message);
-  process.exit(1);
-} finally {
-  rmSync(carpeta, { recursive: true, force: true });
+// La consulta de la línea de comandos contra la base local no acepta varias órdenes juntas: ahí la
+// prueba corre con psql adentro del contenedor de la base.
+let fallas;
+if (DESTINO === '--local') {
+  let salida;
+  try {
+    salida = execFileSync('docker', ['exec', '-i', 'supabase_db_careonys', 'psql', '-U', 'supabase_admin', '-d', 'postgres',
+      '-At', '-q', '-v', 'ON_ERROR_STOP=1'], {
+      input: SQL, encoding: 'utf8', timeout: 120_000, stdio: ['pipe', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    console.error('La prueba no pudo correr:', error.stderr || error.message);
+    process.exit(1);
+  }
+  fallas = salida.trim().split(/\r?\n/).pop() ?? '';
+} else {
+  const carpeta = mkdtempSync(join(tmpdir(), 'cierre-'));
+  const archivo = join(carpeta, 'prueba.sql');
+  writeFileSync(archivo, SQL);
+  let salida;
+  try {
+    salida = execFileSync('supabase', ['db', 'query', DESTINO, '-o', 'json', '-f', archivo], {
+      encoding: 'utf8',
+      timeout: 120_000,
+      shell: process.platform === 'win32',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    console.error('La prueba no pudo correr:', error.stderr || error.message);
+    process.exit(1);
+  } finally {
+    rmSync(carpeta, { recursive: true, force: true });
+  }
+  const encontrado = salida.match(/"fallas"\s*:\s*"([^"]*)"/);
+  if (!encontrado) {
+    console.error('La prueba no devolvió resultado:', salida);
+    process.exit(1);
+  }
+  fallas = encontrado[1];
 }
-
-const encontrado = salida.match(/"fallas"\s*:\s*"([^"]*)"/);
-if (!encontrado) {
-  console.error('La prueba no devolvió resultado:', salida);
-  process.exit(1);
-}
-if (encontrado[1]) {
-  console.error('FALLA:', encontrado[1]);
+if (fallas) {
+  console.error('FALLA:', fallas);
   process.exit(1);
 }
 console.log('El turno de guardia se cierra sólo por su camino, con motivo, hora válida y quién cerró; el Reporte pendiente no lo traba, y su llegada completa el turno por su función.');

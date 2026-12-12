@@ -150,10 +150,10 @@ export function minutosCubiertos(turno_guardia, zona) {
  *
  * Con cualquier elección, sin las dos marcas no se paga nada y se avisa.
  *
- * Un pedazo de un turno partido se paga siempre por sus horas reales, con cualquier elección. El
- * turno se parte cuando el titular llega tarde, el reemplazo ya estaba trabajando y el
- * Coordinador decide que se quede el titular: el reemplazo cierra su pedazo y el titular sigue en
- * otro. Pagar el horario programado entero le pagaría a cada uno horas que hizo el otro. Quien
+ * Cuando el titular llega tarde, el reemplazo ya estaba trabajando y el Coordinador decide que se
+ * quede el titular, el reemplazo entrega la guardia: su turno se cierra y el titular sigue en otro
+ * turno de la misma guardia. Cada uno de esos dos turnos se paga siempre por sus horas reales, con
+ * cualquier elección. Pagar el horario programado entero le pagaría a cada uno horas que hizo el otro. Quien
  * arma el turno lo marca con `turno_partido`.
  */
 export function horasAPagarDelTurnoGuardia(turno_guardia, zona, reglaDePago, historial) {
@@ -210,26 +210,60 @@ export function horasAInformarOCobrar(turno_guardia, zona, historial, que) {
 }
 
 /**
+ * El tramo del horario programado de `ventana` en que estuvo un pedazo: desde su llegada hasta su
+ * cierre, recortado al horario. Sin las dos marcas se toma el horario programado del pedazo.
+ */
+function tramoDelPedazo(pedazo, ventana, zona) {
+  const llegada = momento(pedazo.checkin_at);
+  const cierre = momento(pedazo.checkout_at);
+  const desde = llegada && cierre ? llegada : inicioDeTurnoGuardiaEnLaZona(pedazo, zona);
+  const hasta = llegada && cierre ? cierre : finDeTurnoGuardiaEnLaZona(pedazo, zona);
+  return [Math.max(ventana.inicio.getTime(), desde.getTime()), Math.min(ventana.fin.getTime(), hasta.getTime())];
+}
+
+/** Los minutos en que hubo alguien, contando una sola vez el rato en que estuvieron dos. */
+function minutosDeLaUnion(tramos) {
+  const ordenados = tramos.filter(([desde, hasta]) => hasta > desde).sort((a, b) => a[0] - b[0]);
+  let total = 0;
+  let abierto = null;
+  for (const [desde, hasta] of ordenados) {
+    if (abierto && desde <= abierto[1]) {
+      abierto[1] = Math.max(abierto[1], hasta);
+      continue;
+    }
+    if (abierto) total += abierto[1] - abierto[0];
+    abierto = [desde, hasta];
+  }
+  if (abierto) total += abierto[1] - abierto[0];
+  return Math.round(total / MS_POR_MINUTO);
+}
+
+/**
  * Las horas que se informan a la obra social o se cobran al Cliente por un turno partido: el turno
  * de guardia original y sus continuaciones cuentan como un solo turno de guardia, con el horario
  * programado del original.
  *
- * El turno se parte cuando el titular llega tarde, el reemplazo ya estaba trabajando y el
- * Coordinador decide que se quede el titular. Cada pedazo tiene sus propias marcas, y para el
- * Cliente sigue siendo un turno de guardia: las horas cubiertas son la suma de las de cada pedazo,
- * nunca más que el horario programado del original.
+ * Cuando el titular llega tarde, el reemplazo ya estaba trabajando y el Coordinador decide que se
+ * quede el titular, la guardia tiene dos turnos: el del reemplazo y el del titular. Cada uno tiene
+ * sus propias marcas, y al Cliente se le cobra una sola guardia: las horas cubiertas son las del horario programado del
+ * original en que hubo alguien. El rato en que estuvieron los dos a la vez se cuenta una sola vez,
+ * y nunca más que el horario programado del original.
+ *
+ * Las horas en que el Asistente que salía se quedó esperando al relevo también son pedazos de este
+ * turno: cuentan como horas cubiertas de él y nunca se suman encima. Con `elOriginalNoCubrio`, el
+ * Asistente del turno no llegó y sólo cuentan los pedazos de los demás.
  *
  * Sin continuaciones da lo mismo que `horasAInformarOCobrar`.
  */
-export function horasAInformarOCobrarDelTurnoPartido(original, continuaciones, zona, historial, que) {
+export function horasAInformarOCobrarDelTurnoPartido(original, continuaciones, zona, historial, que, { elOriginalNoCubrio = false } = {}) {
   const delOriginal = horasAInformarOCobrar(original, zona, historial, que);
-  if (!continuaciones?.length) return delOriginal;
+  if (!continuaciones?.length && !elOriginalNoCubrio) return delOriginal;
   const { eleccion } = delOriginal;
-  const programados = minutosProgramados(original, zona);
   if (eleccion.opcion === OPCIONES_DE_HORAS.PROGRAMADAS) return delOriginal;
-  const pedazos = [original, ...continuaciones];
-  const sumados = pedazos.reduce((total, g) => total + (minutosCubiertos(g, zona) ?? minutosProgramados(g, zona)), 0);
-  const cubiertos = Math.min(programados, sumados);
+  const programados = minutosProgramados(original, zona);
+  const ventana = { inicio: inicioDeTurnoGuardiaEnLaZona(original, zona), fin: finDeTurnoGuardiaEnLaZona(original, zona) };
+  const pedazos = elOriginalNoCubrio ? continuaciones || [] : [original, ...continuaciones];
+  const cubiertos = Math.min(programados, minutosDeLaUnion(pedazos.map((p) => tramoDelPedazo(p, ventana, zona))));
   if (eleccion.opcion === OPCIONES_DE_HORAS.CUBIERTAS) {
     return { horas: cubiertos / 60, horas_no_cubiertas: 0, eleccion };
   }

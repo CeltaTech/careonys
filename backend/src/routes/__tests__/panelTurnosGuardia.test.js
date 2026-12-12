@@ -608,6 +608,24 @@ describe('cerrar un turno de guardia desde el Panel', () => {
     assert.equal(llamadas.find((l) => l.clave === CERRAR).cuerpo.p_reporte_atrasado, true);
   });
 
+  it('el turno ausente que cubrió el Coordinador en persona se cierra por el mismo camino y no queda ausente', async () => {
+    const AUSENTE = { ...TURNO_GUARDIA_VACIA, estado: 'ausente', checkin_at: null, checkout_at: null };
+    respuestas.set('GET /rest/v1/turnos_guardia', () => [AUSENTE]);
+    // Nadie presentó Reporte: el Asistente no llegó. Igual no queda «Salida sin Reporte Diario».
+    respuestas.set('GET /rest/v1/reportes', () => []);
+    respuestas.set(CERRAR, () => 'cubierta_por_el_coordinador');
+    const { estado, cuerpo } = await pedir('POST', `/${TURNO_GUARDIA}/cerrar`, { motivoId: MOTIVO, hora: HORA });
+    assert.equal(estado, 200);
+    assert.equal(cuerpo.estado, 'cubierta_por_el_coordinador');
+    const cierre = llamadas.find((l) => l.clave === CERRAR);
+    assert.equal(cierre.cuerpo.p_turno_guardia, TURNO_GUARDIA);
+    assert.equal(cierre.cuerpo.p_hora, HORA);
+    assert.equal(cierre.credencial, credencialEnviada);
+    // Un solo camino: ni el turno ni la alarma del relevo se escriben por fuera de la función.
+    assert.equal(llamadas.some((l) => l.clave === 'PATCH /rest/v1/turnos_guardia'), false);
+    assert.equal(llamadas.some((l) => l.clave === 'PATCH /rest/v1/incidentes_relevo'), false);
+  });
+
   for (const [caso, cuerpo, motivo] of [
     ['sin motivo', { hora: HORA }, 'falta_el_motivo'],
     ['sin hora', { motivoId: MOTIVO }, 'hora_de_salida_obligatoria'],

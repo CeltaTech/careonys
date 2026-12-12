@@ -143,6 +143,59 @@ BEGIN
 END;
 $f$;
 
+-- Arma el turno del titular, todavía asignado a él y sin check-in, con el pedido de relevo abierto
+-- y, si se pide, su aviso de demora. Devuelve el pedido.
+CREATE FUNCTION pg_temp.armar_pedido(p_prestadora uuid, p_turno uuid, p_titular uuid,
+                                     p_aviso boolean, p_desde interval, p_dura interval) RETURNS uuid
+LANGUAGE plpgsql AS $f$
+DECLARE
+  v_zona text := interno.zona_horaria_de_la_prestadora(p_prestadora);
+  v_ini timestamp := date_trunc('minute', now() AT TIME ZONE v_zona) - p_desde;
+  v_fin timestamp := v_ini + p_dura;
+  v_inc uuid;
+BEGIN
+  PERFORM set_config('session_replication_role', 'replica', true);
+  UPDATE turnos_guardia
+     SET asistente_id = p_titular, estado = 'programada', checkin_at = NULL, llegada_tarde = false,
+         checkin_lat = NULL, checkin_lng = NULL, checkout_at = NULL, cerrada_at = NULL,
+         cerrada_origen = NULL, cerrada_por = NULL, cerrada_motivo = NULL, cerrada_motivo_id = NULL,
+         fecha = v_ini::date, hora_inicio = v_ini::time, hora_fin = v_fin::time,
+         dias_hasta_el_fin = (v_fin::date - v_ini::date)
+   WHERE id = p_turno;
+  UPDATE cronograma_de_guardias c
+     SET fecha = v_ini::date, dias_semana = NULL, hora_inicio = v_ini::time, hora_fin = v_fin::time,
+         dias_hasta_el_fin = (v_fin::date - v_ini::date)
+   WHERE c.id IN (SELECT tg.guardia_id FROM turno_guardia_guardias tg WHERE tg.turno_guardia_id = p_turno);
+  INSERT INTO incidentes_relevo (prestadora_id, turno_guardia_entrante_id, titular_asistente_id)
+  VALUES (p_prestadora, p_turno, p_titular)
+  RETURNING id INTO v_inc;
+  IF p_aviso THEN
+    INSERT INTO alertas_tempranas_turno_guardia (prestadora_id, turno_guardia_id, fuente)
+    VALUES (p_prestadora, p_turno, 'aviso_demora_asistente');
+  END IF;
+  PERFORM set_config('session_replication_role', 'origin', true);
+  RETURN v_inc;
+END;
+$f$;
+
+-- El Asistente marca su check-in con su propia sesión, como lo hace la aplicación. Contesta
+-- cuántas filas cambió o el motivo del rechazo.
+CREATE FUNCTION pg_temp.marca_llegada(p_persona uuid, p_turno uuid) RETURNS text
+LANGUAGE plpgsql AS $f$
+DECLARE v text; n int;
+BEGIN
+  PERFORM pg_temp.entrar(p_persona);
+  BEGIN
+    UPDATE turnos_guardia SET checkin_at = now(), estado = 'activa' WHERE id = p_turno;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    v := n::text;
+  EXCEPTION WHEN OTHERS THEN v := SQLERRM;
+  END;
+  RESET ROLE;
+  RETURN v;
+END;
+$f$;
+
 DO $prueba$
 DECLARE
   v_a uuid := '4e84b0e7-1729-4d07-9e70-56fdbd54cd89';
@@ -209,10 +262,13 @@ BEGIN
     SELECT * INTO v_i FROM incidentes_relevo WHERE id = v_inc;
     IF v_r <> 'turno_devuelto' OR v_g.asistente_id <> v_tit OR v_g.estado <> 'activa'
        OR v_g.checkin_at IS NULL OR NOT v_g.llegada_tarde
-       OR v_i.titular_decision IS DISTINCT FROM 'titular' OR v_i.reemplazo_cancelado_at IS NULL THEN
-      v_fallas := v_fallas || format('Avisó y el reemplazo no llegó: %s, asistente titular %s, estado %s, llegada tarde %s, decisión %s',
-        v_r, v_g.asistente_id = v_tit, v_g.estado, v_g.llegada_tarde, v_i.titular_decision);
+       OR v_i.titular_decision IS DISTINCT FROM 'titular' OR v_i.reemplazo_cancelado_at IS NOT NULL THEN
+      v_fallas := v_fallas || format('Avisó y el reemplazo no llegó: %s, asistente titular %s, estado %s, llegada tarde %s, decisión %s, compensado %s',
+        v_r, v_g.asistente_id = v_tit, v_g.estado, v_g.llegada_tarde, v_i.titular_decision, v_i.reemplazo_cancelado_at IS NOT NULL);
     END IF;
+    -- Un segundo aviso de llegada contesta lo mismo que el primero.
+    v_r := pg_temp.llega(v_tit_u, v_turno);
+    IF v_r <> 'turno_devuelto' THEN v_fallas := v_fallas || ('Avisó, segunda llegada: ' || v_r); END IF;
     RAISE EXCEPTION 'deshacer';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'deshacer' THEN v_fallas := v_fallas || ('Avisó y el reemplazo no llegó: ' || SQLERRM); END IF;
@@ -228,6 +284,8 @@ BEGIN
        OR v_i.titular_decision IS DISTINCT FROM 'reemplazo' OR v_i.reemplazo_cancelado_at IS NOT NULL THEN
       v_fallas := v_fallas || format('Avisó y el reemplazo ya llegó: %s, decisión %s', v_r, v_i.titular_decision);
     END IF;
+    v_r := pg_temp.llega(v_tit_u, v_turno);
+    IF v_r <> 'reemplazo_ya_llego' THEN v_fallas := v_fallas || ('Avisó y el reemplazo ya llegó, segunda llegada: ' || v_r); END IF;
     RAISE EXCEPTION 'deshacer';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'deshacer' THEN v_fallas := v_fallas || ('Avisó y el reemplazo ya llegó: ' || SQLERRM); END IF;
@@ -303,17 +361,27 @@ BEGIN
   BEGIN
     v_inc := pg_temp.armar(v_a, v_turno, v_tit, v_ree, false, true, interval '1 hour', interval '6 hours');
     PERFORM pg_temp.llega(v_tit_u, v_turno);
+    -- El titular llegó hace 15 minutos y el Coordinador decide ahora.
+    PERFORM set_config('session_replication_role', 'replica', true);
+    UPDATE incidentes_relevo SET titular_llego_at = now() - interval '15 minutes 20 seconds' WHERE id = v_inc;
+    PERFORM set_config('session_replication_role', 'origin', true);
     v_r := pg_temp.decide(v_admin, v_inc, 'titular');
     SELECT * INTO v_g FROM turnos_guardia WHERE id = v_turno;
     SELECT * INTO v_i FROM incidentes_relevo WHERE id = v_inc;
-    IF v_r <> 'titular' OR v_g.asistente_id <> v_ree OR v_g.checkout_at IS NULL
+    IF v_r <> 'titular' OR v_g.asistente_id <> v_ree OR v_g.checkout_at IS DISTINCT FROM now()
+       OR v_g.checkin_at IS NULL OR v_g.cerrada_motivo_id IS DISTINCT FROM
+          (SELECT id FROM motivos_cierre_turno_guardia WHERE prestadora_id = v_a AND clave = 'relevado_por_el_titular')
        OR v_i.reemplazo_cancelado_at IS NOT NULL THEN
       v_fallas := v_fallas || format('Se queda el titular, el reemplazo trabajaba: %s, salida %s', v_r, v_g.checkout_at);
     END IF;
     SELECT * INTO v_g FROM turnos_guardia WHERE turno_guardia_origen_id = v_turno;
-    IF NOT FOUND OR v_g.asistente_id <> v_tit OR v_g.estado <> 'activa' OR v_g.checkin_at IS NULL
+    IF NOT FOUND OR v_g.asistente_id <> v_tit OR v_g.estado <> 'activa'
+       OR v_g.checkin_at IS DISTINCT FROM v_i.titular_llego_at
+       OR (v_g.fecha + v_g.hora_inicio) IS DISTINCT FROM
+          date_trunc('minute', v_i.titular_llego_at AT TIME ZONE interno.zona_horaria_de_la_prestadora(v_a))
        OR NOT v_g.llegada_tarde THEN
-      v_fallas := v_fallas || 'El titular no sigue en un turno nuevo'::text;
+      v_fallas := v_fallas || format('El titular no sigue en un turno nuevo desde su llegada: empieza %s, check-in %s',
+        v_g.fecha + v_g.hora_inicio, v_g.checkin_at);
     ELSE
       SELECT count(*) INTO v_n FROM (
         SELECT paciente_id FROM turno_guardia_pacientes WHERE turno_guardia_id = v_turno
@@ -338,6 +406,50 @@ BEGIN
     RAISE EXCEPTION 'deshacer';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'deshacer' THEN v_fallas := v_fallas || ('Hora de fin pasada: ' || SQLERRM); END IF;
+  END;
+
+  -- El titular con el pedido de relevo abierto marca su check-in: el pedido se cierra a su nombre
+  -- en la misma operación, y la llegada tarde sale de la hora de entrada contra la de inicio.
+  --   antes de la hora: a horario; en el minuto de inicio: a horario; diez minutos después, dentro
+  --   del margen: tarde; una hora después, con aviso y fuera del margen: tarde.
+  DECLARE
+    v_caso record;
+  BEGIN
+    FOR v_caso IN SELECT * FROM (VALUES
+        ('antes de la hora',            interval '-30 minutes', false, false),
+        ('en el minuto de inicio',      interval '0 minutes',   false, false),
+        ('dentro del margen',           interval '10 minutes',  false, true),
+        ('con aviso, fuera del margen', interval '1 hour',      true,  true)) AS c(nombre, desde, aviso, tarde)
+    LOOP
+      BEGIN
+        v_inc := pg_temp.armar_pedido(v_a, v_turno, v_tit, v_caso.aviso, v_caso.desde, interval '6 hours');
+        v_r := pg_temp.marca_llegada(v_tit_u, v_turno);
+        SELECT * INTO v_g FROM turnos_guardia WHERE id = v_turno;
+        SELECT * INTO v_i FROM incidentes_relevo WHERE id = v_inc;
+        IF v_r <> '1' OR v_g.llegada_tarde IS DISTINCT FROM v_caso.tarde
+           OR v_i.resuelto_at IS NULL OR v_i.resuelto_por_tipo IS DISTINCT FROM 'titular'
+           OR v_i.resuelto_por_id IS DISTINCT FROM v_tit THEN
+          v_fallas := v_fallas || format('Llega el titular %s: %s, llegada tarde %s, pedido %s por %s',
+            v_caso.nombre, v_r, v_g.llegada_tarde, v_i.resuelto_at IS NOT NULL, v_i.resuelto_por_tipo);
+        END IF;
+        RAISE EXCEPTION 'deshacer';
+      EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'deshacer' THEN v_fallas := v_fallas || ('Llega el titular ' || v_caso.nombre || ': ' || SQLERRM); END IF;
+      END;
+    END LOOP;
+  END;
+
+  -- El reemplazo entra a un turno que ya empezó porque cubre la ausencia del titular: no llega tarde.
+  BEGIN
+    v_inc := pg_temp.armar(v_a, v_turno, v_tit, v_ree, false, false, interval '1 hour', interval '6 hours');
+    v_r := pg_temp.marca_llegada(v_ree_u, v_turno);
+    SELECT * INTO v_g FROM turnos_guardia WHERE id = v_turno;
+    IF v_r <> '1' OR v_g.llegada_tarde THEN
+      v_fallas := v_fallas || format('El reemplazo entra al turno reasignado: %s, llegada tarde %s', v_r, v_g.llegada_tarde);
+    END IF;
+    RAISE EXCEPTION 'deshacer';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'deshacer' THEN v_fallas := v_fallas || ('El reemplazo entra al turno reasignado: ' || SQLERRM); END IF;
   END;
 
   PERFORM set_config('prueba.fallas', array_to_string(v_fallas, ' | '), true);

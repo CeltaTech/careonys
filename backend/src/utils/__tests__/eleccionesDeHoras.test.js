@@ -124,6 +124,38 @@ describe('el turno partido', () => {
     assert.equal(r.horas_no_cubiertas, 1);
   });
 
+  it('el rato en que estuvieron los dos a la vez se cobra una sola vez', () => {
+    // El reemplazo se quedó hasta las 11 y el titular llegó a las 10: de 10 a 11 hubo dos. El
+    // titular se fue a las 15, así que entre los dos cubrieron de 8 a 15, siete horas.
+    const reemplazoHastaLas11 = { ...delReemplazo, checkout_at: '2026-08-10T14:00:00Z' };
+    const titularHastaLas15 = { ...delTitular, checkout_at: '2026-08-10T18:00:00Z' };
+    const r = horasAInformarOCobrarDelTurnoPartido(
+      reemplazoHastaLas11,
+      [titularHastaLas15],
+      ZONA,
+      conOpcion('cobro_cliente', 'programadas_con_no_cubiertas_aparte'),
+      'cobro_cliente'
+    );
+    assert.equal(r.horas, 7);
+    assert.equal(r.horas_no_cubiertas, 1);
+  });
+
+  it('el turno del Asistente que no llegó cuenta sólo las horas en que se quedó el que salía', () => {
+    // Nadie marcó en el turno; el Asistente que salía se quedó de 8 a 10 esperando al relevo.
+    const sinMarcas = turno(null, null);
+    const extension = { ...turno('2026-08-10T11:00:00Z', '2026-08-10T13:00:00Z'), id: 'ext-1' };
+    const r = horasAInformarOCobrarDelTurnoPartido(
+      sinMarcas,
+      [extension],
+      ZONA,
+      conOpcion('cobro_cliente', 'programadas_con_no_cubiertas_aparte'),
+      'cobro_cliente',
+      { elOriginalNoCubrio: true }
+    );
+    assert.equal(r.horas, 2);
+    assert.equal(r.horas_no_cubiertas, 6);
+  });
+
   it('nunca se cobra más que el horario programado del original', () => {
     const titularDeMas = { ...delTitular, checkout_at: '2026-08-10T21:00:00Z', hora_fin: '18:00:00' };
     const r = horasAInformarOCobrarDelTurnoPartido(delReemplazo, [titularDeMas], ZONA, [], 'cobro_cliente');

@@ -366,17 +366,22 @@ describe('check-in — el piso, que no se negocia: la guardia nunca se traba', (
 });
 
 // ============================================================================
-// La llegada tarde: el titular marca sobre un turno de guardia ya marcado ausente
+// La llegada del titular: la base cierra el pedido de relevo en el mismo check-in
 // ============================================================================
 
-describe('check-in — la llegada tarde cierra el pedido de relevo', () => {
-  function cierresDelPedido() {
-    return llamadas.filter((l) => l.clave === 'PATCH /rest/v1/incidentes_relevo');
-  }
+// La base cierra a nombre del titular el pedido de relevo abierto sobre su turno, en la misma
+// escritura del check-in. Al backend le queda avisarles a los consultados. Con el sistema roto
+// —el backend no busca los pedidos cerrados, o los busca con otro filtro— nadie pregunta por las
+// consultas de ese pedido y los consultados siguen esperando.
+describe('check-in — la llegada del titular avisa el cierre del pedido de relevo', () => {
+  const INCIDENTE = '99999999-9999-9999-9999-999999999999';
+  const busquedasDelPedido = () => llamadas.filter((l) => l.clave === 'GET /rest/v1/incidentes_relevo');
+  const consultasPedidas = () => llamadas.filter((l) => l.clave === 'GET /rest/v1/consultas_de_relevo');
 
-  it('sobre una guardia ausente, el pedido abierto se cierra como resuelto por el titular', async () => {
+  it('busca los pedidos que la base cerró a su nombre y les avisa a los consultados', async () => {
     turnoGuardiaActual = { ...turnoGuardiaActual, estado: 'ausente' };
-    respuestas.set('PATCH /rest/v1/incidentes_relevo', () => []);
+    respuestas.set('GET /rest/v1/incidentes_relevo', () => [{ id: INCIDENTE }]);
+    respuestas.set('GET /rest/v1/consultas_de_relevo', () => []);
 
     const { estado } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, {
       lat: LAT,
@@ -385,43 +390,23 @@ describe('check-in — la llegada tarde cierra el pedido de relevo', () => {
     });
     assert.equal(estado, 200);
 
-    const [cierre] = cierresDelPedido();
-    assert.ok(cierre, 'el pedido de relevo tiene que cerrarse');
-    assert.equal(cierre.cuerpo.resuelto_por_tipo, 'titular');
-    assert.equal(cierre.cuerpo.resuelto_por_id, LEGAJO);
-    assert.ok(cierre.cuerpo.resuelto_at);
-    // Sólo el pedido de este turno de guardia, de esta Prestadora, y sólo si sigue abierto.
-    const filtros = new URL(cierre.url, 'http://interno').searchParams;
+    const [busqueda] = busquedasDelPedido();
+    assert.ok(busqueda, 'tiene que buscar el pedido cerrado por la llegada');
+    const filtros = new URL(busqueda.url, 'http://interno').searchParams;
     assert.equal(filtros.get('turno_guardia_entrante_id'), `eq.${TURNO_GUARDIA}`);
     assert.equal(filtros.get('prestadora_id'), `eq.${PRESTADORA}`);
-    assert.equal(filtros.get('resuelto_at'), 'is.null');
+    assert.equal(filtros.get('resuelto_por_tipo'), 'eq.titular');
+    assert.equal(filtros.get('resuelto_por_id'), `eq.${LEGAJO}`);
+
+    const [consultas] = consultasPedidas();
+    assert.ok(consultas, 'a los consultados de ese pedido hay que avisarles');
+    assert.equal(new URL(consultas.url, 'http://interno').searchParams.get('incidente_id'), `eq.${INCIDENTE}`);
+
+    // El cierre lo hace la base: el backend no escribe el pedido.
+    assert.equal(llamadas.filter((l) => l.clave === 'PATCH /rest/v1/incidentes_relevo').length, 0);
   });
 
-  // El titular que avisó que se demoraba llega con su turno todavía programado y la búsqueda del
-  // relevo ya abierta: llegó antes que cualquier relevo, así que la búsqueda se cancela igual que
-  // con el ausente. Con la regla vieja, que sólo miraba el turno ausente, los consultados seguían
-  // esperando una respuesta que ya no hacía falta.
-  it('sobre una guardia programada, el pedido abierto por la demora también se cierra a nombre del titular', async () => {
-    respuestas.set('PATCH /rest/v1/incidentes_relevo', () => []);
-
-    const { estado } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, {
-      lat: LAT,
-      lng: LNG,
-      comprobacion: { motivoSinComprobar: 'nadie_para_mostrar' },
-    });
-    assert.equal(estado, 200);
-
-    const [cierre] = cierresDelPedido();
-    assert.ok(cierre, 'el pedido de relevo de la demora tiene que cerrarse');
-    assert.equal(cierre.cuerpo.resuelto_por_tipo, 'titular');
-    assert.equal(cierre.cuerpo.resuelto_por_id, LEGAJO);
-    const filtros = new URL(cierre.url, 'http://interno').searchParams;
-    assert.equal(filtros.get('turno_guardia_entrante_id'), `eq.${TURNO_GUARDIA}`);
-    assert.equal(filtros.get('resuelto_at'), 'is.null');
-  });
-
-  it('si el cierre falla, la llegada queda marcada igual', async () => {
-    turnoGuardiaActual = { ...turnoGuardiaActual, estado: 'ausente' };
+  it('si el aviso falla, la llegada queda marcada igual', async () => {
     // Sin respuesta preparada, la base falsa contesta con error.
     const { estado, cuerpo } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, {
       lat: LAT,
@@ -1027,13 +1012,16 @@ describe('las funciones que CeltaTech no le dejó encendidas a la Prestadora', (
     assert.equal(comprobacionesGuardadas().length, 0);
   });
 
-  it('sin la comprobación de presencia, el check-out cierra el turno de guardia sin pedir código', async () => {
+  // Sin la comprobación de presencia la salida la cierra quien coordina desde el Panel. Con el
+  // sistema roto, el Asistente cerraría su turno sin ninguna comprobación y esta prueba vería 200.
+  it('sin la comprobación de presencia, el check-out desde la aplicación se niega y no cierra nada', async () => {
     apagar('directa.check_in');
     turnoGuardiaActual.checkin_at = '2026-09-09T11:00:00.000Z';
     turnoGuardiaActual.estado = 'activa';
-    const { estado } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkout`, { lat: LAT, lng: LNG });
-    assert.equal(estado, 200);
-    assert.equal(cierres().length, 1);
+    const { estado, cuerpo } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkout`, { lat: LAT, lng: LNG });
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(cierres().length, 0);
     assert.equal(comprobacionesGuardadas().length, 0);
   });
 

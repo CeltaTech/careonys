@@ -356,21 +356,6 @@ const ARMADORES = {
     ].join('\n'),
   }),
 
-  incidente_relevo_fase_automatica: (t, d) => ({
-    asunto: t('incidente_relevo_fase_automatica.asunto'),
-    texto: [
-      `${lineaTurnoGuardia(t, d)} ${t(segunCantidad('incidente_relevo_fase_automatica.sin_resolver_desde', d.minutosUmbral), { minutosUmbral: d.minutosUmbral })}`,
-      d.sinNivel || d.sinOrden
-        ? t('incidente_relevo_fase_automatica.sin_orden')
-        : d.contactados > 0
-          ? t(d.contactados === 1
-            ? 'incidente_relevo_fase_automatica.contactados_uno'
-            : 'incidente_relevo_fase_automatica.contactados_varios', { contactados: d.contactados })
-          : t('incidente_relevo_fase_automatica.nadie_disponible'),
-      t('incidente_relevo_fase_automatica.sigue_sin_nadie'),
-    ].filter(Boolean).join('\n'),
-  }),
-
   convocatoria_de_relevo: (t, d) => ({
     titulo: t('convocatoria_de_relevo.titulo', {
       fecha: d.fecha,

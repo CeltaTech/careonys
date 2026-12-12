@@ -5,6 +5,7 @@ import { hoyISO, horaDelMomento } from '../lib/horarios';
 import { enPalabras } from '../lib/fechaEnPalabras';
 import { useLocale } from '../i18n/LocaleContext';
 import { traducirValor } from '../i18n/valores';
+import { muestraAlAsistente, estadoParaElCliente } from '../lib/turnoGuardiaDelCliente';
 
 // La hora en que el Asistente llegó o se fue la escribe `horaDelMomento`, en `lib/horarios.js`:
 // la misma cuenta la usan la pantalla del Paciente y la aplicación de los Asistentes, y un reloj
@@ -97,8 +98,10 @@ export default function TurnosGuardia() {
               <div className="semana-dia-vacio">{t.turnos_guardia.sin_turnos_guardia_en_el_dia}</div>
             ) : (
               d.turnos_guardia.map((g) => (
-                <div key={g.id} className={`tarjeta turno-guardia-${g.estado}`}>
-                  <div className="tarjeta-paciente">{g.asistente || t.paciente.sin_asistente}</div>
+                <div key={g.id} className={`tarjeta turno-guardia-${estadoParaElCliente(g)}`}>
+                  {muestraAlAsistente(g) && (
+                    <div className="tarjeta-paciente">{g.asistente || t.paciente.sin_asistente}</div>
+                  )}
                   <div className="tarjeta-detalle">
                     {g.hora_inicio?.slice(0, 5)} - {g.hora_fin?.slice(0, 5)}
                   </div>
@@ -108,15 +111,15 @@ export default function TurnosGuardia() {
                     <span className="badge">
                       {g.cancelacion_origen
                         ? traducirValor(t.turnos_guardia, `cancelo_${g.cancelacion_origen}`)
-                        : traducirValor(t.turnos_guardia, `estado_${g.estado}`)}
+                        : traducirValor(t.turnos_guardia, `estado_${estadoParaElCliente(g)}`)}
                     </span>
                   </div>
                   {/* La hora real de llegada y de salida es lo que separa "estaba programada"
                       de "pasó de verdad". Solo se muestra la que está registrada. */}
-                  {g.checkin_at && (
+                  {muestraAlAsistente(g) && g.checkin_at && (
                     <div className="tarjeta-detalle">{t.turnos_guardia.llegada.replace('{hora}', horaDelMomento(g.checkin_at, locale))}</div>
                   )}
-                  {g.checkout_at && (
+                  {muestraAlAsistente(g) && g.checkout_at && (
                     <div className="tarjeta-detalle">{t.turnos_guardia.salida.replace('{hora}', horaDelMomento(g.checkout_at, locale))}</div>
                   )}
                 </div>

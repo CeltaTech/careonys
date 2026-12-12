@@ -1343,12 +1343,12 @@ function TabWhatsappEscaladaCoordinador() {
     await llamarApi('/escalada-coordinador', {
       method: 'PATCH',
       body: JSON.stringify({
-        minutos_antes_backup: Number(escalada.minutos_antes_backup),
         umbrales_premura: ordenados,
         minutos_gracia_cierre_turno_guardia: Number(escalada.minutos_gracia_cierre_turno_guardia),
         horas_antes_aviso_grave_sin_cerrar: Number(escalada.horas_antes_aviso_grave_sin_cerrar),
         minutos_antes_todos_los_coordinadores: enNumeroOApagado(escalada.minutos_antes_todos_los_coordinadores),
-        minutos_insistencia_emergencia: Number(escalada.minutos_insistencia_emergencia),
+        // Vacía no se manda: el backend conserva lo guardado y no la convierte en cero.
+        minutos_insistencia_emergencia: enNumeroOApagado(escalada.minutos_insistencia_emergencia),
       }),
     });
     // La pantalla se queda con la lista tal como quedó guardada, no como se tipeó.
@@ -1398,7 +1398,8 @@ function TabWhatsappEscaladaCoordinador() {
 
   return (
     <>
-      {/* El Coordinador de respaldo y la convocatoria automática se configuran en el relevo. La
+      {/* El Coordinador de respaldo, los minutos antes de avisarle y la convocatoria automática se
+          configuran en el relevo. La
           escalada los sigue mostrando en su resumen, así que se vuelve a leer al guardarlos. */}
       <ConfiguracionDelRelevo onGuardado={recargar} />
       <section className="config-tarjeta config-ancho">
@@ -1413,14 +1414,6 @@ function TabWhatsappEscaladaCoordinador() {
                 minimo={MINUTOS_REPETIR_EMERGENCIA.minimo}
                 maximo={MINUTOS_REPETIR_EMERGENCIA.maximo}
                 guardar={(valor) => guardarCampo({ minutos_insistencia_emergencia: valor })}
-              />
-              <Casillero
-                etiqueta={t.configuracion.whatsapp_escalada_minutos_backup}
-                type="number"
-                min={0}
-                valor={form.minutos_antes_backup}
-                alEscribir={escribiendo('minutos_antes_backup')}
-                guardar={(texto) => guardarCampo({ minutos_antes_backup: texto })}
               />
               <Casillero
                 etiqueta={t.configuracion.whatsapp_escalada_minutos_todos_los_coordinadores}

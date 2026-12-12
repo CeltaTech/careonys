@@ -176,3 +176,15 @@ export function quienSeQuedoSigueEnLaCasa(registro) {
 export function esDefectoGraveQueSeQuedaraElCliente() {
   return true;
 }
+
+/**
+ * Si quien está en el Panel puede cargar el permiso para que el Paciente quede solo.
+ *
+ * Lo carga sólo el Coordinador: la base se lo deja a quien tiene ese rol y coordina el Servicio del
+ * turno, y a la administración le contesta que no tiene permiso. El botón se muestra a quien la base
+ * va a dejar; mostrárselo a otro sería ofrecerle algo que falla al guardar. Falla cerrado: sin
+ * usuario o con otro rol, no.
+ */
+export function puedeCargarPacienteSolo(usuario) {
+  return usuario?.rol === 'coordinador';
+}

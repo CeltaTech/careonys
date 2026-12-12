@@ -12,21 +12,20 @@
 
 const MS_POR_MINUTO = 60 * 1000;
 
-// Cuánto antes del inicio tiene que estar la confirmación, mientras la Prestadora no haya elegido
-// otra cosa. Es el valor por defecto de la columna en la base: está escrito en los dos lados para
-// que una Prestadora que nunca tocó el número se comporte igual que una que guardó el de fábrica.
+// El número que el formulario del relevo le sugiere a la Prestadora. No se guarda solo ni se usa
+// si ella no lo confirmó: sin el plazo configurado no se pide la confirmación.
 export const MINUTOS_CONFIRMACION_PREVIA = 120;
 
 // Los mismos topes que la regla de la base. Se exponen para que el backend rechace el número antes
 // que la base, y el Panel reciba un mensaje entendible en vez del error crudo.
 export const LIMITES_CONFIRMACION_PREVIA = { minimo: 15, maximo: 1440 };
 
-/** El plazo que guardó la Prestadora, o el de fábrica si no hay uno válido. */
+/** El plazo que guardó la Prestadora, o null si no guardó uno válido. */
 export function minutosDeConfirmacionPrevia(fila) {
   const minutos = fila?.minutos_confirmacion_previa;
-  if (!Number.isInteger(minutos)) return MINUTOS_CONFIRMACION_PREVIA;
+  if (!Number.isInteger(minutos)) return null;
   if (minutos < LIMITES_CONFIRMACION_PREVIA.minimo || minutos > LIMITES_CONFIRMACION_PREVIA.maximo) {
-    return MINUTOS_CONFIRMACION_PREVIA;
+    return null;
   }
   return minutos;
 }
@@ -38,6 +37,7 @@ export function minutosDeConfirmacionPrevia(fila) {
  * ya salió hacia la casa del Paciente está yendo, y eso dice más que cualquier confirmación.
  */
 export function faltaLaConfirmacion({ turno_guardia, inicio, ahora, minutos }) {
+  if (!Number.isInteger(minutos)) return false;
   if (turno_guardia.asistencia_confirmada_at || turno_guardia.salida_checkin_at) return false;
   const desde = inicio.getTime() - minutos * MS_POR_MINUTO;
   return ahora.getTime() >= desde && ahora.getTime() < inicio.getTime();
@@ -45,6 +45,7 @@ export function faltaLaConfirmacion({ turno_guardia, inicio, ahora, minutos }) {
 
 /** Si ya es momento de pedirle al Asistente que confirme: falta el doble del plazo, o menos. */
 export function tocaPedirLaConfirmacion({ turno_guardia, inicio, ahora, minutos }) {
+  if (!Number.isInteger(minutos)) return false;
   if (turno_guardia.asistencia_confirmada_at || turno_guardia.salida_checkin_at) return false;
   const desde = inicio.getTime() - 2 * minutos * MS_POR_MINUTO;
   return ahora.getTime() >= desde && ahora.getTime() < inicio.getTime();

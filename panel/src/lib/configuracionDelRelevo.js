@@ -6,7 +6,8 @@
    si la convocatoria automática arranca sola, a qué ritmo suena en el Panel la alarma que nadie
    tomó y cuántos minutos pasan, sin que el Coordinador resuelva, hasta que el Cliente recibe el
    aviso de que el Paciente está sin Asistente. Sin esto confirmado la base no deja asignar
-   ningún turno de guardia.
+   ningún turno de guardia. Ningún tiempo trae valor de fábrica: hasta que la Prestadora lo
+   escribe y confirma, está vacío.
 
    LA PANTALLA SE ARMA DESDE ACÁ. Cada campo dice qué es, cuándo se ve y cuándo es obligatorio. La
    pantalla (`pages/configuracion/ConfiguracionDelRelevo.jsx`) recorre la lista y nada más. La
@@ -39,8 +40,12 @@ export const etiquetaDelRol = (t, rol) => ETIQUETA_DEL_GRUPO[GRUPO_DEL_ROL[rol]]
 /** Los bordes de cualquier espera en minutos: los mismos que mira el backend (un día). */
 export const MINUTOS_DEL_RELEVO = { minimo: 1, maximo: 1440 };
 
-/** Los bordes de un campo de minutos. Los plazos del aviso al Cliente admiten cero: avisar en el momento. */
-export const bordesDeMinutos = (campo) => ({ minimo: campo?.minimo ?? MINUTOS_DEL_RELEVO.minimo, maximo: MINUTOS_DEL_RELEVO.maximo });
+/** Los bordes de un campo de minutos. Los plazos del aviso al Cliente admiten cero: avisar en el
+    momento. La confirmación previa tiene los suyos, los mismos del backend. */
+export const bordesDeMinutos = (campo) => ({
+  minimo: campo?.minimo ?? MINUTOS_DEL_RELEVO.minimo,
+  maximo: campo?.maximo ?? MINUTOS_DEL_RELEVO.maximo,
+});
 
 const deAUno = (form) => form.convocatoria_modo === 'de_a_uno';
 const automatica = (form) => form.fase_automatica_activa === true;
@@ -62,6 +67,12 @@ export const CAMPOS_DEL_RELEVO = [
     clave: 'coordinador_backup_id',
     tipo: 'coordinador',
     etiqueta: (t) => t.configuracion.whatsapp_escalada_backup,
+    obligatorio: siempre,
+  },
+  {
+    clave: 'minutos_antes_backup',
+    tipo: 'minutos',
+    etiqueta: (t) => t.configuracion.whatsapp_escalada_minutos_backup,
     obligatorio: siempre,
   },
   {
@@ -105,6 +116,15 @@ export const CAMPOS_DEL_RELEVO = [
     etiqueta: (t) => t.configuracion.relevo_minutos_si_no_actua,
     visible: esperaAlCoordinador,
     obligatorio: esperaAlCoordinador,
+  },
+  // Con cuántos minutos de anticipación el Asistente confirma que va al turno de guardia.
+  {
+    clave: 'minutos_confirmacion_previa',
+    tipo: 'minutos',
+    minimo: 15,
+    maximo: 1440,
+    etiqueta: (t) => t.configuracion.relevo_minutos_confirmacion_previa,
+    obligatorio: siempre,
   },
   {
     clave: SONIDO_AL_PRINCIPIO,
@@ -152,16 +172,6 @@ export const ALERTAS_TEMPRANAS = [
   { clave: 'alerta_sin_aviso_ni_salida_activa', etiqueta: (t) => t.continuidad.fuente_sin_aviso_ni_salida },
   { clave: 'alerta_sin_confirmacion_activa', etiqueta: (t) => t.continuidad.fuente_sin_confirmacion_previa },
 ];
-
-/**
- * Con cuántos minutos de anticipación el Asistente confirma que va al turno de guardia. Los límites
- * los da el backend junto con el valor; el Panel sólo los hace cumplir antes de mandar.
- */
-export const confirmacionPreviaValida = (valor, limites) => {
-  if (valor === null || valor === undefined || valor === '' || !limites) return false;
-  const n = Number(valor);
-  return Number.isInteger(n) && n >= limites.minimo && n <= limites.maximo;
-};
 
 const CLAVES_DEL_RELEVO = CAMPOS_DEL_RELEVO.map((c) => c.clave);
 

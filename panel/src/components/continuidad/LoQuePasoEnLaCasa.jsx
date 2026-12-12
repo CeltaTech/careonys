@@ -13,6 +13,7 @@ import { SelectorDePersona } from '../personas/SelectorDePersona';
 import { momentoDelCampo, momentoParaElCampo } from '../../lib/horarios';
 import {
   MEDIOS_POSIBLES,
+  puedeCargarPacienteSolo,
   revisarConsentimiento,
   revisarQuienSeQuedo,
 } from '../../lib/pacienteSolo';
@@ -53,6 +54,7 @@ const TABLA_EXCEPCIONES = 'excepciones_de_relevo';
  */
 export function LoQuePasoEnLaCasa({ turnoGuardiaId, pacientes = [], origen, incidenteId, alRegistrar }) {
   const { t } = useLocale();
+  const { usuario } = useAuth();
   const [abriendo, setAbriendo] = useState(null);
 
   const cerrar = () => setAbriendo(null);
@@ -62,8 +64,9 @@ export function LoQuePasoEnLaCasa({ turnoGuardiaId, pacientes = [], origen, inci
   return (
     <>
       {/* El consentimiento necesita saber de qué persona se habló; sin ninguna el botón no se
-          ofrece, porque guardarlo sin Paciente dejaría un registro que no se puede leer. */}
-      {conId.length > 0 && (
+          ofrece, porque guardarlo sin Paciente dejaría un registro que no se puede leer. Y lo
+          carga sólo el Coordinador: a la administración la base no se lo deja. */}
+      {conId.length > 0 && puedeCargarPacienteSolo(usuario) && (
         <Button variant="secondary" onClick={() => setAbriendo('consentimiento')}>
           {t.continuidad.paciente_solo_boton}
         </Button>
@@ -131,7 +134,7 @@ export function RegistrarConsentimiento({ turnoGuardiaId, pacientes, onClose, on
     try {
       if (!anotado) {
         // El permiso y el cierre del turno de guardia que se va son una sola operación, y la
-        // base sólo la deja hacer al Coordinador del Servicio o al Administrador.
+        // base sólo la deja hacer al Coordinador que coordina el Servicio del turno.
         await llamarApiPanel(`/turnos-guardia/${turnoGuardiaId}/paciente-solo`, {
           method: 'POST',
           body: JSON.stringify({

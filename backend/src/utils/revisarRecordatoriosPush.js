@@ -141,6 +141,8 @@ async function revisarPedidosDeConfirmacion(db, prestadoraId, ahora, zona) {
     return;
   }
   const minutos = minutosDeConfirmacionPrevia(configuracion);
+  // Sin el plazo configurado no se le pide la confirmación a nadie.
+  if (minutos === null) return;
 
   // El filtro por `fecha` es sólo para no traerse la agenda entera; la cuenta fina se hace
   // después contra la hora de inicio.

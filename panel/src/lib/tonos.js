@@ -57,6 +57,7 @@ const TONO_POR_ESTADO = {
   confirmado: TONO.EXITO,
   corriendo: TONO.EXITO,
   cubierta: TONO.EXITO,
+  cubierta_por_el_coordinador: TONO.EXITO,
   exitoso: TONO.EXITO,
   finalizada: TONO.EXITO,
   otorgado: TONO.EXITO,

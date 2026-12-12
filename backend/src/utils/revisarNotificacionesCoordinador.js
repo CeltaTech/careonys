@@ -6,8 +6,8 @@ import { correoDe } from './correoDeUnaPersona.js';
 import { cuentasDeLasFilas } from './cuentaDeLaFila.js';
 import { escalonesYaAvisados, escalarSiCorresponde, URL_DE_CONTINUIDAD } from './avisosDeEscalon.js';
 import { necesitaNotificar, sinCorreoAlInsistir } from './insistencia.js';
-import { correrFaseAutomatica } from './faseAutomaticaRelevo.js';
 import { pacientesDeTurnoGuardia, pacientesDeTurnosGuardia } from './pacientesDeTurnoGuardia.js';
+import { avisarCierre } from './convocatoriaDeRelevo.js';
 import { intervaloParaPremura, intervaloDeEmergencia } from './umbralesPremura.js';
 import { reglaDeLaToma, tomadasAhora } from './tomasDeAlarma.js';
 import { TIPOS_DE_ALARMA } from './alarmasTomadas.js';
@@ -321,12 +321,6 @@ export async function anotarElAviso({ tabla, prestadoraId, id, columna, anterior
   const { data, error } = await consulta.select('id');
   if (error) throw error;
   return (data?.length ?? 0) > 0;
-}
-
-// Si la alarma del relevo que no llega la lleva la convocatoria de relevos: encendida y con la
-// configuración del relevo confirmada. Es la misma condición con la que esa convocatoria arranca.
-export function laConvocatoriaLlevaLaAlarma(config) {
-  return Boolean(config?.fase_automatica_activa && config?.relevo_confirmado_at);
 }
 
 // De a una alarma por vez, y la que falla no frena a las que siguen. Un aviso que no sale —el
@@ -686,13 +680,11 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
     umbrales_premura: umbrales,
     minutos_antes_backup: minutosAntesBackup,
     coordinador_backup_id: backupId,
-    fase_automatica_activa: faseAutomaticaActiva,
-    minutos_antes_fase_automatica: minutosAntesFaseAutomatica,
   } = config;
 
   const { data: incidentes, error } = await supabase
     .from('incidentes_relevo')
-    .select('id, turno_guardia_entrante_id, nivel_actual, iniciado_at, ultima_notificacion_at, veces_notificado, backup_notificado_at, fase_automatica_notificada_at, cliente_avisado_at, resuelto_at, titular_llego_at, titular_decision')
+    .select('id, turno_guardia_entrante_id, nivel_actual, iniciado_at, ultima_notificacion_at, veces_notificado, backup_notificado_at, cliente_avisado_at, resuelto_at, titular_llego_at, titular_decision')
     .eq('prestadora_id', prestadoraId)
     // Las abiertas, y las que se resolvieron con un reemplazo pero el titular llegó después y quien
     // coordina todavía no decidió cuál de los dos se queda: ésas esperan a una persona igual que una
@@ -730,14 +722,18 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
     // el turno ya pasó.
     // La que espera la decisión no se cierra sola: el turno de guardia tiene quién lo cubra, y
     // falta que quien coordina diga cuál de los dos se queda.
+    // A los Asistentes a los que se les preguntó si podían cubrirlo se les avisa que el pedido se
+    // cerró, igual que cuando lo cierra la llegada del titular o la elección de un reemplazo.
     if (!esperaLaDecision && elTurnoGuardiaYaTermino(turno_guardia, ahora)) {
-      const { error: errorCierre } = await supabase
+      const { data: cerrado, error: errorCierre } = await supabase
         .from('incidentes_relevo')
         .update({ resuelto_at: ahora.toISOString(), resuelto_por_tipo: 'nadie', resuelto_por_id: null })
         .eq('prestadora_id', prestadoraId)
         .eq('id', incidente.id)
-        .is('resuelto_at', null);
+        .is('resuelto_at', null)
+        .select('id');
       if (errorCierre) throw errorCierre;
+      if (cerrado?.length) await pasos('el aviso de cierre a los consultados', () => avisarCierre(prestadoraId, incidente.id));
       return;
     }
 
@@ -815,54 +811,6 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
         minutos: minutosPremura,
       }).texto,
     }));
-
-    // Con la convocatoria de relevos confirmada, la alarma la lleva esa convocatoria
-    // (`utils/convocatoriaDeRelevo.js`), y es ella la que le avisa a quien coordina: cuando alguien
-    // dice que sí y cuando la lista se termina sin nadie. Esta fase vieja no corre ni avisa, para que
-    // por cada hecho le llegue un solo aviso.
-    await pasos('la convocatoria automática', async () => {
-      if (
-        faseAutomaticaActiva
-        && !esperaLaDecision
-        && !laConvocatoriaLlevaLaAlarma(config)
-        && !incidente.fase_automatica_notificada_at
-        && minutosPremura >= minutosAntesFaseAutomatica
-        && await anotarElAviso({
-          tabla: 'incidentes_relevo',
-          prestadoraId,
-          id: incidente.id,
-          columna: 'fase_automatica_notificada_at',
-          anterior: null,
-          cambios: { fase_automatica_notificada_at: ahora.toISOString() },
-        })
-      ) {
-        // Acá el sistema deja de esperar a una persona y sale a buscar quién cubre, con el orden de
-        // prioridad y el texto que la Prestadora cargó en `configuracion_escalada_relevo`
-        // (`utils/faseAutomaticaRelevo.js`). Nadie queda asignado: se pregunta quién puede.
-        //
-        // Si la búsqueda falla entera, el mensaje a quien coordina sale igual. Es lo único que impide
-        // que un incidente se quede esperando en silencio a un proceso que no pudo hacer nada.
-        let loQueSeHizo = { contactados: 0, sinNivel: false, sinOrden: false };
-        try {
-          loQueSeHizo = await correrFaseAutomatica({ incidente, prestadoraId, idioma });
-        } catch (err) {
-          console.error(`Error corriendo la fase automática del incidente ${incidente.id}:`, err.message);
-        }
-        // La Prestadora confirmó la convocatoria entre la lectura de la configuración y esta corrida:
-        // el aviso es de la convocatoria.
-        if (loQueSeHizo.gobiernaLaConvocatoria) return;
-
-        await notificarCoordinador({
-          evento: 'incidente_relevo_sin_resolver',
-          prestadoraId,
-          ...mensajeDelSistema('incidente_relevo_fase_automatica', idioma, {
-            ...turno_guardia,
-            minutosUmbral: minutosAntesFaseAutomatica,
-            ...loQueSeHizo,
-          }),
-        });
-      }
-    });
   });
 }
 

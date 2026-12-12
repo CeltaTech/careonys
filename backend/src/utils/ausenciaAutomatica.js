@@ -1,5 +1,9 @@
 import { enLaPrestadora } from '../db/connection.js';
-import { marcarAusenteYCrearIncidente } from './marcarAusente.js';
+import { abrirPedidoDeRelevo, marcarAusenteYCrearIncidente } from './marcarAusente.js';
+import { FUENTES_DE_UNA_PERSONA } from './fuentesAlertaTemprana.js';
+import { minutosDeDemoraTolerados } from './llegadaEstimada.js';
+import { llegadaEstimadaDeTurnosGuardia } from './estimarLlegadaDeTurnoGuardia.js';
+import { COLUMNAS_DEL_VIAJE, desdeElUltimoPunto, fueraDelMargen } from './revisarLlegadasDemoradas.js';
 import { exigirLaPrestadora } from './prestadoraCertificada.js';
 import { inicioDeTurnoGuardiaEnLaZona, zonaDeLaPrestadora } from './relojDeLaPrestadora.js';
 
@@ -52,7 +56,7 @@ export function revisarLasAusenciasDeUnaPrestadora(prestadoraId, ahora) {
     // "Ausente sin relevo previo", que es la alerta más grave del sistema, contra nadie.
     const { data: turnos_guardia, error: errorTurnosGuardia } = await db
       .from('turnos_guardia')
-      .select('id, paciente_id, fecha, hora_inicio')
+      .select(COLUMNAS_DEL_VIAJE)
       .eq('prestadora_id', prestadoraId)
       .eq('estado', 'programada')
       .not('asistente_id', 'is', null)
@@ -63,10 +67,41 @@ export function revisarLasAusenciasDeUnaPrestadora(prestadoraId, ahora) {
       return;
     }
 
-    for (const turno_guardia of turnos_guardia ?? []) {
+    const vencidos = (turnos_guardia ?? []).filter((turno_guardia) => {
       const inicioEsperado = inicioDeTurnoGuardiaEnLaZona(turno_guardia, zona);
-      const limiteAusencia = new Date(inicioEsperado.getTime() + minutosTolerancia * 60_000);
-      if (ahora < limiteAusencia) continue;
+      return ahora >= new Date(inicioEsperado.getTime() + minutosTolerancia * 60_000);
+    });
+    if (vencidos.length === 0) return;
+
+    // El titular que avisó que se demora no es un ausente: se lo espera el margen de espera que
+    // configuró la Prestadora, contado con la cuenta de su viaje desde el último punto conocido.
+    // Dentro del margen toma el turno y la base le anota la llegada tarde. Fuera del margen se abre
+    // el pedido de relevo sobre el turno, que sigue siendo suyo: si llega antes que el reemplazo,
+    // la base cierra el pedido en su check-in. Marcarlo ausente le quitaría esa posibilidad.
+    let espera;
+    try {
+      espera = await laEsperaDeLosQueAvisaron(db, prestadoraId, vencidos);
+    } catch (e) {
+      console.error(`Error leyendo los avisos de demora (prestadora ${prestadoraId}):`, e.message);
+      return;
+    }
+
+    for (const turno_guardia of vencidos) {
+      if (espera.avisados.has(turno_guardia.id)) {
+        const fuera = fueraDelMargen({
+          inicio: inicioDeTurnoGuardiaEnLaZona(turno_guardia, zona),
+          ahora,
+          minutosTolerados: espera.minutosTolerados,
+          llegadaEstimada: espera.estimadas.get(turno_guardia.id) ?? null,
+        });
+        if (!fuera) continue;
+        // `unaSolaVez`: si quien coordina ya resolvió un pedido de este turno, no se reabre.
+        const pedido = await abrirPedidoDeRelevo({ db, turno_guardia, prestadoraId, unaSolaVez: true });
+        if (!pedido.ok) {
+          console.error(`Error abriendo el pedido de relevo de la guardia demorada ${turno_guardia.id}:`, pedido.motivo);
+        }
+        continue;
+      }
 
       // Marcar la ausencia y abrir el incidente lo hace `utils/marcarAusente.js`, que es el
       // mismo que usa el botón del Panel. Acá queda sólo la decisión de *cuándo* — el reloj y la
@@ -77,4 +112,36 @@ export function revisarLasAusenciasDeUnaPrestadora(prestadoraId, ahora) {
       }
     }
   });
+}
+
+/**
+ * Cuáles de estos turnos tienen un aviso de demora dado por una persona —el Asistente desde la
+ * aplicación o alguien por teléfono—, con el margen de espera de la Prestadora y la llegada
+ * estimada de cada uno. Sin ningún aviso no lee nada más. Levanta una excepción si no pudo leer:
+ * sin saber quién avisó, marcar ausente a alguien que avisó sería el error que esto evita.
+ */
+async function laEsperaDeLosQueAvisaron(db, prestadoraId, turnos_guardia) {
+  const { data: avisos, error } = await db
+    .from('alertas_tempranas_turno_guardia')
+    .select('turno_guardia_id')
+    .eq('prestadora_id', prestadoraId)
+    .in('turno_guardia_id', turnos_guardia.map((t) => t.id))
+    .in('fuente', FUENTES_DE_UNA_PERSONA);
+  if (error) throw new Error(error.message);
+
+  const avisados = new Set((avisos ?? []).map((a) => a.turno_guardia_id));
+  if (avisados.size === 0) return { avisados, minutosTolerados: null, estimadas: new Map() };
+
+  const { data: niveles, error: errorNiveles } = await db
+    .from('configuracion_escalada_relevo')
+    .select('minutos_demora')
+    .eq('prestadora_id', prestadoraId);
+  if (errorNiveles) throw new Error(errorNiveles.message);
+
+  const estimadas = await llegadaEstimadaDeTurnosGuardia(
+    db,
+    prestadoraId,
+    turnos_guardia.filter((t) => avisados.has(t.id)).map(desdeElUltimoPunto),
+  );
+  return { avisados, minutosTolerados: minutosDeDemoraTolerados(niveles), estimadas };
 }

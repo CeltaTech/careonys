@@ -23,7 +23,7 @@ import {
 import { Button } from '../../components/ui/Button';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
-import { BotonInterruptor, Interruptor, Numero } from './Interruptor';
+import { BotonInterruptor, Interruptor } from './Interruptor';
 import '../../styles/molde-paginas.css';
 import './configuracion.css';
 
@@ -42,9 +42,10 @@ import './configuracion.css';
    servidor pide la configuración entera, así que cada cambio la manda completa. Si con el cambio
    queda algún dato mal cargado, no se manda nada y el error aparece al pie de ese campo.
 
-   Las alertas tempranas y el sonido de la alarma son interruptores que se guardan solos, y los
-   minutos de anticipación con que el Asistente confirma que va al turno de guardia, un número que
-   se guarda al salir del casillero: los tres con los controles de `Interruptor.jsx`.
+   Las alertas tempranas y el sonido de la alarma son interruptores que se guardan solos, con los
+   controles de `Interruptor.jsx`. Los minutos de anticipación con que el Asistente confirma que va
+   al turno de guardia y los minutos antes de avisar al Coordinador de respaldo son campos del
+   relevo: sin ellos no se confirma.
 
    `onGuardado` avisa a la tarjeta de la escalada, que muestra el Coordinador de respaldo y la
    convocatoria automática en su resumen y tiene que volver a leerlos. */
@@ -71,8 +72,6 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
   const [intentoGuardar, setIntentoGuardar] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
-  const [minutosConfirmacion, setMinutosConfirmacion] = useState(null);
-  const [limitesConfirmacion, setLimitesConfirmacion] = useState(null);
   // Lo último que quedó guardado: salir de un casillero sin cambiar nada no manda nada.
   const relevoGuardado = useRef(null);
 
@@ -91,8 +90,6 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
       relevoGuardado.current = yaConfirmado ? JSON.stringify(cuerpoDelRelevo(inicial)) : null;
       setCoordinadores(respuestaRelevo.coordinadores ?? []);
       setAlertas(respuestaAlertas.alertas ?? {});
-      setMinutosConfirmacion(respuestaAlertas.minutos_confirmacion_previa ?? null);
-      setLimitesConfirmacion(respuestaAlertas.limites_confirmacion_previa ?? null);
       setEstado('listo');
     } catch (err) {
       setErrorDeCarga(mensajeDeError(err, t));
@@ -182,11 +179,6 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
   async function cambiarAlerta(clave, activa) {
     await llamarApi('/alertas-tempranas', { method: 'PATCH', body: JSON.stringify({ [clave]: activa }) });
     setAlertas((a) => ({ ...a, [clave]: activa }));
-  }
-
-  async function guardarConfirmacion(minutos) {
-    await llamarApi('/alertas-tempranas', { method: 'PATCH', body: JSON.stringify({ minutos_confirmacion_previa: minutos }) });
-    setMinutosConfirmacion(minutos);
   }
 
   function salirConEnter(e) {
@@ -377,16 +369,6 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
                 guardar={(activa) => cambiarAlerta(alerta.clave, activa)}
               />
             ))}
-            {/* Sin los bordes que da el servidor no se puede comprobar el número: queda apagado. */}
-            <Numero
-              nombre="minutos_confirmacion_previa"
-              etiqueta={t.configuracion.relevo_minutos_confirmacion_previa}
-              valor={minutosConfirmacion}
-              minimo={limitesConfirmacion?.minimo ?? 0}
-              maximo={limitesConfirmacion?.maximo}
-              deshabilitado={!limitesConfirmacion}
-              guardar={guardarConfirmacion}
-            />
           </>
         )}
       </EstadoLista>

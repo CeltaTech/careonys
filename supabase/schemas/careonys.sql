@@ -258,6 +258,24 @@ $$;
 ALTER FUNCTION "interno"."al_cerrar_el_turno_guardia_borrar_la_presencia"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."al_llegar_el_titular_cerrar_el_pedido"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+BEGIN
+  -- Cuando el turno vuelve al titular por la función de la llegada, la alarma ya estaba resuelta.
+  IF COALESCE(current_setting('careonys.vuelve_el_titular', true), '') = NEW.id::text THEN
+    RETURN NULL;
+  END IF;
+  PERFORM interno.la_llegada_del_titular_cierra_el_pedido(NEW.prestadora_id, NEW.id, NEW.asistente_id);
+  RETURN NULL;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."al_llegar_el_titular_cerrar_el_pedido"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "interno"."alarmas_a_la_vista_del_coordinador"("p_tipo" "text") RETURNS "uuid"[]
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'interno'
@@ -282,7 +300,9 @@ BEGIN
      WHERE x.id = ANY (v_llegaron) AND x.resuelto_at IS NULL;
   ELSIF p_tipo = 'incidente_relevo' THEN
     SELECT coalesce(array_agg(x.id), '{}') INTO v_abiertas FROM incidentes_relevo x
-     WHERE x.id = ANY (v_llegaron) AND x.resuelto_at IS NULL;
+     WHERE x.id = ANY (v_llegaron)
+       AND (x.resuelto_at IS NULL
+            OR (x.titular_llego_at IS NOT NULL AND x.titular_decision IS NULL));
   ELSIF p_tipo = 'incidente_turno_guardia_sin_cubrir' THEN
     SELECT coalesce(array_agg(x.id), '{}') INTO v_abiertas FROM incidentes_turno_guardia_sin_cubrir x
      WHERE x.id = ANY (v_llegaron) AND x.resuelto_at IS NULL;
@@ -1071,8 +1091,27 @@ $$;
 
 ALTER FUNCTION "interno"."puede_leer_en_la_suspension"() OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "interno"."puede_ver_las_candidatas"("p_servicio" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  SELECT interno.puede_gestionar_la_cobertura(p_servicio)
+      OR (interno.es_el_trabajo_sin_persona()
+          AND EXISTS (SELECT 1 FROM servicios s
+                       WHERE s.id = p_servicio
+                         AND s.prestadora_id = interno.prestadora_actual()))
+$$;
+
+
+ALTER FUNCTION "interno"."puede_ver_las_candidatas"("p_servicio" "uuid") OWNER TO "postgres";
+
+
 REVOKE ALL ON FUNCTION "interno"."puede_leer_en_la_suspension"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."puede_leer_en_la_suspension"() TO "authenticated";
+REVOKE ALL ON FUNCTION "interno"."puede_ver_las_candidatas"("p_servicio" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."puede_ver_las_candidatas"("p_servicio" "uuid") TO "service_role";
+GRANT ALL ON FUNCTION "interno"."puede_ver_las_candidatas"("p_servicio" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."puede_ver_las_candidatas"("p_servicio" "uuid") TO "trabajo_sin_persona";
 GRANT ALL ON FUNCTION "interno"."puede_leer_en_la_suspension"() TO "service_role";
 
 
@@ -1498,7 +1537,7 @@ CREATE OR REPLACE FUNCTION "interno"."asistente_ocupado_entre"("p_asistente" "uu
      WHERE g.prestadora_id = interno.prestadora_actual()
        AND g.asistente_id = p_asistente
        AND g.id <> p_turno_guardia_excluido
-       AND g.estado NOT IN ('cancelada', 'ausente')
+       AND g.estado NOT IN ('cancelada', 'ausente', 'cubierta_por_el_coordinador')
        AND (g.fecha + g.hora_inicio) < p_hasta
        AND (interno.dia_en_que_termina_turno_guardia(g.fecha, g.hora_inicio, g.hora_fin, g.dias_hasta_el_fin) + g.hora_fin) > p_desde
   );
@@ -2044,6 +2083,24 @@ $$;
 ALTER FUNCTION "interno"."capturar_decision_de_coordinacion"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."carga_el_permiso_de_paciente_solo"("p_turno_guardia" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO ''
+    AS $$
+  SELECT p_turno_guardia IS NOT NULL
+     AND interno.usuario_de_la_sesion() IS NOT NULL
+     AND interno.prestadora_actual() IS NOT NULL
+     AND interno.es_coordinador()
+     AND interno.coordina_el_servicio_del_turno_guardia(p_turno_guardia);
+$$;
+
+
+ALTER FUNCTION "interno"."carga_el_permiso_de_paciente_solo"("p_turno_guardia" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "interno"."carga_el_permiso_de_paciente_solo"("p_turno_guardia" "uuid") IS 'Si quien inició sesión puede cargar el permiso para que el Paciente quede solo en ese turno de guardia: sólo una cuenta con rol de Coordinador que coordina su Servicio. La usan la política de alta de la tabla y la función que carga el permiso.';
+
+
 CREATE OR REPLACE FUNCTION "interno"."cerrar_el_turno_guardia"("p_turno_guardia" "uuid", "p_hora" timestamp with time zone, "p_reporte_atrasado" boolean, "p_motivo" "uuid", "p_detalle" "text", "p_cerrada_por" "uuid", "p_lat" double precision, "p_lng" double precision, "p_motivo_del_sistema" boolean) RETURNS "text"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
@@ -2060,6 +2117,8 @@ DECLARE
   v_atrasado boolean := COALESCE(p_reporte_atrasado, false);
   v_estado text;
   v_relevo timestamp with time zone;
+  v_cubre boolean := false;
+  v_entrada timestamp with time zone;
 BEGIN
   IF v_prestadora IS NULL THEN
     RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
@@ -2095,9 +2154,6 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'no_encontrado' USING ERRCODE = 'P0001';
   END IF;
-  IF v_turno.estado IS DISTINCT FROM 'activa' OR v_turno.checkout_at IS NOT NULL THEN
-    RAISE EXCEPTION 'turno_guardia_ya_cerrado' USING ERRCODE = 'P0001';
-  END IF;
 
   IF p_motivo IS NOT NULL THEN
     SELECT * INTO v_motivo
@@ -2114,9 +2170,29 @@ BEGIN
     END IF;
     v_texto := COALESCE(v_motivo.nombre, v_motivo.clave)
                || CASE WHEN v_detalle IS NULL THEN '' ELSE ' — ' || v_detalle END;
+
+    -- El Coordinador fue en persona a cubrir un turno al que su Asistente no llegó. La guardia
+    -- quedó cubierta: el turno no queda ausente, se cierra con la hora en que él se fue, y queda
+    -- anotado quién lo cubrió. El Asistente que faltó sigue anotado en el turno, que no se le paga.
+    v_cubre := v_motivo.clave = 'lo_cubrio_el_coordinador'
+               AND v_turno.asistente_id IS NOT NULL
+               AND v_turno.checkin_at IS NULL
+               AND v_turno.checkout_at IS NULL
+               AND v_turno.estado IN ('ausente', 'programada');
   END IF;
 
-  -- La hora de salida: obligatoria, no en el futuro y no antes de la llegada. Un minuto de
+  IF NOT v_cubre AND (v_turno.estado IS DISTINCT FROM 'activa' OR v_turno.checkout_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'turno_guardia_ya_cerrado' USING ERRCODE = 'P0001';
+  END IF;
+
+  -- La entrada del turno: la llegada del Asistente o, en el turno que cubrió el Coordinador, la
+  -- hora en que el turno empezaba.
+  v_entrada := CASE WHEN v_cubre
+                    THEN (v_turno.fecha + v_turno.hora_inicio)
+                         AT TIME ZONE interno.zona_horaria_de_la_prestadora(v_prestadora)
+                    ELSE v_turno.checkin_at END;
+
+  -- La hora de salida: obligatoria, no en el futuro y no antes de la entrada. Un minuto de
   -- tolerancia en cada punta, porque el Panel la elige sin segundos.
   IF p_hora IS NULL THEN
     RAISE EXCEPTION 'hora_de_salida_obligatoria' USING ERRCODE = 'P0001';
@@ -2125,9 +2201,9 @@ BEGIN
     RAISE EXCEPTION 'hora_de_salida_futura' USING ERRCODE = 'P0001';
   END IF;
   v_hora := LEAST(p_hora, now());
-  IF v_turno.checkin_at IS NOT NULL AND v_hora < v_turno.checkin_at THEN
-    IF v_hora >= date_trunc('minute', v_turno.checkin_at) THEN
-      v_hora := v_turno.checkin_at;
+  IF v_entrada IS NOT NULL AND v_hora < v_entrada THEN
+    IF v_hora >= date_trunc('minute', v_entrada) THEN
+      v_hora := v_entrada;
     ELSE
       RAISE EXCEPTION 'hora_de_salida_anterior_a_la_llegada' USING ERRCODE = 'P0001';
     END IF;
@@ -2142,26 +2218,29 @@ BEGIN
     END IF;
   END IF;
 
-  -- El Reporte pendiente lo decide el backend. Lo que la base no acepta es un cierre que diga que
-  -- están todos cuando a algún Paciente todavía le queda el suyo.
-  IF NOT v_atrasado AND interno.el_reporte_esta_atrasado(p_turno_guardia) THEN
-    RAISE EXCEPTION 'reporte_no_coincide' USING ERRCODE = 'P0001';
+  IF v_cubre THEN
+    v_estado := 'cubierta_por_el_coordinador';
+  ELSE
+    -- El Reporte pendiente lo decide el backend. Lo que la base no acepta es un cierre que diga
+    -- que están todos cuando a algún Paciente todavía le queda el suyo.
+    IF NOT v_atrasado AND interno.el_reporte_esta_atrasado(p_turno_guardia) THEN
+      RAISE EXCEPTION 'reporte_no_coincide' USING ERRCODE = 'P0001';
+    END IF;
+    v_estado := CASE WHEN v_atrasado THEN 'salida_sin_reporte' ELSE 'completada' END;
   END IF;
-
-  v_estado := CASE WHEN v_atrasado THEN 'salida_sin_reporte' ELSE 'completada' END;
 
   PERFORM set_config('careonys.cierre_por_la_funcion', 'si', true);
 
   UPDATE turnos_guardia SET
     checkout_at  = v_hora,
-    checkout_lat = CASE WHEN v_persona THEN NULL ELSE p_lat END,
-    checkout_lng = CASE WHEN v_persona THEN NULL ELSE p_lng END,
+    checkout_lat = CASE WHEN v_persona OR v_cubre THEN NULL ELSE p_lat END,
+    checkout_lng = CASE WHEN v_persona OR v_cubre THEN NULL ELSE p_lng END,
     estado       = v_estado,
-    salio_sin_reporte = salio_sin_reporte OR v_atrasado,
-    factura_espera_el_reporte = CASE WHEN v_atrasado
+    salio_sin_reporte = salio_sin_reporte OR (v_atrasado AND NOT v_cubre),
+    factura_espera_el_reporte = CASE WHEN v_atrasado AND NOT v_cubre
                                      THEN NOT interno.factura_los_turnos_sin_reporte()
                                      ELSE factura_espera_el_reporte END,
-    push_reporte_pendiente_enviado_at = CASE WHEN v_atrasado
+    push_reporte_pendiente_enviado_at = CASE WHEN v_atrasado AND NOT v_cubre
                                              THEN now()
                                              ELSE push_reporte_pendiente_enviado_at END,
     cerrada_at        = CASE WHEN p_motivo IS NULL THEN cerrada_at ELSE now() END,
@@ -2173,6 +2252,19 @@ BEGIN
     AND prestadora_id = v_prestadora;
 
   PERFORM set_config('careonys.cierre_por_la_funcion', '', true);
+
+  -- La alarma del relevo que pedía cubrir este turno queda resuelta por el Coordinador, en el
+  -- mismo paso: no hay un segundo clic para cerrarla.
+  IF v_cubre THEN
+    UPDATE incidentes_relevo SET
+      resuelto_at          = now(),
+      resuelto_por_tipo    = 'coordinador',
+      resuelto_por_id      = NULL,
+      resuelto_por_usuario = v_quien
+    WHERE prestadora_id = v_prestadora
+      AND resuelto_at IS NULL
+      AND (turno_guardia_entrante_id = p_turno_guardia OR turno_guardia_saliente_id = p_turno_guardia);
+  END IF;
 
   RETURN v_estado;
 END;
@@ -2456,6 +2548,14 @@ BEGIN
     END IF;
   ELSE
     NEW.compensar_suplente_moneda := NULL;
+  END IF;
+
+  IF NEW.compensar_reemplazo_cancelado_modo = 'suma_fija' THEN
+    IF NEW.compensar_reemplazo_cancelado_moneda IS NULL THEN
+      NEW.compensar_reemplazo_cancelado_moneda := interno.moneda_de_prestadora(NEW.prestadora_id);
+    END IF;
+  ELSE
+    NEW.compensar_reemplazo_cancelado_moneda := NULL;
   END IF;
 
   RETURN NEW;
@@ -3119,6 +3219,27 @@ $$;
 ALTER FUNCTION "interno"."crear_y_cerrar_servicios_lo_hace_quien_puede"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."cubre_la_ausencia_de_otro"("p_prestadora" "uuid", "p_turno" "uuid", "p_asistente" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  SELECT EXISTS (
+           SELECT 1 FROM public.auditoria_reasignaciones_por_emergencia r
+            WHERE r.prestadora_id = p_prestadora
+              AND r.turno_guardia_id = p_turno
+              AND r.asistente_nuevo_id = p_asistente)
+      OR EXISTS (
+           SELECT 1 FROM public.incidentes_relevo i
+            WHERE i.prestadora_id = p_prestadora
+              AND i.turno_guardia_entrante_id = p_turno
+              AND i.elegido_asistente_id = p_asistente
+              AND i.titular_asistente_id IS DISTINCT FROM p_asistente);
+$$;
+
+
+ALTER FUNCTION "interno"."cubre_la_ausencia_de_otro"("p_prestadora" "uuid", "p_turno" "uuid", "p_asistente" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "interno"."cumple_modulo_11"("p_numero" "text") RETURNS boolean
     LANGUAGE "sql" IMMUTABLE
     SET "search_path" TO ''
@@ -3289,6 +3410,60 @@ $$;
 
 
 ALTER FUNCTION "interno"."descuento_lo_escribe_la_base"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "interno"."devolver_el_turno_al_titular"("p_incidente" "uuid", "p_llego_at" timestamp with time zone, "p_lat" double precision, "p_lng" double precision, "p_decision_por" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+DECLARE
+  v_inc public.incidentes_relevo%ROWTYPE;
+  v_tocadas integer;
+  v_aviso boolean;
+BEGIN
+  SELECT * INTO v_inc FROM public.incidentes_relevo WHERE id = p_incidente;
+
+  v_aviso := interno.el_titular_aviso_la_demora(v_inc.prestadora_id, v_inc.turno_guardia_entrante_id);
+
+  PERFORM set_config('careonys.vuelve_el_titular', v_inc.turno_guardia_entrante_id::text, true);
+
+  UPDATE public.turnos_guardia
+     SET asistente_id = v_inc.titular_asistente_id,
+         estado = 'activa',
+         checkin_at = p_llego_at,
+         checkin_lat = p_lat,
+         checkin_lng = p_lng,
+         salida_checkin_at = NULL,
+         salida_lat = NULL,
+         salida_lng = NULL,
+         medio_transporte = NULL,
+         ubicacion_actual_lat = NULL,
+         ubicacion_actual_lng = NULL,
+         ubicacion_actual_at = NULL
+   WHERE id = v_inc.turno_guardia_entrante_id
+     AND prestadora_id = v_inc.prestadora_id
+     AND estado = 'programada'
+     AND checkin_at IS NULL;
+  GET DIAGNOSTICS v_tocadas = ROW_COUNT;
+
+  PERFORM set_config('careonys.vuelve_el_titular', '', true);
+
+  IF v_tocadas = 0 THEN
+    RAISE EXCEPTION 'turno_guardia_empezado_no_cambia_de_asistente' USING ERRCODE = '23514';
+  END IF;
+
+  -- Con aviso de demora, el reemplazo sabía que el titular podía llegar primero: no se lo compensa.
+  UPDATE public.incidentes_relevo
+     SET titular_decision = 'titular',
+         titular_decidido_at = now(),
+         titular_decidido_por = p_decision_por,
+         reemplazo_cancelado_at = CASE WHEN v_aviso THEN NULL ELSE now() END
+   WHERE id = p_incidente;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."devolver_el_turno_al_titular"("p_incidente" "uuid", "p_llego_at" timestamp with time zone, "p_lat" double precision, "p_lng" double precision, "p_decision_por" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "interno"."dia_de_la_semana"("p_fecha" "date") RETURNS "text"
@@ -3621,7 +3796,7 @@ BEGIN
 
   IF TG_OP = 'INSERT' THEN
     IF NEW.checkout_at IS NOT NULL OR NEW.checkout_lat IS NOT NULL OR NEW.checkout_lng IS NOT NULL
-       OR NEW.estado IN ('completada', 'salida_sin_reporte')
+       OR NEW.estado IN ('completada', 'salida_sin_reporte', 'cubierta_por_el_coordinador')
        OR NEW.cerrada_at IS NOT NULL OR NEW.cerrada_origen IS NOT NULL
        OR NEW.cerrada_por IS NOT NULL OR NEW.cerrada_motivo IS NOT NULL
        OR NEW.cerrada_motivo_id IS NOT NULL
@@ -3639,7 +3814,7 @@ BEGIN
      (OLD.checkout_at, OLD.checkout_lat, OLD.checkout_lng,
       OLD.cerrada_at, OLD.cerrada_origen, OLD.cerrada_por, OLD.cerrada_motivo, OLD.cerrada_motivo_id,
       OLD.salio_sin_reporte, OLD.factura_espera_el_reporte, OLD.reporte_llego_at)
-     OR (NEW.estado IN ('completada', 'salida_sin_reporte') AND NEW.estado IS DISTINCT FROM OLD.estado) THEN
+     OR (NEW.estado IN ('completada', 'salida_sin_reporte', 'cubierta_por_el_coordinador') AND NEW.estado IS DISTINCT FROM OLD.estado) THEN
     RAISE EXCEPTION 'el_cierre_pasa_por_la_funcion' USING ERRCODE = '42501';
   END IF;
 
@@ -4213,13 +4388,32 @@ $$;
 ALTER FUNCTION "interno"."el_registro_de_actividad_solo_lleva_lo_permitido"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."el_relevo_recuerda_al_titular"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+BEGIN
+  IF NEW.titular_asistente_id IS NULL AND NEW.turno_guardia_entrante_id IS NOT NULL THEN
+    SELECT g.asistente_id INTO NEW.titular_asistente_id
+      FROM turnos_guardia g
+     WHERE g.id = NEW.turno_guardia_entrante_id
+       AND g.prestadora_id = NEW.prestadora_id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."el_relevo_recuerda_al_titular"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "interno"."el_relevo_se_resuelve_como_paso"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
     AS $$
 DECLARE
   v_asistente_del_turno_guardia uuid;
-  v_llego_tarde boolean;
+  v_llego boolean;
 BEGIN
   -- Ya resuelto: queda como quedó.
   IF OLD.resuelto_at IS NOT NULL THEN
@@ -4240,7 +4434,7 @@ BEGIN
   NEW.resuelto_por_usuario := interno.usuario_de_la_sesion();
 
   IF NEW.resuelto_por_id IS NOT NULL THEN
-    SELECT g.asistente_id, g.llegada_tarde INTO v_asistente_del_turno_guardia, v_llego_tarde
+    SELECT g.asistente_id, g.checkin_at IS NOT NULL INTO v_asistente_del_turno_guardia, v_llego
       FROM turnos_guardia g
      WHERE g.id = NEW.turno_guardia_entrante_id
        AND g.prestadora_id = NEW.prestadora_id;
@@ -4248,10 +4442,10 @@ BEGIN
       RAISE EXCEPTION 'relevo_con_otro_asistente' USING ERRCODE = '23514';
     END IF;
 
-    -- Es el titular sólo si marcó la llegada sobre la guardia ausente: quien la cubre entra sobre
-    -- una guardia que la reasignación ya volvió a programada, así que nunca llega tarde por esto.
+    -- Es el titular sólo si el turno sigue siendo suyo y ya marcó la llegada.
     IF NEW.resuelto_por_tipo = 'titular' THEN
-      IF NOT coalesce(v_llego_tarde, false) THEN
+      IF NOT coalesce(v_llego, false)
+         OR NEW.resuelto_por_id IS DISTINCT FROM COALESCE(NEW.titular_asistente_id, NEW.resuelto_por_id) THEN
         RAISE EXCEPTION 'relevo_con_otro_asistente' USING ERRCODE = '23514';
       END IF;
       RETURN NEW;
@@ -4407,11 +4601,27 @@ $$;
 ALTER FUNCTION "interno"."el_texto_propio_solo_donde_el_producto_lo_admite"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."el_titular_aviso_la_demora"("p_prestadora" "uuid", "p_turno" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.alertas_tempranas_turno_guardia a
+     WHERE a.prestadora_id = p_prestadora
+       AND a.turno_guardia_id = p_turno
+       AND a.fuente IN ('aviso_demora_asistente', 'aviso_telefonico')
+  );
+$$;
+
+
+ALTER FUNCTION "interno"."el_titular_aviso_la_demora"("p_prestadora" "uuid", "p_turno" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "interno"."el_turno_ya_paso"("p_turno" "uuid", "p_hoy" "date") RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'interno'
     AS $$
-  SELECT coalesce((SELECT t.fecha < p_hoy OR t.checkin_at IS NOT NULL OR t.estado IN ('activa', 'completada', 'ausente')
+  SELECT coalesce((SELECT t.fecha < p_hoy OR t.checkin_at IS NOT NULL OR t.estado IN ('activa', 'completada', 'ausente', 'cubierta_por_el_coordinador')
                      FROM turnos_guardia t WHERE t.id = p_turno), false)
 $$;
 
@@ -4644,6 +4854,17 @@ $$;
 
 
 ALTER FUNCTION "interno"."es_del_panel_de_la_prestadora"("p_usuario" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "interno"."es_el_trabajo_sin_persona"() RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  SELECT coalesce(auth.jwt() ->> 'role', '') = 'trabajo_sin_persona'
+$$;
+
+
+ALTER FUNCTION "interno"."es_el_trabajo_sin_persona"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "interno"."es_la_administracion_de_la_prestadora"("p_prestadora" "uuid") RETURNS boolean
@@ -5916,7 +6137,8 @@ BEGIN
     v_resuelve := OLD.resuelto_at IS NULL AND NEW.resuelto_at IS NOT NULL;
   ELSIF TG_TABLE_NAME = 'incidentes_relevo' THEN
     v_tipo := 'incidente_relevo';
-    v_resuelve := OLD.resuelto_at IS NULL AND NEW.resuelto_at IS NOT NULL;
+    v_resuelve := (OLD.resuelto_at IS NULL AND NEW.resuelto_at IS NOT NULL)
+                  OR (OLD.titular_decision IS NULL AND NEW.titular_decision IS NOT NULL);
   ELSIF TG_TABLE_NAME = 'incidentes_turno_guardia_sin_cubrir' THEN
     v_tipo := 'incidente_turno_guardia_sin_cubrir';
     v_resuelve := OLD.resuelto_at IS NULL AND NEW.resuelto_at IS NOT NULL;
@@ -6163,6 +6385,33 @@ $$;
 ALTER FUNCTION "interno"."la_constancia_de_revision_la_firma_la_sesion"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."la_decision_del_titular_pasa_por_la_funcion"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+BEGIN
+  IF current_user = 'authenticated'
+     AND (NEW.titular_asistente_id, NEW.titular_llego_at, NEW.titular_llego_lat, NEW.titular_llego_lng,
+          NEW.titular_decision, NEW.titular_decidido_at, NEW.titular_decidido_por, NEW.reemplazo_cancelado_at)
+         IS DISTINCT FROM
+         (OLD.titular_asistente_id, OLD.titular_llego_at, OLD.titular_llego_lat, OLD.titular_llego_lng,
+          OLD.titular_decision, OLD.titular_decidido_at, OLD.titular_decidido_por, OLD.reemplazo_cancelado_at)
+     AND NOT (OLD.titular_asistente_id IS NULL AND NEW.titular_asistente_id IS NOT NULL
+              AND (NEW.titular_llego_at, NEW.titular_llego_lat, NEW.titular_llego_lng,
+                   NEW.titular_decision, NEW.titular_decidido_at, NEW.titular_decidido_por, NEW.reemplazo_cancelado_at)
+                  IS NOT DISTINCT FROM
+                  (OLD.titular_llego_at, OLD.titular_llego_lat, OLD.titular_llego_lng,
+                   OLD.titular_decision, OLD.titular_decidido_at, OLD.titular_decidido_por, OLD.reemplazo_cancelado_at)) THEN
+    RAISE EXCEPTION 'la_persona_cambia_solo_lo_suyo' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."la_decision_del_titular_pasa_por_la_funcion"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "interno"."la_direccion_de_la_prestadora_es_suya"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
@@ -6338,7 +6587,7 @@ CREATE OR REPLACE FUNCTION "interno"."la_fila_ya_paso"("p_tabla" "text", "p_fila
     WHEN p_fila IS NULL THEN false
     WHEN p_tabla = 'turnos_guardia' THEN
       (p_fila ->> 'fecha')::date < p_hoy OR (p_fila ->> 'checkin_at') IS NOT NULL
-      OR (p_fila ->> 'estado') IN ('activa', 'completada', 'ausente')
+      OR (p_fila ->> 'estado') IN ('activa', 'completada', 'ausente', 'cubierta_por_el_coordinador')
     WHEN p_tabla = 'asignaciones_de_turno_guardia' AND (p_fila ->> 'turno_guardia_id') IS NOT NULL THEN
       interno.el_turno_ya_paso((p_fila ->> 'turno_guardia_id')::uuid, p_hoy)
     WHEN p_tabla = 'turnos_guardia_cobertura' THEN
@@ -6400,18 +6649,60 @@ COMMENT ON FUNCTION "interno"."la_lista_propia_no_pisa_a_la_del_producto"() IS '
 
 
 
+CREATE OR REPLACE FUNCTION "interno"."la_llegada_del_titular_cierra_el_pedido"("p_prestadora" "uuid", "p_turno" "uuid", "p_asistente" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+BEGIN
+  UPDATE public.incidentes_relevo i
+     SET resuelto_at = now(),
+         resuelto_por_tipo = 'titular',
+         resuelto_por_id = p_asistente
+   WHERE i.prestadora_id = p_prestadora
+     AND i.turno_guardia_entrante_id = p_turno
+     AND i.resuelto_at IS NULL
+     AND COALESCE(i.titular_asistente_id, p_asistente) = p_asistente;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."la_llegada_del_titular_cierra_el_pedido"("p_prestadora" "uuid", "p_turno" "uuid", "p_asistente" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "interno"."la_llegada_tarde_la_anota_la_base"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
     AS $$
+DECLARE
+  v_vuelve text := COALESCE(current_setting('careonys.vuelve_el_titular', true), '');
+  v_zona text;
+  v_inicio timestamp;
 BEGIN
   IF TG_OP = 'INSERT' THEN
     NEW.llegada_tarde := false;
+    -- El turno con el que sigue el titular cuando el reemplazo ya estaba trabajando: llegó tarde
+    -- si llegó después de la hora en que empezaba el turno que tenía asignado.
+    IF NEW.turno_guardia_origen_id IS NOT NULL AND v_vuelve = NEW.turno_guardia_origen_id::text
+       AND NEW.checkin_at IS NOT NULL THEN
+      SELECT o.fecha + o.hora_inicio INTO v_inicio
+        FROM public.turnos_guardia o
+       WHERE o.id = NEW.turno_guardia_origen_id
+         AND o.prestadora_id = NEW.prestadora_id;
+      v_zona := interno.zona_horaria_de_la_prestadora(NEW.prestadora_id);
+      NEW.llegada_tarde := v_inicio IS NOT NULL
+                           AND date_trunc('minute', NEW.checkin_at AT TIME ZONE v_zona) > v_inicio;
+    END IF;
     RETURN NEW;
   END IF;
 
-  NEW.llegada_tarde := OLD.llegada_tarde
-    OR (OLD.estado = 'ausente' AND OLD.checkin_at IS NULL AND NEW.checkin_at IS NOT NULL);
+  NEW.llegada_tarde := OLD.llegada_tarde;
+
+  IF OLD.checkin_at IS NULL AND NEW.checkin_at IS NOT NULL AND NOT OLD.llegada_tarde
+     AND NOT interno.cubre_la_ausencia_de_otro(NEW.prestadora_id, NEW.id, NEW.asistente_id) THEN
+    v_zona := interno.zona_horaria_de_la_prestadora(NEW.prestadora_id);
+    NEW.llegada_tarde := date_trunc('minute', NEW.checkin_at AT TIME ZONE v_zona) > (OLD.fecha + OLD.hora_inicio);
+  END IF;
+
   RETURN NEW;
 END;
 $$;
@@ -7152,7 +7443,7 @@ CREATE OR REPLACE FUNCTION "interno"."llegada_del_turno_siguiente"("p_turno_guar
     SET "search_path" TO 'public', 'interno'
     AS $$
   WITH este AS (
-    SELECT g.id, g.prestadora_id, g.checkin_at
+    SELECT g.id, g.prestadora_id, g.checkin_at, g.fecha, g.hora_inicio
       FROM turnos_guardia g
      WHERE g.id = p_turno_guardia
        AND g.prestadora_id = interno.prestadora_actual()
@@ -7184,7 +7475,9 @@ CREATE OR REPLACE FUNCTION "interno"."llegada_del_turno_siguiente"("p_turno_guar
    WHERE g.id IN (SELECT id FROM otros)
      AND g.id <> este.id
      AND g.checkin_at IS NOT NULL
-     AND (este.checkin_at IS NULL OR g.checkin_at > este.checkin_at);
+     AND g.checkin_at > COALESCE(
+           este.checkin_at,
+           (este.fecha + este.hora_inicio) AT TIME ZONE interno.zona_horaria_de_la_prestadora(este.prestadora_id));
 $$;
 
 
@@ -9050,6 +9343,19 @@ BEGIN
      AND OLD.estado = 'ausente'
      AND OLD.checkin_at IS NULL
      AND NEW.checkin_at IS NULL
+     AND NEW.asistente_id IS NOT NULL
+     AND NEW.fecha IS NOT DISTINCT FROM OLD.fecha
+     AND NEW.hora_inicio IS NOT DISTINCT FROM OLD.hora_inicio
+     AND NEW.hora_fin IS NOT DISTINCT FROM OLD.hora_fin THEN
+    RETURN NEW;
+  END IF;
+
+  -- El titular que vuelve: el reemplazo elegido todavía no llegó, y el turno empieza con la
+  -- llegada del titular, en el mismo horario.
+  IF current_setting('careonys.vuelve_el_titular', true) = OLD.id::text
+     AND OLD.estado = 'programada'
+     AND OLD.checkin_at IS NULL
+     AND NEW.checkin_at IS NOT NULL
      AND NEW.asistente_id IS NOT NULL
      AND NEW.fecha IS NOT DISTINCT FROM OLD.fecha
      AND NEW.hora_inicio IS NOT DISTINCT FROM OLD.hora_inicio
@@ -11231,6 +11537,12 @@ BEGIN
     RAISE EXCEPTION 'turno_guardia_no_se_asigna' USING ERRCODE = '23514';
   END IF;
 
+  -- Sin el relevo confirmado no se le asigna el turno a nadie. Quitarle el turno a quien lo tiene
+  -- sí se puede: deja el turno vacante y no depende de cómo se busca el reemplazo.
+  IF p_asistente_id IS NOT NULL AND NOT interno.relevo_configurado(v_prestadora) THEN
+    RAISE EXCEPTION 'relevo_sin_configurar' USING ERRCODE = '42501';
+  END IF;
+
   -- Lo que ya está como se pide no se toca: ni se retira ni se vuelve a avisar.
   IF p_asistente_id IS NOT NULL AND v_pendiente.asistente_id = p_asistente_id THEN
     RETURN jsonb_build_object('sin_cambios', true);
@@ -11355,7 +11667,7 @@ CREATE OR REPLACE FUNCTION "public"."asistentes_que_atendieron_a_pacientes"("p_p
   SELECT g.asistente_id, count(*)::integer, max(g.fecha)
     FROM public.turnos_guardia g
    WHERE g.asistente_id IS NOT NULL
-     AND g.estado NOT IN ('cancelada', 'ausente')
+     AND g.estado NOT IN ('cancelada', 'ausente', 'cubierta_por_el_coordinador')
      AND (g.paciente_id = ANY (p_pacientes)
           OR EXISTS (SELECT 1
                        FROM public.turno_guardia_pacientes gp
@@ -11669,7 +11981,7 @@ BEGIN
   -- la salida hecha, aunque espere el Reporte Diario, ya no está asignado.
   IF EXISTS (SELECT 1 FROM turnos_guardia t
               WHERE t.id = ANY (v_turnos) AND t.asistente_id IS NOT NULL
-                AND t.estado NOT IN ('cancelada', 'completada', 'ausente', 'salida_sin_reporte'))
+                AND t.estado NOT IN ('cancelada', 'completada', 'ausente', 'salida_sin_reporte', 'cubierta_por_el_coordinador'))
      OR EXISTS (SELECT 1 FROM series_turnos_guardia s
                  WHERE s.id = ANY (v_series) AND s.asistente_id IS NOT NULL
                    AND (s.vigente_hasta IS NULL OR s.vigente_hasta >= p_desde)) THEN
@@ -12358,7 +12670,7 @@ CREATE OR REPLACE FUNCTION "public"."criterios_de_candidatas"("p_servicio" "uuid
            least(greatest(coalesce(p_meses_de_antecedentes, 6), 1), 24) AS meses
       FROM public.servicios s
      WHERE s.id = p_servicio
-       AND interno.puede_gestionar_la_cobertura(p_servicio)
+       AND interno.puede_ver_las_candidatas(p_servicio)
   ),
   turno AS (
     SELECT g.id, g.paciente_id, g.fecha, g.fecha + g.dias_hasta_el_fin AS fin
@@ -12456,7 +12768,7 @@ CREATE OR REPLACE FUNCTION "public"."criterios_de_candidatas"("p_servicio" "uuid
     ) cal ON true
     LEFT JOIN LATERAL (
       SELECT count(*) FILTER (
-               WHERE g.estado = 'ausente'
+               WHERE g.estado IN ('ausente', 'cubierta_por_el_coordinador')
                  AND g.checkin_at IS NULL
                  AND NOT EXISTS (
                    SELECT 1 FROM public.ausencias au
@@ -13084,6 +13396,148 @@ $$;
 ALTER FUNCTION "public"."dar_de_baja_el_servicio"("p_servicio" "uuid", "p_motivo" "text", "p_motivo_detalle" "text", "p_comprobaciones" "uuid"[]) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."decidir_quien_se_queda"("p_incidente" "uuid", "p_se_queda" "text") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+DECLARE
+  v_prestadora uuid := interno.prestadora_actual();
+  v_usuario uuid := interno.usuario_de_la_sesion();
+  v_inc public.incidentes_relevo%ROWTYPE;
+  v_turno public.turnos_guardia%ROWTYPE;
+  v_motivo uuid;
+  v_zona text;
+  v_desde timestamp;
+  v_fin date;
+  v_nuevo uuid;
+BEGIN
+  IF v_prestadora IS NULL OR v_usuario IS NULL OR NOT interno.es_personal_de_la_prestadora() THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  IF p_incidente IS NULL OR p_se_queda IS NULL OR p_se_queda NOT IN ('titular', 'reemplazo') THEN
+    RAISE EXCEPTION 'falta_un_dato' USING ERRCODE = '23502';
+  END IF;
+
+  SELECT * INTO v_inc
+    FROM public.incidentes_relevo
+   WHERE id = p_incidente
+     AND prestadora_id = v_prestadora
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'no_encontrado' USING ERRCODE = 'P0001';
+  END IF;
+
+  -- La función se saltea la protección por fila: el permiso se controla acá, igual que la política.
+  IF NOT (interno.es_superadmin()
+          OR interno.es_admin_prestadora()
+          OR interno.coordinador_ve_el_turno_guardia(v_inc.turno_guardia_entrante_id)
+          OR v_inc.id = ANY (interno.alarmas_a_la_vista_del_coordinador('incidente_relevo'))) THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+
+  IF v_inc.titular_llego_at IS NULL OR v_inc.titular_decision IS NOT NULL THEN
+    RAISE EXCEPTION 'relevo_ya_resuelto' USING ERRCODE = '23514';
+  END IF;
+
+  IF interno.quien_tiene_la_alarma(v_prestadora, 'incidente_relevo', v_inc.id) IS DISTINCT FROM NULL
+     AND interno.quien_tiene_la_alarma(v_prestadora, 'incidente_relevo', v_inc.id) <> v_usuario THEN
+    RAISE EXCEPTION 'alarma_tomada_por_otra_persona' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_turno
+    FROM public.turnos_guardia
+   WHERE id = v_inc.turno_guardia_entrante_id
+     AND prestadora_id = v_prestadora
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'no_encontrado' USING ERRCODE = 'P0001';
+  END IF;
+
+  IF p_se_queda = 'reemplazo' THEN
+    UPDATE public.incidentes_relevo
+       SET titular_decision = 'reemplazo',
+           titular_decidido_at = now(),
+           titular_decidido_por = v_usuario
+     WHERE id = v_inc.id;
+    RETURN jsonb_build_object('se_queda', 'reemplazo', 'turno_guardia_id', v_turno.id);
+  END IF;
+
+  -- Se queda el titular y el reemplazo todavía no llegó: el turno vuelve a él, empezado a la hora
+  -- en que marcó su llegada.
+  IF v_turno.checkin_at IS NULL THEN
+    PERFORM interno.devolver_el_turno_al_titular(
+      v_inc.id, v_inc.titular_llego_at, v_inc.titular_llego_lat, v_inc.titular_llego_lng, v_usuario);
+    RETURN jsonb_build_object('se_queda', 'titular', 'reemplazo_cancelado', true, 'turno_guardia_id', v_turno.id);
+  END IF;
+
+  -- El reemplazo ya estaba trabajando: su turno se cierra ahora, y el titular sigue en uno nuevo
+  -- desde la hora en que llegó hasta la hora de fin.
+  IF v_turno.estado <> 'activa' OR v_turno.checkout_at IS NOT NULL THEN
+    RAISE EXCEPTION 'turno_guardia_ya_cerrado' USING ERRCODE = 'P0001';
+  END IF;
+
+  SELECT m.id INTO v_motivo
+    FROM public.motivos_cierre_turno_guardia m
+   WHERE m.prestadora_id = v_prestadora
+     AND m.clave = 'relevado_por_el_titular';
+  IF v_motivo IS NULL THEN
+    RAISE EXCEPTION 'motivo_de_salida_inexistente' USING ERRCODE = 'P0001';
+  END IF;
+
+  v_zona := interno.zona_horaria_de_la_prestadora(v_prestadora);
+  v_fin := interno.dia_en_que_termina_turno_guardia(v_turno.fecha, v_turno.hora_inicio, v_turno.hora_fin, v_turno.dias_hasta_el_fin);
+  -- Nunca antes de la hora en que empezaba el turno.
+  v_desde := GREATEST(date_trunc('minute', v_inc.titular_llego_at AT TIME ZONE v_zona),
+                      v_turno.fecha + v_turno.hora_inicio);
+
+  -- Si la hora de fin ya pasó cuando llegó el titular, no queda nada para él.
+  IF v_desde >= (v_fin + v_turno.hora_fin) THEN
+    RAISE EXCEPTION 'turno_guardia_ya_terminado' USING ERRCODE = '23514';
+  END IF;
+
+  PERFORM interno.cerrar_el_turno_guardia(
+    v_turno.id, now(), interno.el_reporte_esta_atrasado(v_turno.id), v_motivo, NULL,
+    v_usuario, NULL, NULL, true);
+
+  PERFORM set_config('careonys.vuelve_el_titular', v_turno.id::text, true);
+
+  INSERT INTO public.turnos_guardia (
+    prestadora_id, asistente_id, paciente_id, servicio_id, coordinador_id,
+    fecha, hora_inicio, hora_fin, dias_hasta_el_fin, modalidad, canal_modalidad,
+    estado, checkin_at, checkin_lat, checkin_lng, turno_guardia_origen_id
+  ) VALUES (
+    v_prestadora, v_inc.titular_asistente_id, v_turno.paciente_id, v_turno.servicio_id, v_turno.coordinador_id,
+    v_desde::date, v_desde::time, v_turno.hora_fin, GREATEST(v_fin - v_desde::date, 0)::smallint,
+    v_turno.modalidad, v_turno.canal_modalidad,
+    'activa', v_inc.titular_llego_at, v_inc.titular_llego_lat, v_inc.titular_llego_lng, v_turno.id
+  )
+  RETURNING id INTO v_nuevo;
+
+  PERFORM set_config('careonys.vuelve_el_titular', '', true);
+
+  -- Los demás Pacientes del turno siguen con el titular.
+  INSERT INTO public.turno_guardia_pacientes (turno_guardia_id, paciente_id, prestadora_id)
+  SELECT v_nuevo, tp.paciente_id, tp.prestadora_id
+    FROM public.turno_guardia_pacientes tp
+   WHERE tp.turno_guardia_id = v_turno.id
+     AND tp.prestadora_id = v_prestadora
+  ON CONFLICT (turno_guardia_id, paciente_id) DO NOTHING;
+
+  UPDATE public.incidentes_relevo
+     SET titular_decision = 'titular',
+         titular_decidido_at = now(),
+         titular_decidido_por = v_usuario
+   WHERE id = v_inc.id;
+
+  RETURN jsonb_build_object('se_queda', 'titular', 'reemplazo_cancelado', false,
+                            'turno_guardia_id', v_turno.id, 'turno_guardia_nuevo_id', v_nuevo);
+END;
+$$;
+
+
+ALTER FUNCTION "public"."decidir_quien_se_queda"("p_incidente" "uuid", "p_se_queda" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."derechos_por_vencer"() RETURNS TABLE("solicitud_id" "uuid", "tipo" "text", "recibida_en" timestamp with time zone, "vence_en" timestamp with time zone, "recibida_el" "date", "vence_el" "date")
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'interno'
@@ -13207,7 +13661,8 @@ CREATE OR REPLACE FUNCTION "public"."distancias_de_asistentes_a_pacientes"("p_as
            ARRAY(SELECT d.paciente_id FROM public.domicilios_de_pacientes_en(p_pacientes, p_fecha) d),
            p_fecha
          ) x
-   WHERE interno.es_personal_de_la_prestadora();
+   WHERE interno.es_personal_de_la_prestadora()
+      OR interno.es_el_trabajo_sin_persona();
 $$;
 
 
@@ -13414,6 +13869,92 @@ COMMENT ON FUNCTION "public"."el_mensaje_se_guarda_ya_tapado"() IS 'Sobre mensaj
 
 
 
+CREATE OR REPLACE FUNCTION "public"."el_titular_llega_al_turno_reasignado"("p_turno" "uuid", "p_lat" double precision DEFAULT NULL::double precision, "p_lng" double precision DEFAULT NULL::double precision) RETURNS "text"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+DECLARE
+  v_prestadora uuid := interno.prestadora_actual();
+  v_yo uuid := interno.asistente_de_la_sesion();
+  v_inc public.incidentes_relevo%ROWTYPE;
+  v_turno public.turnos_guardia%ROWTYPE;
+BEGIN
+  IF v_prestadora IS NULL OR v_yo IS NULL OR p_turno IS NULL THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+
+  -- El pedido ya resuelto con otro elegido, en el que este Asistente era el titular. Bloqueado,
+  -- para que la llegada y la decisión del Coordinador no se crucen.
+  SELECT * INTO v_inc
+    FROM public.incidentes_relevo i
+   WHERE i.prestadora_id = v_prestadora
+     AND i.turno_guardia_entrante_id = p_turno
+     AND i.titular_asistente_id = v_yo
+     AND i.resuelto_at IS NOT NULL
+     AND i.elegido_asistente_id IS NOT NULL
+     AND i.elegido_asistente_id IS DISTINCT FROM v_yo
+   ORDER BY i.iniciado_at DESC
+   LIMIT 1
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'no_encontrado' USING ERRCODE = 'P0001';
+  END IF;
+
+  -- Ya marcó su llegada: se contesta lo mismo que la primera vez. Sólo la decisión que tomó la base
+  -- sola fue la respuesta de entonces; la del Coordinador vino después.
+  IF v_inc.titular_llego_at IS NOT NULL THEN
+    IF v_inc.titular_decidido_por IS NULL AND v_inc.titular_decision = 'titular' THEN
+      RETURN 'turno_devuelto';
+    END IF;
+    IF v_inc.titular_decidido_por IS NULL AND v_inc.titular_decision = 'reemplazo' THEN
+      RETURN 'reemplazo_ya_llego';
+    END IF;
+    RETURN 'decide_el_coordinador';
+  END IF;
+
+  IF v_inc.titular_decision IS NOT NULL THEN
+    RAISE EXCEPTION 'no_encontrado' USING ERRCODE = 'P0001';
+  END IF;
+
+  SELECT * INTO v_turno
+    FROM public.turnos_guardia
+   WHERE id = p_turno
+     AND prestadora_id = v_prestadora
+   FOR UPDATE;
+  IF NOT FOUND OR v_turno.checkout_at IS NOT NULL
+     OR v_turno.estado NOT IN ('programada', 'activa')
+     OR v_turno.asistente_id IS DISTINCT FROM v_inc.elegido_asistente_id THEN
+    RAISE EXCEPTION 'no_encontrado' USING ERRCODE = 'P0001';
+  END IF;
+
+  UPDATE public.incidentes_relevo
+     SET titular_llego_at = now(),
+         titular_llego_lat = p_lat,
+         titular_llego_lng = p_lng
+   WHERE id = v_inc.id;
+
+  IF interno.el_titular_aviso_la_demora(v_prestadora, p_turno) THEN
+    -- Avisó la demora: el turno es de quien llega primero.
+    IF v_turno.checkin_at IS NULL THEN
+      PERFORM interno.devolver_el_turno_al_titular(v_inc.id, now(), p_lat, p_lng, NULL);
+      RETURN 'turno_devuelto';
+    END IF;
+    UPDATE public.incidentes_relevo
+       SET titular_decision = 'reemplazo',
+           titular_decidido_at = now()
+     WHERE id = v_inc.id;
+    RETURN 'reemplazo_ya_llego';
+  END IF;
+
+  -- No avisó: decide el Coordinador. La alarma vuelve a sonar.
+  RETURN 'decide_el_coordinador';
+END;
+$$;
+
+
+ALTER FUNCTION "public"."el_titular_llega_al_turno_reasignado"("p_turno" "uuid", "p_lat" double precision, "p_lng" double precision) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."elegir_el_relevo"("p_incidente" "uuid", "p_asistente" "uuid" DEFAULT NULL::"uuid", "p_mantener_titular" boolean DEFAULT false, "p_motivo" "text" DEFAULT NULL::"text", "p_motivo_excepcion" "text" DEFAULT NULL::"text") RETURNS "uuid"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
@@ -13466,7 +14007,8 @@ BEGIN
        SET resuelto_at = now(),
            resuelto_por_tipo = 'coordinador',
            resuelto_por_id = NULL,
-           elegido_asistente_id = v_titular
+           elegido_asistente_id = v_titular,
+           titular_asistente_id = COALESCE(titular_asistente_id, v_titular)
      WHERE id = v_incidente.id
        AND prestadora_id = v_prestadora
        AND resuelto_at IS NULL;
@@ -13498,7 +14040,8 @@ BEGIN
      SET resuelto_at = now(),
          resuelto_por_tipo = v_rol,
          resuelto_por_id = p_asistente,
-         elegido_asistente_id = p_asistente
+         elegido_asistente_id = p_asistente,
+         titular_asistente_id = COALESCE(titular_asistente_id, v_titular)
    WHERE id = v_incidente.id
      AND prestadora_id = v_prestadora
      AND resuelto_at IS NULL;
@@ -15005,11 +15548,9 @@ DECLARE
   v_checkin timestamp with time zone;
   v_id uuid;
 BEGIN
+  -- Falla cerrado: sin Prestadora, sin sesión o sin ser el Coordinador de ese Servicio, no se carga.
   IF v_prestadora IS NULL OR v_yo IS NULL
-     OR NOT interno.es_personal_de_la_prestadora()
-     OR NOT (interno.es_superadmin()
-             OR interno.es_admin_prestadora()
-             OR interno.coordina_el_servicio_del_turno_guardia(p_turno_guardia)) THEN
+     OR NOT COALESCE(interno.carga_el_permiso_de_paciente_solo(p_turno_guardia), false) THEN
     RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
   END IF;
 
@@ -15051,8 +15592,7 @@ $$;
 ALTER FUNCTION "public"."permitir_que_el_paciente_quede_solo"("p_turno_guardia" "uuid", "p_paciente" "uuid", "p_persona" "uuid", "p_medio" "text", "p_desde" timestamp with time zone, "p_hasta" timestamp with time zone, "p_nota" "text", "p_reporte_atrasado" boolean) OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."permitir_que_el_paciente_quede_solo"("p_turno_guardia" "uuid", "p_paciente" "uuid", "p_persona" "uuid", "p_medio" "text", "p_desde" timestamp with time zone, "p_hasta" timestamp with time zone, "p_nota" "text", "p_reporte_atrasado" boolean) IS 'Guarda el permiso del Cliente para que el Paciente quede solo, con la persona de Contactos que lo aceptó, y cierra en la misma operación el turno de guardia del Asistente que se fue. Sólo el Administrador o el Coordinador de ese Servicio.';
-
+COMMENT ON FUNCTION "public"."permitir_que_el_paciente_quede_solo"("p_turno_guardia" "uuid", "p_paciente" "uuid", "p_persona" "uuid", "p_medio" "text", "p_desde" timestamp with time zone, "p_hasta" timestamp with time zone, "p_nota" "text", "p_reporte_atrasado" boolean) IS 'Guarda el permiso para que el Paciente quede solo, con la persona de Contactos que lo aceptó y su vencimiento, y cierra en la misma operación el turno de guardia del Asistente que se fue. Sólo el Coordinador de ese Servicio.';
 
 
 CREATE OR REPLACE FUNCTION "public"."personas_para_contacto_de_emergencia"("p_cliente" "uuid") RETURNS TABLE("persona_id" "uuid", "nombre" "text", "es_contratante" boolean, "es_paciente" boolean, "es_responsable_de_pagos" boolean, "es_persona_autorizada" boolean)
@@ -16415,8 +16955,8 @@ BEGIN
     (p_prestadora_id, 'se_resolvio_de_otra_manera',    false, true,  false, 99)
   ON CONFLICT DO NOTHING;
 
-  -- Y por qué se cierra un turno de guardia desde el Panel. El del Paciente solo lo escribe la
-  -- base cuando se da ese permiso; los demás los elige quien cierra.
+  -- Y por qué se cierra un turno de guardia desde el Panel. El del Paciente solo y el del
+  -- reemplazo relevado por el titular los escribe la base; los demás los elige quien cierra.
   INSERT INTO motivos_cierre_turno_guardia
     (prestadora_id, clave, pide_detalle, lo_escribe_el_sistema, orden)
   VALUES
@@ -16425,6 +16965,7 @@ BEGIN
     (p_prestadora_id, 'lo_cubrio_el_coordinador',         false, false, 30),
     (p_prestadora_id, 'se_olvido_de_marcar_la_salida',    false, false, 40),
     (p_prestadora_id, 'paciente_solo_con_permiso',        false, true,  50),
+    (p_prestadora_id, 'relevado_por_el_titular',          false, true,  60),
     (p_prestadora_id, 'otro',                             true,  false, 99)
   ON CONFLICT DO NOTHING;
 
@@ -19527,16 +20068,16 @@ COMMENT ON TABLE "public"."configuracion_equipo_paciente" IS 'Con cuantos turnos
 CREATE TABLE IF NOT EXISTS "public"."configuracion_escalada_coordinador" (
     "prestadora_id" "uuid" NOT NULL,
     "coordinador_backup_id" "uuid",
-    "minutos_antes_backup" integer DEFAULT 15 NOT NULL,
+    "minutos_antes_backup" integer,
     "umbrales_premura" "jsonb" DEFAULT '[{"maximo_minutos": 60, "intervalo_minutos": 10}, {"maximo_minutos": 240, "intervalo_minutos": 30}, {"maximo_minutos": null, "intervalo_minutos": 60}]'::"jsonb" NOT NULL,
     "fase_automatica_activa" boolean DEFAULT false NOT NULL,
-    "minutos_antes_fase_automatica" integer DEFAULT 120 NOT NULL,
+    "minutos_antes_fase_automatica" integer,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "minutos_gracia_cierre_turno_guardia" integer DEFAULT 15 NOT NULL,
     "horas_antes_aviso_grave_sin_cerrar" integer DEFAULT 4 NOT NULL,
     "minutos_antes_todos_los_coordinadores" integer DEFAULT 45,
-    "minutos_insistencia_emergencia" integer DEFAULT 1 NOT NULL,
+    "minutos_insistencia_emergencia" integer,
     "convocatoria_modo" "text",
     "convocatoria_minutos_por_persona" integer,
     "convocatoria_arranque" "text",
@@ -19552,7 +20093,7 @@ CREATE TABLE IF NOT EXISTS "public"."configuracion_escalada_coordinador" (
     "segundos_entre_sonidos_mas_rapido" integer DEFAULT 4 NOT NULL,
     "minutos_aviso_cliente_no_vino" integer,
     "minutos_aviso_cliente_se_fue" integer,
-    "minutos_confirmacion_previa" integer DEFAULT 120 NOT NULL,
+    "minutos_confirmacion_previa" integer,
     "alerta_sin_confirmacion_activa" boolean DEFAULT true NOT NULL,
     "sonido_de_alarma_activo" boolean DEFAULT true NOT NULL,
     CONSTRAINT "configuracion_escalada_coord_convocatoria_minutos_por_per_check" CHECK (("convocatoria_minutos_por_persona" > 0)),
@@ -19565,7 +20106,7 @@ CREATE TABLE IF NOT EXISTS "public"."configuracion_escalada_coordinador" (
     CONSTRAINT "configuracion_escalada_coordinador_convocatoria_modo_check" CHECK (("convocatoria_modo" = ANY (ARRAY['de_a_uno'::"text", 'todos_juntos'::"text"]))),
     CONSTRAINT "configuracion_escalada_coordinador_minutos_confirmacion_previa_" CHECK ((("minutos_confirmacion_previa" >= 15) AND ("minutos_confirmacion_previa" <= 1440))),
     CONSTRAINT "configuracion_escalada_coordinador_orden_de_llamado_check" CHECK ((("orden_de_llamado" <@ ARRAY['emergencia'::"text", 'franquero'::"text", 'padron'::"text"]) AND ("cardinality"("orden_de_llamado") > 0))),
-    CONSTRAINT "configuracion_relevo_confirmada_completa" CHECK ((("relevo_confirmado_at" IS NULL) OR (("coordinador_backup_id" IS NOT NULL) AND ("convocatoria_modo" IS NOT NULL) AND ("orden_de_llamado" IS NOT NULL) AND (("convocatoria_modo" <> 'de_a_uno'::"text") OR ("convocatoria_minutos_por_persona" IS NOT NULL)) AND ((NOT "fase_automatica_activa") OR ("convocatoria_arranque" IS NOT NULL)) AND ("minutos_aviso_cliente_no_vino" IS NOT NULL) AND ("minutos_aviso_cliente_se_fue" IS NOT NULL)))),
+    CONSTRAINT "configuracion_relevo_confirmada_completa" CHECK ((("relevo_confirmado_at" IS NULL) OR (("coordinador_backup_id" IS NOT NULL) AND ("minutos_antes_backup" IS NOT NULL) AND ("convocatoria_modo" IS NOT NULL) AND ("orden_de_llamado" IS NOT NULL) AND (("convocatoria_modo" <> 'de_a_uno'::"text") OR ("convocatoria_minutos_por_persona" IS NOT NULL)) AND ((NOT "fase_automatica_activa") OR ("convocatoria_arranque" IS NOT NULL)) AND ((NOT "fase_automatica_activa") OR ("convocatoria_arranque" IS DISTINCT FROM 'si_no_actua'::"text") OR ("minutos_antes_fase_automatica" IS NOT NULL)) AND ("minutos_confirmacion_previa" IS NOT NULL) AND ("minutos_aviso_cliente_no_vino" IS NOT NULL) AND ("minutos_aviso_cliente_se_fue" IS NOT NULL)))),
     CONSTRAINT "horas_antes_aviso_grave_sin_cerrar_razonable" CHECK ((("horas_antes_aviso_grave_sin_cerrar" > 0) AND ("horas_antes_aviso_grave_sin_cerrar" <= 72))),
     CONSTRAINT "minutos_gracia_cierre_turno_guardia_razonable" CHECK ((("minutos_gracia_cierre_turno_guardia" > 0) AND ("minutos_gracia_cierre_turno_guardia" <= 1440))),
     CONSTRAINT "minutos_insistencia_emergencia_razonable" CHECK ((("minutos_insistencia_emergencia" >= 1) AND ("minutos_insistencia_emergencia" <= 10))),
@@ -19753,8 +20294,16 @@ CREATE TABLE IF NOT EXISTS "public"."configuracion_pago_asistentes" (
     "compensar_suplente_modo" "text",
     "compensar_suplente_valor" numeric(14,2),
     "compensar_suplente_moneda" "public"."moneda_iso",
+    "compensar_reemplazo_cancelado_activa" boolean DEFAULT false NOT NULL,
+    "compensar_reemplazo_cancelado_modo" "text",
+    "compensar_reemplazo_cancelado_valor" numeric,
+    "compensar_reemplazo_cancelado_moneda" "text",
     CONSTRAINT "configuracion_pago_asistentes_frecuencia_es_objeto" CHECK (("jsonb_typeof"("frecuencia_pago") = 'object'::"text")),
     CONSTRAINT "configuracion_pago_asistentes_regla_es_objeto" CHECK (("jsonb_typeof"("regla") = 'object'::"text")),
+    CONSTRAINT "pago_compensar_reemplazo_cancelado_encendida_completa" CHECK (((NOT "compensar_reemplazo_cancelado_activa") OR (("compensar_reemplazo_cancelado_modo" IS NOT NULL) AND ("compensar_reemplazo_cancelado_valor" IS NOT NULL)))),
+    CONSTRAINT "pago_compensar_reemplazo_cancelado_modo_conocido" CHECK (("compensar_reemplazo_cancelado_modo" = ANY (ARRAY['suma_fija'::"text", 'porcentaje'::"text"]))),
+    CONSTRAINT "pago_compensar_reemplazo_cancelado_suma_fija_con_moneda" CHECK ((("compensar_reemplazo_cancelado_modo" IS DISTINCT FROM 'suma_fija'::"text") OR ("compensar_reemplazo_cancelado_moneda" IS NOT NULL))),
+    CONSTRAINT "pago_compensar_reemplazo_cancelado_valor_razonable" CHECK ((("compensar_reemplazo_cancelado_valor" >= (0)::numeric) AND (("compensar_reemplazo_cancelado_modo" IS DISTINCT FROM 'porcentaje'::"text") OR ("compensar_reemplazo_cancelado_valor" <= (100)::numeric)))),
     CONSTRAINT "pago_compensar_suplente_encendida_completa" CHECK (((NOT "compensar_suplente_activa") OR (("compensar_suplente_modo" IS NOT NULL) AND ("compensar_suplente_valor" IS NOT NULL)))),
     CONSTRAINT "pago_compensar_suplente_modo_conocido" CHECK (("compensar_suplente_modo" = ANY (ARRAY['suma_fija'::"text", 'porcentaje'::"text"]))),
     CONSTRAINT "pago_compensar_suplente_suma_fija_con_moneda" CHECK ((("compensar_suplente_modo" IS DISTINCT FROM 'suma_fija'::"text") OR ("compensar_suplente_moneda" IS NOT NULL))),
@@ -21572,13 +22121,22 @@ CREATE TABLE IF NOT EXISTS "public"."incidentes_relevo" (
     "ultima_notificacion_at" timestamp with time zone,
     "veces_notificado" integer DEFAULT 0 NOT NULL,
     "backup_notificado_at" timestamp with time zone,
-    "fase_automatica_notificada_at" timestamp with time zone,
     "resuelto_por_usuario" "uuid",
     "elegido_asistente_id" "uuid",
     "convocatoria_sin_nadie_at" timestamp with time zone,
     "cliente_avisado_at" timestamp with time zone,
+    "titular_asistente_id" "uuid",
+    "titular_llego_at" timestamp with time zone,
+    "titular_llego_lat" double precision,
+    "titular_llego_lng" double precision,
+    "titular_decision" "text",
+    "titular_decidido_at" timestamp with time zone,
+    "titular_decidido_por" "uuid",
+    "reemplazo_cancelado_at" timestamp with time zone,
+    CONSTRAINT "incidentes_relevo_decision_con_llegada" CHECK ((("titular_decision" IS NULL) OR ("titular_decidido_at" IS NOT NULL))),
     CONSTRAINT "incidentes_relevo_resuelto_por_check" CHECK ((("resuelto_por_id" IS NOT NULL) = ("resuelto_por_tipo" = ANY (ARRAY['suplente'::"text", 'franquero'::"text", 'emergencia'::"text", 'titular'::"text"])))),
-    CONSTRAINT "incidentes_relevo_resuelto_por_tipo_check" CHECK (("resuelto_por_tipo" = ANY (ARRAY['suplente'::"text", 'franquero'::"text", 'emergencia'::"text", 'titular'::"text", 'coordinador'::"text", 'cliente'::"text", 'persona_autorizada'::"text", 'paciente_solo'::"text", 'nadie'::"text"])))
+    CONSTRAINT "incidentes_relevo_resuelto_por_tipo_check" CHECK (("resuelto_por_tipo" = ANY (ARRAY['suplente'::"text", 'franquero'::"text", 'emergencia'::"text", 'titular'::"text", 'coordinador'::"text", 'cliente'::"text", 'persona_autorizada'::"text", 'paciente_solo'::"text", 'nadie'::"text"]))),
+    CONSTRAINT "incidentes_relevo_titular_decision_conocida" CHECK ((("titular_decision" IS NULL) OR ("titular_decision" = ANY (ARRAY['titular'::"text", 'reemplazo'::"text"]))))
 );
 
 
@@ -24584,6 +25142,7 @@ CREATE TABLE IF NOT EXISTS "public"."turnos_guardia" (
     "ultima_senal_de_la_aplicacion_at" timestamp with time zone,
     "asistencia_confirmada_at" timestamp with time zone,
     "push_confirmacion_enviado_at" timestamp with time zone,
+    "turno_guardia_origen_id" "uuid",
     CONSTRAINT "turnos_guardia_canal_modalidad_check" CHECK (("canal_modalidad" = ANY (ARRAY['directa'::"text", 'intermediacion'::"text"]))),
     CONSTRAINT "turnos_guardia_cancelacion_alcance_check" CHECK (("cancelacion_alcance" = ANY (ARRAY['servicio'::"text", 'prestacion'::"text", 'turno_guardia_recurrente'::"text", 'turno_guardia'::"text"]))),
     CONSTRAINT "turnos_guardia_cancelacion_check" CHECK ((("estado" = 'cancelada'::"text") OR (("cancelacion_origen" IS NULL) AND ("cancelacion_alcance" IS NULL)))),
@@ -24594,7 +25153,7 @@ CREATE TABLE IF NOT EXISTS "public"."turnos_guardia" (
     CONSTRAINT "turnos_guardia_cierre_rastro_completo" CHECK (((("cerrada_at" IS NULL) AND ("cerrada_origen" IS NULL) AND ("cerrada_por" IS NULL) AND ("cerrada_motivo" IS NULL)) OR (("cerrada_at" IS NOT NULL) AND ("cerrada_origen" IS NOT NULL)))),
     CONSTRAINT "turnos_guardia_dios_hasta_el_fin_valido" CHECK (("dias_hasta_el_fin" >= 0)),
     CONSTRAINT "turnos_guardia_dura_algo" CHECK ((("dias_hasta_el_fin" > 0) OR ("hora_fin" > "hora_inicio"))),
-    CONSTRAINT "turnos_guardia_estado_check" CHECK (("estado" = ANY (ARRAY['programada'::"text", 'activa'::"text", 'completada'::"text", 'cancelada'::"text", 'ausente'::"text", 'pausada'::"text", 'suspendida'::"text", 'salida_sin_reporte'::"text"]))),
+    CONSTRAINT "turnos_guardia_estado_check" CHECK (("estado" = ANY (ARRAY['programada'::"text", 'activa'::"text", 'completada'::"text", 'cancelada'::"text", 'ausente'::"text", 'pausada'::"text", 'suspendida'::"text", 'salida_sin_reporte'::"text", 'cubierta_por_el_coordinador'::"text"]))),
     CONSTRAINT "turnos_guardia_factura_espera_el_reporte_check" CHECK (((NOT "factura_espera_el_reporte") OR "salio_sin_reporte")),
     CONSTRAINT "turnos_guardia_horos_extra_con_motivo" CHECK ((("horas_extra" = (0)::numeric) OR (("horas_extra_motivo" IS NOT NULL) AND ("btrim"("horas_extra_motivo") <> ''::"text")))),
     CONSTRAINT "turnos_guardia_horos_extra_no_negativas" CHECK (("horas_extra" >= (0)::numeric)),
@@ -28116,6 +28675,12 @@ CREATE INDEX "incidentes_de_seguridad_por_prestadora" ON "public"."incidentes_de
 
 
 
+CREATE INDEX "incidentes_relevo_decision_pendiente" ON "public"."incidentes_relevo" USING "btree" ("prestadora_id") WHERE (("titular_llego_at" IS NOT NULL) AND ("titular_decision" IS NULL));
+
+
+CREATE INDEX "incidentes_relevo_reemplazo_cancelado" ON "public"."incidentes_relevo" USING "btree" ("prestadora_id", "elegido_asistente_id", "reemplazo_cancelado_at") WHERE ("reemplazo_cancelado_at" IS NOT NULL);
+
+
 CREATE UNIQUE INDEX "incidentes_relevo_uno_abierto_por_turno" ON "public"."incidentes_relevo" USING "btree" ("prestadora_id", "turno_guardia_entrante_id") WHERE (("resuelto_at" IS NULL) AND ("turno_guardia_entrante_id" IS NOT NULL));
 
 
@@ -28436,6 +29001,9 @@ CREATE INDEX "turnos_guardia_faltas_del_asistente_idx" ON "public"."turnos_guard
 
 
 
+CREATE INDEX "turnos_guardia_origen" ON "public"."turnos_guardia" USING "btree" ("turno_guardia_origen_id") WHERE ("turno_guardia_origen_id" IS NOT NULL);
+
+
 CREATE INDEX "turnos_guardia_reporte_pendiente_idx" ON "public"."turnos_guardia" USING "btree" ("prestadora_id", "push_reporte_pendiente_enviado_at") WHERE ("estado" = 'salida_sin_reporte'::"text");
 
 
@@ -28580,6 +29148,9 @@ CREATE OR REPLACE TRIGGER "al_cerrar_el_turno_guardia_borrar_la_presencia" AFTER
 
 
 
+CREATE OR REPLACE TRIGGER "al_llegar_el_titular_cerrar_el_pedido" AFTER UPDATE OF "checkin_at" ON "public"."turnos_guardia" FOR EACH ROW WHEN ((("old"."checkin_at" IS NULL) AND ("new"."checkin_at" IS NOT NULL) AND ("new"."asistente_id" IS NOT NULL))) EXECUTE FUNCTION "interno"."al_llegar_el_titular_cerrar_el_pedido"();
+
+
 CREATE OR REPLACE TRIGGER "alerta_temprana_apagada_no_se_anota" BEFORE INSERT ON "public"."alertas_tempranas_turno_guardia" FOR EACH ROW EXECUTE FUNCTION "interno"."alerta_temprana_apagada_no_se_anota"();
 
 
@@ -28686,6 +29257,9 @@ CREATE OR REPLACE TRIGGER "anotar_precio_de_item_adicional" AFTER UPDATE OF "pre
 
 CREATE OR REPLACE TRIGGER "anotar_quien_decidio_el_valor_acordado" BEFORE INSERT OR UPDATE ON "public"."valores_acordados_del_servicio" FOR EACH ROW EXECUTE FUNCTION "interno"."anotar_quien_decidio_el_valor_acordado"();
 
+
+
+CREATE OR REPLACE TRIGGER "asignar_exige_el_relevo_configurado" BEFORE INSERT OR UPDATE OF "asistente_id" ON "public"."asignaciones_de_turno_guardia" FOR EACH ROW EXECUTE FUNCTION "interno"."asignar_exige_el_relevo_configurado"();
 
 
 CREATE OR REPLACE TRIGGER "asignar_exige_el_relevo_configurado" BEFORE INSERT OR UPDATE OF "asistente_id" ON "public"."turnos_guardia" FOR EACH ROW EXECUTE FUNCTION "interno"."asignar_exige_el_relevo_configurado"();
@@ -28824,6 +29398,9 @@ CREATE OR REPLACE TRIGGER "el_numero_de_legajo_no_cambia" BEFORE UPDATE ON "publ
 
 
 
+CREATE OR REPLACE TRIGGER "el_relevo_recuerda_al_titular" BEFORE INSERT ON "public"."incidentes_relevo" FOR EACH ROW EXECUTE FUNCTION "interno"."el_relevo_recuerda_al_titular"();
+
+
 CREATE OR REPLACE TRIGGER "el_relevo_se_resuelve_como_paso" BEFORE UPDATE ON "public"."incidentes_relevo" FOR EACH ROW EXECUTE FUNCTION "interno"."el_relevo_se_resuelve_como_paso"();
 
 
@@ -28894,6 +29471,9 @@ CREATE OR REPLACE TRIGGER "la_alarma_la_resuelve_quien_la_tomo" BEFORE UPDATE ON
 
 CREATE OR REPLACE TRIGGER "la_alarma_la_resuelve_quien_la_tomo" BEFORE UPDATE OF "estado" ON "public"."turnos_guardia" FOR EACH ROW EXECUTE FUNCTION "interno"."la_alarma_la_resuelve_quien_la_tomo"();
 
+
+
+CREATE OR REPLACE TRIGGER "la_decision_del_titular_pasa_por_la_funcion" BEFORE UPDATE ON "public"."incidentes_relevo" FOR EACH ROW EXECUTE FUNCTION "interno"."la_decision_del_titular_pasa_por_la_funcion"();
 
 
 CREATE OR REPLACE TRIGGER "la_direccion_de_la_prestadora_es_suya" BEFORE INSERT OR UPDATE ON "public"."configuracion_prestadora" FOR EACH ROW EXECUTE FUNCTION "interno"."la_direccion_de_la_prestadora_es_suya"();
@@ -31590,6 +32170,14 @@ ALTER TABLE ONLY "public"."incidentes_relevo"
 
 
 
+ALTER TABLE ONLY "public"."incidentes_relevo"
+    ADD CONSTRAINT "incidentes_relevo_titular_asistente_id_fkey" FOREIGN KEY ("titular_asistente_id") REFERENCES "public"."asistentes"("id");
+
+
+ALTER TABLE ONLY "public"."incidentes_relevo"
+    ADD CONSTRAINT "incidentes_relevo_titular_decidido_por_fkey" FOREIGN KEY ("titular_decidido_por") REFERENCES "public"."usuarios"("id");
+
+
 ALTER TABLE ONLY "public"."incidentes_turno_guardia_sin_cubrir"
     ADD CONSTRAINT "incidentes_turno_guardia_sin_cubrir_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id");
 
@@ -32863,6 +33451,10 @@ ALTER TABLE ONLY "public"."turnos_guardia_tracking_gps"
 ALTER TABLE ONLY "public"."turnos_guardia_tracking_gps"
     ADD CONSTRAINT "turnos_guardia_tracking_gps_turno_guardia_tenant_fk" FOREIGN KEY ("turno_guardia_id", "prestadora_id") REFERENCES "public"."turnos_guardia"("id", "prestadora_id");
 
+
+
+ALTER TABLE ONLY "public"."turnos_guardia"
+    ADD CONSTRAINT "turnos_guardia_turno_guardia_origen_id_fkey" FOREIGN KEY ("turno_guardia_origen_id") REFERENCES "public"."turnos_guardia"("id");
 
 
 ALTER TABLE ONLY "public"."turnos_sin_cubrir_avisados"
@@ -35046,6 +35638,9 @@ CREATE POLICY "el_cliente_ve_lo_publicado_para_el" ON "public"."contenidos" FOR 
 
 
 
+CREATE POLICY "el_coordinador_carga_consentimientos_paciente_solo" ON "public"."consentimientos_paciente_solo" FOR INSERT TO "authenticated" WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND (COALESCE("current_setting"('careonys.cierre_por_la_funcion'::"text", true), ''::"text") = 'si'::"text") AND ("registrado_por" = "interno"."usuario_de_la_sesion"()) AND "interno"."carga_el_permiso_de_paciente_solo"("turno_guardia_id")));
+
+
 CREATE POLICY "el_coordinador_propone_la_carga" ON "public"."cargas_sujetas_a_aprobacion" FOR INSERT TO "authenticated" WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND ("cargado_por" = "interno"."usuario_de_la_sesion"()) AND ("estado" = 'pendiente'::"text") AND (("tabla" <> 'informacion_de_salud_del_paciente'::"text") OR "interno"."tiene_permiso"('editar_datos_paciente'::"text"))));
 
 
@@ -36375,10 +36970,6 @@ ALTER TABLE "public"."push_subscriptions" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "quien_cambia_la_fecha_anota_el_cambio" ON "public"."ausencias_cambios_de_fecha" FOR INSERT TO "authenticated" WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("cambiado_por" = "auth"."uid"()) AND (EXISTS ( SELECT 1
    FROM "public"."ausencias" "a"
   WHERE ("a"."id" = "ausencias_cambios_de_fecha"."ausencia_id")))));
-
-
-
-CREATE POLICY "quien_coordina_carga_consentimientos_paciente_solo" ON "public"."consentimientos_paciente_solo" FOR INSERT TO "authenticated" WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND (COALESCE("current_setting"('careonys.cierre_por_la_funcion'::"text", true), ''::"text") = 'si'::"text") AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"() OR "interno"."coordina_el_servicio_del_turno_guardia"("turno_guardia_id"))));
 
 
 
@@ -38407,6 +38998,8 @@ GRANT ALL ON FUNCTION "interno"."al_cerrar_el_turno_guardia_borrar_la_presencia"
 
 
 
+REVOKE ALL ON FUNCTION "interno"."al_llegar_el_titular_cerrar_el_pedido"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."al_llegar_el_titular_cerrar_el_pedido"() TO "service_role";
 REVOKE ALL ON FUNCTION "interno"."alarmas_a_la_vista_del_coordinador"("p_tipo" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."alarmas_a_la_vista_del_coordinador"("p_tipo" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "interno"."alarmas_a_la_vista_del_coordinador"("p_tipo" "text") TO "service_role";
@@ -38666,6 +39259,9 @@ GRANT ALL ON FUNCTION "interno"."capturar_decision_de_coordinacion"() TO "trabaj
 
 
 
+REVOKE ALL ON FUNCTION "interno"."carga_el_permiso_de_paciente_solo"("p_turno_guardia" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."carga_el_permiso_de_paciente_solo"("p_turno_guardia" "uuid") TO "service_role";
+GRANT ALL ON FUNCTION "interno"."carga_el_permiso_de_paciente_solo"("p_turno_guardia" "uuid") TO "authenticated";
 REVOKE ALL ON FUNCTION "interno"."cerrar_el_turno_guardia"("p_turno_guardia" "uuid", "p_hora" timestamp with time zone, "p_reporte_atrasado" boolean, "p_motivo" "uuid", "p_detalle" "text", "p_cerrada_por" "uuid", "p_lat" double precision, "p_lng" double precision, "p_motivo_del_sistema" boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."cerrar_el_turno_guardia"("p_turno_guardia" "uuid", "p_hora" timestamp with time zone, "p_reporte_atrasado" boolean, "p_motivo" "uuid", "p_detalle" "text", "p_cerrada_por" "uuid", "p_lat" double precision, "p_lng" double precision, "p_motivo_del_sistema" boolean) TO "service_role";
 GRANT ALL ON FUNCTION "interno"."cerrar_el_turno_guardia"("p_turno_guardia" "uuid", "p_hora" timestamp with time zone, "p_reporte_atrasado" boolean, "p_motivo" "uuid", "p_detalle" "text", "p_cerrada_por" "uuid", "p_lat" double precision, "p_lng" double precision, "p_motivo_del_sistema" boolean) TO "authenticated";
@@ -38893,6 +39489,10 @@ GRANT ALL ON FUNCTION "interno"."crear_y_cerrar_servicios_lo_hace_quien_puede"()
 
 
 
+REVOKE ALL ON FUNCTION "interno"."cubre_la_ausencia_de_otro"("p_prestadora" "uuid", "p_turno" "uuid", "p_asistente" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."cubre_la_ausencia_de_otro"("p_prestadora" "uuid", "p_turno" "uuid", "p_asistente" "uuid") TO "service_role";
+GRANT ALL ON FUNCTION "interno"."cubre_la_ausencia_de_otro"("p_prestadora" "uuid", "p_turno" "uuid", "p_asistente" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."cubre_la_ausencia_de_otro"("p_prestadora" "uuid", "p_turno" "uuid", "p_asistente" "uuid") TO "trabajo_sin_persona";
 REVOKE ALL ON FUNCTION "interno"."cumple_modulo_11"("p_numero" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."cumple_modulo_11"("p_numero" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "interno"."cumple_modulo_11"("p_numero" "text") TO "service_role";
@@ -38921,6 +39521,8 @@ GRANT ALL ON FUNCTION "interno"."descuento_lo_escribe_la_base"() TO "service_rol
 
 
 
+REVOKE ALL ON FUNCTION "interno"."devolver_el_turno_al_titular"("p_incidente" "uuid", "p_llego_at" timestamp with time zone, "p_lat" double precision, "p_lng" double precision, "p_decision_por" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."devolver_el_turno_al_titular"("p_incidente" "uuid", "p_llego_at" timestamp with time zone, "p_lat" double precision, "p_lng" double precision, "p_decision_por" "uuid") TO "service_role";
 REVOKE ALL ON FUNCTION "interno"."dia_de_la_semana"("p_fecha" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."dia_de_la_semana"("p_fecha" "date") TO "service_role";
 GRANT ALL ON FUNCTION "interno"."dia_de_la_semana"("p_fecha" "date") TO "authenticated";
@@ -38955,6 +39557,7 @@ GRANT ALL ON FUNCTION "interno"."distancias_de_asistentes_a_pacientes"("p_asiste
 
 
 
+GRANT ALL ON FUNCTION "interno"."distancias_de_asistentes_a_pacientes"("p_asistentes" "uuid"[], "p_pacientes" "uuid"[], "p_fecha" "date") TO "trabajo_sin_persona";
 REVOKE ALL ON FUNCTION "interno"."documento_autorizacion_signos_vitales"("p_paciente" "uuid", "p_idioma" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."documento_autorizacion_signos_vitales"("p_paciente" "uuid", "p_idioma" "text") TO "service_role";
 
@@ -39122,6 +39725,8 @@ GRANT ALL ON FUNCTION "interno"."el_registro_de_actividad_solo_lleva_lo_permitid
 
 
 
+REVOKE ALL ON FUNCTION "interno"."el_relevo_recuerda_al_titular"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."el_relevo_recuerda_al_titular"() TO "service_role";
 REVOKE ALL ON FUNCTION "interno"."el_relevo_se_resuelve_como_paso"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."el_relevo_se_resuelve_como_paso"() TO "service_role";
 GRANT ALL ON FUNCTION "interno"."el_relevo_se_resuelve_como_paso"() TO "authenticated";
@@ -39168,6 +39773,8 @@ GRANT ALL ON FUNCTION "interno"."el_texto_propio_solo_donde_el_producto_lo_admit
 
 
 
+REVOKE ALL ON FUNCTION "interno"."el_titular_aviso_la_demora"("p_prestadora" "uuid", "p_turno" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."el_titular_aviso_la_demora"("p_prestadora" "uuid", "p_turno" "uuid") TO "service_role";
 REVOKE ALL ON FUNCTION "interno"."el_turno_ya_paso"("p_turno" "uuid", "p_hoy" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."el_turno_ya_paso"("p_turno" "uuid", "p_hoy" "date") TO "service_role";
 
@@ -39233,6 +39840,10 @@ GRANT ALL ON FUNCTION "interno"."es_del_panel_de_la_prestadora"("p_usuario" "uui
 
 
 
+REVOKE ALL ON FUNCTION "interno"."es_el_trabajo_sin_persona"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."es_el_trabajo_sin_persona"() TO "service_role";
+GRANT ALL ON FUNCTION "interno"."es_el_trabajo_sin_persona"() TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."es_el_trabajo_sin_persona"() TO "trabajo_sin_persona";
 REVOKE ALL ON FUNCTION "interno"."es_la_administracion_de_la_prestadora"("p_prestadora" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."es_la_administracion_de_la_prestadora"("p_prestadora" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "interno"."es_la_administracion_de_la_prestadora"("p_prestadora" "uuid") TO "service_role";
@@ -39589,6 +40200,8 @@ GRANT ALL ON FUNCTION "interno"."la_constancia_de_revision_la_firma_la_sesion"()
 
 
 
+REVOKE ALL ON FUNCTION "interno"."la_decision_del_titular_pasa_por_la_funcion"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."la_decision_del_titular_pasa_por_la_funcion"() TO "service_role";
 REVOKE ALL ON FUNCTION "interno"."la_direccion_de_la_prestadora_es_suya"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."la_direccion_de_la_prestadora_es_suya"() TO "authenticated";
 GRANT ALL ON FUNCTION "interno"."la_direccion_de_la_prestadora_es_suya"() TO "service_role";
@@ -39633,6 +40246,10 @@ GRANT ALL ON FUNCTION "interno"."la_lista_propia_no_pisa_a_la_del_producto"() TO
 
 
 
+REVOKE ALL ON FUNCTION "interno"."la_llegada_del_titular_cierra_el_pedido"("p_prestadora" "uuid", "p_turno" "uuid", "p_asistente" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."la_llegada_del_titular_cierra_el_pedido"("p_prestadora" "uuid", "p_turno" "uuid", "p_asistente" "uuid") TO "service_role";
+GRANT ALL ON FUNCTION "interno"."la_llegada_del_titular_cierra_el_pedido"("p_prestadora" "uuid", "p_turno" "uuid", "p_asistente" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."la_llegada_del_titular_cierra_el_pedido"("p_prestadora" "uuid", "p_turno" "uuid", "p_asistente" "uuid") TO "trabajo_sin_persona";
 REVOKE ALL ON FUNCTION "interno"."la_llegada_tarde_la_anota_la_base"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."la_llegada_tarde_la_anota_la_base"() TO "service_role";
 
@@ -40718,6 +41335,7 @@ GRANT ALL ON FUNCTION "public"."criterios_de_candidatas"("p_servicio" "uuid", "p
 
 
 
+GRANT ALL ON FUNCTION "public"."criterios_de_candidatas"("p_servicio" "uuid", "p_asistentes" "uuid"[], "p_turno_guardia" "uuid", "p_meses_de_antecedentes" integer) TO "trabajo_sin_persona";
 REVOKE ALL ON FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid", "p_cobertura_de_ausencia" "uuid", "p_motivo" "text", "p_motivo_detalle" "text", "p_viaticos" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid", "p_cobertura_de_ausencia" "uuid", "p_motivo" "text", "p_motivo_detalle" "text", "p_viaticos" "jsonb") TO "service_role";
 GRANT ALL ON FUNCTION "public"."cubrir_turno_guardia_con_sustituto"("p_turno_guardia" "uuid", "p_asistente_sustituto" "uuid", "p_ausencia" "uuid", "p_cobertura_de_ausencia" "uuid", "p_motivo" "text", "p_motivo_detalle" "text", "p_viaticos" "jsonb") TO "authenticated";
@@ -40898,6 +41516,9 @@ GRANT ALL ON FUNCTION "public"."dar_de_baja_el_servicio"("p_servicio" "uuid", "p
 
 
 
+REVOKE ALL ON FUNCTION "public"."decidir_quien_se_queda"("p_incidente" "uuid", "p_se_queda" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."decidir_quien_se_queda"("p_incidente" "uuid", "p_se_queda" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."decidir_quien_se_queda"("p_incidente" "uuid", "p_se_queda" "text") TO "authenticated";
 REVOKE ALL ON FUNCTION "public"."derechos_por_vencer"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."derechos_por_vencer"() TO "service_role";
 GRANT ALL ON FUNCTION "public"."derechos_por_vencer"() TO "trabajo_sin_persona";
@@ -40922,6 +41543,7 @@ GRANT ALL ON FUNCTION "public"."distancias_de_asistentes_a_pacientes"("p_asisten
 
 
 
+GRANT ALL ON FUNCTION "public"."distancias_de_asistentes_a_pacientes"("p_asistentes" "uuid"[], "p_pacientes" "uuid"[], "p_fecha" "date") TO "trabajo_sin_persona";
 REVOKE ALL ON FUNCTION "public"."documento_autorizacion_signos_vitales"("p_paciente" "uuid", "p_idioma" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."documento_autorizacion_signos_vitales"("p_paciente" "uuid", "p_idioma" "text") TO "service_role";
 GRANT ALL ON FUNCTION "public"."documento_autorizacion_signos_vitales"("p_paciente" "uuid", "p_idioma" "text") TO "authenticated";
@@ -40954,6 +41576,9 @@ GRANT ALL ON FUNCTION "public"."el_mensaje_se_guarda_ya_tapado"() TO "service_ro
 
 
 
+REVOKE ALL ON FUNCTION "public"."el_titular_llega_al_turno_reasignado"("p_turno" "uuid", "p_lat" double precision, "p_lng" double precision) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."el_titular_llega_al_turno_reasignado"("p_turno" "uuid", "p_lat" double precision, "p_lng" double precision) TO "service_role";
+GRANT ALL ON FUNCTION "public"."el_titular_llega_al_turno_reasignado"("p_turno" "uuid", "p_lat" double precision, "p_lng" double precision) TO "authenticated";
 REVOKE ALL ON FUNCTION "public"."elegir_el_relevo"("p_incidente" "uuid", "p_asistente" "uuid", "p_mantener_titular" boolean, "p_motivo" "text", "p_motivo_excepcion" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."elegir_el_relevo"("p_incidente" "uuid", "p_asistente" "uuid", "p_mantener_titular" boolean, "p_motivo" "text", "p_motivo_excepcion" "text") TO "service_role";
 GRANT ALL ON FUNCTION "public"."elegir_el_relevo"("p_incidente" "uuid", "p_asistente" "uuid", "p_mantener_titular" boolean, "p_motivo" "text", "p_motivo_excepcion" "text") TO "authenticated";

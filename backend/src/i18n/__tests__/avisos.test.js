@@ -66,10 +66,6 @@ const DATOS = {
   incidente_relevo_respaldo: {
     fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], minutos: 45,
   },
-  incidente_relevo_fase_automatica: {
-    fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], minutosUmbral: 60,
-    contactados: 3, sinNivel: false, sinOrden: false,
-  },
   convocatoria_de_relevo: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
   // El del Cliente es otro mensaje: no lleva minutos, ni nivel de escalada, ni identificador.
   incidente_relevo_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00' },
@@ -267,9 +263,6 @@ test('el número de la frase concuerda con la cantidad', () => {
     alerta_temprana_respaldo: { ...turno_guardia, minutos: n },
     incidente_relevo_sin_resolver: { ...turno_guardia, minutos: n },
     incidente_relevo_respaldo: { ...turno_guardia, minutos: n },
-    incidente_relevo_fase_automatica: {
-      ...turno_guardia, minutosUmbral: n, contactados: 0, sinNivel: false, sinOrden: false,
-    },
     vencimiento_documentos: {
       etiqueta: 'el Seguro', dias: n, documentos: [{ nombre: 'Marta', fechaVencimiento: '2026-10-08' }],
     },

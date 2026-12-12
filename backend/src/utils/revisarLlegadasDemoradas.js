@@ -1,6 +1,6 @@
 import { enLaPrestadora, supabase } from '../db/connection.js';
 import { minutosDeDemoraTolerados, llegaTarde } from './llegadaEstimada.js';
-import { llegadaEstimadaDeTurnosGuardia } from './estimarLlegadaDeTurnoGuardia.js';
+import { llegadaEstimadaDeTurnosGuardia, llegadaSiSaleAhoraDeSuCasa } from './estimarLlegadaDeTurnoGuardia.js';
 import {
   FUENTE_CALCULO_LLEGADA_TARDIA,
   FUENTE_SIN_AVISO_NI_SALIDA,
@@ -18,8 +18,8 @@ import { avanzarConvocatoria } from './convocatoriaDeRelevo.js';
 //   1. `calculo_llegada_tardia` — hay marca de salida, y la cuenta de la hora estimada de llegada
 //      pasa la hora de inicio más el margen que configuró la Prestadora. Es la que da minutos de
 //      anticipación de verdad: se detecta apenas la persona sale, mucho antes de la hora de inicio.
-//   2. `sin_aviso_ni_salida` — pasó la hora de inicio con su margen y no hay nada: ni llegada, ni
-//      marca de salida, ni aviso de demora de ninguna clase.
+//   2. `sin_aviso_ni_salida` — el titular no marcó la salida, y ya no llega a tiempo: saliendo
+//      ahora de su casa llegaría después de la hora de inicio más el margen, o esa hora ya pasó.
 //   3. `sin_confirmacion_previa` — llegó el plazo que fijó la Prestadora para confirmar y el
 //      Asistente no confirmó que va, ni marcó la salida. Se mira hasta la hora de inicio; las
 //      fechas salen de `confirmacionPrevia.js`.
@@ -28,11 +28,10 @@ import { avanzarConvocatoria } from './convocatoriaDeRelevo.js';
 // avisos. Quien apretó «voy demorado» hizo algo, y ese acto no se puede confundir después con una
 // cuenta que sacó una máquina. Son registros separados que no se mezclan nunca.
 //
-// LO QUE ESTE PROCESO NO PUEDE HACER. Para quien no marcó la salida no hay ningún dato con el que
-// estimar una hora de llegada: la cuenta necesita un punto de partida y una hora. Estimar el
-// viaje de alguien que no declaró nada exigiría seguirlo durante el trayecto, que es la otra
-// mitad del pendiente #101 y está bloqueada por el #102. Por eso el segundo caso no estima nada:
-// dice que llegó la hora y no hay registro de nada, que es un hecho comprobable.
+// QUIEN NO MARCÓ LA SALIDA. La cuenta se hace como si saliera ahora de su casa, el domicilio de su
+// Legajo, hasta el domicilio del día del Paciente. Así el Coordinador recibe el preaviso antes de
+// la hora de inicio, cuando todavía hay tiempo de mandar a otra persona. Sin domicilio con
+// coordenadas no hay cuenta, y decide sólo la hora de inicio más el margen.
 //
 // UNA SOLA VEZ POR TURNO DE GUARDIA Y POR ORIGEN, y ninguna si ya hay una alerta abierta de ese turno de guardia:
 // si alguien ya avisó —por la aplicación o por teléfono—, el Coordinador ya está enterado y
@@ -51,7 +50,8 @@ import { avanzarConvocatoria } from './convocatoriaDeRelevo.js';
 // no se vuelve a abrir aunque el titular siga demorado.
 //
 // LA CUENTA DEL VIAJE. Se hace desde el último punto conocido: la posición en vivo, que sólo se
-// guarda si el Asistente dio su consentimiento, y si no hay, el punto donde marcó la salida.
+// guarda si el Asistente dio su consentimiento; si no hay, el punto donde marcó la salida; y si
+// no marcó la salida, su casa.
 
 const MS_POR_MINUTO = 60 * 1000;
 const MS_POR_HORA = 60 * MS_POR_MINUTO;
@@ -132,6 +132,8 @@ async function revisarPrestadora(prestadoraId, ahora, zona) {
   try {
     yaAnotadas = await alertasYaAnotadas(prestadoraId, turnos_guardia.map((g) => g.id));
     estimadas = await llegadaEstimadaDeTurnosGuardia(supabase, prestadoraId, turnos_guardia.map(desdeElUltimoPunto));
+    const desdeSuCasa = await llegadaSiSaleAhoraDeSuCasa(supabase, prestadoraId, turnos_guardia, ahora);
+    for (const [id, hora] of desdeSuCasa) if (!estimadas.get(id)) estimadas.set(id, hora);
   } catch (e) {
     console.error(`Error preparando la revisión de llegadas demoradas (prestadora ${prestadoraId}):`, e.message);
     return;
@@ -188,8 +190,8 @@ async function revisarPrestadora(prestadoraId, ahora, zona) {
 }
 
 /** Lo que hace falta del turno para estimar el viaje desde el último punto conocido. */
-const COLUMNAS_DEL_VIAJE =
-  'id, paciente_id, fecha, hora_inicio, salida_checkin_at, salida_lat, salida_lng, ubicacion_actual_lat, ubicacion_actual_lng, ubicacion_actual_at, asistencia_confirmada_at';
+export const COLUMNAS_DEL_VIAJE =
+  'id, asistente_id, paciente_id, fecha, hora_inicio, salida_checkin_at, salida_lat, salida_lng, ubicacion_actual_lat, ubicacion_actual_lng, ubicacion_actual_at, asistencia_confirmada_at';
 
 /**
  * El turno tal como lo necesita la cuenta del viaje, desde el último punto conocido.
@@ -222,8 +224,8 @@ export function fueraDelMargen({ inicio, ahora, minutosTolerados, llegadaEstimad
  * que con un ausente. Dentro del margen no se abre nada: el titular toma el turno con la llegada
  * tarde registrada.
  *
- * El aviso no trae minutos. Se decide con la cuenta del viaje desde el último punto conocido y,
- * sin ningún punto, con la hora, igual que la revisión programada. Si todavía está dentro del
+ * El aviso no trae minutos. Se decide con la cuenta del viaje desde el último punto conocido, o
+ * desde su casa si no marcó la salida, y sin ninguna cuenta posible, con la hora, igual que la revisión programada. Si todavía está dentro del
  * margen, la revisión programada vuelve a mirar el turno y abre el pedido cuando el margen se pase.
  *
  * Devuelve `{ abierto, incidenteId }`. No levanta excepciones: al Asistente que avisó nunca se le
@@ -249,6 +251,10 @@ export async function abrirRelevoPorAvisoDeDemora({ prestadoraId, turnoGuardiaId
 
       const zona = await zonaDeLaPrestadora(db, prestadoraId);
       const estimadas = await llegadaEstimadaDeTurnosGuardia(db, prestadoraId, [desdeElUltimoPunto(turno_guardia)]);
+      if (!estimadas.get(turno_guardia.id)) {
+        const desdeSuCasa = await llegadaSiSaleAhoraDeSuCasa(db, prestadoraId, [turno_guardia], ahora);
+        if (desdeSuCasa.has(turno_guardia.id)) estimadas.set(turno_guardia.id, desdeSuCasa.get(turno_guardia.id));
+      }
       const fuera = fueraDelMargen({
         inicio: inicioDeTurnoGuardiaEnLaZona(turno_guardia, zona),
         ahora,
@@ -311,7 +317,9 @@ function queHayQueAnotar({ turno_guardia, inicio, ahora, minutosTolerados, llega
       : null;
   }
 
-  // Sin salida marcada no hay nada que estimar. Lo único comprobable es que pasó la hora.
+  // Sin salida marcada, la cuenta es desde su casa saliendo ahora: si ya no llega dentro del
+  // margen, no está en camino a tiempo. Sin esa cuenta, decide la hora de inicio más el margen.
+  if (llegaTarde({ llegadaEstimada, inicio, minutosTolerados }) === true) return FUENTE_SIN_AVISO_NI_SALIDA;
   const limite = inicio.getTime() + minutosTolerados * MS_POR_MINUTO;
   if (ahora.getTime() >= limite) return FUENTE_SIN_AVISO_NI_SALIDA;
 

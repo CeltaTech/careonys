@@ -397,6 +397,13 @@ describe('el aviso que le pide al Asistente confirmar que va al turno de guardia
   const lectura = () => llamadas.find((l) => l.clave === TURNOS_GUARDIA && l.filtros.has('push_confirmacion_enviado_at'));
   const marcas = () => llamadas.filter((l) => l.clave === MARCAR_TURNO && 'push_confirmacion_enviado_at' in (l.cuerpo ?? {}));
 
+  it('sin el plazo configurado no se pide la confirmación a nadie', async () => {
+    prepararBase({ minutos: null });
+    await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T08:00:00Z'));
+    assert.equal(lectura(), undefined);
+    assert.equal(marcas().length, 0);
+  });
+
   it('busca sólo los turnos de guardia programados, con Asistente, sin aviso, sin confirmar y sin llegada', async () => {
     prepararBase();
     await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T08:00:00Z'));

@@ -346,6 +346,8 @@ export function vecesQueAtendio(asistenteId, pacienteIds, turnos_guardia, ahora,
       idsDePacientes(g).some((id) => buscados.has(id)) &&
       g.estado !== 'cancelada' &&
       g.estado !== 'ausente' &&
+      // Lo cubrió el Coordinador porque el Asistente no fue: ese Asistente no lo atendió.
+      g.estado !== 'cubierta_por_el_coordinador' &&
       inicioDeTurnoGuardia(g) < ahora
   ).length;
 }
@@ -575,8 +577,8 @@ function evaluarAsistente(asistente, ctx) {
   //        estar vieja, o haber cambiado en una conversación de ayer. Quien mira esta lista
   //        puede saber eso; la lista no. Por eso acá se muestra y no se decide.
   //
-  //        Donde no hay nadie mirando sí se respeta sin preguntar: la fase automática de la
-  //        escalada de relevo no le escribe (`backend/src/utils/faseAutomaticaRelevo.js`).
+  //        Donde no hay nadie mirando sí se respeta sin preguntar: la convocatoria automática de
+  //        reemplazos no le escribe (`backend/src/utils/convocatoriaDeRelevo.js`).
   if (!estaDisponible(asistente)) {
     suma(enContra, MOTIVO.NO_DISPONIBLE, null, pesos.no_disponible);
   }

@@ -38,6 +38,8 @@ const MARCAR = 'PATCH /rest/v1/turnos_guardia';
 const LISTA = 'GET /rest/v1/turno_guardia_pacientes';
 const INCIDENTE = 'POST /rest/v1/incidentes_relevo';
 const FICHAS = 'GET /rest/v1/pacientes';
+const AVISOS = 'GET /rest/v1/alertas_tempranas_turno_guardia';
+const NIVELES = 'GET /rest/v1/configuracion_escalada_relevo';
 
 /**
  * Qué contesta la base a cada `MÉTODO /ruta`: un valor, o una función que recibe la llamada y
@@ -109,6 +111,8 @@ beforeEach(() => {
   respuestas.set(PRESTADORAS, [{ zona_horaria: ZONA }]);
   // El turno no tenía ningún pedido de relevo previo: el que se abre es el primero.
   respuestas.set('GET /rest/v1/incidentes_relevo', []);
+  // Nadie avisó que se demoraba.
+  respuestas.set(AVISOS, []);
 });
 
 // Las 09:00 de Argentina: una hora después de que el turno de las 08:00 tenía que empezar. En
@@ -141,7 +145,7 @@ describe('la detección automática de ausencia', () => {
 
     assert.deepEqual(
       [...new Set(llamadas.map((l) => l.clave))].sort(),
-      [CONFIGURACION, 'GET /rest/v1/incidentes_relevo', INCIDENTE, LISTA, MARCAR, PRESTADORAS, TURNOS_GUARDIA].sort(),
+      [AVISOS, CONFIGURACION, 'GET /rest/v1/incidentes_relevo', INCIDENTE, LISTA, MARCAR, PRESTADORAS, TURNOS_GUARDIA].sort(),
     );
     for (const llamada of llamadas) {
       assert.equal(llamada.credencial?.role, 'trabajo_sin_persona', `${llamada.clave} fue con otra credencial`);
@@ -185,6 +189,71 @@ describe('la detección automática de ausencia', () => {
     assert.deepEqual(marcado.cuerpo, { estado: 'ausente' });
     assert.equal(llamadas.filter((l) => l.clave === INCIDENTE).length, 0, 'abrió un segundo pedido de relevo');
     assert.equal(anotados.length, 0, anotados.join('\n'));
+  });
+
+  // El titular avisó que se demoraba. Son las 09:00 y el turno empezó a las 08:00: con un margen
+  // de espera de 90 minutos todavía puede llegar y tomar su turno. Con el sistema roto —el aviso
+  // no se mira— la prueba ve el turno marcado ausente y un pedido de relevo abierto.
+  it('al titular que avisó y está dentro del margen de espera no lo marca ausente ni busca reemplazo', async () => {
+    respuestas.set(CONFIGURACION, [{ minutos_tolerancia_checkin: 15 }]);
+    respuestas.set(TURNOS_GUARDIA, [turnoGuardiaSinLlegada]);
+    respuestas.set(AVISOS, [{ turno_guardia_id: TURNO_GUARDIA }]);
+    respuestas.set(NIVELES, [{ minutos_demora: 90 }]);
+
+    await revisarLasAusenciasDeUnaPrestadora(PRESTADORA, AHORA);
+
+    const avisos = llamadas.find((l) => l.clave === AVISOS);
+    assert.equal(avisos.filtros.get('fuente'), 'in.(aviso_telefonico,aviso_demora_asistente)');
+    assert.equal(avisos.filtros.get('prestadora_id'), `eq.${PRESTADORA}`);
+    assert.ok(!llamadas.some((l) => l.clave === MARCAR), 'marcó ausente a quien avisó');
+    assert.ok(!llamadas.some((l) => l.clave === INCIDENTE), 'abrió un pedido de relevo dentro del margen');
+    assert.equal(anotados.length, 0, anotados.join('\n'));
+  });
+
+  // Mismo aviso, con el margen de fábrica de 10 minutos ya pasado: se busca reemplazo, pero el
+  // turno sigue siendo del titular para que, si llega primero, se quede con él. Con el sistema
+  // roto —se lo marca ausente— la prueba ve el cambio de estado.
+  it('al titular que avisó y quedó fuera del margen le abre el pedido de relevo sin marcarlo ausente', async () => {
+    respuestas.set(CONFIGURACION, [{ minutos_tolerancia_checkin: 15 }]);
+    respuestas.set(TURNOS_GUARDIA, [turnoGuardiaSinLlegada]);
+    respuestas.set(AVISOS, [{ turno_guardia_id: TURNO_GUARDIA }]);
+    respuestas.set(NIVELES, []);
+    respuestas.set(LISTA, lista({ pacientes: ['paciente-1'] }));
+    respuestas.set(INCIDENTE, []);
+
+    await revisarLasAusenciasDeUnaPrestadora(PRESTADORA, AHORA);
+
+    assert.ok(!llamadas.some((l) => l.clave === MARCAR), 'marcó ausente a quien avisó');
+    const incidente = llamadas.find((l) => l.clave === INCIDENTE);
+    assert.ok(incidente, 'no abrió el pedido de relevo');
+    assert.equal(incidente.cuerpo.turno_guardia_entrante_id, TURNO_GUARDIA);
+    assert.equal(anotados.length, 0, anotados.join('\n'));
+  });
+
+  // Un pedido de este turno ya resuelto —quien coordina decidió esperar al titular— no se reabre.
+  it('fuera del margen no reabre un pedido que ya se resolvió', async () => {
+    respuestas.set(CONFIGURACION, [{ minutos_tolerancia_checkin: 15 }]);
+    respuestas.set(TURNOS_GUARDIA, [turnoGuardiaSinLlegada]);
+    respuestas.set(AVISOS, [{ turno_guardia_id: TURNO_GUARDIA }]);
+    respuestas.set(NIVELES, []);
+    respuestas.set('GET /rest/v1/incidentes_relevo', [{ id: 'ya-resuelto', resuelto_at: '2026-03-01T11:20:00Z', titular_llego_at: null, titular_decision: null }]);
+
+    await revisarLasAusenciasDeUnaPrestadora(PRESTADORA, AHORA);
+
+    assert.ok(!llamadas.some((l) => l.clave === MARCAR));
+    assert.ok(!llamadas.some((l) => l.clave === INCIDENTE));
+  });
+
+  // Sin poder leer los avisos no se marca a nadie: podría ser alguien que avisó.
+  it('si no puede leer los avisos de demora, no marca a nadie', async () => {
+    respuestas.set(CONFIGURACION, [{ minutos_tolerancia_checkin: 15 }]);
+    respuestas.set(TURNOS_GUARDIA, [turnoGuardiaSinLlegada]);
+    respuestas.delete(AVISOS);
+
+    await revisarLasAusenciasDeUnaPrestadora(PRESTADORA, AHORA);
+
+    assert.ok(!llamadas.some((l) => l.clave === MARCAR));
+    assert.equal(anotados.length, 1);
   });
 
   it('dentro de la tolerancia no marca a nadie, contada en la hora de la Prestadora', async () => {

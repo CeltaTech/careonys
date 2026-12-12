@@ -1,22 +1,21 @@
 process.env.TZ = 'UTC';
 
 /**
- * Que al Coordinador le llegue un solo aviso por cada hecho del relevo que no llega.
+ * Que la revisión de avisos al Coordinador no salga a buscar quién cubre un relevo.
  *
  *   npm test --prefix backend
  *
- * POR QUÉ EXISTE ESTA PRUEBA. Hay dos procesos que salen a buscar quién cubre un relevo: la fase
- * automática vieja, que corre adentro de la revisión de avisos al Coordinador, y la convocatoria de
- * relevos nueva. Las dos le avisan a quien coordina. Con la convocatoria confirmada por la
- * Prestadora, la que lleva la alarma es la nueva, y la vieja no tiene que avisar nada: si avisara,
- * al Coordinador le llegarían dos avisos por el mismo hecho.
+ * POR QUÉ EXISTE ESTA PRUEBA. Quien sale a buscar quién cubre un relevo es sólo la convocatoria de
+ * relevos (`utils/convocatoriaDeRelevo.js`), y es ella la que le avisa a quien coordina cuando
+ * alguien dice que sí y cuando la lista se termina sin nadie. La revisión de avisos al Coordinador
+ * insiste, avisa al respaldo y escala, pero no pregunta a nadie ni manda el aviso de la búsqueda:
+ * si lo hiciera, al Coordinador le llegarían dos avisos por el mismo hecho, y a los Asistentes, dos
+ * preguntas por el mismo turno de guardia.
  *
- * Lo que se sostiene:
- *   1. CON LA CONVOCATORIA A CARGO, LA REVISIÓN NO MANDA EL AVISO DE LA FASE VIEJA, ni lo anota.
- *   2. CONTROL: SIN LA CONVOCATORIA CONFIRMADA, EL AVISO DE LA FASE VIEJA SALE UNA VEZ. Sin este
- *      caso, una revisión que no avisara nunca pasaría la prueba.
- *   3. EN CADA CONFIGURACIÓN, A LO SUMO UNO DE LOS DOS PROCESOS ESTÁ A CARGO. Si alguna vez la
- *      condición de uno y la del otro se despegan, la prueba falla.
+ * Lo que se sostiene, con la convocatoria confirmada y sin confirmar:
+ *   1. LA REVISIÓN NO LEE EL ORDEN DE LA BÚSQUEDA, NO ANOTA NINGUNA BÚSQUEDA Y NO MANDA CORREOS.
+ *   2. CONTROL: LA REVISIÓN SÍ LEYÓ EL PEDIDO DE RELEVO. Sin este caso, una revisión que no mirara
+ *      nada pasaría la prueba.
  *
  * Datos inventados.
  */
@@ -72,9 +71,6 @@ globalThis.fetch = (url, opciones) => {
 const { adentro, PRESTADORA_DE_PRUEBA } = await import('../../__tests__/adentroDeUnaPrestadora.js');
 const modulo = await import('../revisarNotificacionesCoordinador.js');
 const revisarNotificacionesCoordinador = adentro(modulo.revisarNotificacionesCoordinador);
-const { laConvocatoriaLlevaLaAlarma } = modulo;
-const { proximoPaso } = await import('../convocatoriaDeRelevo.js');
-const { mensajeDelSistema } = await import('../../i18n/avisos.js');
 
 const errorDeVerdad = console.error;
 console.error = () => {};
@@ -91,15 +87,13 @@ beforeEach(() => {
   correos = [];
 });
 
-const ASUNTO_DE_LA_FASE_VIEJA = mensajeDelSistema('incidente_relevo_fase_automatica', 'es-AR', {}).asunto;
-
-/** Los correos al Coordinador que cuentan la fase automática vieja. */
-const avisosDeLaFaseVieja = () => correos.filter((c) => c?.subject === ASUNTO_DE_LA_FASE_VIEJA);
-
-/** Las veces que la revisión anotó que salió el aviso de la fase vieja. */
-const anotacionesDeLaFaseVieja = () => llamadas.filter(
-  (l) => l.clave === 'PATCH /rest/v1/incidentes_relevo' && l.cuerpo?.fase_automatica_notificada_at,
+/** Las veces que la revisión anotó a alguien como consultado para cubrir el relevo. */
+const anotacionesDeUnaBusqueda = () => llamadas.filter(
+  (l) => l.clave === 'POST /rest/v1/consultas_de_relevo',
 );
+
+/** Las veces que la revisión leyó el orden y el texto de la búsqueda vieja. */
+const lecturasDelOrdenViejo = () => llamadas.filter((l) => l.clave === 'GET /rest/v1/configuracion_escalada_relevo');
 
 function prepararVuelta({ relevoConfirmado }) {
   const ahora = Date.now();
@@ -125,7 +119,6 @@ function prepararVuelta({ relevoConfirmado }) {
       ultima_notificacion_at: new Date(ahora).toISOString(),
       veces_notificado: 1,
       backup_notificado_at: null,
-      fase_automatica_notificada_at: null,
     },
   ]);
   // Un turno de guardia que termina mañana: el incidente sigue abierto.
@@ -137,44 +130,20 @@ function prepararVuelta({ relevoConfirmado }) {
   respuestas.set('GET /rest/v1/configuracion_notificaciones', [
     { emails: ['coordinacion@ejemplo.test'], activo: true, whatsapp_activo: false, notificar_cliente: false },
   ]);
-  // La fase vieja, si corre, no encuentra el nivel cargado: igual avisa.
-  respuestas.set('GET /rest/v1/configuracion_escalada_relevo', []);
 }
 
-describe('el aviso de la fase automática vieja', () => {
-  it('con la convocatoria de relevos a cargo de la alarma, no sale ni se anota', async () => {
-    prepararVuelta({ relevoConfirmado: true });
-    await revisarNotificacionesCoordinador();
-    assert.equal(avisosDeLaFaseVieja().length, 0);
-    assert.equal(anotacionesDeLaFaseVieja().length, 0);
-  });
-
-  it('control: sin la convocatoria confirmada, sale una sola vez', async () => {
-    prepararVuelta({ relevoConfirmado: false });
-    await revisarNotificacionesCoordinador();
-    assert.equal(anotacionesDeLaFaseVieja().length, 1);
-    assert.equal(avisosDeLaFaseVieja().length, 1);
-  });
-});
-
-describe('quién lleva la alarma', () => {
-  const incidente = { id: INCIDENTE, iniciado_at: new Date(Date.now() - 30 * MS_POR_MINUTO).toISOString(), resuelto_at: null };
-
-  for (const activa of [true, false]) {
-    for (const confirmado of [true, false]) {
-      it(`encendida: ${activa}, confirmada: ${confirmado}; avisa a lo sumo uno de los dos procesos`, () => {
-        const config = {
-          fase_automatica_activa: activa,
-          relevo_confirmado_at: confirmado ? '2026-01-01T00:00:00.000Z' : null,
-          convocatoria_arranque: 'siempre',
-          convocatoria_modo: 'de_a_uno',
-          orden_de_llamado: ['emergencia'],
-        };
-        const actuaLaNueva = proximoPaso({ config, incidente }).tipo !== 'nada';
-        const actuaLaVieja = activa && !laConvocatoriaLlevaLaAlarma(config);
-        assert.equal(laConvocatoriaLlevaLaAlarma(config), actuaLaNueva);
-        assert.ok(!(actuaLaNueva && actuaLaVieja), 'los dos procesos le avisarían al Coordinador');
-      });
-    }
+describe('la revisión de avisos al Coordinador no sale a buscar relevo', () => {
+  for (const relevoConfirmado of [true, false]) {
+    it(`configuración del relevo confirmada: ${relevoConfirmado}`, async () => {
+      prepararVuelta({ relevoConfirmado });
+      await revisarNotificacionesCoordinador();
+      assert.ok(
+        llamadas.some((l) => l.clave === 'GET /rest/v1/incidentes_relevo'),
+        'la revisión no leyó el pedido de relevo: la prueba no mira nada',
+      );
+      assert.equal(lecturasDelOrdenViejo().length, 0);
+      assert.equal(anotacionesDeUnaBusqueda().length, 0);
+      assert.equal(correos.length, 0);
+    });
   }
 });

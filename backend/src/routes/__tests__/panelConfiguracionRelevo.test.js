@@ -97,6 +97,9 @@ const RELEVO_COMPLETO = {
   convocatoria_minutos_por_persona: 10,
   fase_automatica_activa: true,
   convocatoria_arranque: 'si_no_actua',
+  minutos_antes_backup: 15,
+  minutos_antes_fase_automatica: 120,
+  minutos_confirmacion_previa: 120,
   minutos_aviso_cliente_no_vino: 20,
   minutos_aviso_cliente_se_fue: 0,
 };
@@ -122,13 +125,26 @@ const unaFila = (llamada) => (Array.isArray(llamada.cuerpo) ? llamada.cuerpo[0] 
 describe('lo que le falta al relevo', () => {
   it('sin nada cargado falta todo lo obligatorio', () => {
     assert.deepEqual(loQueFaltaDelRelevo({}), [
-      'coordinador_backup_id', 'convocatoria_modo', 'orden_de_llamado',
-      'minutos_aviso_cliente_no_vino', 'minutos_aviso_cliente_se_fue',
+      'coordinador_backup_id', 'minutos_antes_backup', 'convocatoria_modo', 'orden_de_llamado',
+      'minutos_confirmacion_previa', 'minutos_aviso_cliente_no_vino', 'minutos_aviso_cliente_se_fue',
     ]);
   });
 
+  it('los tiempos del relevo no tienen valor de fábrica: vacíos, faltan', () => {
+    assert.deepEqual(loQueFaltaDelRelevo({ ...RELEVO_COMPLETO, minutos_antes_backup: null }), ['minutos_antes_backup']);
+    assert.deepEqual(loQueFaltaDelRelevo({ ...RELEVO_COMPLETO, minutos_confirmacion_previa: null }), ['minutos_confirmacion_previa']);
+    assert.deepEqual(loQueFaltaDelRelevo({ ...RELEVO_COMPLETO, minutos_confirmacion_previa: 14 }), ['minutos_confirmacion_previa']);
+  });
+
+  it('la espera antes de la búsqueda automática falta sólo si la búsqueda espera al Coordinador', () => {
+    const sinEspera = { ...RELEVO_COMPLETO, minutos_antes_fase_automatica: null };
+    assert.deepEqual(loQueFaltaDelRelevo(sinEspera), ['minutos_antes_fase_automatica']);
+    assert.deepEqual(loQueFaltaDelRelevo({ ...sinEspera, convocatoria_arranque: 'siempre' }), []);
+    assert.deepEqual(loQueFaltaDelRelevo({ ...sinEspera, fase_automatica_activa: false }), []);
+  });
+
   it('de a uno pide los minutos por persona; todos juntos no', () => {
-    const base = { coordinador_backup_id: COORDINADOR, orden_de_llamado: ['padron'], minutos_aviso_cliente_no_vino: 5, minutos_aviso_cliente_se_fue: 5 };
+    const base = { coordinador_backup_id: COORDINADOR, minutos_antes_backup: 15, minutos_confirmacion_previa: 120, orden_de_llamado: ['padron'], minutos_aviso_cliente_no_vino: 5, minutos_aviso_cliente_se_fue: 5 };
     assert.deepEqual(loQueFaltaDelRelevo({ ...base, convocatoria_modo: 'de_a_uno' }), ['convocatoria_minutos_por_persona']);
     assert.deepEqual(loQueFaltaDelRelevo({ ...base, convocatoria_modo: 'todos_juntos' }), []);
   });
@@ -145,6 +161,15 @@ describe('lo que le falta al relevo', () => {
     assert.equal(sugerencia.minutos_antes_backup, 15);
     assert.equal(sugerencia.minutos_antes_fase_automatica, 20);
     assert.equal(sugerencia.convocatoria_minutos_por_persona, null);
+  });
+
+  it('a una Prestadora nueva, sin tiempos guardados, se le sugieren y no se le guardan', () => {
+    const vacia = { ...guardado, minutos_antes_backup: null, minutos_antes_fase_automatica: null, minutos_confirmacion_previa: null };
+    const sugerencia = sugerenciaDelRelevo(vacia);
+    assert.equal(sugerencia.minutos_antes_backup, 15);
+    assert.equal(sugerencia.minutos_antes_fase_automatica, 120);
+    assert.equal(sugerencia.minutos_confirmacion_previa, 120);
+    assert.equal(vacia.minutos_confirmacion_previa, null);
   });
 
   it('los dos plazos del aviso al Cliente son obligatorios y pueden ser cero', () => {
@@ -202,6 +227,8 @@ describe('confirmar la configuración del relevo', () => {
     assert.equal(fila.convocatoria_minutos_por_persona, 10);
     assert.equal(fila.minutos_aviso_cliente_no_vino, 20);
     assert.equal(fila.minutos_aviso_cliente_se_fue, 0);
+    assert.equal(fila.minutos_antes_backup, 15);
+    assert.equal(fila.minutos_confirmacion_previa, 120);
 
     const [auditoria] = escrituras('registro_actividad');
     assert.ok(auditoria, 'el cambio tiene que quedar auditado');
@@ -230,6 +257,10 @@ describe('confirmar la configuración del relevo', () => {
     ['sin decir si la convocatoria automática va', { fase_automatica_activa: undefined }],
     ['con la convocatoria automática y un arranque que no existe', { convocatoria_arranque: 'a_veces' }],
     ['con un plazo del respaldo en cero', { minutos_antes_backup: 0 }],
+    ['sin los minutos antes de avisar al respaldo', { minutos_antes_backup: null }],
+    ['sin los minutos de anticipación de la confirmación', { minutos_confirmacion_previa: null }],
+    ['con la confirmación antes del mínimo', { minutos_confirmacion_previa: 14 }],
+    ['sin la espera de la búsqueda automática que espera al Coordinador', { minutos_antes_fase_automatica: null }],
     ['con el sonido del principio en cero segundos', { segundos_entre_sonidos_al_principio: 0 }],
     ['con el sonido más rápido en segundos que no son enteros', { segundos_entre_sonidos_mas_rapido: 1.5 }],
     ['con los minutos hasta el sonido más rápido en negativo', { minutos_hasta_el_sonido_mas_rapido: -5 }],
@@ -303,6 +334,20 @@ describe('con el relevo confirmado, la escalada no lo deja incompleto', () => {
     assert.equal(escrituras('configuracion_escalada_coordinador').length, 1);
   });
 
+  it('borrar los minutos antes de avisar al respaldo se rechaza sin escribir', async () => {
+    const { estado, cuerpo } = await pedir('PATCH', '/escalada-coordinador', { umbrales_premura: TRAMOS, minutos_antes_backup: null });
+    assert.equal(estado, 400);
+    assert.equal(cuerpo.motivo, 'faltan_datos');
+    assert.equal(escrituras('configuracion_escalada_coordinador').length, 0);
+  });
+
+  it('la insistencia de la emergencia vacía no se escribe como cero', async () => {
+    const { estado } = await pedir('PATCH', '/escalada-coordinador', { umbrales_premura: TRAMOS, minutos_insistencia_emergencia: null });
+    assert.equal(estado, 200);
+    const fila = unaFila(escrituras('configuracion_escalada_coordinador')[0]);
+    assert.equal(Object.hasOwn(fila, 'minutos_insistencia_emergencia'), false);
+  });
+
   it('sin confirmar, el formulario de la escalada sigue como antes', async () => {
     guardado = { ...guardado, relevo_confirmado_at: null };
     const { estado } = await pedir('PATCH', '/escalada-coordinador', { umbrales_premura: TRAMOS, coordinador_backup_id: null });
@@ -372,11 +417,11 @@ describe('las cinco alertas tempranas', () => {
 });
 
 describe('los minutos de anticipación de la confirmación del Asistente', () => {
-  it('sin fila rige el plazo de fábrica, y la respuesta trae los límites', async () => {
+  it('sin fila el plazo viaja vacío, sin valor de fábrica, y la respuesta trae los límites', async () => {
     guardado = null;
     const { estado, cuerpo } = await pedir('GET', '/alertas-tempranas');
     assert.equal(estado, 200);
-    assert.equal(cuerpo.minutos_confirmacion_previa, 120);
+    assert.equal(cuerpo.minutos_confirmacion_previa, null);
     assert.deepEqual(cuerpo.limites_confirmacion_previa, { minimo: 15, maximo: 1440 });
   });
 

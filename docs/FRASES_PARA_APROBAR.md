@@ -94,3 +94,68 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Quién lo lee** | el reemplazo y la administración. |
 | **Dónde está** | resumen de pago del Asistente. |
 | **Cómo se muestra** | renglón con su importe. |
+
+### 213. Turno de guardia que cubrió el Coordinador en persona
+
+| | |
+|---|---|
+| **Texto actual** | «El Coordinador cubrió el turno en persona» (botón y motivo de cierre) y «Cubierta por el Coordinador» (estado del turno de guardia). |
+| **¿Aparece hoy?** | sí |
+| **Quién lo lee** | el Coordinador y la administración. |
+| **Dónde está** | Panel → Continuidad, ventana «Resolver»; y la lista de turnos de guardia, en la columna del estado. |
+| **Qué estaba haciendo** | el Asistente no llegó y el Coordinador fue él mismo a la casa del Paciente. |
+| **Qué pasó** | el turno de guardia queda cerrado como cubierto, nunca como ausente. |
+| **Qué puede hacer después** | nada: el turno de guardia queda cerrado. |
+| **Cómo se muestra** | botón que abre la hora de salida; el estado, como etiqueta en la lista. |
+
+### 214. Motivo «El Coordinador cubrió el turno en persona» desactivado
+
+| | |
+|---|---|
+| **Texto actual** | «El motivo de cierre «El Coordinador cubrió el turno en persona» está desactivado. Pida a la administración que lo active.» |
+| **¿Aparece hoy?** | sí, sólo si la empresa desactivó ese motivo de cierre. |
+| **Quién lo lee** | el Coordinador. |
+| **Dónde está** | Panel → Continuidad, ventana «Resolver». |
+| **Qué estaba haciendo** | cargó la hora de salida y apretó el botón para registrar que cubrió el turno de guardia en persona. |
+| **Qué pasó** | ese motivo de cierre está desactivado en la configuración. |
+| **Qué puede hacer después** | pedirle a la administración que lo active. |
+| **Cómo se muestra** | alerta de error en la ventana. |
+
+### 215. Faltas en el Legajo del Asistente
+
+| | |
+|---|---|
+| **Texto actual** | «Faltas» (título del bloque), con los motivos «Salida sin Reporte» y «Cubierta por el Coordinador». |
+| **¿Aparece hoy?** | sí, cuando el Asistente tiene alguna falta. |
+| **Quién lo lee** | el Coordinador y la administración. |
+| **Dónde está** | Panel → Padrón de Asistentes → Legajo, solapa de turnos de guardia. |
+| **Qué estaba haciendo** | miraba los turnos de guardia de un Asistente. |
+| **Qué pasó** | el bloque junta los turnos que el Asistente terminó sin Reporte y los que no fue y cubrió el Coordinador. |
+| **Qué puede hacer después** | nada en ese bloque: es para leer. |
+| **Cómo se muestra** | título de tabla. |
+
+### 216. Turno de guardia que cubrió el Coordinador, visto por el Asistente
+
+| | |
+|---|---|
+| **Texto actual** | «El Coordinador cubrió este turno de guardia. Quedó anotado como falta suya.» |
+| **¿Aparece hoy?** | sí |
+| **Quién lo lee** | el Asistente que no fue. |
+| **Dónde está** | aplicación del Asistente → el turno de guardia. |
+| **Qué estaba haciendo** | abrió un turno de guardia al que no fue. |
+| **Qué pasó** | el Coordinador fue en persona y cerró el turno de guardia. |
+| **Qué puede hacer después** | nada: el turno de guardia queda cerrado. |
+| **Cómo se muestra** | franja. |
+
+### 217. Estados del turno de guardia en la aplicación del Cliente
+
+| | |
+|---|---|
+| **Texto actual** | «Cubierto por el Coordinador» y «Suspendido». El turno que terminó sin Reporte se le muestra como «Completado». |
+| **¿Aparece hoy?** | sí |
+| **Quién lo lee** | el Cliente. |
+| **Dónde está** | aplicación del Cliente → Paciente → semana de turnos de guardia. |
+| **Qué estaba haciendo** | miraba la semana de turnos de guardia. |
+| **Qué pasó** | el turno de guardia quedó en ese estado. El Reporte atrasado es asunto de la empresa con su Asistente, y por eso el Cliente ve el turno completado. |
+| **Qué puede hacer después** | nada: es para leer. |
+| **Cómo se muestra** | etiqueta en la tarjeta del turno de guardia. |

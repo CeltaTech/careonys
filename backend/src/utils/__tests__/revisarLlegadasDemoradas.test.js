@@ -843,7 +843,14 @@ describe('el aviso de demora del titular abre el pedido de relevo fuera del marg
 describe('sin confirmación previa — llegó el plazo y el Asistente no confirmó', () => {
   const SIN_CONFIRMAR = { asistencia_confirmada_at: null };
 
+  it('sin el plazo configurado no se anota nada', async () => {
+    turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(10, SIN_CONFIRMAR)];
+    await revisarLlegadasDemoradas();
+    assert.equal(alertasAnotadas().length, 0);
+  });
+
   it('dentro del plazo y sin confirmar, queda la alerta, sin persona ni motivo', async () => {
+    interruptores = { minutos_confirmacion_previa: MINUTOS_CONFIRMACION_PREVIA };
     turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(MINUTOS_CONFIRMACION_PREVIA - 10, SIN_CONFIRMAR)];
 
     await revisarLlegadasDemoradas();
@@ -857,6 +864,7 @@ describe('sin confirmación previa — llegó el plazo y el Asistente no confirm
   });
 
   it('antes del plazo no se anota nada', async () => {
+    interruptores = { minutos_confirmacion_previa: MINUTOS_CONFIRMACION_PREVIA };
     turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(MINUTOS_CONFIRMACION_PREVIA + 10, SIN_CONFIRMAR)];
     await revisarLlegadasDemoradas();
     assert.equal(alertasAnotadas().length, 0);
@@ -883,7 +891,8 @@ describe('sin confirmación previa — llegó el plazo y el Asistente no confirm
   });
 
   it('el plazo lo decide la Prestadora', async () => {
-    // Faltan tres horas: con el plazo de fábrica todavía no toca, con cuatro horas sí.
+    // Faltan tres horas: con un plazo de dos horas todavía no toca, con cuatro horas sí.
+    interruptores = { minutos_confirmacion_previa: 120 };
     turnosGuardiaEnLaBase = [turnoGuardiaQueEmpiezaEn(180, SIN_CONFIRMAR)];
     await revisarLlegadasDemoradas();
     assert.equal(alertasAnotadas().length, 0);
@@ -922,5 +931,114 @@ describe('sin confirmación previa — llegó el plazo y el Asistente no confirm
     ];
     await revisarLlegadasDemoradas();
     assert.equal(alertasAnotadas().length, 0);
+  });
+});
+
+// ============================================================================
+// El titular que no marcó la salida: la cuenta desde su casa
+// ============================================================================
+
+describe('el titular que no salió: la cuenta como si saliera ahora de su casa', () => {
+  const ASISTENTE = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
+  /** Metros de su casa al domicilio del Paciente, como los contesta la base. Sin fila: sin cuenta. */
+  let metrosDesdeSuCasa;
+
+  beforeEach(() => {
+    metrosDesdeSuCasa = null;
+    respuestas.set('POST /rest/v1/rpc/distancias_de_asistentes_a_pacientes', () =>
+      metrosDesdeSuCasa === null ? [] : [{ asistente_id: ASISTENTE, metros: metrosDesdeSuCasa }]
+    );
+  });
+
+  function titularQueNoSalio(minutos, extra = {}) {
+    return turnoGuardiaQueEmpiezaEn(minutos, { asistente_id: ASISTENTE, checkin_at: null, checkout_at: null, ...extra });
+  }
+
+  it('vive lejos y no salió: el Coordinador recibe el preaviso antes de la hora de inicio', async () => {
+    metrosDesdeSuCasa = 40000;
+    turnosGuardiaEnLaBase = [titularQueNoSalio(30)];
+
+    await revisarLlegadasDemoradas();
+
+    const [alerta] = alertasAnotadas();
+    assert.ok(alerta, 'tenía que anotarse antes de la hora');
+    assert.equal(alerta.fuente, FUENTE_SIN_AVISO_NI_SALIDA);
+    assert.equal(pedidosAbiertos().length, 1, 'el pedido de relevo se abre antes de la hora');
+    assert.equal(turnosGuardiaTocados().length, 0, 'no se lo marca ausente');
+  });
+
+  it('vive cerca y todavía tiene tiempo: no se anota nada', async () => {
+    metrosDesdeSuCasa = 500;
+    turnosGuardiaEnLaBase = [titularQueNoSalio(30)];
+
+    await revisarLlegadasDemoradas();
+
+    assert.equal(alertasAnotadas().filter((a) => a.fuente === FUENTE_SIN_AVISO_NI_SALIDA).length, 0);
+    assert.equal(pedidosAbiertos().length, 0);
+  });
+
+  it('sin domicilio con coordenadas no hay cuenta, y decide la hora de inicio', async () => {
+    turnosGuardiaEnLaBase = [titularQueNoSalio(30)];
+
+    await revisarLlegadasDemoradas();
+
+    assert.equal(pedidosAbiertos().length, 0);
+  });
+
+  it('quien está trabajando otro turno no sale de su casa: no se le hace la cuenta', async () => {
+    metrosDesdeSuCasa = 40000;
+    turnosGuardiaEnLaBase = [
+      titularQueNoSalio(30),
+      {
+        id: 'otro-turno',
+        prestadora_id: PRESTADORA,
+        asistente_id: ASISTENTE,
+        estado: 'en_curso',
+        checkin_at: haceUnRato(60 * 5),
+        checkout_at: null,
+      },
+    ];
+
+    await revisarLlegadasDemoradas();
+
+    assert.equal(
+      llamadas.filter((l) => l.clave === 'POST /rest/v1/rpc/distancias_de_asistentes_a_pacientes').length,
+      0,
+      'no se pregunta la distancia de quien está trabajando'
+    );
+  });
+
+  it('la distancia se pide con el titular, el Paciente y la fecha del turno', async () => {
+    metrosDesdeSuCasa = 40000;
+    const turno = titularQueNoSalio(30);
+    turnosGuardiaEnLaBase = [turno];
+
+    await revisarLlegadasDemoradas();
+
+    const pedido = llamadas.find((l) => l.clave === 'POST /rest/v1/rpc/distancias_de_asistentes_a_pacientes');
+    assert.deepEqual(pedido.cuerpo, { p_asistentes: [ASISTENTE], p_pacientes: [PACIENTE], p_fecha: turno.fecha });
+  });
+
+  it('si la base no contesta la distancia, la revisión sigue con la hora de inicio', async () => {
+    respuestas.delete('POST /rest/v1/rpc/distancias_de_asistentes_a_pacientes');
+    turnosGuardiaEnLaBase = [titularQueNoSalio(-(MINUTOS_DEMORA_POR_OMISION + 5))];
+    const avisarDeVerdad = console.error;
+    console.error = () => {};
+    try {
+      await revisarLlegadasDemoradas();
+    } finally {
+      console.error = avisarDeVerdad;
+    }
+
+    assert.equal(pedidosAbiertos().length, 1, 'pasada la hora con su margen, igual se abre');
+  });
+
+  it('el aviso de demora sin salida marcada también usa la cuenta desde su casa', async () => {
+    metrosDesdeSuCasa = 40000;
+    turnosGuardiaEnLaBase = [titularQueNoSalio(20, { estado: 'programada' })];
+
+    const resultado = await abrirRelevoPorAvisoDeDemora({ prestadoraId: PRESTADORA, turnoGuardiaId: TURNO_GUARDIA });
+
+    assert.equal(resultado.abierto, true);
   });
 });

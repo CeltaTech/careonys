@@ -117,6 +117,9 @@ export const SITUACION = {
   // El Asistente dejó la guardia al relevo sin presentar el Reporte Diario. La salida está hecha;
   // falta el reporte.
   SALIDA_SIN_REPORTE: 'salida_sin_reporte',
+  // El Asistente no llegó y el Coordinador cubrió el turno en persona. Para el Paciente el turno
+  // se cumplió: no es una ausencia ni un hueco.
+  CUBIERTA_POR_EL_COORDINADOR: 'cubierta_por_el_coordinador',
   CANCELADA: 'cancelada',
 };
 
@@ -141,6 +144,7 @@ const TONO_POR_SITUACION = {
 
   // Ya no hay nada que hacer con esto.
   [SITUACION.COMPLETADA]: TONO.NEUTRO,
+  [SITUACION.CUBIERTA_POR_EL_COORDINADOR]: TONO.NEUTRO,
   [SITUACION.CANCELADA]: TONO.NEUTRO,
 };
 
@@ -169,6 +173,7 @@ export function situacionDeTurnoGuardia(turno_guardia, ctx = {}) {
   if (turno_guardia.estado === 'cancelada') return SITUACION.CANCELADA;
   if (turno_guardia.estado === 'completada') return SITUACION.COMPLETADA;
   if (turno_guardia.estado === 'salida_sin_reporte') return SITUACION.SALIDA_SIN_REPORTE;
+  if (turno_guardia.estado === 'cubierta_por_el_coordinador') return SITUACION.CUBIERTA_POR_EL_COORDINADOR;
   if (turno_guardia.estado === 'ausente') return SITUACION.AUSENTE;
   // Interrumpido: mientras dure la pausa o la suspensión no se espera a nadie.
   if (turno_guardia.estado === 'pausada' || turno_guardia.estado === 'suspendida') return SITUACION.PROGRAMADA;
@@ -207,12 +212,14 @@ export function situacionDeTurnoGuardia(turno_guardia, ctx = {}) {
  * Las situaciones en las que un turno de guardia ya no espera a ninguna persona en la casa.
  *
  * La salida sin Reporte Diario está acá: la salida está hecha y lo único que falta es el
- * reporte, igual que en un turno completado al que le falta. La ausente no está a propósito:
+ * reporte, igual que en un turno completado al que le falta. La cubierta por el Coordinador
+ * también: el turno se cumplió y nadie más tiene que ir. La ausente no está a propósito:
  * aunque el turno no se cumplió, alguien tiene que cubrirlo, así que sigue esperando algo.
  */
 export const SITUACIONES_CERRADAS = new Set([
   SITUACION.COMPLETADA,
   SITUACION.SALIDA_SIN_REPORTE,
+  SITUACION.CUBIERTA_POR_EL_COORDINADOR,
   SITUACION.CANCELADA,
 ]);
 

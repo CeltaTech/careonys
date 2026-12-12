@@ -1,9 +1,12 @@
 // Las FALTAS DEL ASISTENTE, que muestra su Legajo.
 // ============================================================================
 //
-// Una falta es un turno de guardia en el que el Asistente dejó la guardia al relevo sin haber
-// presentado el Reporte Diario. Nadie la carga: sale de los turnos de guardia, que guardan para
-// siempre que el Asistente salió sin el reporte y, si después lo presentó, cuándo llegó.
+// Una falta es un turno de guardia que el Asistente no cumplió entero. Hoy hay dos clases:
+//   - dejó la guardia al relevo sin haber presentado el Reporte Diario;
+//   - no fue, y el Coordinador cubrió el turno en persona. Para el Paciente el turno se cumplió,
+//     pero el Asistente sigue anotado en él y la falta es suya.
+// Nadie la carga: sale de los turnos de guardia, que guardan para siempre que el Asistente salió
+// sin el reporte y, si después lo presentó, cuándo llegó, o que el turno lo cubrió el Coordinador.
 //
 // La falta no se borra cuando el reporte llega: queda a la vista con la fecha en que llegó. El
 // sistema no aplica ninguna consecuencia; la lista es para que la Prestadora la vea.
@@ -13,21 +16,30 @@ import { cargarPacientesDeTurnosGuardia, conPacientes } from './pacientesDeTurno
 import { FICHA_NOMBRE, conSusFichas } from './fichaDelPaciente';
 
 /** Las clases de falta que hoy existen. Cada una tiene su nombre en las traducciones. */
-export const FALTA = { SALIDA_SIN_REPORTE: 'salida_sin_reporte' };
+export const FALTA = {
+  SALIDA_SIN_REPORTE: 'salida_sin_reporte',
+  CUBIERTA_POR_EL_COORDINADOR: 'cubierta_por_el_coordinador',
+};
 
-const COLUMNAS = 'id, fecha, hora_inicio, paciente_id, reporte_llego_at';
+/** El estado guardado del turno de guardia que cubrió el Coordinador porque el Asistente no fue. */
+const ESTADO_CUBIERTA_POR_EL_COORDINADOR = 'cubierta_por_el_coordinador';
+
+const COLUMNAS = 'id, fecha, hora_inicio, estado, paciente_id, reporte_llego_at';
 
 /**
  * Convierte un turno de guardia con la falta anotada en la fila que muestra el Legajo.
  * `reporteLlegoAt` queda vacío mientras el reporte siga pendiente.
  */
 export function faltaDelTurnoGuardia(turno_guardia) {
+  const cubierta = turno_guardia.estado === ESTADO_CUBIERTA_POR_EL_COORDINADOR;
   return {
     id: turno_guardia.id,
     fecha: turno_guardia.fecha,
     pacientes_nombres: turno_guardia.pacientes_nombres ?? [],
-    falta: FALTA.SALIDA_SIN_REPORTE,
-    reporteLlegoAt: turno_guardia.reporte_llego_at ?? null,
+    falta: cubierta ? FALTA.CUBIERTA_POR_EL_COORDINADOR : FALTA.SALIDA_SIN_REPORTE,
+    // El turno que cubrió el Coordinador no espera ningún reporte del Asistente.
+    esperaReporte: !cubierta,
+    reporteLlegoAt: cubierta ? null : turno_guardia.reporte_llego_at ?? null,
   };
 }
 
@@ -40,7 +52,7 @@ export async function cargarFaltasDelAsistente(asistenteId) {
     .from('turnos_guardia')
     .select(COLUMNAS)
     .eq('asistente_id', asistenteId)
-    .eq('salio_sin_reporte', true)
+    .or(`salio_sin_reporte.eq.true,estado.eq.${ESTADO_CUBIERTA_POR_EL_COORDINADOR}`)
     .order('fecha', { ascending: false })
     .order('hora_inicio', { ascending: false })
     .order('id', { ascending: true });

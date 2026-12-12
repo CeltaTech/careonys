@@ -11,6 +11,9 @@
  *   4. QUE DE A UNO PREGUNTE A DOS, o no espere el plazo de la persona consultada.
  *   5. QUE AL TERMINARSE LA LISTA SE LE AVISE AL COORDINADOR MÁS DE UNA VEZ.
  *   6. QUE ARRANQUE CON LA CONVOCATORIA SIN CONFIRMAR, apagada o con el pedido resuelto.
+ *   7. QUE LA LISTA DE LA AUTOMÁTICA SE ARME DISTINTO QUE LA DEL COORDINADOR: sin distancias ni
+ *      criterios del Servicio, o con otro momento para la Ponderación. Las dos salen de
+ *      `listaDelRelevo`, y adentro de cada grupo van por la Ponderación en el momento de la alarma.
  *
  * Los datos son inventados.
  */
@@ -21,7 +24,7 @@ import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.j
 process.env.SUPABASE_URL ??= 'http://127.0.0.1:9';
 prepararCredencialDePrueba();
 
-const { grupoDe, listaDeCandidatos, proximoPaso } = await import('../convocatoriaDeRelevo.js');
+const { grupoDe, listaDeCandidatos, listaDelRelevo, momentoDeLaAlarma, proximoPaso } = await import('../convocatoriaDeRelevo.js');
 
 const AHORA = new Date('2026-09-15T21:00:00Z');
 const TITULAR = 'a0000000-0000-4000-8000-000000000000';
@@ -201,5 +204,128 @@ describe('qué hace la convocatoria automática', () => {
     assert.equal(paso({ config, ahora: despues }).tipo, 'preguntar');
     const consultas = [{ asistente_id: C, origen: 'coordinador', respuesta: null }];
     assert.equal(paso({ config, ahora: despues, consultas }).tipo, 'nada');
+  });
+});
+
+/* ============================================================================================
+ * LA LISTA DEL RELEVO, UNA SOLA PARA EL COORDINADOR Y PARA LA AUTOMÁTICA
+ * ========================================================================================== */
+
+const PRESTADORA = 'b0000000-0000-4000-8000-000000000000';
+const SERVICIO = 'c0000000-0000-4000-8000-000000000000';
+const PACIENTE = 'd0000000-0000-4000-8000-000000000000';
+const CERCA = 'a0000000-0000-4000-8000-0000000000c1';
+const LEJOS = 'a0000000-0000-4000-8000-0000000000c2';
+const DE_EMERGENCIA = 'a0000000-0000-4000-8000-0000000000e1';
+
+const TURNO = {
+  id: 'e0000000-0000-4000-8000-000000000000',
+  fecha: '2026-09-16',
+  hora_inicio: '08:00',
+  hora_fin: '16:00',
+  dias_hasta_el_fin: 0,
+  paciente_id: PACIENTE,
+  servicio_id: SERVICIO,
+  asistente_id: TITULAR,
+};
+
+const ASISTENTES = [
+  // Por nombre, el lejano va primero: sólo la distancia lo pone detrás del cercano.
+  { id: LEJOS, nombre: 'Ana Lejos', estado: 'activo', cuenta_desactivada: false, disponible: true },
+  { id: CERCA, nombre: 'Berta Cerca', estado: 'activo', cuenta_desactivada: false, disponible: true },
+  { id: DE_EMERGENCIA, nombre: 'Zulema Guardia', estado: 'activo', cuenta_desactivada: false, disponible: true },
+  { id: TITULAR, nombre: 'Titular', estado: 'activo', cuenta_desactivada: false, disponible: true },
+];
+
+/**
+ * Una base de mentira: cada tabla contesta sus filas y cada función, su respuesta. Anota qué
+ * funciones le pidieron y con qué datos.
+ */
+function baseDeMentira({ rpcs = {} } = {}) {
+  const pedidas = [];
+  const filas = {
+    asistentes: ASISTENTES,
+    personal_emergencia: [{ asistente_id: DE_EMERGENCIA, tipo: 'emergencia' }],
+  };
+  const db = {
+    pedidas,
+    from(tabla) {
+      const respuesta = { data: filas[tabla] ?? [], error: null };
+      const consulta = new Proxy({}, {
+        get(_, metodo) {
+          if (metodo === 'then') return (ok, mal) => Promise.resolve(respuesta).then(ok, mal);
+          if (metodo === 'maybeSingle') return () => Promise.resolve({ data: respuesta.data[0] ?? null, error: null });
+          return () => consulta;
+        },
+      });
+      return consulta;
+    },
+    rpc(nombre, argumentos) {
+      pedidas.push({ nombre, argumentos });
+      const r = rpcs[nombre];
+      return Promise.resolve(typeof r === 'function' ? r(argumentos) : (r ?? { data: [], error: null }));
+    },
+  };
+  return db;
+}
+
+const DISTANCIAS = { data: [{ asistente_id: CERCA, metros: 1000 }, { asistente_id: LEJOS, metros: 60000 }], error: null };
+const CONFIG_DE_LA_LISTA = { orden_de_llamado: ['emergencia', 'padron'] };
+const PEDIDO = { id: 'i2', iniciado_at: '2026-09-16T08:05:00Z' };
+
+describe('la lista del relevo', () => {
+  it('la automática, sin sesión de una persona, igual pide a la base las distancias y los criterios del Servicio', async () => {
+    const db = baseDeMentira({ rpcs: { distancias_de_asistentes_a_pacientes: DISTANCIAS } });
+    await listaDelRelevo(db, PRESTADORA, TURNO, { config: CONFIG_DE_LA_LISTA, incidente: PEDIDO });
+    const nombres = db.pedidas.map((p) => p.nombre);
+    assert.ok(nombres.includes('distancias_de_asistentes_a_pacientes'));
+    assert.ok(nombres.includes('criterios_de_candidatas'));
+  });
+
+  it('por grupo en el orden de llamado y, adentro, por la Ponderación: el más cerca antes que el más lejos', async () => {
+    const db = baseDeMentira({ rpcs: { distancias_de_asistentes_a_pacientes: DISTANCIAS } });
+    const lista = await listaDelRelevo(db, PRESTADORA, TURNO, { config: CONFIG_DE_LA_LISTA, incidente: PEDIDO });
+    assert.deepEqual(lista.map((c) => c.asistenteId), [DE_EMERGENCIA, CERCA, LEJOS]);
+    assert.ok(lista[1].ponderacion > lista[2].ponderacion);
+  });
+
+  it('control: sin distancias, el lejano queda primero por nombre', async () => {
+    const db = baseDeMentira();
+    const lista = await listaDelRelevo(db, PRESTADORA, TURNO, { config: CONFIG_DE_LA_LISTA, incidente: PEDIDO });
+    assert.deepEqual(lista.map((c) => c.asistenteId), [DE_EMERGENCIA, LEJOS, CERCA]);
+  });
+
+  it('la del Coordinador y la de la automática son la misma lista, en el mismo orden', async () => {
+    const delTrabajo = baseDeMentira({ rpcs: { distancias_de_asistentes_a_pacientes: DISTANCIAS } });
+    const deLaSesion = baseDeMentira({ rpcs: { distancias_de_asistentes_a_pacientes: DISTANCIAS } });
+    const automatica = await listaDelRelevo(delTrabajo, PRESTADORA, TURNO, { config: CONFIG_DE_LA_LISTA, incidente: PEDIDO });
+    const delCoordinador = await listaDelRelevo(delTrabajo, PRESTADORA, TURNO, {
+      config: CONFIG_DE_LA_LISTA,
+      incidente: PEDIDO,
+      dbSesion: deLaSesion,
+    });
+    assert.deepEqual(delCoordinador, automatica);
+    // El Coordinador pide los criterios con su sesión, no con la cuenta del trabajo.
+    assert.ok(deLaSesion.pedidas.some((p) => p.nombre === 'distancias_de_asistentes_a_pacientes'));
+  });
+
+  it('las distancias se piden para la fecha del turno de guardia y la Ponderación se calcula al momento de la alarma', async () => {
+    const db = baseDeMentira({ rpcs: { distancias_de_asistentes_a_pacientes: DISTANCIAS } });
+    await listaDelRelevo(db, PRESTADORA, TURNO, { config: CONFIG_DE_LA_LISTA, incidente: PEDIDO });
+    const distancias = db.pedidas.find((p) => p.nombre === 'distancias_de_asistentes_a_pacientes');
+    assert.equal(distancias.argumentos.p_fecha, TURNO.fecha);
+    assert.equal(momentoDeLaAlarma(PEDIDO).toISOString(), '2026-09-16T08:05:00.000Z');
+  });
+
+  it('sin orden confirmado, el sugerido: emergencia, franquero, Padrón', async () => {
+    const db = baseDeMentira({ rpcs: { distancias_de_asistentes_a_pacientes: DISTANCIAS } });
+    const lista = await listaDelRelevo(db, PRESTADORA, TURNO, { config: null, incidente: PEDIDO });
+    assert.deepEqual(lista.map((c) => c.grupo), ['emergencia', 'padron', 'padron']);
+  });
+
+  it('el titular no está en la lista', async () => {
+    const db = baseDeMentira();
+    const lista = await listaDelRelevo(db, PRESTADORA, TURNO, { config: CONFIG_DE_LA_LISTA, incidente: PEDIDO });
+    assert.ok(!lista.some((c) => c.asistenteId === TITULAR));
   });
 });

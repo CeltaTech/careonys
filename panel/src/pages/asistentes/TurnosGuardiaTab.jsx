@@ -135,10 +135,12 @@ function ListaDeTurnosGuardia({ asistenteId, tramo, titulo, mensajeVacio }) {
   );
 }
 
-/* Los Reportes Diarios atrasados del Asistente. Se llenan solos: cada turno de guardia en el que
-   dejó la guardia al relevo sin presentar el Reporte Diario. El renglón queda aunque el reporte
-   llegue después, con la fecha en que llegó; mientras no llega, dice «Pendiente». Sin ninguno, el
-   bloque no se dibuja: un recuadro que dice que no hay nada no le sirve a nadie. */
+/* Las faltas del Asistente. Se llenan solas: cada turno de guardia en el que dejó la guardia al
+   relevo sin presentar el Reporte Diario, y cada turno que tuvo que cubrir el Coordinador porque
+   el Asistente no fue. El renglón del reporte queda aunque el reporte llegue después, con la fecha
+   en que llegó; mientras no llega, dice «Pendiente». El turno cubierto no espera reporte y deja esa
+   celda vacía. Sin ninguna, el bloque no se dibuja: un recuadro que dice que no hay nada no le
+   sirve a nadie. */
 export function FaltasDelAsistente({ asistenteId }) {
   const { t, locale } = useLocale();
   const [filas, setFilas] = useState([]);
@@ -195,9 +197,11 @@ export function FaltasDelAsistente({ asistenteId }) {
                 <td>{textoDePacientes(f.pacientes_nombres, t.turnos_guardia.pacientes_y_mas)}</td>
                 <td>{tf[f.falta]}</td>
                 <td>
-                  {f.reporteLlegoAt
-                    ? fechaVisible(fechaDelMomento(f.reporteLlegoAt), locale)
-                    : <span className={claseBadgeTono(TONO.ATENCION)}>{tf.pendiente}</span>}
+                  {!f.esperaReporte
+                    ? null
+                    : f.reporteLlegoAt
+                      ? fechaVisible(fechaDelMomento(f.reporteLlegoAt), locale)
+                      : <span className={claseBadgeTono(TONO.ATENCION)}>{tf.pendiente}</span>}
                 </td>
               </tr>
             ))}

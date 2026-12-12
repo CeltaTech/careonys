@@ -4,7 +4,6 @@ import {
   agregarGrupo,
   ALERTAS_TEMPRANAS,
   CAMPOS_DEL_RELEVO,
-  confirmacionPreviaValida,
   cuerpoDelRelevo,
   esVisible,
   ETIQUETA_DEL_GRUPO,
@@ -22,6 +21,7 @@ const COORDINADOR = '11111111-1111-4111-8111-111111111111';
 
 const completo = (cambios = {}) => ({
   coordinador_backup_id: COORDINADOR,
+  minutos_antes_backup: 15,
   convocatoria_modo: 'de_a_uno',
   convocatoria_minutos_por_persona: 10,
   orden_de_llamado: ['emergencia', 'franquero', 'padron'],
@@ -33,6 +33,7 @@ const completo = (cambios = {}) => ({
   segundos_entre_sonidos_mas_rapido: 10,
   minutos_aviso_cliente_no_vino: 20,
   minutos_aviso_cliente_se_fue: 0,
+  minutos_confirmacion_previa: 120,
   ...cambios,
 });
 
@@ -44,6 +45,8 @@ const SUGERENCIA = {
   fase_automatica_activa: false,
   convocatoria_arranque: 'si_no_actua',
   minutos_antes_fase_automatica: 15,
+  minutos_antes_backup: 15,
+  minutos_confirmacion_previa: 120,
   segundos_entre_sonidos_al_principio: 40,
   minutos_hasta_el_sonido_mas_rapido: 20,
   segundos_entre_sonidos_mas_rapido: 10,
@@ -210,24 +213,32 @@ describe('el orden de llamado', () => {
   });
 });
 
-describe('los minutos de anticipación de la confirmación', () => {
-  const limites = { minimo: 15, maximo: 1440 };
-
-  it('acepta un entero adentro de los límites, bordes incluidos', () => {
-    expect(confirmacionPreviaValida(15, limites)).toBe(true);
-    expect(confirmacionPreviaValida('120', limites)).toBe(true);
-    expect(confirmacionPreviaValida(1440, limites)).toBe(true);
+describe('los tiempos que no traen valor de fábrica', () => {
+  it('sin los minutos antes de avisar al respaldo, no se confirma', () => {
+    expect(problemasDelRelevo(completo({ minutos_antes_backup: null }))).toEqual({ minutos_antes_backup: 'falta' });
+    expect(problemasDelRelevo(completo({ minutos_antes_backup: 0 }))).toEqual({ minutos_antes_backup: 'minutos' });
   });
 
-  it('rechaza lo que queda afuera, lo que no es entero y el casillero vacío', () => {
-    expect(confirmacionPreviaValida(14, limites)).toBe(false);
-    expect(confirmacionPreviaValida(1441, limites)).toBe(false);
-    expect(confirmacionPreviaValida(30.5, limites)).toBe(false);
-    expect(confirmacionPreviaValida('', limites)).toBe(false);
-    expect(confirmacionPreviaValida(null, limites)).toBe(false);
+  it('sin los minutos de anticipación de la confirmación, no se confirma; van de 15 a 1440', () => {
+    expect(problemasDelRelevo(completo({ minutos_confirmacion_previa: '' }))).toEqual({ minutos_confirmacion_previa: 'falta' });
+    for (const malo of [14, 1441, 30.5]) {
+      expect(problemasDelRelevo(completo({ minutos_confirmacion_previa: malo }))).toEqual({ minutos_confirmacion_previa: 'minutos' });
+    }
+    expect(problemasDelRelevo(completo({ minutos_confirmacion_previa: '15' }))).toEqual({});
+    expect(problemasDelRelevo(completo({ minutos_confirmacion_previa: 1440 }))).toEqual({});
   });
 
-  it('sin límites conocidos no deja guardar', () => {
-    expect(confirmacionPreviaValida(120, null)).toBe(false);
+  it('sin confirmar, arrancan con la sugerencia y viajan como número al confirmar', () => {
+    const form = formularioInicial({ confirmado: false, minutos_antes_backup: null, minutos_confirmacion_previa: null }, SUGERENCIA);
+    expect(form.minutos_antes_backup).toBe(15);
+    expect(form.minutos_confirmacion_previa).toBe(120);
+    const cuerpo = cuerpoDelRelevo(completo({ minutos_confirmacion_previa: '90', minutos_antes_backup: '7' }));
+    expect(cuerpo.minutos_confirmacion_previa).toBe(90);
+    expect(cuerpo.minutos_antes_backup).toBe(7);
+  });
+
+  it('confirmada y sin el dato guardado, el casillero queda vacío y no se inventa', () => {
+    const form = formularioInicial({ ...completo({ minutos_confirmacion_previa: null }), confirmado: true }, SUGERENCIA);
+    expect(form.minutos_confirmacion_previa).toBeNull();
   });
 });

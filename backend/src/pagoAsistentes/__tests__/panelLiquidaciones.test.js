@@ -1344,7 +1344,7 @@ describe('el pago de las suplencias al generar el mes', () => {
    * @param {object[]} [opciones.justificadas]  ausencias justificadas del titular
    * @param {object} [opciones.suplente]  lo que cambia en el Legajo del suplente
    */
-  function prepararLaSuplencia({ configuracion = {}, camino = 'no_llegada', tipoDeAusencia = 'ausencia_no_justificada', justificadas = [], suplente = {}, viaticos = [], tiposDeCambio = [], cancelados = null, reemplazo = { valor_hora: 1200 } } = {}) {
+  function prepararLaSuplencia({ avisoLaDemora = false, configuracion = {}, camino = 'no_llegada', tipoDeAusencia = 'ausencia_no_justificada', justificadas = [], suplente = {}, viaticos = [], tiposDeCambio = [], cancelados = null, reemplazo = { valor_hora: 1200 } } = {}) {
     respuestas.set('GET /rest/v1/prestadoras', () => [{ id: PRESTADORA, pais: 'AR', moneda: 'ARS', zona_horaria: ZONA }]);
     respuestas.set('GET /rest/v1/turnos_guardia', () => [CUBIERTO]);
     // El reemplazo que aceptó el turno de guardia y se quedó sin él entra sólo en las pruebas de
@@ -1378,6 +1378,8 @@ describe('el pago de las suplencias al generar el mes', () => {
     respuestas.set('GET /rest/v1/auditoria_reasignaciones_por_emergencia', () =>
       camino === 'no_llegada' ? [{ turno_guardia_id: 'g-1', asistente_anterior_id: TITULAR, created_at: '2026-08-10T11:30:00Z' }] : []
     );
+    // Si el titular había avisado que llegaba tarde lo contesta la base.
+    respuestas.set('POST /rest/v1/rpc/turnos_cuyo_titular_aviso_la_demora', () => (avisoLaDemora ? ['g-1'] : []));
     respuestas.set('GET /rest/v1/turnos_guardia_cobertura', () =>
       camino === 'ausencia'
         ? [{ id: 'tc-1', turno_guardia_original_id: 'g-1', ausencia_id: null, cobertura_de_ausencia_id: 'ca-1', asistente_titular_id: TITULAR, asistente_sustituto_id: SUPLENTE, created_at: '2026-08-09T10:00:00Z' }]
@@ -1426,6 +1428,32 @@ describe('el pago de las suplencias al generar el mes', () => {
     assert.equal(titular.cabecera.total_restas, 5000);
     assert.equal(titular.cabecera.neto, titular.cabecera.bruto - 5000);
     assert.equal(descuentos(loGuardado().get(SUPLENTE)).length, 0, 'al suplente no se le descuenta nada');
+  });
+
+  it('al titular que avisó su demora se le descuenta mientras la Prestadora no diga lo contrario', async () => {
+    prepararLaSuplencia({ avisoLaDemora: true, configuracion: { penalizar_titular_activa: true, penalizar_titular_modo: 'suma_fija', penalizar_titular_valor: 5000 } });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(descuentos(loGuardado().get(TITULAR)).length, 1);
+  });
+
+  it('al titular que avisó su demora no se le descuenta si la Prestadora lo decidió así', async () => {
+    prepararLaSuplencia({
+      avisoLaDemora: true,
+      configuracion: { penalizar_titular_activa: true, penalizar_titular_modo: 'suma_fija', penalizar_titular_valor: 5000, penalizar_titular_que_aviso: false },
+    });
+    const { estado } = await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(estado, 200);
+    assert.equal(descuentos(loGuardado().get(TITULAR)).length, 0);
+    const pregunta = llamadas.find((l) => l.clave === 'POST /rest/v1/rpc/turnos_cuyo_titular_aviso_la_demora');
+    assert.deepEqual(pregunta.cuerpo, { p_turnos: ['g-1'] });
+  });
+
+  it('al titular que no avisó se le descuenta aunque la Prestadora perdone al que avisó', async () => {
+    prepararLaSuplencia({
+      configuracion: { penalizar_titular_activa: true, penalizar_titular_modo: 'suma_fija', penalizar_titular_valor: 5000, penalizar_titular_que_aviso: false },
+    });
+    await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(descuentos(loGuardado().get(TITULAR)).length, 1);
   });
 
   it('el porcentaje se calcula sobre el valor del turno en el Legajo del titular', async () => {

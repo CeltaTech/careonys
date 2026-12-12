@@ -3,6 +3,8 @@ import { T } from '../producto.js';
 import {
   bordesDelImporte,
   camposDeLasSuplencias,
+  cuerpoDelTitularQueAviso,
+  descuentaAlQueAviso,
   cuerpoDelEncendido,
   cuerpoDelImporte,
   MODOS_DEL_IMPORTE,
@@ -93,7 +95,7 @@ describe('el pago de las suplencias', () => {
     expect(RUTA_DEL_PAGO_DE_LAS_SUPLENCIAS).toBe('/suplencias');
   });
 
-  it('toma los doce campos sueltos o dentro de un objeto con nombre', () => {
+  it('toma los trece campos sueltos o dentro de un objeto con nombre', () => {
     const campos = {
       penalizar_titular_activa: true,
       penalizar_titular_modo: 'suma_fija',
@@ -107,10 +109,19 @@ describe('el pago de las suplencias', () => {
       compensar_reemplazo_cancelado_modo: 'porcentaje',
       compensar_reemplazo_cancelado_valor: 50,
       compensar_reemplazo_cancelado_moneda: null,
+      penalizar_titular_que_aviso: false,
     };
     expect(camposDeLasSuplencias(campos)).toEqual(campos);
     expect(camposDeLasSuplencias({ suplencias: campos })).toEqual(campos);
-    expect(Object.keys(camposDeLasSuplencias({}))).toHaveLength(12);
+    expect(Object.keys(camposDeLasSuplencias({}))).toHaveLength(13);
     expect(pagoDeLaSuplencia(camposDeLasSuplencias(null), 'penalizar_titular').activa).toBe(false);
+  });
+
+  it('al titular que avisó su demora se le descuenta salvo que la opción esté apagada', () => {
+    expect(descuentaAlQueAviso(camposDeLasSuplencias({}))).toBe(true);
+    expect(descuentaAlQueAviso({ penalizar_titular_que_aviso: true })).toBe(true);
+    expect(descuentaAlQueAviso({ penalizar_titular_que_aviso: false })).toBe(false);
+    expect(cuerpoDelTitularQueAviso(false)).toEqual({ penalizar_titular_que_aviso: false });
+    expect(cuerpoDelTitularQueAviso(true)).toEqual({ penalizar_titular_que_aviso: true });
   });
 });

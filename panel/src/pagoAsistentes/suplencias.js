@@ -13,7 +13,10 @@
 
    Las tres viven en la configuración del pago a los Asistentes, con el mismo molde de campos:
    `<prefijo>_activa`, `<prefijo>_modo`, `<prefijo>_valor` y `<prefijo>_moneda`. Cada cambio se
-   guarda solo, de a un campo. */
+   guarda solo, de a un campo.
+
+   El descuento al titular lleva además su propia opción: si alcanza también al titular que avisó
+   que llegaba tarde y no llegó a tiempo. Encendida de fábrica: el descuento alcanza a los dos. */
 
 /** El camino del backend de la pieza que lee estas tres decisiones y las guarda de a un campo por vez. */
 export const RUTA_DEL_PAGO_DE_LAS_SUPLENCIAS = '/suplencias';
@@ -27,6 +30,19 @@ export const PAGOS_DE_LA_SUPLENCIA = Object.freeze([
   Object.freeze({ prefijo: 'compensar_suplente', advertencia: null }),
   Object.freeze({ prefijo: 'compensar_reemplazo_cancelado', advertencia: null }),
 ]);
+
+/** La opción de descontar también al titular que avisó su demora. Nombre guardado: no se renombra. */
+export const CAMPO_DEL_TITULAR_QUE_AVISO = 'penalizar_titular_que_aviso';
+
+/** Si el descuento alcanza también al titular que avisó su demora. Sin dato guardado, sí. */
+export function descuentaAlQueAviso(configuracion) {
+  return configuracion?.[CAMPO_DEL_TITULAR_QUE_AVISO] !== false;
+}
+
+/** El cuerpo que se manda al tocar esa opción. */
+export function cuerpoDelTitularQueAviso(descontar) {
+  return { [CAMPO_DEL_TITULAR_QUE_AVISO]: descontar === true };
+}
 
 /* Un importe en cero no descuenta ni paga nada: para eso está el interruptor. Un porcentaje no
    pasa del valor entero del turno de guardia. La suma fija no tiene tope. */
@@ -85,13 +101,14 @@ export function cuerpoDelImporte(prefijo, { modo, valor, encender = false }) {
   };
 }
 
-/** Los doce campos que devuelve la lectura de las tres decisiones. */
-const CAMPOS_DE_LAS_SUPLENCIAS = PAGOS_DE_LA_SUPLENCIA.flatMap(({ prefijo }) =>
-  ['activa', 'modo', 'valor', 'moneda'].map((campo) => `${prefijo}_${campo}`),
-);
+/** Los trece campos que devuelve la lectura: los doce de las tres decisiones y la opción del titular que avisó. */
+const CAMPOS_DE_LAS_SUPLENCIAS = [
+  ...PAGOS_DE_LA_SUPLENCIA.flatMap(({ prefijo }) => ['activa', 'modo', 'valor', 'moneda'].map((campo) => `${prefijo}_${campo}`)),
+  CAMPO_DEL_TITULAR_QUE_AVISO,
+];
 
 /**
- * Los doce campos de la respuesta del backend, vengan sueltos o dentro de un objeto con nombre.
+ * Los trece campos de la respuesta del backend, vengan sueltos o dentro de un objeto con nombre.
  * Lo que no llegó queda sin valor, y la pantalla muestra la decisión apagada.
  */
 export function camposDeLasSuplencias(respuesta) {

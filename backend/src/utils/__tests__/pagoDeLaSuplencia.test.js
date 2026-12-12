@@ -76,6 +76,18 @@ describe('qué turnos cubrió un suplente', () => {
     });
     assert.deepEqual([c.titularId, c.penaliza], ['a-1', false]);
   });
+
+  it('marca la no llegada que el titular había avisado', () => {
+    const [con] = turnosCubiertos({ turnos_guardia: [TURNO], reasignaciones: NO_LLEGO, coberturas: [], turnosConAvisoDeDemora: new Set(['g-1']) });
+    assert.equal(con.avisoLaDemora, true);
+    const [sin] = turnosCubiertos({ turnos_guardia: [TURNO], reasignaciones: NO_LLEGO, coberturas: [] });
+    assert.equal(sin.avisoLaDemora, false);
+  });
+
+  it('una ausencia no lleva aviso de demora aunque el turno figure entre los avisados', () => {
+    const [c] = turnosCubiertos({ turnos_guardia: [TURNO], reasignaciones: [], coberturas: coberturaDe(), ausenciasPorId: new Map([['au-1', { tipo: 'ausencia_no_justificada' }]]), turnosConAvisoDeDemora: new Set(['g-1']) });
+    assert.equal(c.avisoLaDemora, false);
+  });
 });
 
 describe('cuánto vale el turno', () => {

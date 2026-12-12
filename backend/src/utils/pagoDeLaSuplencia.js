@@ -30,9 +30,10 @@ const lista = (x) => (Array.isArray(x) ? x : []);
 /**
  * Los turnos de guardia completados que hizo un suplente en lugar de su titular.
  *
- * Devuelve `[{ turno, titularId, suplenteId, penaliza }]`. `penaliza` dice si el caso es de los
- * que admiten descuento al titular: la no llegada, o una ausencia no justificada, y en ninguno de
- * los dos si una ausencia justificada del titular tapa el turno.
+ * Devuelve `[{ turno, titularId, suplenteId, penaliza, avisoLaDemora }]`. `penaliza` dice si el
+ * caso es de los que admiten descuento al titular: la no llegada, o una ausencia no justificada, y
+ * en ninguno de los dos si una ausencia justificada del titular tapa el turno. `avisoLaDemora` dice
+ * si el titular que no llegó a tiempo había avisado que llegaba tarde.
  *
  * @param {object} datos
  * @param {object[]} datos.turnos_guardia  los turnos, con `id`, `fecha`, `estado`, `asistente_id` y su horario
@@ -41,8 +42,9 @@ const lista = (x) => (Array.isArray(x) ? x : []);
  * @param {Map<string, object>} [datos.coberturasDeAusencia]  por id, con su `ausencia_id`
  * @param {Map<string, object>} [datos.ausenciasPorId]  por id, con su `tipo`
  * @param {object[]} [datos.ausenciasJustificadas]  las de los titulares, con sus fechas
+ * @param {Set<string>} [datos.turnosConAvisoDeDemora]  los turnos cuyo titular avisó que llegaba tarde
  */
-export function turnosCubiertos({ turnos_guardia, reasignaciones, coberturas, coberturasDeAusencia = new Map(), ausenciasPorId = new Map(), ausenciasJustificadas = [] }) {
+export function turnosCubiertos({ turnos_guardia, reasignaciones, coberturas, coberturasDeAusencia = new Map(), ausenciasPorId = new Map(), ausenciasJustificadas = [], turnosConAvisoDeDemora = new Set() }) {
   const constancias = new Map();
   const anotar = (turnoId, constancia) => {
     if (!turnoId) return;
@@ -71,7 +73,8 @@ export function turnosCubiertos({ turnos_guardia, reasignaciones, coberturas, co
     if (penaliza && ausenciaQueTapa(titularId, ausenciasJustificadas, turno.fecha, ultimoDiaDelTurnoGuardia(turno))) {
       penaliza = false;
     }
-    cubiertos.push({ turno, titularId, suplenteId, penaliza });
+    const avisoLaDemora = primera.porNoLlegada && turnosConAvisoDeDemora.has(turno.id);
+    cubiertos.push({ turno, titularId, suplenteId, penaliza, avisoLaDemora });
   }
   return cubiertos;
 }

@@ -24,10 +24,12 @@ import {
    La Prestadora con la que nace una fila nueva es la que la base ya dejó ver, que la averigua
    el producto por el puerto. */
 
-// Las doce columnas del pago de las suplencias: las tres decisiones, cada una con su interruptor, su
-// forma de cálculo, su importe y la moneda del importe.
+// Las columnas del pago de las suplencias: las tres decisiones, cada una con su interruptor, su
+// forma de cálculo, su importe y la moneda del importe, y si el descuento al titular alcanza también
+// al que avisó su demora.
 export const COLUMNAS_DEL_PAGO_DE_LAS_SUPLENCIAS =
   'penalizar_titular_activa, penalizar_titular_modo, penalizar_titular_valor, penalizar_titular_moneda, ' +
+  'penalizar_titular_que_aviso, ' +
   'compensar_suplente_activa, compensar_suplente_modo, compensar_suplente_valor, compensar_suplente_moneda, ' +
   'compensar_reemplazo_cancelado_activa, compensar_reemplazo_cancelado_modo, ' +
   'compensar_reemplazo_cancelado_valor, compensar_reemplazo_cancelado_moneda';
@@ -43,6 +45,8 @@ export const COLUMNAS_DEL_PAGO_DE_LAS_SUPLENCIAS =
 const PREFIJOS_DEL_PAGO_DE_LAS_SUPLENCIAS = ['penalizar_titular', 'compensar_suplente', 'compensar_reemplazo_cancelado'];
 const MODOS_DEL_IMPORTE_DE_LA_SUPLENCIA = ['suma_fija', 'porcentaje'];
 const TOPE_DEL_PORCENTAJE = 100;
+// Si el descuento al titular alcanza también al que avisó que llegaba tarde. De fábrica, sí.
+const CAMPO_DEL_TITULAR_QUE_AVISO = 'penalizar_titular_que_aviso';
 
 /**
  * Lo que el envío cambia de las tres decisiones, o el motivo por el que no se acepta.
@@ -52,11 +56,19 @@ const TOPE_DEL_PORCENTAJE = 100;
  */
 export function cambiosDelPagoDeLasSuplencias(cuerpo) {
   const problema = (motivo, mensaje) => ({ problema: { motivo, mensaje } });
-  const permitidos = new Set(PREFIJOS_DEL_PAGO_DE_LAS_SUPLENCIAS.flatMap((p) => [`${p}_activa`, `${p}_modo`, `${p}_valor`]));
+  const permitidos = new Set([
+    ...PREFIJOS_DEL_PAGO_DE_LAS_SUPLENCIAS.flatMap((p) => [`${p}_activa`, `${p}_modo`, `${p}_valor`]),
+    CAMPO_DEL_TITULAR_QUE_AVISO,
+  ]);
   const desconocidos = Object.keys(cuerpo).filter((campo) => !permitidos.has(campo));
   if (desconocidos.length) return problema('dato_invalido', `campos no admitidos: ${desconocidos.join(', ')}`);
 
   const cambios = {};
+  const queAviso = cuerpo[CAMPO_DEL_TITULAR_QUE_AVISO];
+  if (queAviso !== undefined) {
+    if (typeof queAviso !== 'boolean') return problema('dato_invalido', `${CAMPO_DEL_TITULAR_QUE_AVISO} no es encendido ni apagado`);
+    cambios[CAMPO_DEL_TITULAR_QUE_AVISO] = queAviso;
+  }
   for (const prefijo of PREFIJOS_DEL_PAGO_DE_LAS_SUPLENCIAS) {
     const activa = cuerpo[`${prefijo}_activa`];
     const modo = cuerpo[`${prefijo}_modo`];
@@ -199,6 +211,7 @@ export function crearRutasDeConfiguracion(producto) {
       suplencias[`${prefijo}_valor`] = data?.[`${prefijo}_valor`] ?? null;
       suplencias[`${prefijo}_moneda`] = data?.[`${prefijo}_moneda`] ?? null;
     }
+    suplencias[CAMPO_DEL_TITULAR_QUE_AVISO] = data?.[CAMPO_DEL_TITULAR_QUE_AVISO] ?? true;
     res.json(suplencias);
   });
 

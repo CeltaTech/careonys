@@ -159,3 +159,16 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Qué pasó** | el turno de guardia quedó en ese estado. El Reporte atrasado es asunto de la empresa con su Asistente, y por eso el Cliente ve el turno completado. |
 | **Qué puede hacer después** | nada: es para leer. |
 | **Cómo se muestra** | etiqueta en la tarjeta del turno de guardia. |
+
+### 218. Descontar también al titular que avisó su demora
+
+| | |
+|---|---|
+| **Texto actual** | «Descontar también al titular que avisó su demora» |
+| **¿Aparece hoy?** | sí |
+| **Quién lo lee** | la administración de la empresa. |
+| **Dónde está** | Panel → Configuración → Pago de las suplencias, debajo del descuento al titular, sólo con el descuento encendido. |
+| **Qué estaba haciendo** | configuraba el pago de las suplencias. |
+| **Qué pasó** | nada: es un interruptor. Encendido, al titular que avisó que llegaba tarde y no llegó a tiempo se le descuenta el turno igual que al que no avisó. Apagado, no se le descuenta. |
+| **Qué puede hacer después** | tocarlo: se guarda al tocarlo. |
+| **Cómo se muestra** | interruptor. |

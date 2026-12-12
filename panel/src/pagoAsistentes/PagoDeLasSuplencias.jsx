@@ -16,6 +16,8 @@ import {
   bordesDelImporte,
   cuerpoDelEncendido,
   cuerpoDelImporte,
+  cuerpoDelTitularQueAviso,
+  descuentaAlQueAviso,
   MODOS_DEL_IMPORTE,
   PAGOS_DE_LA_SUPLENCIA,
   pagoCompleto,
@@ -33,6 +35,9 @@ import {
    decisión se guarda encendida junto con el importe, cuando la persona termina de escribirlo. La
    forma de cálculo también viaja con el importe: elegir otra forma vacía el casillero, y se guarda
    cuando se escribe el importe nuevo.
+
+   Con el descuento al titular encendido aparece su opción propia: si alcanza también al titular
+   que avisó su demora. Se guarda al tocarla.
 
    Al encender el descuento al titular se consulta antes el documento legal del país de la
    Prestadora, como en las demás funciones con riesgo legal. */
@@ -76,6 +81,7 @@ export function PagoDeLasSuplencias() {
               advertencia={advertencia}
               pago={pagoDeLaSuplencia(configuracion, prefijo)}
               enviar={enviar}
+              descuentaAlQueAviso={descuentaAlQueAviso(configuracion)}
             />
           ))}
       </EstadoLista>
@@ -83,7 +89,7 @@ export function PagoDeLasSuplencias() {
   );
 }
 
-function UnPago({ prefijo, advertencia, pago, enviar }) {
+function UnPago({ prefijo, advertencia, pago, enviar, descuentaAlQueAviso: alQueAviso }) {
   const { t } = useLocale();
   const tc = t.configuracion;
   const prestadoraId = usePrestadoraActual();
@@ -156,6 +162,16 @@ function UnPago({ prefijo, advertencia, pago, enviar }) {
               paso={0.01}
               unidad={modo === 'porcentaje' ? '%' : moneda}
               guardar={guardarImporte}
+            />
+          )}
+          {prefijo === 'penalizar_titular' && pago.activa && (
+            <Interruptor
+              etiqueta={tc.penalizar_titular_que_aviso}
+              valor={alQueAviso}
+              guardar={async (descontar) => {
+                await enviar(cuerpoDelTitularQueAviso(descontar));
+                return true;
+              }}
             />
           )}
         </>

@@ -466,7 +466,9 @@ export function crearRutasDeLiquidaciones(producto) {
           if (g.dia_de_pago < unPeriodo.desde || g.dia_de_pago > unPeriodo.hasta) continue;
           const casos = [];
           // El descuento es del titular, y el valor del turno que no hizo sale de su Legajo.
-          if (reglaDelDescuento && cubierto.penaliza && cubierto.titularId === asistente.id) {
+          // Al titular que avisó su demora se le descuenta sólo si la Prestadora así lo decidió.
+          const perdonado = cubierto.avisoLaDemora && filaPago?.penalizar_titular_que_aviso === false;
+          if (reglaDelDescuento && cubierto.penaliza && !perdonado && cubierto.titularId === asistente.id) {
             casos.push({ regla: reglaDelDescuento, signo: 'resta', clave: 'liquidacion.descuento_por_inasistencia_del_titular' });
           }
           // El adicional es del suplente que cobró el turno con su valor de siempre: quien lo cobró

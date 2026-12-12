@@ -281,7 +281,16 @@ async function leerLosTurnosCubiertos(db, turnos_guardia, { conTipoDeAusencia, h
   let coberturasDeAusencia = new Map();
   let ausenciasPorId = new Map();
   let ausenciasJustificadas = [];
+  let turnosConAvisoDeDemora = new Set();
   if (conTipoDeAusencia) {
+    // Los turnos reasignados cuyo titular había avisado que llegaba tarde. Lo decide la misma
+    // regla de la base con la que se resolvió quién se quedaba con el turno.
+    const reasignados = [...new Set(reasignaciones.map((r) => r.turno_guardia_id))];
+    if (reasignados.length > 0) {
+      const { data: conAviso, error: errorDelAviso } = await db.rpc('turnos_cuyo_titular_aviso_la_demora', { p_turnos: reasignados });
+      if (errorDelAviso) throw errorDelAviso;
+      turnosConAvisoDeDemora = new Set((conAviso ?? []).map((fila) => (typeof fila === 'string' ? fila : Object.values(fila)[0])));
+    }
     const deAusencia = await leerEnTandas(
       coberturas.map((c) => c.cobertura_de_ausencia_id),
       // SIN PRESTADORA A PROPÓSITO
@@ -309,7 +318,7 @@ async function leerLosTurnosCubiertos(db, turnos_guardia, { conTipoDeAusencia, h
         .lte('fecha_inicio', sumarDias(hasta, 1))
     );
   }
-  const cubiertos = turnosCubiertos({ turnos_guardia, reasignaciones, coberturas, coberturasDeAusencia, ausenciasPorId, ausenciasJustificadas });
+  const cubiertos = turnosCubiertos({ turnos_guardia, reasignaciones, coberturas, coberturasDeAusencia, ausenciasPorId, ausenciasJustificadas, turnosConAvisoDeDemora });
   return agregarLosViaticos(db, cubiertos, coberturas, { idioma, prestadoraId });
 }
 

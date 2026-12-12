@@ -160,6 +160,7 @@ describe('el pago de las suplencias en la configuración', () => {
     ['un importe que no es número', { compensar_suplente_modo: 'suma_fija', compensar_suplente_valor: 'mil' }],
     ['la forma sin el importe', { penalizar_titular_modo: 'porcentaje' }],
     ['el interruptor que no es sí ni no', { penalizar_titular_activa: 'si' }],
+    ['el descuento al titular que avisó que no es sí ni no', { penalizar_titular_que_aviso: 'no' }],
     ['un campo desconocido', { penalizar_titular_activa: true, penalizar_titular_moneda: 'USD' }],
     ['un envío vacío', {}],
   ]) {
@@ -169,6 +170,12 @@ describe('el pago de las suplencias en la configuración', () => {
       assert.equal(escrituras().length, 0);
     });
   }
+
+  it('guarda si al titular que avisó su demora se le descuenta', async () => {
+    const { estado } = await guardar({ penalizar_titular_que_aviso: false });
+    assert.equal(estado, 200);
+    assert.equal(escrituras()[0].cuerpo.penalizar_titular_que_aviso, false);
+  });
 
   it('el porcentaje de cien entra', async () => {
     const { estado } = await guardar({ compensar_suplente_modo: 'porcentaje', compensar_suplente_valor: 100 });
@@ -198,7 +205,14 @@ describe('leer el pago de las suplencias', () => {
       compensar_suplente_activa: false, compensar_suplente_modo: null, compensar_suplente_valor: null, compensar_suplente_moneda: null,
       compensar_reemplazo_cancelado_activa: false, compensar_reemplazo_cancelado_modo: null,
       compensar_reemplazo_cancelado_valor: null, compensar_reemplazo_cancelado_moneda: null,
+      penalizar_titular_que_aviso: true,
     });
+  });
+
+  it('contesta si al titular que avisó su demora se le descuenta', async () => {
+    respuestas.set('GET /rest/v1/configuracion_pago_asistentes', () => [{ ...guardado, penalizar_titular_que_aviso: false }]);
+    const { cuerpo } = await leer();
+    assert.equal(cuerpo.penalizar_titular_que_aviso, false);
   });
 
   it('contesta la compensación al reemplazo cancelado con su moneda', async () => {
@@ -215,7 +229,7 @@ describe('leer el pago de las suplencias', () => {
     assert.match(pregunta.filtros.get('select'), /compensar_reemplazo_cancelado_moneda/);
   });
 
-  it('contesta lo guardado, con la moneda, y sólo los doce campos', async () => {
+  it('contesta lo guardado, con la moneda, y sólo los trece campos', async () => {
     respuestas.set('GET /rest/v1/configuracion_pago_asistentes', () => [{
       ...guardado,
       penalizar_titular_activa: true, penalizar_titular_modo: 'suma_fija', penalizar_titular_valor: 1000, penalizar_titular_moneda: 'ARS',
@@ -224,7 +238,7 @@ describe('leer el pago de las suplencias', () => {
     assert.equal(cuerpo.penalizar_titular_activa, true);
     assert.equal(cuerpo.penalizar_titular_valor, 1000);
     assert.equal(cuerpo.penalizar_titular_moneda, 'ARS');
-    assert.equal(Object.keys(cuerpo).length, 12);
+    assert.equal(Object.keys(cuerpo).length, 13);
     const pregunta = llamadas.find((l) => l.clave === 'GET /rest/v1/configuracion_pago_asistentes');
     assert.equal(pregunta.quien, sesionDePrueba(USUARIO));
     assert.doesNotMatch(pregunta.filtros.get('select'), /regla|frecuencia/);

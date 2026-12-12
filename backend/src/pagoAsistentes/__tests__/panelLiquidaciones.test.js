@@ -647,7 +647,7 @@ describe('quién puede mirar y quién puede tocar', () => {
 });
 
 describe('generar el mes', () => {
-  function prepararLaBase({ liquidacionesExistentes = [], remuneracion, anteriores = [], configuracionPago = [], turnos_guardia, elecciones = [], tiposDeCambio = [], renglonesPagados = [] } = {}) {
+  function prepararLaBase({ liquidacionesExistentes = [], remuneracion, anteriores = [], configuracionPago = [], turnos_guardia, elecciones = [], tiposDeCambio = [], renglonesPagados = [], esperasDelRelevo = [] } = {}) {
     respuestas.set('GET /rest/v1/prestadoras', () => [{ id: PRESTADORA, pais: 'AR', moneda: 'ARS', zona_horaria: ZONA }]);
     // La fecha del turno de guardia importa: desde que el período puede ser una semana, cada uno se
     // queda con los turnos de guardia que caen adentro de sus bordes.
@@ -670,6 +670,8 @@ describe('generar el mes', () => {
     );
     // Qué horas se pagan: sin fila rige la de fábrica, las reales.
     respuestas.set('GET /rest/v1/elecciones_de_horas', () => elecciones);
+    // Las esperas del relevo ya terminadas: ninguna, salvo en las pruebas que las miran.
+    respuestas.set('GET /rest/v1/extensiones_de_turno_guardia', () => esperasDelRelevo);
     respuestas.set('GET /rest/v1/conceptos_liquidacion', () => []);
     respuestas.set('GET /rest/v1/escalas_legales', () => []);
     respuestas.set('GET /rest/v1/liquidaciones_asistente', () => liquidacionesExistentes);
@@ -739,6 +741,24 @@ describe('generar el mes', () => {
     assert.equal(escritura.cuerpo.neto, 12000);
     assert.equal(escritura.cuerpo.horas, 8);
     assert.equal(escritura.cuerpo.periodo, '2026-08-01');
+  });
+
+  it('la espera del relevo se le paga al Asistente como horas extra', async () => {
+    // Le tocaba de 8 a 16 y se quedó hasta las 17 esperando al relevo. La elección es pagar las
+    // programadas: aun así la hora de espera se le paga, y como hora extra.
+    const turnos_guardia = [
+      { id: 'g-1', fecha: '2026-08-10', estado: 'completada', hora_inicio: '08:00:00', hora_fin: '16:00:00', checkin_at: '2026-08-10T11:00:00Z', checkout_at: '2026-08-10T20:00:00Z', asistente_id: 'a-1' },
+    ];
+    const elecciones = [{ que_se_elige: 'pago_asistente', opcion: 'programadas', minutos_tolerancia: null, rige_desde: '2026-01-01' }];
+    const esperasDelRelevo = [{ turno_guardia_id: 'g-1', desde_at: '2026-08-10T19:00:00Z', hasta_at: '2026-08-10T20:00:00Z' }];
+    prepararLaBase({ turnos_guardia, elecciones, esperasDelRelevo });
+    const { estado } = await pedir('POST', '/generar', { periodo: '2026-08' });
+    assert.equal(estado, 200);
+    const escritura = llamadas.find((l) => l.clave === 'POST /rest/v1/liquidaciones_asistente').cuerpo;
+    assert.equal(escritura.horas, 8);
+    assert.equal(escritura.horas_extra, 1);
+    const lectura = llamadas.find((l) => l.clave === 'GET /rest/v1/extensiones_de_turno_guardia');
+    assert.match(decodeURIComponent(lectura.url), /hasta_at=not\.is\.null/);
   });
 
   it('un turno de guardia de intermediación no entra en la liquidación de la Prestadora', async () => {
@@ -1345,6 +1365,8 @@ describe('el pago de las suplencias al generar el mes', () => {
     respuestas.set('GET /rest/v1/configuracion_pago_asistentes', () => [{ regla: null, frecuencia_pago: {}, ...APAGADA, ...configuracion }]);
     respuestas.set('GET /rest/v1/frecuencia_pago_asistente', () => []);
     respuestas.set('GET /rest/v1/elecciones_de_horas', () => []);
+    // Las esperas del relevo ya terminadas: ninguna, salvo en las pruebas que las miran.
+    respuestas.set('GET /rest/v1/extensiones_de_turno_guardia', () => []);
     respuestas.set('GET /rest/v1/conceptos_liquidacion', () => []);
     respuestas.set('GET /rest/v1/escalas_legales', () => []);
     respuestas.set('GET /rest/v1/liquidaciones_asistente', () => []);
@@ -1815,6 +1837,8 @@ describe('con qué credencial entra cada ruta', () => {
     respuestas.set('GET /rest/v1/remuneraciones_asistente_anteriores', () => []);
     respuestas.set('GET /rest/v1/configuracion_pago_asistentes', () => []);
     respuestas.set('GET /rest/v1/elecciones_de_horas', () => []);
+    // Las esperas del relevo ya terminadas: ninguna, salvo en las pruebas que las miran.
+    respuestas.set('GET /rest/v1/extensiones_de_turno_guardia', () => []);
     respuestas.set('GET /rest/v1/conceptos_liquidacion', () => []);
     respuestas.set('GET /rest/v1/escalas_legales', () => []);
     respuestas.set('GET /rest/v1/liquidaciones_asistente', () => []);

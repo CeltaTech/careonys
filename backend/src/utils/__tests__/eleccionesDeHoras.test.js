@@ -184,3 +184,38 @@ describe('el turno partido', () => {
     assert.equal(entero.minutos, 480);
   });
 });
+
+describe('la espera del relevo', () => {
+  // Programado hasta las 19 en hora universal; se quedó 40 minutos esperando al relevo.
+  const conEspera = (opcion, tolerancia = null) => ({
+    turno_guardia: { ...turno('2026-08-10T11:00:00Z', '2026-08-10T19:40:00Z'), minutos_esperando_relevo: 40 },
+    historial: [{ que_se_elige: 'pago_asistente', opcion, minutos_tolerancia: tolerancia, rige_desde: '2026-01-01' }],
+  });
+
+  it('se paga como horas extra con cualquier elección', () => {
+    for (const [opcion, tolerancia] of [['programadas', null], ['reales', null], ['programadas_con_tolerancia', 60]]) {
+      const { turno_guardia, historial } = conEspera(opcion, tolerancia);
+      const renglon = horasAPagarDelTurnoGuardia(turno_guardia, ZONA, {}, historial);
+      assert.equal(renglon.minutos, 480, opcion);
+      assert.equal(renglon.minutos_extra, 40, opcion);
+    }
+  });
+
+  it('se paga aunque la regla no pague el tiempo después del fin', () => {
+    const { turno_guardia, historial } = conEspera('reales');
+    const renglon = horasAPagarDelTurnoGuardia(turno_guardia, ZONA, { pagar_tiempo_despues_del_fin: false }, historial);
+    assert.equal(renglon.minutos_extra, 40);
+  });
+
+  it('no se cuenta dos veces cuando la regla ya pagó el tiempo después del fin', () => {
+    const { turno_guardia, historial } = conEspera('reales');
+    const renglon = horasAPagarDelTurnoGuardia(turno_guardia, ZONA, { pagar_tiempo_despues_del_fin: true }, historial);
+    assert.equal(renglon.minutos_extra, 40);
+  });
+
+  it('un turno sin cerrar no se paga aunque haya esperado', () => {
+    const { turno_guardia, historial } = conEspera('programadas');
+    const renglon = horasAPagarDelTurnoGuardia({ ...turno_guardia, checkout_at: null }, ZONA, {}, historial);
+    assert.equal(renglon.minutos_extra, 0);
+  });
+});

@@ -1,5 +1,6 @@
 import { finDeTurnoGuardiaEnLaZona, inicioDeTurnoGuardiaEnLaZona } from './relojDeLaPrestadora.js';
 import { horasRealesDelTurnoGuardia } from './horasTrabajadas.js';
+import { reglaDePagoDe } from '../pagoAsistentes/index.js';
 
 /* Las horas que se pagan, las que se informan y las que se cobran.
    ==========================================================================
@@ -157,6 +158,39 @@ export function minutosCubiertos(turno_guardia, zona) {
  * arma el turno lo marca con `turno_partido`.
  */
 export function horasAPagarDelTurnoGuardia(turno_guardia, zona, reglaDePago, historial) {
+  const renglon = horasSegunLaEleccion(turno_guardia, zona, reglaDePago, historial);
+  return conLaEsperaDelRelevo(renglon, turno_guardia, zona, reglaDePago);
+}
+
+/**
+ * El rato que el Asistente se quedó después de su hora esperando a que llegara el relevo se le paga
+ * siempre como horas extra, con cualquier elección y con cualquier regla de pago: no se podía ir y
+ * dejar solo al Paciente. Al Cliente no se le cobra, porque ese rato ya es parte del turno
+ * siguiente, que es el que paga.
+ *
+ * Quien arma el turno le pone `minutos_esperando_relevo`, que salen de las esperas anotadas. Lo que
+ * la regla de pago ya contó como tiempo después del fin no se vuelve a sumar.
+ */
+function conLaEsperaDelRelevo(renglon, turno_guardia, zona, reglaDePago) {
+  const espera = Math.max(0, Math.round(Number(turno_guardia.minutos_esperando_relevo) || 0));
+  if (renglon.sin_marca || espera === 0) return renglon;
+  const yaContados =
+    renglon.minutos_extra > 0 && reglaDePagoDe(reglaDePago).pagar_tiempo_despues_del_fin
+      ? minutosDespuesDelFin(turno_guardia, zona)
+      : 0;
+  const faltan = Math.max(0, espera - yaContados);
+  return faltan === 0 ? renglon : { ...renglon, minutos_extra: renglon.minutos_extra + faltan };
+}
+
+function minutosDespuesDelFin(turno_guardia, zona) {
+  const llegada = momento(turno_guardia.checkin_at);
+  const cierre = momento(turno_guardia.checkout_at);
+  if (!llegada || !cierre) return 0;
+  const fin = finDeTurnoGuardiaEnLaZona(turno_guardia, zona);
+  return minutosEntre(new Date(Math.max(fin.getTime(), llegada.getTime())), cierre);
+}
+
+function horasSegunLaEleccion(turno_guardia, zona, reglaDePago, historial) {
   const eleccion = eleccionVigente(historial, QUE_SE_ELIGE.PAGO_ASISTENTE, turno_guardia.fecha);
   const renglon = { ...horasRealesDelTurnoGuardia(turno_guardia, zona, reglaDePago), eleccion };
   if (renglon.sin_marca || eleccion.opcion === OPCIONES_DE_HORAS.REALES) return renglon;

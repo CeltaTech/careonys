@@ -138,8 +138,10 @@ async function turnosAPagar(db, { lecturaDesde, hasta, zona, reglaDePago }) {
     .map((g) => ({ ...g, dia_de_pago: fechaDeLiquidacion(g, zona) }))
     .filter((g) => g.dia_de_pago && g.dia_de_pago >= lecturaDesde && g.dia_de_pago <= hasta);
   const partidos = await turnosPartidos(db, aPagar);
+  const esperas = await minutosEsperandoRelevo(db, aPagar);
   return aPagar
     .map((g) => (partidos.has(g.id) ? { ...g, turno_partido: true } : g))
+    .map((g) => (esperas.has(g.id) ? { ...g, minutos_esperando_relevo: esperas.get(g.id) } : g))
     .map((g) => conSusHoras(g, zona, reglaDePago, eleccionesDeHoras || []));
 }
 
@@ -159,6 +161,33 @@ async function turnosPartidos(db, turnos_guardia) {
   );
   for (const c of continuaciones) if (c.turno_guardia_origen_id) partidos.add(c.turno_guardia_origen_id);
   return partidos;
+}
+
+/**
+ * Cuántos minutos se quedó cada Asistente, después de su hora, esperando a que llegara el relevo.
+ * Salen de las esperas anotadas y ya terminadas: una espera que sigue abierta todavía no se paga.
+ * Ese rato se le paga siempre como horas extra.
+ */
+async function minutosEsperandoRelevo(db, turnos_guardia) {
+  const hechos = turnos_guardia.filter((g) => g.estado === ESTADO_HECHA).map((g) => g.id);
+  const filas = await leerEnTandas(hechos, (tanda) =>
+    // SIN PRESTADORA A PROPÓSITO
+    // `db` es siempre la conexión de quien pide, que la pieza arma con `clienteDelPedido(req)`,
+    // y la Prestadora la pone la protección por fila de la tabla.
+    db
+      .from('extensiones_de_turno_guardia')
+      .select('turno_guardia_id, desde_at, hasta_at')
+      .in('turno_guardia_id', tanda)
+      .not('hasta_at', 'is', null)
+  );
+  const porTurno = new Map();
+  for (const f of filas) {
+    const minutos = Math.max(0, Math.round((Date.parse(f.hasta_at) - Date.parse(f.desde_at)) / 60000));
+    if (Number.isFinite(minutos) && minutos > 0) {
+      porTurno.set(f.turno_guardia_id, (porTurno.get(f.turno_guardia_id) || 0) + minutos);
+    }
+  }
+  return porTurno;
 }
 
 // El renglón de horas y los minutos programados de un turno de guardia hecho. Los que no se

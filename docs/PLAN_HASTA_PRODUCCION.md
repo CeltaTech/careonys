@@ -43,14 +43,11 @@ sección, más abajo.
 ### Los cimientos
 
 **13.** **Cifrado y custodia de claves.** Cada Prestadora tiene sus propias claves, que genera y
-guarda la base sola. Quedan dos cosas.
+guarda la base sola. Queda una cosa.
 
-1. **Borrar la clave de firma vieja de Supabase.** Es la que firmaba el backend, `8257f604-…`. Ya
-   está revocada, y Supabase rechaza el borrado antes del 11 de diciembre de 2026. Se borra desde
-   esa fecha.
-2. **Las contraseñas equivocadas de las cuentas automáticas no se vigilan.** Supabase las informa
-   sólo en el plan Team. Espera ese cambio de plan, que es de CeltaTech y está en su lista,
-   `panel/docs/PENDIENTES.md`, `X-13`.
+**Las contraseñas equivocadas de las cuentas automáticas no se vigilan.** Supabase las informa
+sólo en el plan Team. Espera ese cambio de plan, que es de CeltaTech y está en su lista,
+`panel/docs/PENDIENTES.md`, `X-13`.
 
 **Comprobación:** las claves de una Prestadora no descifran nada de otra; ningún dato del
 repositorio, de GitHub ni del backend alcanza a más de una Prestadora; un pase pedido con la cuenta

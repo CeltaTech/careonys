@@ -43,7 +43,7 @@ export function ConfiguracionAvisos() {
       {tieneFuncion('directa.alertas_de_la_ia') && <TabAlertasIA />}
       {tieneFuncion('whatsapp.habilitado') && <TabWhatsapp />}
       {/* El relevo, la escalada y el tiempo para tomar una alarma no son de WhatsApp: se muestran
-          siempre. Sin el relevo confirmado la base no deja asignar turnos de guardia. */}
+          siempre. Sin el relevo completo la base no deja asignar turnos de guardia. */}
       <TabWhatsappEscaladaCoordinador />
     </div>
   );

@@ -180,7 +180,8 @@ beforeEach(() => {
   // La configuración inicial completa.
   respuestas.set('GET /rest/v1/configuracion_prestadora', delTrabajo(() => [{ telefono: '+54 11 5555-0000', email: 'contacto@prestadora.test' }]));
   respuestas.set('GET /rest/v1/zonas_cobertura', delTrabajo(() => [{ id: ZONA }]));
-  respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', delTrabajo(() => [{ relevo_confirmado_at: '2026-11-01T12:00:00Z' }]));
+  respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', delTrabajo(() => [{ coordinador_backup_id: USUARIO, minutos_antes_backup: 15, convocatoria_modo: 'todos_juntos', orden_de_llamado: ['emergencia', 'franquero', 'padron'], fase_automatica_activa: false, minutos_confirmacion_previa: 120, minutos_aviso_cliente_no_vino: 20, minutos_aviso_cliente_se_fue: 0, sonido_de_alarma_activo: false }]));
+  respuestas.set('GET /rest/v1/configuracion_escalada_relevo', delTrabajo(() => [{ minutos_demora: 10 }]));
   respuestas.set('GET /rest/v1/prestadoras', delTrabajo(() => [{ pais: 'AR' }]));
   // La postulación la ve la persona que incorpora.
   respuestas.set('GET /rest/v1/postulaciones', (_url, credencial) => (esDeLaPersona(credencial) ? [POSTULACION] : []));

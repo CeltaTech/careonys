@@ -84,7 +84,12 @@ import {
   respuestasConfirmadas,
 } from '../utils/reenvioDeRespuestas.js';
 import { LIMITES_PREAVISO_TURNO_GUARDIA, LIMITES_RECORDATORIO_REPORTE, LIMITES_INSISTENCIA_REPORTE } from '../utils/revisarRecordatoriosPush.js';
-import { LIMITES_CONFIRMACION_PREVIA, MINUTOS_CONFIRMACION_PREVIA } from '../utils/confirmacionPrevia.js';
+import { LIMITES_CONFIRMACION_PREVIA } from '../utils/confirmacionPrevia.js';
+import {
+  ARRANQUES_DE_CONVOCATORIA, GRUPOS_DEL_ORDEN_DE_LLAMADO, MODOS_DE_CONVOCATORIA, PLAZOS_DEL_AVISO_AL_CLIENTE,
+  TIEMPOS_DEL_SONIDO_DE_ALARMA, esConfirmacionPreviaValida, esMinutoValido, esPlazoDelClienteValido,
+  esSegundoValido, relevoGuardadoDe,
+} from '../utils/relevoCompleto.js';
 import { ajusteDelPagoDe, ajusteDelPagoQueSePuedeGuardar } from '../utils/ajusteDelPagoPorIndice.js';
 import {
   LARGO_MINIMO_DEL_SECRETO_DEL_AVISO,
@@ -742,30 +747,6 @@ panelConfiguracionRouter.get('/escalada-relevo', async (req, res) => {
 // chico de todos los niveles es el margen de espera al titular que avisó que llega tarde.
 const minutosDeDemoraValidos = (valor) => valor === null || valor === undefined || esMinutoValido(valor);
 
-/** Si a los niveles de la Prestadora, cambiando `idQueCambia` por `minutosNuevos`, les queda margen. */
-async function quedaConMargen(db, idQueCambia, minutosNuevos) {
-  const { data, error } = await db.from('configuracion_escalada_relevo').select('id, minutos_demora');
-  if (error) return { error };
-  const quedan = (data ?? []).filter((n) => n.id !== idQueCambia).map((n) => n.minutos_demora);
-  if (minutosNuevos !== undefined) quedan.push(minutosNuevos);
-  return { conMargen: quedan.some((m) => Number.isInteger(m) && m > 0) };
-}
-
-/** Si el relevo ya está confirmado, el cambio no puede dejar a la Prestadora sin margen de espera. */
-async function margenQueSeConservaOContestar(db, res, idQueCambia, minutosNuevos) {
-  const { data: relevo, error } = await db
-    .from('configuracion_escalada_coordinador').select('relevo_confirmado_at').maybeSingle();
-  if (error) { responderError(res, error); return false; }
-  if (!relevo?.relevo_confirmado_at) return true;
-  const { conMargen, error: errorNiveles } = await quedaConMargen(db, idQueCambia, minutosNuevos);
-  if (errorNiveles) { responderError(res, errorNiveles); return false; }
-  if (!conMargen) {
-    responderError(res, new ErrorConMotivo('faltan_los_minutos_de_demora', 'el cambio deja al relevo sin margen de espera'));
-    return false;
-  }
-  return true;
-}
-
 panelConfiguracionRouter.post('/escalada-relevo', async (req, res) => {
   const { nivel, minutos_demora, orden_prioridad, plantilla_mensaje } = req.body;
   if (!nivel || !plantilla_mensaje) {
@@ -790,8 +771,6 @@ panelConfiguracionRouter.patch('/escalada-relevo/:id', async (req, res) => {
     return responderError(res, new ErrorConMotivo('faltan_datos', 'minutos de demora fuera de rango'));
   }
   const db = clienteDelPedido(req);
-  // Sin los minutos en el pedido, el nivel conserva los suyos y el margen no cambia.
-  if (minutos_demora !== undefined && !(await margenQueSeConservaOContestar(db, res, req.params.id, minutos_demora))) return;
   const { data, error } = await db
     .from('configuracion_escalada_relevo')
     .update({ nivel, minutos_demora, orden_prioridad, plantilla_mensaje })
@@ -804,7 +783,6 @@ panelConfiguracionRouter.patch('/escalada-relevo/:id', async (req, res) => {
 
 panelConfiguracionRouter.delete('/escalada-relevo/:id', async (req, res) => {
   const db = clienteDelPedido(req);
-  if (!(await margenQueSeConservaOContestar(db, res, req.params.id))) return;
   const { data, error } = await db.from('configuracion_escalada_relevo').delete().eq('id', req.params.id).select('id');
   if (error) return responderError(res, error);
   if (!data?.length) return res.status(404).json({ error: 'No se encontró ese nivel de la escalada de relevo' });
@@ -3206,27 +3184,6 @@ panelConfiguracionRouter.patch('/escalada-coordinador', async (req, res) => {
   const prestadoraId = await prestadoraVisibleOContestar(db, res);
   if (!prestadoraId) return;
 
-  // CON EL RELEVO YA CONFIRMADO, ESTE FORMULARIO NO LO PUEDE DEJAR INCOMPLETO. Desde acá se puede
-  // quitar el Coordinador de respaldo, encender la convocatoria automática o borrar uno de sus
-  // tiempos, que son parte de la configuración del relevo. La base rechazaría el cambio con un
-  // error suyo; esto contesta uno que se entiende.
-  const cambiosDelRelevo = Object.fromEntries(Object.entries({
-    coordinador_backup_id, fase_automatica_activa, minutos_antes_backup, minutos_antes_fase_automatica,
-  }).filter(([, valor]) => valor !== undefined));
-  if (Object.keys(cambiosDelRelevo).length) {
-    const { data: actual, error: errorActual } = await db
-      .from('configuracion_escalada_coordinador')
-      .select(COLUMNAS_DEL_RELEVO)
-      .maybeSingle();
-    if (errorActual) return responderError(res, errorActual);
-    if (actual?.relevo_confirmado_at) {
-      const resultado = { ...actual, ...cambiosDelRelevo };
-      if (loQueFaltaDelRelevo(resultado).length) {
-        return responderError(res, new ErrorConMotivo('faltan_datos', 'el cambio deja incompleta la configuración del relevo'));
-      }
-    }
-  }
-
   const { error } = await db
     .from('configuracion_escalada_coordinador')
     .upsert({
@@ -3256,213 +3213,102 @@ panelConfiguracionRouter.patch('/escalada-coordinador', async (req, res) => {
   res.json({ ok: true });
 });
 
-// --- La configuración del relevo: obligatoria antes de asignar turnos ---
+// --- La sección «Reemplazos»: obligatoria antes de asignar turnos de guardia ---
 //
-// QUÉ RESUELVE. Cuando el relevo no llega, el sistema arma la lista de quién puede cubrir y, si la
-// Prestadora lo encendió, sale a preguntar solo. Para eso necesita saber a quién se escala, en qué
-// orden se llama, si se pregunta de a uno o a todos juntos, y cuánto se espera. Nada de eso tiene
-// valor de fábrica: lo decide la Prestadora, y mientras no lo confirme la base no deja asignar
-// ningún turno de guardia.
+// QUÉ RESUELVE. Cuando el Asistente que tiene que llegar no llega, el sistema arma la lista de
+// quién puede cubrir y, si la Prestadora lo encendió, sale a preguntar solo. Para eso necesita
+// saber a quién se escala, en qué orden se llama, si se pregunta de a uno o a todos juntos, cuánto
+// se espera y cómo suena la alarma del Panel. Nada de eso tiene valor de fábrica: lo decide la
+// Prestadora, y mientras le falte un dato la base no deja asignar ningún turno de guardia.
 //
-// LA SUGERENCIA NO SE GUARDA. Se calcula en cada lectura con lo que la Prestadora ya tiene guardado
-// y el resto de lo sugerido, y sólo cuenta cuando ella la confirma tal cual o cambiada.
-//
-// UNA VEZ CONFIRMADA, QUEDA CONFIRMADA. Cada cambio posterior vuelve a pasar por la misma
-// validación y se guarda como confirmado, con quién lo hizo.
+// CADA DATO SE GUARDA SOLO, sin botón de confirmar: el pedido trae uno o varios campos y se graban
+// esos. Si la sección quedó completa no se guarda en ningún lado: se calcula en vivo con
+// `utils/relevoCompleto.js`, el mismo criterio que usan la guía de primeros pasos y la búsqueda
+// automática de reemplazo.
 //
 // SÓLO ADMINISTRACIÓN, como todo este router, y cada cambio queda auditado como modificación
 // crítica.
 
-// Los valores que admite la base para cada elección: los mismos que exige su restricción.
-const MODOS_DE_CONVOCATORIA = ['de_a_uno', 'todos_juntos'];
-const ARRANQUES_DE_CONVOCATORIA = ['siempre', 'si_no_actua'];
-const GRUPOS_DEL_ORDEN_DE_LLAMADO = ['emergencia', 'franquero', 'padron'];
+// Los campos que aceptan quedar vacíos: mandarlos en `null` borra lo guardado. Los demás, si
+// vienen, tienen que traer un valor válido.
+const CAMPOS_DEL_RELEVO_QUE_SE_BORRAN = new Set([
+  'coordinador_backup_id', 'minutos_antes_backup', 'convocatoria_modo', 'orden_de_llamado',
+  'convocatoria_minutos_por_persona', 'convocatoria_arranque', 'minutos_antes_fase_automatica',
+  'minutos_confirmacion_previa', ...TIEMPOS_DEL_SONIDO_DE_ALARMA, ...PLAZOS_DEL_AVISO_AL_CLIENTE,
+]);
 
-// Lo sugerido que no sale de lo que la Prestadora ya tiene guardado: preguntar de a uno, y llamar
-// primero al personal de emergencia, después a quien cubre francos y después al resto del Padrón.
-// El arranque sugerido es el que rige hoy: la convocatoria automática empieza cuando vence el plazo
-// sin que el Coordinador haya actuado.
-// Los tiempos sugeridos son los que antes ponía la base sola en cada Prestadora nueva. Ya no los
-// pone: se muestran como sugerencia y sólo quedan guardados cuando la Prestadora confirma.
-const SUGERENCIA_DEL_RELEVO = {
-  convocatoria_modo: 'de_a_uno',
-  orden_de_llamado: ['emergencia', 'franquero', 'padron'],
-  convocatoria_arranque: 'si_no_actua',
-  minutos_antes_backup: 15,
-  minutos_antes_fase_automatica: 120,
-  minutos_confirmacion_previa: MINUTOS_CONFIRMACION_PREVIA,
+const VALIDADOR_DEL_CAMPO = {
+  minutos_antes_backup: esMinutoValido,
+  convocatoria_modo: (v) => MODOS_DE_CONVOCATORIA.includes(v),
+  orden_de_llamado: (v) => Array.isArray(v) && v.length > 0
+    && v.every((g) => GRUPOS_DEL_ORDEN_DE_LLAMADO.includes(g)) && new Set(v).size === v.length,
+  convocatoria_minutos_por_persona: esMinutoValido,
+  fase_automatica_activa: (v) => typeof v === 'boolean',
+  convocatoria_arranque: (v) => ARRANQUES_DE_CONVOCATORIA.includes(v),
+  minutos_antes_fase_automatica: esMinutoValido,
+  minutos_confirmacion_previa: esConfirmacionPreviaValida,
+  sonido_de_alarma_activo: (v) => typeof v === 'boolean',
+  segundos_entre_sonidos_al_principio: esSegundoValido,
+  minutos_hasta_el_sonido_mas_rapido: esMinutoValido,
+  segundos_entre_sonidos_mas_rapido: esSegundoValido,
+  minutos_aviso_cliente_no_vino: esPlazoDelClienteValido,
+  minutos_aviso_cliente_se_fue: esPlazoDelClienteValido,
 };
 
-// Los tiempos del sonido de alarma del Panel: cada cuántos segundos suena al principio, cuántos
-// minutos tarda en llegar al ritmo más rápido y cada cuántos segundos suena a ese ritmo. Siempre
-// tienen valor: la base los siembra con cada Prestadora.
-const TIEMPOS_DEL_SONIDO_DE_ALARMA = [
-  'segundos_entre_sonidos_al_principio', 'minutos_hasta_el_sonido_mas_rapido', 'segundos_entre_sonidos_mas_rapido',
-];
-
-// Los dos plazos del aviso al Cliente: cuántos minutos esperan, sin que el Coordinador resuelva,
-// el Asistente que no vino y el que se fue antes de que el Cliente reciba el aviso. No tienen valor
-// de fábrica, son obligatorios para confirmar y pueden ser cero: avisar en el momento.
-export const PLAZOS_DEL_AVISO_AL_CLIENTE = ['minutos_aviso_cliente_no_vino', 'minutos_aviso_cliente_se_fue'];
-const esPlazoDelClienteValido = (valor) => Number.isInteger(valor) && valor >= 0 && valor <= MINUTOS_DE_UN_DIA;
-
-const COLUMNAS_DEL_RELEVO = [
-  'coordinador_backup_id', 'minutos_antes_backup', 'convocatoria_modo', 'orden_de_llamado',
-  'convocatoria_minutos_por_persona', 'fase_automatica_activa', 'convocatoria_arranque',
-  'minutos_antes_fase_automatica', 'minutos_confirmacion_previa', 'relevo_confirmado_at', 'relevo_confirmado_por',
-  ...TIEMPOS_DEL_SONIDO_DE_ALARMA, ...PLAZOS_DEL_AVISO_AL_CLIENTE,
-].join(', ');
-
-/** Qué le falta a una configuración del relevo para poder confirmarse. Vacío: está completa. */
-export function loQueFaltaDelRelevo(relevo) {
-  const falta = [];
-  if (!relevo?.coordinador_backup_id) falta.push('coordinador_backup_id');
-  if (!esMinutoValido(relevo?.minutos_antes_backup)) falta.push('minutos_antes_backup');
-  if (!MODOS_DE_CONVOCATORIA.includes(relevo?.convocatoria_modo)) falta.push('convocatoria_modo');
-  if (!Array.isArray(relevo?.orden_de_llamado) || relevo.orden_de_llamado.length === 0) falta.push('orden_de_llamado');
-  if (relevo?.convocatoria_modo === 'de_a_uno' && !relevo?.convocatoria_minutos_por_persona) {
-    falta.push('convocatoria_minutos_por_persona');
-  }
-  if (relevo?.fase_automatica_activa === true && !ARRANQUES_DE_CONVOCATORIA.includes(relevo?.convocatoria_arranque)) {
-    falta.push('convocatoria_arranque');
-  }
-  // La búsqueda automática que espera al Coordinador necesita saber cuánto esperar.
-  if (
-    relevo?.fase_automatica_activa === true && relevo?.convocatoria_arranque === 'si_no_actua'
-    && !esMinutoValido(relevo?.minutos_antes_fase_automatica)
-  ) {
-    falta.push('minutos_antes_fase_automatica');
-  }
-  if (!esConfirmacionPreviaValida(relevo?.minutos_confirmacion_previa)) falta.push('minutos_confirmacion_previa');
-  for (const campo of PLAZOS_DEL_AVISO_AL_CLIENTE) {
-    if (!esPlazoDelClienteValido(relevo?.[campo])) falta.push(campo);
-  }
-  return falta;
-}
-
-/** La sugerencia, armada con lo que la Prestadora ya tiene guardado. No se escribe en ningún lado. */
-export function sugerenciaDelRelevo(guardado) {
-  return {
-    coordinador_backup_id: guardado?.coordinador_backup_id ?? null,
-    minutos_antes_backup: guardado?.minutos_antes_backup ?? SUGERENCIA_DEL_RELEVO.minutos_antes_backup,
-    convocatoria_modo: SUGERENCIA_DEL_RELEVO.convocatoria_modo,
-    orden_de_llamado: [...SUGERENCIA_DEL_RELEVO.orden_de_llamado],
-    convocatoria_minutos_por_persona: guardado?.convocatoria_minutos_por_persona ?? null,
-    fase_automatica_activa: guardado?.fase_automatica_activa ?? false,
-    convocatoria_arranque: guardado?.convocatoria_arranque ?? SUGERENCIA_DEL_RELEVO.convocatoria_arranque,
-    minutos_antes_fase_automatica: guardado?.minutos_antes_fase_automatica ?? SUGERENCIA_DEL_RELEVO.minutos_antes_fase_automatica,
-    minutos_confirmacion_previa: guardado?.minutos_confirmacion_previa ?? SUGERENCIA_DEL_RELEVO.minutos_confirmacion_previa,
-    ...Object.fromEntries(TIEMPOS_DEL_SONIDO_DE_ALARMA.map((campo) => [campo, guardado?.[campo] ?? null])),
-    // Sin sugerencia: los decide la Prestadora.
-    ...Object.fromEntries(PLAZOS_DEL_AVISO_AL_CLIENTE.map((campo) => [campo, guardado?.[campo] ?? null])),
-  };
-}
-
-const esMinutoValido = (valor) => Number.isInteger(valor) && valor > 0 && valor <= MINUTOS_DE_UN_DIA;
-const esConfirmacionPreviaValida = (valor) => Number.isInteger(valor)
-  && valor >= LIMITES_CONFIRMACION_PREVIA.minimo && valor <= LIMITES_CONFIRMACION_PREVIA.maximo;
-
-// El tope de los segundos es el del número entero que guarda la base, nada más.
-const MAYOR_ENTERO_DE_LA_BASE = 2147483647;
-const esSegundoValido = (valor) => Number.isInteger(valor) && valor > 0 && valor <= MAYOR_ENTERO_DE_LA_BASE;
-
 /**
- * Revisa lo que llega para confirmar el relevo. Devuelve la fila a guardar, o `null` si algo vino
- * mal o falta. Los tiempos que no vienen conservan lo guardado.
+ * Revisa los campos que llegan para guardar. Devuelve la fila con sólo esos campos, o `null` si
+ * alguno vino mal o no llegó ninguno conocido. Lo que no viene conserva lo guardado.
  */
 export function relevoQueSePuedeGuardar(cuerpo, guardado, coordinadorIds) {
-  const {
-    coordinador_backup_id, convocatoria_modo, orden_de_llamado, convocatoria_minutos_por_persona,
-    fase_automatica_activa, convocatoria_arranque, minutos_antes_fase_automatica, minutos_antes_backup,
-    minutos_confirmacion_previa, segundos_entre_sonidos_al_principio, minutos_hasta_el_sonido_mas_rapido, segundos_entre_sonidos_mas_rapido,
-  } = cuerpo ?? {};
-
-  // Los dos plazos del aviso al Cliente viajan siempre: no tienen valor de fábrica que conservar.
-  for (const campo of PLAZOS_DEL_AVISO_AL_CLIENTE) {
-    if (!esPlazoDelClienteValido(cuerpo?.[campo])) return null;
-  }
-
-  if (typeof coordinador_backup_id !== 'string' || !coordinadorIds.has(coordinador_backup_id)) return null;
-  if (!MODOS_DE_CONVOCATORIA.includes(convocatoria_modo)) return null;
-  if (!Array.isArray(orden_de_llamado) || orden_de_llamado.length === 0) return null;
-  if (orden_de_llamado.some((g) => !GRUPOS_DEL_ORDEN_DE_LLAMADO.includes(g))) return null;
-  if (new Set(orden_de_llamado).size !== orden_de_llamado.length) return null;
-  if (typeof fase_automatica_activa !== 'boolean') return null;
-
-  const fila = {
-    coordinador_backup_id,
-    convocatoria_modo,
-    orden_de_llamado,
-    fase_automatica_activa,
-    // Con todos juntos no hay espera por persona: se borra lo que hubiera, para que no quede un
-    // número que no rige.
-    convocatoria_minutos_por_persona: null,
-    ...Object.fromEntries(PLAZOS_DEL_AVISO_AL_CLIENTE.map((campo) => [campo, cuerpo[campo]])),
-  };
-
-  if (convocatoria_modo === 'de_a_uno') {
-    if (!esMinutoValido(convocatoria_minutos_por_persona)) return null;
-    fila.convocatoria_minutos_por_persona = convocatoria_minutos_por_persona;
-  }
-
-  if (convocatoria_arranque !== undefined && convocatoria_arranque !== null) {
-    if (!ARRANQUES_DE_CONVOCATORIA.includes(convocatoria_arranque)) return null;
-    fila.convocatoria_arranque = convocatoria_arranque;
-  }
-
-  for (const [campo, valor] of [
-    ['minutos_antes_fase_automatica', minutos_antes_fase_automatica],
-    ['minutos_antes_backup', minutos_antes_backup],
-  ]) {
-    if (valor === undefined) continue;
-    if (!esMinutoValido(valor)) return null;
+  const fila = {};
+  for (const [campo, valor] of Object.entries(cuerpo ?? {})) {
+    if (campo !== 'coordinador_backup_id' && !VALIDADOR_DEL_CAMPO[campo]) continue;
+    if (valor === null && CAMPOS_DEL_RELEVO_QUE_SE_BORRAN.has(campo)) { fila[campo] = null; continue; }
+    // El respaldo tiene que ser un Coordinador activo de esta Prestadora: un identificador
+    // cualquiera dejaría la alarma escalando a nadie.
+    const valido = campo === 'coordinador_backup_id'
+      ? typeof valor === 'string' && coordinadorIds.has(valor)
+      : VALIDADOR_DEL_CAMPO[campo](valor);
+    if (!valido) return null;
     fila[campo] = valor;
   }
+  if (!Object.keys(fila).length) return null;
 
-  if (minutos_confirmacion_previa !== undefined) {
-    if (!esConfirmacionPreviaValida(minutos_confirmacion_previa)) return null;
-    fila.minutos_confirmacion_previa = minutos_confirmacion_previa;
-  }
-
-  for (const [campo, valor, esValido] of [
-    ['segundos_entre_sonidos_al_principio', segundos_entre_sonidos_al_principio, esSegundoValido],
-    ['minutos_hasta_el_sonido_mas_rapido', minutos_hasta_el_sonido_mas_rapido, esMinutoValido],
-    ['segundos_entre_sonidos_mas_rapido', segundos_entre_sonidos_mas_rapido, esSegundoValido],
-  ]) {
-    if (valor === undefined) continue;
-    if (!esValido(valor)) return null;
-    fila[campo] = valor;
-  }
+  // Con todos juntos no hay espera por persona: se borra lo que hubiera, para que no quede un
+  // número que no rige.
+  if (fila.convocatoria_modo === 'todos_juntos') fila.convocatoria_minutos_por_persona = null;
 
   // El sonido de alarma no se calma solo: el ritmo más rápido no espera más que el del principio.
   // Se mira con lo que queda guardado, venga o no cada tiempo en el pedido.
-  const alPrincipio = fila.segundos_entre_sonidos_al_principio ?? guardado?.segundos_entre_sonidos_al_principio;
-  const masRapido = fila.segundos_entre_sonidos_mas_rapido ?? guardado?.segundos_entre_sonidos_mas_rapido;
+  const resultado = { ...guardado, ...fila };
+  const alPrincipio = resultado.segundos_entre_sonidos_al_principio;
+  const masRapido = resultado.segundos_entre_sonidos_mas_rapido;
   if (Number.isInteger(alPrincipio) && Number.isInteger(masRapido) && masRapido > alPrincipio) return null;
 
-  return loQueFaltaDelRelevo({ ...guardado, ...fila }).length ? null : fila;
+  return fila;
 }
 
 async function relevoGuardadoYCoordinadores(db, prestadoraId) {
-  const [{ data, error }, { data: coordinadores, error: errorCoordinadores }] = await Promise.all([
-    db.from('configuracion_escalada_coordinador').select(COLUMNAS_DEL_RELEVO).maybeSingle(),
+  const [relevo, { data: coordinadores, error: errorCoordinadores }] = await Promise.all([
+    relevoGuardadoDe(db, prestadoraId).then((r) => ({ ...r }), (error) => ({ error })),
     coordinadoresDeLaPrestadora(prestadoraId),
   ]);
-  return { guardado: data ?? {}, coordinadores: coordinadores ?? [], error: error || errorCoordinadores };
+  return {
+    guardado: relevo.guardado ?? {},
+    completo: Boolean(relevo.completo),
+    coordinadores: coordinadores ?? [],
+    error: relevo.error || errorCoordinadores,
+  };
 }
 
 panelConfiguracionRouter.get('/relevo', async (req, res) => {
   const db = clienteDelPedido(req);
   const prestadoraId = await prestadoraVisibleOContestar(db, res);
   if (!prestadoraId) return;
-  const { guardado, coordinadores, error } = await relevoGuardadoYCoordinadores(db, prestadoraId);
+  const { guardado, completo, coordinadores, error } = await relevoGuardadoYCoordinadores(db, prestadoraId);
   if (error) return responderError(res, error);
 
-  res.json({
-    coordinadores,
-    relevo: { ...guardado, confirmado: Boolean(guardado.relevo_confirmado_at) },
-    sugerencia: sugerenciaDelRelevo(guardado),
-  });
+  res.json({ coordinadores, relevo: { ...guardado, completo } });
 });
 
 panelConfiguracionRouter.put('/relevo', async (req, res) => {
@@ -3472,40 +3318,30 @@ panelConfiguracionRouter.put('/relevo', async (req, res) => {
   const { guardado, coordinadores, error } = await relevoGuardadoYCoordinadores(db, prestadoraId);
   if (error) return responderError(res, error);
 
-  // El respaldo tiene que ser un Coordinador activo de esta Prestadora: un identificador cualquiera
-  // dejaría la alarma escalando a nadie.
   const coordinadorIds = new Set(coordinadores.map((c) => c.id));
   const fila = relevoQueSePuedeGuardar(req.body, guardado, coordinadorIds);
   if (!fila) {
-    return responderError(res, new ErrorConMotivo('faltan_datos', 'configuración del relevo incompleta o inválida'));
+    return responderError(res, new ErrorConMotivo('faltan_datos', 'dato de la sección de reemplazos inválido'));
   }
 
-  // El margen de espera no tiene valor de fábrica: sale de los minutos de demora de los niveles de
-  // escalada, y sin ninguno cargado el relevo no se confirma. La base exige lo mismo para asignar.
-  const { conMargen, error: errorNiveles } = await quedaConMargen(db, null);
-  if (errorNiveles) return responderError(res, errorNiveles);
-  if (!conMargen) {
-    return responderError(res, new ErrorConMotivo('faltan_los_minutos_de_demora', 'ningún nivel de escalada con minutos de demora'));
-  }
-
-  const ahora = new Date().toISOString();
   const { error: errorGuardado } = await db
     .from('configuracion_escalada_coordinador')
-    .upsert({
-      prestadora_id: prestadoraId,
-      ...fila,
-      relevo_confirmado_at: ahora,
-      relevo_confirmado_por: req.usuarioPanel.id,
-      updated_at: ahora,
-    }, { onConflict: 'prestadora_id' });
+    .upsert({ prestadora_id: prestadoraId, ...fila, updated_at: new Date().toISOString() }, { onConflict: 'prestadora_id' });
   if (errorGuardado) return responderError(res, errorGuardado);
 
   await registrarActividad(req.usuarioPanel, ACCION_MODIFICACION_CRITICA, {
     tablaAfectada: 'configuracion_escalada_coordinador',
     registroId: prestadoraId,
-    camposCambiados: [...Object.keys(fila), 'relevo_confirmado_at', 'relevo_confirmado_por'],
+    camposCambiados: Object.keys(fila),
   });
-  res.json({ ok: true, confirmado: true });
+
+  let completo;
+  try {
+    ({ completo } = await relevoGuardadoDe(db, prestadoraId));
+  } catch (errorLectura) {
+    return responderError(res, errorLectura);
+  }
+  res.json({ ok: true, completo });
 });
 
 // --- La inscripción de las bases de datos personales ---

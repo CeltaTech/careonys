@@ -777,7 +777,7 @@ describe('el aviso de demora del titular abre el pedido de relevo fuera del marg
   }
 
   it('fuera del margen abre el pedido y arranca la convocatoria', async () => {
-    interruptores = { fase_automatica_activa: true, relevo_confirmado_at: haceUnRato(60 * 24) };
+    interruptores = { fase_automatica_activa: true };
     turnosGuardiaEnLaBase = [turnoQueAvisa(-(MINUTOS_DEMORA_POR_OMISION + 5))];
 
     const resultado = await abrirRelevoPorAvisoDeDemora({ prestadoraId: PRESTADORA, turnoGuardiaId: TURNO_GUARDIA });

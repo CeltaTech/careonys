@@ -4,7 +4,7 @@ import {
   agregarGrupo,
   ALERTAS_TEMPRANAS,
   CAMPOS_DEL_RELEVO,
-  cuerpoDelRelevo,
+  cambiosParaGuardar,
   esVisible,
   ETIQUETA_DEL_GRUPO,
   formularioInicial,
@@ -13,6 +13,7 @@ import {
   moverEnLaLista,
   problemasDelRelevo,
   quitarGrupo,
+  valorQueSeGuarda,
 } from '../configuracionDelRelevo';
 
 /* La configuración del relevo, declarada. Datos inventados. */
@@ -34,54 +35,38 @@ const completo = (cambios = {}) => ({
   minutos_aviso_cliente_no_vino: 20,
   minutos_aviso_cliente_se_fue: 0,
   minutos_confirmacion_previa: 120,
+  sonido_de_alarma_activo: true,
   ...cambios,
 });
 
-const SUGERENCIA = {
-  coordinador_backup_id: null,
-  convocatoria_modo: 'de_a_uno',
-  convocatoria_minutos_por_persona: null,
-  orden_de_llamado: ['emergencia', 'franquero', 'padron'],
-  fase_automatica_activa: false,
-  convocatoria_arranque: 'si_no_actua',
-  minutos_antes_fase_automatica: 15,
-  minutos_antes_backup: 15,
-  minutos_confirmacion_previa: 120,
-  segundos_entre_sonidos_al_principio: 40,
-  minutos_hasta_el_sonido_mas_rapido: 20,
-  segundos_entre_sonidos_mas_rapido: 10,
-};
-
 describe('el formulario con que arranca', () => {
-  it('sin confirmar, arranca con la sugerencia y no con lo guardado', () => {
-    const guardado = { confirmado: false, convocatoria_modo: 'todos_juntos', orden_de_llamado: ['padron'] };
-    const form = formularioInicial(guardado, SUGERENCIA);
-    expect(form.convocatoria_modo).toBe('de_a_uno');
-    expect(form.orden_de_llamado).toEqual(['emergencia', 'franquero', 'padron']);
-  });
-
-  it('confirmada, arranca con lo guardado y no con la sugerencia', () => {
-    const guardado = { ...completo({ convocatoria_modo: 'todos_juntos', orden_de_llamado: ['padron'] }), confirmado: true };
-    const form = formularioInicial(guardado, SUGERENCIA);
+  it('arranca con lo guardado', () => {
+    const form = formularioInicial(completo({ convocatoria_modo: 'todos_juntos', orden_de_llamado: ['padron'] }));
     expect(form.convocatoria_modo).toBe('todos_juntos');
     expect(form.orden_de_llamado).toEqual(['padron']);
+    expect(form.segundos_entre_sonidos_al_principio).toBe(40);
+    expect(form.sonido_de_alarma_activo).toBe(true);
   });
 
-  it('los tiempos del sonido de alarma arrancan con los que devuelve el backend', () => {
-    const form = formularioInicial({ confirmado: false }, SUGERENCIA);
-    expect(form.segundos_entre_sonidos_al_principio).toBe(40);
-    expect(form.minutos_hasta_el_sonido_mas_rapido).toBe(20);
-    expect(form.segundos_entre_sonidos_mas_rapido).toBe(10);
+  it('sin nada guardado, los casilleros arrancan vacíos y no se inventa ningún valor', () => {
+    const form = formularioInicial({});
+    for (const campo of CAMPOS_DEL_RELEVO) {
+      if (campo.tipo === 'interruptor') expect(form[campo.clave], campo.clave).toBe(false);
+      else if (campo.tipo === 'orden') expect(form[campo.clave], campo.clave).toEqual([]);
+      else expect(form[campo.clave], campo.clave).toBeNull();
+    }
+    expect(form.sonido_de_alarma_activo).toBe(false);
+    expect(formularioInicial(null).minutos_confirmacion_previa).toBeNull();
   });
 
   it('descarta los grupos que no existen y deja el interruptor en sí o no', () => {
-    const form = formularioInicial({ confirmado: true, orden_de_llamado: ['padron', 'inventado'], fase_automatica_activa: null }, null);
+    const form = formularioInicial({ orden_de_llamado: ['padron', 'inventado'], fase_automatica_activa: null });
     expect(form.orden_de_llamado).toEqual(['padron']);
     expect(form.fase_automatica_activa).toBe(false);
   });
 });
 
-describe('qué falta para confirmar', () => {
+describe('qué falta o está mal cargado', () => {
   it('completo, no falta nada', () => {
     expect(problemasDelRelevo(completo())).toEqual({});
   });
@@ -102,20 +87,16 @@ describe('qué falta para confirmar', () => {
     expect(problemasDelRelevo(completo({ convocatoria_minutos_por_persona: '1440' }))).toEqual({});
   });
 
-  it('los dos plazos del aviso al Cliente son obligatorios, van de 0 a 1440 y no traen sugerencia', () => {
+  it('los dos plazos del aviso al Cliente son obligatorios y van de 0 a 1440', () => {
     expect(problemasDelRelevo(completo({ minutos_aviso_cliente_no_vino: '' }))).toEqual({ minutos_aviso_cliente_no_vino: 'falta' });
     expect(problemasDelRelevo(completo({ minutos_aviso_cliente_se_fue: null }))).toEqual({ minutos_aviso_cliente_se_fue: 'falta' });
     expect(problemasDelRelevo(completo({ minutos_aviso_cliente_no_vino: 0, minutos_aviso_cliente_se_fue: '0' }))).toEqual({});
     for (const malo of [-1, 1441, 2.5]) {
       expect(problemasDelRelevo(completo({ minutos_aviso_cliente_se_fue: malo }))).toEqual({ minutos_aviso_cliente_se_fue: 'minutos' });
     }
-    const form = formularioInicial({ confirmado: false }, SUGERENCIA);
-    expect(form.minutos_aviso_cliente_no_vino).toBeNull();
-    expect(form.minutos_aviso_cliente_se_fue).toBeNull();
-    expect(cuerpoDelRelevo(completo()).minutos_aviso_cliente_se_fue).toBe(0);
   });
 
-  it('los tiempos del sonido de alarma son obligatorios y enteros mayores que cero', () => {
+  it('con el sonido encendido, sus tiempos son obligatorios y enteros mayores que cero', () => {
     expect(problemasDelRelevo(completo({ segundos_entre_sonidos_al_principio: '' }))).toEqual({ segundos_entre_sonidos_al_principio: 'falta' });
     for (const malo of [0, -3, 2.5, 'diez']) {
       expect(problemasDelRelevo(completo({ segundos_entre_sonidos_mas_rapido: malo }))).toEqual({ segundos_entre_sonidos_mas_rapido: 'segundos' });
@@ -123,12 +104,25 @@ describe('qué falta para confirmar', () => {
     expect(problemasDelRelevo(completo({ minutos_hasta_el_sonido_mas_rapido: 0 }))).toEqual({ minutos_hasta_el_sonido_mas_rapido: 'minutos' });
   });
 
+  it('con el sonido apagado, sus tiempos pueden quedar vacíos, pero cargados tienen que estar bien', () => {
+    const sinSonido = completo({
+      sonido_de_alarma_activo: false,
+      segundos_entre_sonidos_al_principio: null,
+      minutos_hasta_el_sonido_mas_rapido: '',
+      segundos_entre_sonidos_mas_rapido: null,
+    });
+    expect(problemasDelRelevo(sinSonido)).toEqual({});
+    expect(problemasDelRelevo({ ...sinSonido, segundos_entre_sonidos_mas_rapido: 0 })).toEqual({ segundos_entre_sonidos_mas_rapido: 'segundos' });
+    // Con uno solo cargado no hay con qué comparar el ritmo.
+    expect(problemasDelRelevo({ ...sinSonido, segundos_entre_sonidos_mas_rapido: 30 })).toEqual({});
+  });
+
   it('el ritmo más rápido no puede tener más segundos que el del principio', () => {
     expect(problemasDelRelevo(completo({ segundos_entre_sonidos_mas_rapido: 41 }))).toEqual({ segundos_entre_sonidos_mas_rapido: 'mas_lento' });
     expect(problemasDelRelevo(completo({ segundos_entre_sonidos_mas_rapido: '40' }))).toEqual({});
   });
 
-  it('el orden de llamado vacío no se puede confirmar', () => {
+  it('el orden de llamado no puede quedar vacío', () => {
     expect(problemasDelRelevo(completo({ orden_de_llamado: [] }))).toEqual({ orden_de_llamado: 'orden_vacio' });
   });
 
@@ -168,25 +162,57 @@ describe('qué se ve', () => {
   });
 });
 
-describe('lo que se manda al confirmar', () => {
-  it('manda los minutos como número entero', () => {
-    const cuerpo = cuerpoDelRelevo(completo({ convocatoria_minutos_por_persona: '12' }));
-    expect(cuerpo.convocatoria_minutos_por_persona).toBe(12);
-    expect(cuerpo.fase_automatica_activa).toBe(false);
+describe('lo que se manda al guardar', () => {
+  const campo = (clave) => CAMPOS_DEL_RELEVO.find((c) => c.clave === clave);
+
+  it('un número viaja como número entero y vacío viaja como null', () => {
+    expect(valorQueSeGuarda(campo('convocatoria_minutos_por_persona'), '12')).toBe(12);
+    expect(valorQueSeGuarda(campo('minutos_aviso_cliente_se_fue'), 0)).toBe(0);
+    expect(valorQueSeGuarda(campo('minutos_antes_backup'), '')).toBeNull();
+    expect(valorQueSeGuarda(campo('fase_automatica_activa'), null)).toBe(false);
+    expect(valorQueSeGuarda(campo('coordinador_backup_id'), '')).toBeNull();
   });
 
-  it('manda los tiempos del sonido de alarma como número entero', () => {
-    const cuerpo = cuerpoDelRelevo(completo({ segundos_entre_sonidos_al_principio: '35' }));
-    expect(cuerpo.segundos_entre_sonidos_al_principio).toBe(35);
-    expect(cuerpo.minutos_hasta_el_sonido_mas_rapido).toBe(20);
-    expect(cuerpo.segundos_entre_sonidos_mas_rapido).toBe(10);
+  it('viaja sólo el dato que cambió', () => {
+    const guardado = completo();
+    const { cambios, problemas } = cambiosParaGuardar(completo({ minutos_antes_backup: '7' }), guardado);
+    expect(cambios).toEqual({ minutos_antes_backup: 7 });
+    expect(problemas).toEqual({});
+  });
+
+  it('sin cambios no viaja nada, aunque el número esté escrito como texto', () => {
+    expect(cambiosParaGuardar(completo({ minutos_antes_backup: '15' }), completo()).cambios).toEqual({});
+  });
+
+  it('vaciar un número es un cambio que viaja como null, sin marca de error', () => {
+    const { cambios, problemas } = cambiosParaGuardar(completo({ minutos_antes_backup: '' }), completo());
+    expect(cambios).toEqual({ minutos_antes_backup: null });
+    expect(problemas).toEqual({});
+  });
+
+  it('un dato mal cargado no viaja y queda marcado en su campo', () => {
+    const { cambios, problemas } = cambiosParaGuardar(completo({ minutos_confirmacion_previa: 5 }), completo());
+    expect(cambios).toEqual({});
+    expect(problemas).toEqual({ minutos_confirmacion_previa: 'minutos' });
+  });
+
+  it('el ritmo más rápido más lento que el del principio no viaja hasta corregirse', () => {
+    const mal = completo({ segundos_entre_sonidos_mas_rapido: 50 });
+    expect(cambiosParaGuardar(mal, completo())).toEqual({ cambios: {}, problemas: { segundos_entre_sonidos_mas_rapido: 'mas_lento' } });
+    // Se corrige subiendo el del principio: viajan los dos cambios juntos.
+    const corregido = { ...mal, segundos_entre_sonidos_al_principio: 60 };
+    expect(cambiosParaGuardar(corregido, completo()).cambios).toEqual({
+      segundos_entre_sonidos_al_principio: 60,
+      segundos_entre_sonidos_mas_rapido: 50,
+    });
   });
 
   it('no manda lo que no se ve', () => {
-    const cuerpo = cuerpoDelRelevo(completo({ convocatoria_modo: 'todos_juntos', convocatoria_arranque: 'siempre' }));
-    expect(cuerpo).not.toHaveProperty('convocatoria_minutos_por_persona');
-    expect(cuerpo).not.toHaveProperty('convocatoria_arranque');
-    expect(cuerpo).not.toHaveProperty('minutos_antes_fase_automatica');
+    const guardado = completo({ convocatoria_modo: 'todos_juntos', convocatoria_minutos_por_persona: null });
+    const form = { ...guardado, convocatoria_minutos_por_persona: 12 };
+    expect(cambiosParaGuardar(form, guardado).cambios).toEqual({});
+    const sinAutomatico = (c) => c.clave !== 'fase_automatica_activa';
+    expect(cambiosParaGuardar({ ...guardado, fase_automatica_activa: true }, guardado, { seMuestra: sinAutomatico }).cambios).toEqual({});
   });
 });
 
@@ -214,31 +240,17 @@ describe('el orden de llamado', () => {
 });
 
 describe('los tiempos que no traen valor de fábrica', () => {
-  it('sin los minutos antes de avisar al respaldo, no se confirma', () => {
+  it('sin los minutos antes de avisar al respaldo, falta el dato', () => {
     expect(problemasDelRelevo(completo({ minutos_antes_backup: null }))).toEqual({ minutos_antes_backup: 'falta' });
     expect(problemasDelRelevo(completo({ minutos_antes_backup: 0 }))).toEqual({ minutos_antes_backup: 'minutos' });
   });
 
-  it('sin los minutos de anticipación de la confirmación, no se confirma; van de 15 a 1440', () => {
+  it('sin los minutos de anticipación de la confirmación, falta el dato; van de 15 a 1440', () => {
     expect(problemasDelRelevo(completo({ minutos_confirmacion_previa: '' }))).toEqual({ minutos_confirmacion_previa: 'falta' });
     for (const malo of [14, 1441, 30.5]) {
       expect(problemasDelRelevo(completo({ minutos_confirmacion_previa: malo }))).toEqual({ minutos_confirmacion_previa: 'minutos' });
     }
     expect(problemasDelRelevo(completo({ minutos_confirmacion_previa: '15' }))).toEqual({});
     expect(problemasDelRelevo(completo({ minutos_confirmacion_previa: 1440 }))).toEqual({});
-  });
-
-  it('sin confirmar, arrancan con la sugerencia y viajan como número al confirmar', () => {
-    const form = formularioInicial({ confirmado: false, minutos_antes_backup: null, minutos_confirmacion_previa: null }, SUGERENCIA);
-    expect(form.minutos_antes_backup).toBe(15);
-    expect(form.minutos_confirmacion_previa).toBe(120);
-    const cuerpo = cuerpoDelRelevo(completo({ minutos_confirmacion_previa: '90', minutos_antes_backup: '7' }));
-    expect(cuerpo.minutos_confirmacion_previa).toBe(90);
-    expect(cuerpo.minutos_antes_backup).toBe(7);
-  });
-
-  it('confirmada y sin el dato guardado, el casillero queda vacío y no se inventa', () => {
-    const form = formularioInicial({ ...completo({ minutos_confirmacion_previa: null }), confirmado: true }, SUGERENCIA);
-    expect(form.minutos_confirmacion_previa).toBeNull();
   });
 });

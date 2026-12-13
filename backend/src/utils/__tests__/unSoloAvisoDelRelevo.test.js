@@ -95,7 +95,7 @@ const anotacionesDeUnaBusqueda = () => llamadas.filter(
 /** Las veces que la revisión leyó el orden y el texto de la búsqueda vieja. */
 const lecturasDelOrdenViejo = () => llamadas.filter((l) => l.clave === 'GET /rest/v1/configuracion_escalada_relevo');
 
-function prepararVuelta({ relevoConfirmado }) {
+function prepararVuelta() {
   const ahora = Date.now();
   respuestas.set('GET /rest/v1/prestadoras', [{ id: PRESTADORA_DE_PRUEBA, zona_horaria: ZONA, idioma: 'es-AR' }]);
   respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', [
@@ -106,7 +106,6 @@ function prepararVuelta({ relevoConfirmado }) {
       coordinador_backup_id: null,
       fase_automatica_activa: true,
       minutos_antes_fase_automatica: 10,
-      relevo_confirmado_at: relevoConfirmado ? new Date(ahora - 24 * 60 * MS_POR_MINUTO).toISOString() : null,
     },
   ]);
   respuestas.set('GET /rest/v1/incidentes_relevo', [
@@ -133,17 +132,15 @@ function prepararVuelta({ relevoConfirmado }) {
 }
 
 describe('la revisión de avisos al Coordinador no sale a buscar relevo', () => {
-  for (const relevoConfirmado of [true, false]) {
-    it(`configuración del relevo confirmada: ${relevoConfirmado}`, async () => {
-      prepararVuelta({ relevoConfirmado });
-      await revisarNotificacionesCoordinador();
-      assert.ok(
-        llamadas.some((l) => l.clave === 'GET /rest/v1/incidentes_relevo'),
-        'la revisión no leyó el pedido de relevo: la prueba no mira nada',
-      );
-      assert.equal(lecturasDelOrdenViejo().length, 0);
-      assert.equal(anotacionesDeUnaBusqueda().length, 0);
-      assert.equal(correos.length, 0);
-    });
-  }
+  it('con la búsqueda automática encendida', async () => {
+    prepararVuelta();
+    await revisarNotificacionesCoordinador();
+    assert.ok(
+      llamadas.some((l) => l.clave === 'GET /rest/v1/incidentes_relevo'),
+      'la revisión no leyó el pedido de relevo: la prueba no mira nada',
+    );
+    assert.equal(lecturasDelOrdenViejo().length, 0);
+    assert.equal(anotacionesDeUnaBusqueda().length, 0);
+    assert.equal(correos.length, 0);
+  });
 });

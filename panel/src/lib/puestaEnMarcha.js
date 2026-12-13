@@ -10,8 +10,8 @@
    completa: antes no se puede cargar a nadie, y mostrarla sería pedir algo imposible.
 
    EL RELEVO: la configuración de qué se hace cuando el relevo no llega. Va al final, con la
-   etapa 2, porque sin ella confirmada no se le puede asignar Asistente a ningún turno de guardia.
-   Lo contesta el backend en la misma respuesta (`relevo.confirmado`). Falla cerrado: si no lo
+   etapa 2, porque sin ella completa no se le puede asignar Asistente a ningún turno de guardia.
+   Lo contesta el backend en la misma respuesta (`relevo.completo`). Falla cerrado: si no lo
    dice, el paso figura pendiente. No toca el candado de la carga de gente.
 
    LA INSCRIPCIÓN DE LAS BASES DE DATOS: el registro ante el organismo de control del país. Va
@@ -53,13 +53,13 @@ export function pasosDeLaSegundaEtapa({ gente = [], clientes = [], hayCoordinado
  * Los pasos que muestra la guía, en orden y con su ruta: siempre los de la configuración inicial,
  * y los de la etapa 2 sólo cuando la configuración inicial está completa.
  *
- * @param {{ pasos: {clave: string, hecho: boolean}[], completa: boolean, relevo?: {confirmado: boolean}, inscripcion?: {inscripta: boolean} } | null} configuracion
+ * @param {{ pasos: {clave: string, hecho: boolean}[], completa: boolean, relevo?: {completo: boolean}, inscripcion?: {inscripta: boolean} } | null} configuracion
  * @param {{clave: string, hecho: boolean}[]} segundaEtapa
  */
 export function pasosVisibles(configuracion, segundaEtapa = []) {
   if (!configuracion) return [];
   const primera = configuracion.pasos ?? [];
-  const relevo = { clave: 'relevo', hecho: configuracion.relevo?.confirmado === true };
+  const relevo = { clave: 'relevo', hecho: configuracion.relevo?.completo === true };
   const inscripcion = configuracion.inscripcion
     ? [{ clave: 'inscripcion', hecho: configuracion.inscripcion.inscripta === true }]
     : [];

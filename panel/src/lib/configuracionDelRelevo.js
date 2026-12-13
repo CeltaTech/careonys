@@ -1,21 +1,18 @@
-/* La configuración del relevo, declarada y no dibujada.
+/* La configuración de los reemplazos, declarada y no dibujada.
    ==========================================================================
 
    QUÉ ES. Lo que la Prestadora decide para cuando el relevo no llega: el Coordinador de respaldo,
    si se convoca de a uno o a todos juntos, cuánto se espera a cada persona, en qué orden se llama
    si la convocatoria automática arranca sola, a qué ritmo suena en el Panel la alarma que nadie
    tomó y cuántos minutos pasan, sin que el Coordinador resuelva, hasta que el Cliente recibe el
-   aviso de que el Paciente está sin Asistente. Sin esto confirmado la base no deja asignar
-   ningún turno de guardia. Ningún tiempo trae valor de fábrica: hasta que la Prestadora lo
-   escribe y confirma, está vacío.
+   aviso de que el Paciente está sin Asistente. Mientras falte algo obligatorio, la base no deja
+   asignar ningún turno de guardia. Ningún tiempo trae valor de fábrica: los casilleros arrancan
+   con lo guardado y, si no hay nada guardado, vacíos.
 
    LA PANTALLA SE ARMA DESDE ACÁ. Cada campo dice qué es, cuándo se ve y cuándo es obligatorio. La
-   pantalla (`pages/configuracion/ConfiguracionDelRelevo.jsx`) recorre la lista y nada más. La
-   revisión de lo que falta copia la restricción de la base `configuracion_relevo_confirmada_completa`
-   y la de `loQueFaltaDelRelevo` del backend: el Panel avisa antes, el backend y la base deciden.
-
-   LA SUGERENCIA. Mientras la Prestadora no confirmó, el formulario arranca con lo que sugiere el
-   backend. No cuenta hasta que ella aprieta Confirmar.
+   pantalla (`pages/configuracion/ConfiguracionDelRelevo.jsx`) recorre la lista y nada más. Cada
+   dato se guarda solo, y al servidor viaja sólo lo que cambió (`cambiosParaGuardar`). Si está
+   completa lo decide el backend, con el mismo criterio de la base: el Panel no lo copia.
 
    Sin pantalla y sin base: se prueba solo. */
 
@@ -51,6 +48,8 @@ const deAUno = (form) => form.convocatoria_modo === 'de_a_uno';
 const automatica = (form) => form.fase_automatica_activa === true;
 const esperaAlCoordinador = (form) => automatica(form) && form.convocatoria_arranque === 'si_no_actua';
 const siempre = () => true;
+// Los tres tiempos del sonido de alarma hacen falta sólo con el sonido encendido.
+const sonidoEncendido = (form) => form.sonido_de_alarma_activo === true;
 
 /** El ritmo más rápido del sonido de alarma tiene que ser igual o más seguido que el del principio. */
 const SONIDO_AL_PRINCIPIO = 'segundos_entre_sonidos_al_principio';
@@ -130,19 +129,19 @@ export const CAMPOS_DEL_RELEVO = [
     clave: SONIDO_AL_PRINCIPIO,
     tipo: 'segundos',
     etiqueta: (t) => t.configuracion.relevo_sonido_segundos_al_principio,
-    obligatorio: siempre,
+    obligatorio: sonidoEncendido,
   },
   {
     clave: 'minutos_hasta_el_sonido_mas_rapido',
     tipo: 'minutos',
     etiqueta: (t) => t.configuracion.relevo_sonido_minutos_hasta_el_mas_rapido,
-    obligatorio: siempre,
+    obligatorio: sonidoEncendido,
   },
   {
     clave: SONIDO_MAS_RAPIDO,
     tipo: 'segundos',
     etiqueta: (t) => t.configuracion.relevo_sonido_segundos_mas_rapido,
-    obligatorio: siempre,
+    obligatorio: sonidoEncendido,
   },
   // Los dos plazos del aviso al Cliente. Sin valor de fábrica: los decide la Prestadora.
   {
@@ -179,16 +178,17 @@ export const esVisible = (campo, form) => (campo.visible ? campo.visible(form) :
 export const esObligatorio = (campo, form) => esVisible(campo, form) && (campo.obligatorio ? campo.obligatorio(form) : false);
 
 /**
- * El formulario con que arranca la pantalla. Confirmada, lo guardado. Sin confirmar, la sugerencia
- * del backend, que ya trae lo que la Prestadora tenía guardado.
+ * El formulario con que arranca la pantalla: lo guardado y nada más. Lo que no está guardado
+ * queda vacío. Lleva además si el sonido de alarma está encendido, que decide si sus tiempos son
+ * obligatorios; ese interruptor se guarda por su lado.
  */
-export function formularioInicial(relevo, sugerencia) {
-  const origen = relevo?.confirmado === true ? relevo : { ...relevo, ...sugerencia };
-  const form = Object.fromEntries(CLAVES_DEL_RELEVO.map((clave) => [clave, origen?.[clave] ?? null]));
+export function formularioInicial(relevo) {
+  const form = Object.fromEntries(CLAVES_DEL_RELEVO.map((clave) => [clave, relevo?.[clave] ?? null]));
   form.fase_automatica_activa = form.fase_automatica_activa === true;
   form.orden_de_llamado = Array.isArray(form.orden_de_llamado)
     ? form.orden_de_llamado.filter((g) => GRUPOS_DE_LLAMADO.includes(g))
     : [];
+  form.sonido_de_alarma_activo = relevo?.sonido_de_alarma_activo === true;
   return form;
 }
 
@@ -207,8 +207,8 @@ const segundoValido = (valor) => {
 
 /**
  * Qué está mal en cada campo visible:
- * `{ clave: 'falta' | 'minutos' | 'segundos' | 'mas_lento' | 'orden_vacio' }`. Vacío: se puede
- * confirmar.
+ * `{ clave: 'falta' | 'minutos' | 'segundos' | 'mas_lento' | 'orden_vacio' }`. Vacío: no falta
+ * nada.
  */
 export function problemasDelRelevo(form) {
   const problemas = {};
@@ -231,26 +231,51 @@ export function problemasDelRelevo(form) {
   }
   if (
     !problemas[SONIDO_AL_PRINCIPIO] && !problemas[SONIDO_MAS_RAPIDO]
+    && segundoValido(form[SONIDO_AL_PRINCIPIO]) && segundoValido(form[SONIDO_MAS_RAPIDO])
     && Number(form[SONIDO_MAS_RAPIDO]) > Number(form[SONIDO_AL_PRINCIPIO])
   ) problemas[SONIDO_MAS_RAPIDO] = 'mas_lento';
   return problemas;
 }
 
+/** El valor de un campo tal como viaja al servidor. Un número vacío viaja como `null`. */
+export function valorQueSeGuarda(campo, valor) {
+  const vacio = valor === null || valor === undefined || valor === '';
+  if (campo.tipo === 'minutos' || campo.tipo === 'segundos') return vacio ? null : Number(valor);
+  if (campo.tipo === 'orden') return Array.isArray(valor) ? [...valor] : [];
+  if (campo.tipo === 'interruptor') return valor === true;
+  return vacio ? null : valor;
+}
+
+const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 /**
- * Lo que se manda al backend para confirmar. Los minutos y los segundos van como número entero. El campo que no
- * se ve no se manda: el backend conserva lo guardado.
+ * Lo que hay que mandar al servidor después de un cambio, comparado con lo último guardado.
+ *
+ *   cambios: sólo los campos que se ven, que cambiaron y que están bien cargados, ya en la forma
+ *            en que viajan. Vaciar un número es un cambio válido: viaja `null`.
+ *   problemas: los datos mal cargados que hay que marcar al pie de su campo. Un dato vacío no se
+ *            marca: se guarda vacío, y la marca de obligatorio ya está en la etiqueta. Si el ritmo
+ *            más rápido del sonido quedó más lento que el del principio, ninguno de los dos viaja
+ *            hasta que se corrija, y la marca queda al pie del ritmo más rápido.
+ *
+ * `seMuestra(campo)` deja afuera los campos que esta Prestadora no ve.
  */
-export function cuerpoDelRelevo(form) {
-  const cuerpo = {};
+export function cambiosParaGuardar(form, guardado, { seMuestra = () => true } = {}) {
+  const todos = problemasDelRelevo(form);
+  const sonidoEnConflicto = todos[SONIDO_MAS_RAPIDO] === 'mas_lento';
+  const cambios = {};
+  const problemas = {};
   for (const campo of CAMPOS_DEL_RELEVO) {
-    if (!esVisible(campo, form)) continue;
-    const valor = form[campo.clave];
-    if (campo.tipo === 'minutos' || campo.tipo === 'segundos') cuerpo[campo.clave] = Number(valor);
-    else if (campo.tipo === 'orden') cuerpo[campo.clave] = [...valor];
-    else if (campo.tipo === 'interruptor') cuerpo[campo.clave] = valor === true;
-    else cuerpo[campo.clave] = valor;
+    if (!seMuestra(campo) || !esVisible(campo, form)) continue;
+    const valor = valorQueSeGuarda(campo, form[campo.clave]);
+    const cambio = !igual(valor, valorQueSeGuarda(campo, guardado?.[campo.clave]));
+    const problema = todos[campo.clave];
+    if (problema === 'mas_lento' || (cambio && problema && problema !== 'falta')) problemas[campo.clave] = problema;
+    if (!cambio || (problema && problema !== 'falta')) continue;
+    if (sonidoEnConflicto && (campo.clave === SONIDO_AL_PRINCIPIO || campo.clave === SONIDO_MAS_RAPIDO)) continue;
+    cambios[campo.clave] = valor;
   }
-  return cuerpo;
+  return { cambios, problemas };
 }
 
 /** Mueve un grupo un lugar hacia arriba (-1) o hacia abajo (+1). Fuera de borde, no cambia. */

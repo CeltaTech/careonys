@@ -121,7 +121,18 @@ const TODO_CARGADO = {
   empresa: { telefono: '+54 11 5555-0000', email: 'contacto@prestadora-de-prueba.test' },
   zonas: [{ id: 'z1' }],
   precios: [{ id: 'p1' }],
-  relevo: { relevo_confirmado_at: '2026-11-01T12:00:00Z' },
+  relevo: {
+    coordinador_backup_id: '00000000-0000-4000-8000-0000000000c1',
+    minutos_antes_backup: 15,
+    convocatoria_modo: 'todos_juntos',
+    orden_de_llamado: ['emergencia', 'franquero', 'padron'],
+    fase_automatica_activa: false,
+    minutos_confirmacion_previa: 120,
+    minutos_aviso_cliente_no_vino: 20,
+    minutos_aviso_cliente_se_fue: 0,
+    sonido_de_alarma_activo: false,
+  },
+  niveles: [{ minutos_demora: 10 }],
   pais: 'AR',
   responsable: { codigo_de_responsable: 'RESP-0001', inscripto_el: '2026-10-01' },
   bases: [{ id: 'b1', nombre: 'Base inventada', numero_de_inscripcion: null, inscripta_el: '2026-10-02', ultima_modificacion_el: null }],
@@ -145,6 +156,7 @@ beforeEach(() => {
   respuestas.set('GET /rest/v1/lista_precios', (_url, credencial) => (esDeLaPersona(credencial) ? cargado.precios : []));
   respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', (_url, credencial) =>
     (esDelTrabajo(credencial) && cargado.relevo ? [cargado.relevo] : []));
+  respuestas.set('GET /rest/v1/configuracion_escalada_relevo', (_url, credencial) => (esDelTrabajo(credencial) ? cargado.niveles : []));
   // Como la protección por fila: el país, el responsable y las bases los contesta sólo al trabajo
   // de esta Prestadora. Si se preguntara con otra sesión, la inscripción nunca daría hecha.
   respuestas.set('GET /rest/v1/prestadoras', (_url, quien) => (esDelTrabajo(quien) ? [{ pais: cargado.pais }] : []));
@@ -222,39 +234,51 @@ describe('el Panel pregunta cuánto falta', () => {
   });
 });
 
-describe('el Panel también sabe si falta confirmar el relevo', () => {
-  it('con el relevo confirmado lo dice, y lo lee con la credencial del trabajo', async () => {
+describe('el Panel también sabe si a la sección de reemplazos le falta un dato', () => {
+  it('con todo cargado dice que está completa, y lo lee con la credencial del trabajo', async () => {
     const { estado, cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
     assert.equal(estado, 200);
-    assert.deepEqual(cuerpo.relevo, { confirmado: true });
+    assert.deepEqual(cuerpo.relevo, { completo: true });
     const lectura = llamadas.find((l) => l.clave === 'GET /rest/v1/configuracion_escalada_coordinador');
     assert.ok(esDelTrabajo(lectura.credencial));
     assert.ok(lectura.url.includes(`prestadora_id=eq.${PRESTADORA}`));
   });
 
-  it('sin confirmar dice que falta, sin tocar los pasos ni la configuración completa', async () => {
-    cargado.relevo = { relevo_confirmado_at: null };
+  it('con un dato obligatorio vacío dice que falta, sin tocar los pasos ni la configuración completa', async () => {
+    cargado.relevo = { ...cargado.relevo, minutos_antes_backup: null };
     const { cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
-    assert.deepEqual(cuerpo.relevo, { confirmado: false });
+    assert.deepEqual(cuerpo.relevo, { completo: false });
     assert.equal(cuerpo.completa, true);
     assert.deepEqual(cuerpo.pasos.map((p) => p.clave), ['datos', 'zonas']);
   });
 
-  it('sin fila de configuración tampoco está confirmado', async () => {
+  it('sin nada guardado tampoco está completa', async () => {
     cargado.relevo = null;
     const { cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
-    assert.deepEqual(cuerpo.relevo, { confirmado: false });
+    assert.deepEqual(cuerpo.relevo, { completo: false });
   });
 
-  it('si la base no contesta por el relevo, no inventa que está confirmado', async () => {
+  it('con el sonido encendido y sin sus tiempos, falta', async () => {
+    cargado.relevo = { ...cargado.relevo, sonido_de_alarma_activo: true };
+    const { cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
+    assert.deepEqual(cuerpo.relevo, { completo: false });
+  });
+
+  it('sin margen de espera en los niveles, falta', async () => {
+    cargado.niveles = [{ minutos_demora: null }];
+    const { cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
+    assert.deepEqual(cuerpo.relevo, { completo: false });
+  });
+
+  it('si la base no contesta por los reemplazos, no inventa que están completos', async () => {
     respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', { __estado: 500 });
     const { estado, cuerpo } = await pedir('GET', '/cuentas/configuracion-inicial');
     assert.notEqual(estado, 200);
     assert.equal(cuerpo.relevo, undefined);
   });
 
-  it('el candado de las altas no depende del relevo: sin confirmar, igual se carga gente', async () => {
-    cargado.relevo = { relevo_confirmado_at: null };
+  it('el candado de las altas no depende de los reemplazos: incompletos, igual se carga gente', async () => {
+    cargado.relevo = null;
     const { cuerpo } = await pedir('POST', '/cuentas/asistente-directo', {});
     assert.notEqual(cuerpo.motivo, 'configuracion_inicial_incompleta');
   });

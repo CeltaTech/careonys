@@ -95,7 +95,7 @@ async function revisarPrestadora(prestadoraId, ahora, zona) {
     return;
   }
   const minutosTolerados = minutosDeDemoraTolerados(niveles);
-  // Sin margen configurado el relevo no está confirmado y la base no deja asignar turnos de guardia:
+  // Sin margen configurado la sección de reemplazos está incompleta y la base no deja asignar turnos de guardia:
   // no hay nada que revisar.
   if (minutosTolerados === null) return;
 

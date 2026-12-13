@@ -798,12 +798,6 @@ contratantes. Qué se delega en la aplicación del Contratante se evalúa en la 
 - **Las alarmas:** las de hoy por WhatsApp y correo —el mensaje de texto tiene el lugar hecho y
   no sale, porque no tiene proveedor—, más el aviso al teléfono del
   Coordinador y un sonido que persiste en el Panel, con insistencia que se acelera.
-- **Configuración obligatoria antes de operar, sin valores de fábrica:** el Coordinador de
-  respaldo, el orden de llamado, de a uno o todos juntos, y los tiempos. El sistema muestra una
-  sugerencia —de a uno; emergencia, franquero, los demás del Padrón; y los tiempos que hoy trae
-  cada Prestadora—, pero no cuenta como
-  configurada hasta que la Prestadora la confirma o la cambia. Mientras tanto figura pendiente en
-  la guía de puesta en marcha y la Prestadora no puede asignar turnos.
 - **El relevo confirma antes de ir**, con la anticipación que fija la Prestadora. Si no confirma,
   el Coordinador recibe una alarma temprana.
 - **El Relevo de emergencia** se puede pedir en cualquier momento de la guardia, más de una vez,

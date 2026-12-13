@@ -161,7 +161,7 @@ beforeEach(() => {
   llamadas = [];
   respuestas.clear();
   consentimientoVigente = true;
-  configuracionDeLaConvocatoria = { fase_automatica_activa: false, relevo_confirmado_at: null };
+  configuracionDeLaConvocatoria = { fase_automatica_activa: false };
   incidentesEnLaBase = [
     { id: INCIDENTE, prestadora_id: PRESTADORA, turno_guardia_entrante_id: TURNO_GUARDIA, resuelto_at: null },
     {

@@ -1,6 +1,7 @@
 import { enLaPrestadora } from '../db/connection.js';
 import { ErrorConMotivo, responderError } from './errorConMotivo.js';
 import { estadoDeLaInscripcion } from './inscripcionDeLasBasesDeDatos.js';
+import { relevoGuardadoDe } from './relevoCompleto.js';
 
 /* La configuración inicial de una Prestadora: lo que tiene que estar cargado antes de cargar gente.
    ==========================================================================
@@ -68,22 +69,17 @@ async function pasosLeidos(prestadoraId) {
   return { pasos, completa: pasos.every((p) => p.hecho) };
 }
 
-/** ¿La Prestadora ya confirmó la configuración del relevo? Si la base falla, tira el error. */
-async function relevoConfirmado(prestadoraId) {
-  return enLaPrestadora(prestadoraId, 'configuración del relevo', async (db) => {
-    const { data, error } = await db
-      .from('configuracion_escalada_coordinador')
-      .select('relevo_confirmado_at')
-      .eq('prestadora_id', prestadoraId)
-      .maybeSingle();
-    if (error) throw error;
-    return Boolean(data?.relevo_confirmado_at);
+/** ¿La sección de reemplazos tiene todo lo obligatorio? Si la base falla, tira el error. */
+async function relevoCompletoDe(prestadoraId) {
+  return enLaPrestadora(prestadoraId, 'sección de reemplazos', async (db) => {
+    const { completo } = await relevoGuardadoDe(db, prestadoraId);
+    return completo;
   });
 }
 
 /**
- * Lo que el Panel muestra en la guía de puesta en marcha: los dos pasos, si falta confirmar la
- * configuración del relevo y, sólo si el país de la Prestadora la pide, si falta la inscripción
+ * Lo que el Panel muestra en la guía de puesta en marcha: los dos pasos, si a la sección de
+ * reemplazos le falta algún dato obligatorio y, sólo si el país de la Prestadora la pide, si falta la inscripción
  * de las bases de datos personales. Ni el relevo ni la inscripción entran en `completa`: ninguno
  * de los dos frena la carga de gente.
  */
@@ -91,12 +87,12 @@ export async function configuracionInicialDe(req) {
   const prestadoraId = req.usuarioPanel?.prestadoraId;
   if (!prestadoraId) throw new Error('configuracionInicialDe: sin Organización activa');
 
-  const [{ pasos, completa }, confirmado, inscripcion] = await Promise.all([
+  const [{ pasos, completa }, completo, inscripcion] = await Promise.all([
     pasosLeidos(prestadoraId),
-    relevoConfirmado(prestadoraId),
+    relevoCompletoDe(prestadoraId),
     estadoDeLaInscripcion(prestadoraId),
   ]);
-  const respuesta = { pasos, completa, relevo: { confirmado } };
+  const respuesta = { pasos, completa, relevo: { completo } };
   if (inscripcion) respuesta.inscripcion = inscripcion;
   return respuesta;
 }

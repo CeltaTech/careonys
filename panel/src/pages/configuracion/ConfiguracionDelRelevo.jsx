@@ -9,7 +9,7 @@ import {
   agregarGrupo,
   ALERTAS_TEMPRANAS,
   CAMPOS_DEL_RELEVO,
-  cuerpoDelRelevo,
+  cambiosParaGuardar,
   esObligatorio,
   esVisible,
   ETIQUETA_DEL_GRUPO,
@@ -17,7 +17,7 @@ import {
   gruposQueFaltan,
   bordesDeMinutos,
   moverEnLaLista,
-  problemasDelRelevo as problemasDeTodoElRelevo,
+  problemasDelRelevo,
   quitarGrupo,
 } from '../../lib/configuracionDelRelevo';
 import { Button } from '../../components/ui/Button';
@@ -27,31 +27,26 @@ import { BotonInterruptor, Interruptor } from './Interruptor';
 import '../../styles/molde-paginas.css';
 import './configuracion.css';
 
-/* LA CONFIGURACIÓN DEL RELEVO, en Configuración › Mensajes.
+/* LOS REEMPLAZOS, en Configuración › Mensajes.
    ==========================================================================
 
    Lo que la Prestadora decide para cuando el relevo no llega. Los campos salen de
    `lib/configuracionDelRelevo.js`: esta pantalla los recorre y no dibuja ninguno a mano.
 
-   Mientras no está confirmada, el formulario muestra la sugerencia del backend y una franja dice
-   que no se pueden asignar turnos de guardia. Guardarla es confirmarla, así que hasta ese momento
-   nada se guarda solo: el botón «Confirmar» es el acto de aceptar la configuración.
+   Los casilleros arrancan con lo guardado y, si no hay nada guardado, vacíos. Cada dato se guarda
+   solo, como en Datos generales: una lista, un interruptor, una opción o el orden de llamado, en el
+   momento; un número, al salir del casillero. Al servidor viaja sólo el dato que cambió, y un
+   número vaciado viaja vacío. Un dato mal cargado no viaja: el error aparece al pie de su campo y
+   se va en cuanto el dato se corrige. Si está completa lo decide el servidor.
 
-   Ya confirmada, cada opción se guarda al tocarla, como el resto de Configuración: una lista, un
-   interruptor o el orden de llamado, en el momento; un número, al salir del casillero. El
-   servidor pide la configuración entera, así que cada cambio la manda completa. Si con el cambio
-   queda algún dato mal cargado, no se manda nada y el error aparece al pie de ese campo.
+   El sonido de la alarma y las alertas tempranas son interruptores que se guardan solos, con los
+   controles de `Interruptor.jsx`, por la ruta de las alertas tempranas. Con el sonido encendido,
+   sus tres tiempos son obligatorios.
 
-   Las alertas tempranas y el sonido de la alarma son interruptores que se guardan solos, con los
-   controles de `Interruptor.jsx`. Los minutos de anticipación con que el Asistente confirma que va
-   al turno de guardia y los minutos antes de avisar al Coordinador de respaldo son campos del
-   relevo: sin ellos no se confirma.
-
-   `onGuardado` avisa a la tarjeta de la escalada, que muestra el Coordinador de respaldo y la
-   convocatoria automática en su resumen y tiene que volver a leerlos. */
+   `onGuardado` avisa a la página, que vuelve a leer la escalada y la guía de primeros pasos. */
 
 // Los campos de la convocatoria automática. Sin el relevo automático comprado no se dibujan ni se
-// revisan; lo guardado en ellos viaja tal cual estaba.
+// revisan; lo guardado en ellos queda como estaba.
 const CAMPOS_DEL_RELEVO_AUTOMATICO = ['fase_automatica_activa', 'convocatoria_arranque', 'minutos_antes_fase_automatica'];
 
 export function ConfiguracionDelRelevo({ onGuardado }) {
@@ -59,20 +54,16 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
   const { tieneFuncion, estado: estadoFunciones } = useFunciones();
   const conRelevoAutomatico = tieneFuncion('directa.relevo_automatico');
   const seMuestra = (campo) => conRelevoAutomatico || !CAMPOS_DEL_RELEVO_AUTOMATICO.includes(campo.clave);
-  // Los datos mal cargados, sólo de los campos que se ven: uno escondido no puede marcarse.
-  const problemasDelRelevo = (relevo) => Object.fromEntries(
-    Object.entries(problemasDeTodoElRelevo(relevo)).filter(([clave]) => seMuestra({ clave })),
-  );
   const [estado, setEstado] = useState('cargando');
   const [errorDeCarga, setErrorDeCarga] = useState(null);
   const [form, setForm] = useState(null);
-  const [confirmado, setConfirmado] = useState(false);
   const [coordinadores, setCoordinadores] = useState([]);
   const [alertas, setAlertas] = useState({});
-  const [intentoGuardar, setIntentoGuardar] = useState(false);
+  // Los datos mal cargados que se marcan al pie de su campo.
+  const [problemas, setProblemas] = useState({});
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
-  // Lo último que quedó guardado: salir de un casillero sin cambiar nada no manda nada.
+  // Lo último que quedó guardado: contra esto se decide qué cambió.
   const relevoGuardado = useRef(null);
 
   const recargar = useCallback(async () => {
@@ -83,13 +74,16 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
         llamarApi('/relevo'),
         llamarApi('/alertas-tempranas'),
       ]);
-      const inicial = formularioInicial(respuestaRelevo.relevo, respuestaRelevo.sugerencia);
-      const yaConfirmado = respuestaRelevo.relevo?.confirmado === true;
+      const alertasGuardadas = respuestaAlertas.alertas ?? {};
+      const inicial = formularioInicial({
+        sonido_de_alarma_activo: alertasGuardadas.sonido_de_alarma_activo,
+        ...respuestaRelevo.relevo,
+      });
       setForm(inicial);
-      setConfirmado(yaConfirmado);
-      relevoGuardado.current = yaConfirmado ? JSON.stringify(cuerpoDelRelevo(inicial)) : null;
+      relevoGuardado.current = inicial;
+      setProblemas({});
       setCoordinadores(respuestaRelevo.coordinadores ?? []);
-      setAlertas(respuestaAlertas.alertas ?? {});
+      setAlertas(alertasGuardadas);
       setEstado('listo');
     } catch (err) {
       setErrorDeCarga(mensajeDeError(err, t));
@@ -101,8 +95,6 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
     recargar();
   }, [recargar]);
 
-  // Los textos al pie del campo aparecen al intentar guardar y se van solos al completar el dato.
-  const problemas = form && intentoGuardar ? problemasDelRelevo(form) : {};
   const textoDelProblema = (problema, campo) => {
     if (problema === 'minutos') return con(t.configuracion.relevo_minutos_invalidos, bordesDeMinutos(campo));
     if (problema === 'segundos') return t.configuracion.relevo_segundos_invalidos;
@@ -111,74 +103,60 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
     return t.configuracion.relevo_falta_el_dato;
   };
 
-  /* Manda la configuración entera, ya confirmada. Si algún dato está mal, no manda nada: el
-     error aparece al pie del campo. Si es igual a lo guardado, tampoco. */
-  async function guardarElRelevo(nuevo) {
-    if (Object.keys(problemasDelRelevo(nuevo)).length > 0) {
-      setIntentoGuardar(true);
-      return;
-    }
-    const cuerpo = cuerpoDelRelevo(nuevo);
-    const comoTexto = JSON.stringify(cuerpo);
-    if (comoTexto === relevoGuardado.current) {
-      setIntentoGuardar(false);
-      return;
-    }
+  /* Manda sólo lo que cambió respecto de lo guardado. Lo mal cargado no viaja: queda marcado al
+     pie de su campo. Si el servidor lo rechaza, el campo vuelve a lo guardado y el error queda
+     arriba. */
+  async function guardarLoQueCambio(nuevo) {
+    const { cambios, problemas: marcados } = cambiosParaGuardar(nuevo, relevoGuardado.current, { seMuestra });
+    setProblemas(marcados);
+    if (Object.keys(cambios).length === 0) return;
     setGuardando(true);
     setError(null);
     try {
-      await llamarApi('/relevo', { method: 'PUT', body: comoTexto });
-      relevoGuardado.current = comoTexto;
-      setIntentoGuardar(false);
+      await llamarApi('/relevo', { method: 'PUT', body: JSON.stringify(cambios) });
+      relevoGuardado.current = { ...relevoGuardado.current, ...cambios };
       avisar(t.configuracion.interruptor_guardado);
       onGuardado?.();
     } catch (err) {
+      const anteriores = Object.fromEntries(Object.keys(cambios).map((clave) => [clave, relevoGuardado.current[clave]]));
+      setForm((actual) => ({ ...actual, ...anteriores }));
       setError(mensajeDeError(err, t));
     } finally {
       setGuardando(false);
     }
   }
 
-  // Cambia un dato en la pantalla. Ya confirmada, además lo guarda, salvo un número, que se
-  // guarda al salir del casillero.
+  // Cambia un dato en la pantalla y lo guarda, salvo un número, que se guarda al salir del
+  // casillero. Mientras se escribe, la marca de error se va en cuanto el dato queda bien.
   function set(clave, valor, { guardarAhora = true } = {}) {
     const nuevo = { ...form, [clave]: valor };
     setForm(nuevo);
-    if (confirmado && guardarAhora) guardarElRelevo(nuevo);
+    if (guardarAhora) {
+      guardarLoQueCambio(nuevo);
+      return;
+    }
+    const ahora = problemasDelRelevo(nuevo);
+    setProblemas((marcados) => Object.fromEntries(
+      Object.entries(marcados).filter(([c]) => ahora[c] && ahora[c] !== 'falta'),
+    ));
   }
 
   function alSalirDelNumero() {
-    if (confirmado) guardarElRelevo(form);
-  }
-
-  async function confirmar() {
-    setIntentoGuardar(true);
-    const faltan = Object.keys(problemasDelRelevo(form));
-    if (faltan.length > 0) {
-      setError(t.configuracion.relevo_revise_los_datos);
-      document.getElementById(`field-${faltan[0]}`)?.focus();
-      return;
-    }
-    setGuardando(true);
-    setError(null);
-    try {
-      const comoTexto = JSON.stringify(cuerpoDelRelevo(form));
-      await llamarApi('/relevo', { method: 'PUT', body: comoTexto });
-      relevoGuardado.current = comoTexto;
-      setConfirmado(true);
-      setIntentoGuardar(false);
-      avisar(t.configuracion.interruptor_guardado);
-      onGuardado?.();
-    } catch (err) {
-      setError(mensajeDeError(err, t));
-    } finally {
-      setGuardando(false);
-    }
+    guardarLoQueCambio(form);
   }
 
   async function cambiarAlerta(clave, activa) {
     await llamarApi('/alertas-tempranas', { method: 'PATCH', body: JSON.stringify({ [clave]: activa }) });
     setAlertas((a) => ({ ...a, [clave]: activa }));
+  }
+
+  // El sonido se guarda por la ruta de las alertas, y además decide si sus tiempos son
+  // obligatorios: la configuración puede quedar completa o dejar de estarlo.
+  async function cambiarSonido(activo) {
+    await cambiarAlerta('sonido_de_alarma_activo', activo);
+    setForm((actual) => ({ ...actual, sonido_de_alarma_activo: activo }));
+    relevoGuardado.current = { ...relevoGuardado.current, sonido_de_alarma_activo: activo };
+    onGuardado?.();
   }
 
   function salirConEnter(e) {
@@ -343,23 +321,15 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
       <EstadoLista estado={estadoFunciones === 'cargando' ? 'cargando' : estado} error={errorDeCarga} vacio={false} recargar={recargar}>
         {form && (
           <>
-            {!confirmado && <Alert variant="warning">{t.configuracion.relevo_sin_confirmar}</Alert>}
             {error && <Alert variant="error">{error}</Alert>}
             <Interruptor
               etiqueta={t.configuracion.relevo_sonido_activo}
-              valor={alertas.sonido_de_alarma_activo === true}
-              guardar={(activa) => cambiarAlerta('sonido_de_alarma_activo', activa)}
+              valor={form.sonido_de_alarma_activo === true}
+              guardar={cambiarSonido}
             />
             {CAMPOS_DEL_RELEVO.filter((campo) => seMuestra(campo) && esVisible(campo, form)).map((campo) => (
               <Fragment key={campo.clave}>{campoDibujado(campo)}</Fragment>
             ))}
-            {!confirmado && (
-              <div className="config-acciones">
-                <Button onClick={confirmar} disabled={guardando}>
-                  {guardando ? t.configuracion.relevo_confirmando : t.configuracion.relevo_confirmar}
-                </Button>
-              </div>
-            )}
             <h3 className="config-subtitulo">{t.configuracion.relevo_alertas}</h3>
             {ALERTAS_TEMPRANAS.map((alerta) => (
               <Interruptor

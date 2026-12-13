@@ -62,7 +62,7 @@ const VUELTAS_MAXIMAS = 25;
 const COLUMNAS_DEL_TURNO = 'id, prestadora_id, asistente_id, paciente_id, servicio_id, serie_id, estado, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, canal_modalidad';
 const COLUMNAS_DEL_INCIDENTE = 'id, prestadora_id, turno_guardia_entrante_id, iniciado_at, resuelto_at, convocatoria_sin_nadie_at';
 const COLUMNAS_DE_LA_CONSULTA = 'id, incidente_id, asistente_id, rol, origen, lugar_en_la_lista, consultado_at, respuesta, minutos_que_indica, minutos_por_gps, respondido_at, plazo_vence_at, descartada_at, avisado_del_cierre_at';
-const COLUMNAS_DE_LA_CONFIGURACION = 'fase_automatica_activa, minutos_antes_fase_automatica, convocatoria_modo, convocatoria_minutos_por_persona, convocatoria_arranque, orden_de_llamado, relevo_confirmado_at';
+const COLUMNAS_DE_LA_CONFIGURACION = 'fase_automatica_activa, minutos_antes_fase_automatica, convocatoria_modo, convocatoria_minutos_por_persona, convocatoria_arranque, orden_de_llamado';
 
 const ERROR_GENERAL = () => new Error('La convocatoria de relevo no pudo completarse.');
 
@@ -142,7 +142,7 @@ function pendiente(consulta, ahora) {
  */
 export function proximoPaso({ config, incidente, consultas = [], candidatos = null, ahora = new Date() }) {
   const nada = { tipo: 'nada' };
-  if (!config?.fase_automatica_activa || !config?.relevo_confirmado_at) return nada;
+  if (!config?.fase_automatica_activa) return nada;
   if (!incidente || incidente.resuelto_at) return nada;
 
   const hayDisponible = consultas.some((c) => c.respuesta === 'disponible' && !c.descartada_at);
@@ -594,7 +594,7 @@ export async function avisarCierre(prestadoraId, incidenteId, { excepto = [] } =
 export async function avanzarConvocatoria(prestadoraId, incidenteId, { ahora = () => new Date() } = {}) {
   return enLaPrestadora(prestadoraId, TRABAJO, async (db) => {
     const config = await configuracionDe(db, prestadoraId);
-    if (!config?.fase_automatica_activa || !config?.relevo_confirmado_at) return 'nada';
+    if (!config?.fase_automatica_activa) return 'nada';
 
     const { data: incidente, error } = await db
       .from('incidentes_relevo')
@@ -658,7 +658,7 @@ export async function avanzarConvocatoria(prestadoraId, incidenteId, { ahora = (
 export async function revisarConvocatoriasDeRelevo(prestadoraId) {
   const abiertos = await enLaPrestadora(prestadoraId, TRABAJO, async (db) => {
     const config = await configuracionDe(db, prestadoraId);
-    if (!config?.fase_automatica_activa || !config?.relevo_confirmado_at) return [];
+    if (!config?.fase_automatica_activa) return [];
     const { data, error } = await db
       .from('incidentes_relevo')
       .select('id')
@@ -684,7 +684,7 @@ export async function alContestar({ prestadoraId, consultaId, incidenteId, respu
   if (respuesta === 'disponible') {
     await enLaPrestadora(prestadoraId, TRABAJO, async (db) => {
       const config = await configuracionDe(db, prestadoraId);
-      if (!config?.fase_automatica_activa || !config?.relevo_confirmado_at) return;
+      if (!config?.fase_automatica_activa) return;
       const { data: consulta } = await db
         .from('consultas_de_relevo')
         .select('id, asistente_id, minutos_que_indica, incidente_id')
@@ -841,7 +841,7 @@ export async function verDelIncidente(req, incidenteId) {
         ],
         consultas: consultas.map(consultaParaElPanel),
         automatica: {
-          activa: Boolean(config?.fase_automatica_activa && config?.relevo_confirmado_at),
+          activa: Boolean(config?.fase_automatica_activa),
           modo: config?.convocatoria_modo ?? null,
           arranque: config?.convocatoria_arranque ?? null,
         },
@@ -985,7 +985,7 @@ function errorDeLaEleccion(error) {
   if (texto.includes('turno_guardia_empezado_no_cambia_de_asistente')) return new ErrorConMotivo('ya_resuelta', 'El turno de guardia ya no cambia de Asistente.');
   if (texto.includes('asistente_en_otro_turno_guardia')) return new ErrorConMotivo('dato_invalido', 'El Asistente tiene otro turno de guardia a esa hora.');
   if (texto.includes('alarma_tomada_por_otra_persona')) return new ErrorConMotivo('alarma_tomada_por_otra_persona', 'Otra persona está atendiendo este pedido.');
-  if (texto.includes('relevo_sin_configurar')) return new ErrorConMotivo('relevo_sin_configurar', 'La configuración del relevo no está confirmada.');
+  if (texto.includes('relevo_sin_configurar')) return new ErrorConMotivo('relevo_sin_configurar', 'A la sección de reemplazos le falta un dato obligatorio.');
   console.error('Error eligiendo el relevo:', error?.message);
   return ERROR_GENERAL();
 }

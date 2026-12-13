@@ -26,12 +26,12 @@ const { GuiaPrimerosPasos } = await import('../GuiaPrimerosPasos.jsx');
 
 const textos = T['es-AR'].guia_primeros_pasos;
 
-function armar({ informativo = false, relevoConfirmado = true } = {}) {
+function armar({ informativo = false, relevoCompleto = true } = {}) {
   // Primera etapa completa; en la segunda, hay Asistentes clasificados pero ningún Cliente ni
   // Coordinador: dos pasos hechos de la segunda etapa y dos pendientes.
   const configuracion = {
     completa: true,
-    relevo: { confirmado: relevoConfirmado },
+    relevo: { completo: relevoCompleto },
     pasos: [
       { clave: 'datos', hecho: true },
       { clave: 'zonas', hecho: true },
@@ -109,8 +109,8 @@ describe('Guía de primeros pasos', () => {
     expect(html.match(new RegExp(`>${textos.paso_completado}<`, 'g'))).toHaveLength(5);
   });
 
-  it('el relevo sin confirmar es una fila que lleva a la configuración de los mensajes', () => {
-    armar({ relevoConfirmado: false });
+  it('el relevo incompleto es una fila que lleva a la configuración de los mensajes', () => {
+    armar({ relevoCompleto: false });
     const html = dibujar();
     const enlace = enlaces(html).find((a) => a.includes('aria-labelledby="guia-paso-relevo-titulo"'));
     expect(enlace).toBeTruthy();
@@ -118,7 +118,7 @@ describe('Guía de primeros pasos', () => {
     expect(html).toContain(textos.paso_relevo_titulo);
   });
 
-  it('el relevo confirmado dice Completado y no lleva a ningún lado', () => {
+  it('el relevo completo dice Completado y no lleva a ningún lado', () => {
     const html = dibujar();
     expect(enlaces(html).some((a) => a.includes('guia-paso-relevo-titulo'))).toBe(false);
     expect(html).toContain('id="guia-paso-relevo-titulo"');

@@ -38,7 +38,7 @@ describe('la guía de primeros pasos', () => {
   });
 
   it('el relevo va al final y lleva a la configuración de los mensajes', () => {
-    const pasos = pasosVisibles({ ...configuracion(['datos', 'zonas']), relevo: { confirmado: false } }, SEGUNDA);
+    const pasos = pasosVisibles({ ...configuracion(['datos', 'zonas']), relevo: { completo: false } }, SEGUNDA);
     const relevo = pasos.at(-1);
     expect(relevo).toEqual({ clave: 'relevo', hecho: false, ruta: '/configuracion/avisos' });
   });
@@ -46,20 +46,20 @@ describe('la guía de primeros pasos', () => {
   it('el relevo está hecho sólo cuando el backend dice que la configuración está confirmada', () => {
     const conRelevo = (relevo) =>
       pasosVisibles({ ...configuracion(['datos', 'zonas']), relevo }, SEGUNDA).find((p) => p.clave === 'relevo').hecho;
-    expect(conRelevo({ confirmado: true })).toBe(true);
-    // Falla cerrado: sin el dato, o con un dato que no dice exactamente confirmado, queda pendiente.
+    expect(conRelevo({ completo: true })).toBe(true);
+    // Falla cerrado: sin el dato, o con un dato que no dice exactamente completo, queda pendiente.
     expect(conRelevo(undefined)).toBe(false);
-    expect(conRelevo({ confirmado: 'true' })).toBe(false);
+    expect(conRelevo({ completo: 'true' })).toBe(false);
     expect(conRelevo({})).toBe(false);
   });
 
   it('el relevo no aparece mientras falte la configuración inicial', () => {
-    const claves = pasosVisibles({ ...configuracion(['datos']), relevo: { confirmado: false } }, SEGUNDA).map((p) => p.clave);
+    const claves = pasosVisibles({ ...configuracion(['datos']), relevo: { completo: false } }, SEGUNDA).map((p) => p.clave);
     expect(claves).not.toContain('relevo');
   });
 
   it('el relevo sin confirmar no apaga la carga de gente', () => {
-    expect(cargaDeGenteBloqueada({ ...configuracion(['datos', 'zonas']), relevo: { confirmado: false } })).toBe(false);
+    expect(cargaDeGenteBloqueada({ ...configuracion(['datos', 'zonas']), relevo: { completo: false } })).toBe(false);
   });
 
   it('la inscripción de las bases de datos aparece sólo si el backend la manda, y va después del relevo', () => {

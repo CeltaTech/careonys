@@ -39,7 +39,6 @@ const tipos = new Map([
 
 const CONFIG = {
   fase_automatica_activa: true,
-  relevo_confirmado_at: '2026-09-01T00:00:00Z',
   convocatoria_modo: 'de_a_uno',
   convocatoria_minutos_por_persona: 10,
   convocatoria_arranque: 'inmediato',
@@ -111,9 +110,8 @@ describe('la lista de candidatos', () => {
 });
 
 describe('qué hace la convocatoria automática', () => {
-  it('apagada, sin confirmar o con el pedido resuelto, nada', () => {
+  it('apagada o con el pedido resuelto, nada', () => {
     assert.equal(paso({ config: { ...CONFIG, fase_automatica_activa: false } }).tipo, 'nada');
-    assert.equal(paso({ config: { ...CONFIG, relevo_confirmado_at: null } }).tipo, 'nada');
     assert.equal(paso({ incidente: { ...INCIDENTE, resuelto_at: '2026-09-15T20:59:00Z' } }).tipo, 'nada');
   });
 

@@ -318,13 +318,10 @@ const ESTADO_POR_MOTIVO = {
   signo_no_reconocido: 400,
   numero_invalido: 400,
   rango_invertido: 400,
-  // La base rechaza asignar un turno de guardia sin la configuración del relevo confirmada, y
+  // La base rechaza asignar un turno de guardia mientras falte algún dato obligatorio de los reemplazos, y
   // anotar una alerta temprana que la Prestadora apagó. El pedido está bien armado y choca con la
   // configuración: 409.
   relevo_sin_configurar: 409,
-  // El relevo no se confirma, y un nivel de escalada no se borra ni se vacía, si la Prestadora
-  // queda sin ningún nivel con minutos de demora: de ahí sale el margen de espera.
-  faltan_los_minutos_de_demora: 409,
   alerta_apagada: 409,
   // Una elección de horas que ya empezó a regir no se cambia ni se borra.
   eleccion_de_horas_ya_rige: 409,

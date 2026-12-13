@@ -34,6 +34,19 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const RAIZ_DEL_PRODUCTO = fileURLToPath(new URL('..', import.meta.url));
+const { IDENTIDAD } = await import(new URL('../backend/src/config/identidadProducto.js', import.meta.url));
+
+// El contenedor sale de `supabase/config.toml`, como en `probar_aislamiento_en_la_base.mjs`.
+const CONTENEDOR = process.env.CONTENEDOR_BASE || (() => {
+  const toml = readFileSync(join(RAIZ_DEL_PRODUCTO, 'supabase', 'config.toml'), 'utf8');
+  const id = toml.match(/^\s*project_id\s*=\s*"([^"]+)"/m);
+  if (!id) throw new Error('No encontré project_id en supabase/config.toml.');
+  return `supabase_db_${id[1]}`;
+})();
 
 const DESTINO = process.argv.includes('--local') ? '--local' : '--linked';
 
@@ -467,7 +480,7 @@ let fallas;
 if (DESTINO === '--local') {
   let salida;
   try {
-    salida = execFileSync('docker', ['exec', '-i', 'supabase_db_careonys', 'psql', '-U', 'supabase_admin', '-d', 'postgres',
+    salida = execFileSync('docker', ['exec', '-i', CONTENEDOR, 'psql', '-U', 'supabase_admin', '-d', 'postgres',
       '-At', '-q', '-v', 'ON_ERROR_STOP=1'], {
       input: SQL, encoding: 'utf8', timeout: 120_000, stdio: ['pipe', 'pipe', 'pipe'],
     });

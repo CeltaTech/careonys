@@ -5556,7 +5556,7 @@ export const T = {
       telefono: 'Phone',
       email: 'Email',
       anios_experiencia: 'Years of experience',
-      como_conocio: 'How did you hear about us',
+      como_conocio: 'Referral source',
       documento: 'ID document',
       nacionalidad: 'Nationality',
       canal: 'Channel',

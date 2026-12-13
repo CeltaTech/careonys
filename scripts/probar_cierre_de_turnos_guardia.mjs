@@ -47,6 +47,19 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const RAIZ_DEL_PRODUCTO = fileURLToPath(new URL('..', import.meta.url));
+const { IDENTIDAD } = await import(new URL('../backend/src/config/identidadProducto.js', import.meta.url));
+
+// El contenedor sale de `supabase/config.toml`, como en `probar_aislamiento_en_la_base.mjs`.
+const CONTENEDOR = process.env.CONTENEDOR_BASE || (() => {
+  const toml = readFileSync(join(RAIZ_DEL_PRODUCTO, 'supabase', 'config.toml'), 'utf8');
+  const id = toml.match(/^\s*project_id\s*=\s*"([^"]+)"/m);
+  if (!id) throw new Error('No encontré project_id en supabase/config.toml.');
+  return `supabase_db_${id[1]}`;
+})();
 
 const DESTINO = process.argv.includes('--local') ? '--local' : '--linked';
 
@@ -276,12 +289,12 @@ BEGIN
   -- La Prestadora de prueba tiene la entrada con código QR, en la nube y en la base local: así la
   -- salida del Asistente sólo cierra con el código leído y su ubicación.
   INSERT INTO funciones_contratadas (prestadora_id, clave, valor)
-  VALUES (v_a, 'careonys.directa.habilitado', 'true'::jsonb), (v_a, 'careonys.directa.check_in', 'true'::jsonb)
+  VALUES (v_a, '${IDENTIDAD.codigo}.directa.habilitado', 'true'::jsonb), (v_a, '${IDENTIDAD.codigo}.directa.check_in', 'true'::jsonb)
   ON CONFLICT (prestadora_id, clave) DO UPDATE SET valor = 'true'::jsonb;
 
   -- Ningún otro turno del mismo Paciente puede tener una llegada posterior: sería el relevo.
   PERFORM pg_temp.entrar(NULL, v_a);
-  IF NOT interno.funcion_habilitada('careonys.directa.check_in') THEN
+  IF NOT interno.funcion_habilitada('${IDENTIDAD.codigo}.directa.check_in') THEN
     RESET ROLE;
     RAISE EXCEPTION 'La Prestadora de prueba no quedó con la entrada con código QR';
   END IF;
@@ -587,7 +600,7 @@ let fallas;
 if (DESTINO === '--local') {
   let salida;
   try {
-    salida = execFileSync('docker', ['exec', '-i', 'supabase_db_careonys', 'psql', '-U', 'supabase_admin', '-d', 'postgres',
+    salida = execFileSync('docker', ['exec', '-i', CONTENEDOR, 'psql', '-U', 'supabase_admin', '-d', 'postgres',
       '-At', '-q', '-v', 'ON_ERROR_STOP=1'], {
       input: SQL, encoding: 'utf8', timeout: 120_000, stdio: ['pipe', 'pipe', 'pipe'],
     });

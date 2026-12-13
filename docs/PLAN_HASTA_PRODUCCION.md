@@ -1185,10 +1185,9 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 
 **95. Usted** — **Guardar sólo lo que hace falta.** La revisión está hecha y escrita en
 `docs/DATOS_PERSONALES.md`: cada dato personal dice para qué sirve y quién lo lee, qué sale hacia
-terceros y que los registros de actividad y de errores no guardan valores personales. Quedan cuatro
+terceros y que los registros de actividad y de errores no guardan valores personales. Quedan tres
 grupos de datos que nadie usa y que hay que decidir si se sacan, porque sacarlos borra columnas: el
-recorrido punto por punto del Asistente, el dato del navegador de
-los avisos de la aplicación, la Persona dentro de la guardia y las notas de la Persona. Se cierra
+dato del navegador de los avisos de la aplicación, la Persona dentro de la guardia y las notas de la Persona. Se cierra
 cuando usted decide cada uno y se aplica.
 
 ---
@@ -1237,9 +1236,6 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 
 **162. Usted** — La consulta de antecedentes penales hoy es manual. Si se automatiza, ¿con qué
 proveedor?
-
-**163. Usted** — ¿Cuánto tiempo se guarda el recorrido del Asistente (`turnos_guardia_tracking_gps`), y se
-le pide al Asistente un consentimiento propio para eso? Va con las preguntas del paso 93.
 
 **104. Usted** — Empresas subcontratadas o tercerizadas: son un recurso dentro de la prestación directa, como el Padrón propio, y no una modalidad. Todavía no hay dónde cargarlas ni cómo encargarles una prestación. La precondición era no construirlo hasta que una Prestadora real lo pida. ¿Sigue valiendo?
 

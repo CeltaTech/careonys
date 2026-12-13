@@ -2101,10 +2101,11 @@ ALTER FUNCTION "interno"."carga_el_permiso_de_paciente_solo"("p_turno_guardia" "
 COMMENT ON FUNCTION "interno"."carga_el_permiso_de_paciente_solo"("p_turno_guardia" "uuid") IS 'Si quien inició sesión puede cargar el permiso para que el Paciente quede solo en ese turno de guardia: sólo una cuenta con rol de Coordinador que coordina su Servicio. La usan la política de alta de la tabla y la función que carga el permiso.';
 
 
-CREATE OR REPLACE FUNCTION "interno"."cerrar_el_turno_guardia"("p_turno_guardia" "uuid", "p_hora" timestamp with time zone, "p_reporte_atrasado" boolean, "p_motivo" "uuid", "p_detalle" "text", "p_cerrada_por" "uuid", "p_lat" double precision, "p_lng" double precision, "p_motivo_del_sistema" boolean) RETURNS "text"
-    LANGUAGE "plpgsql"
-    SET "search_path" TO 'public', 'interno'
-    AS $$
+CREATE OR REPLACE FUNCTION interno.cerrar_el_turno_guardia(p_turno_guardia uuid, p_hora timestamp with time zone, p_reporte_atrasado boolean, p_motivo uuid, p_detalle text, p_cerrada_por uuid, p_lat double precision, p_lng double precision, p_motivo_del_sistema boolean)
+ RETURNS text
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'interno'
+AS $function$
 DECLARE
   v_prestadora uuid := interno.prestadora_actual();
   v_persona boolean := current_user = 'authenticated';
@@ -2183,6 +2184,24 @@ BEGIN
 
   IF NOT v_cubre AND (v_turno.estado IS DISTINCT FROM 'activa' OR v_turno.checkout_at IS NOT NULL) THEN
     RAISE EXCEPTION 'turno_guardia_ya_cerrado' USING ERRCODE = 'P0001';
+  END IF;
+
+  -- La salida que marca el propio Asistente, sin motivo, queda comprobada siempre: con el código QR
+  -- leído en la casa o con el código del Asistente que llega a relevarlo. Vale sólo para la empresa
+  -- que usa la entrada con código QR. El cierre que hace una persona del Panel, o el que lleva un
+  -- motivo, no pasa por acá.
+  IF NOT v_persona
+     AND p_motivo IS NULL
+     AND interno.funcion_habilitada('careonys.directa.check_in')
+     AND NOT EXISTS (
+       SELECT 1
+         FROM turno_guardia_comprobaciones c
+        WHERE c.turno_guardia_id = p_turno_guardia
+          AND c.prestadora_id = v_prestadora
+          AND c.momento = 'checkout'
+          AND c.estado = 'comprobada'
+     ) THEN
+    RAISE EXCEPTION 'salida_sin_comprobar' USING ERRCODE = 'P0001';
   END IF;
 
   -- La entrada del turno: la llegada del Asistente o, en el turno que cubrió el Coordinador, la
@@ -2268,7 +2287,7 @@ BEGIN
 
   RETURN v_estado;
 END;
-$$;
+$function$;
 
 
 ALTER FUNCTION "interno"."cerrar_el_turno_guardia"("p_turno_guardia" "uuid", "p_hora" timestamp with time zone, "p_reporte_atrasado" boolean, "p_motivo" "uuid", "p_detalle" "text", "p_cerrada_por" "uuid", "p_lat" double precision, "p_lng" double precision, "p_motivo_del_sistema" boolean) OWNER TO "postgres";
@@ -8657,16 +8676,24 @@ $$;
 ALTER FUNCTION "interno"."rehacer_las_guardias_del_turno_guardia"() OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "interno"."relevo_configurado"("p_prestadora" "uuid") RETURNS boolean
-    LANGUAGE "sql" STABLE SECURITY DEFINER
-    SET "search_path" TO 'public'
-    AS $$
+CREATE OR REPLACE FUNCTION interno.relevo_configurado(p_prestadora uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
   SELECT COALESCE((
     SELECT relevo_confirmado_at IS NOT NULL
       FROM configuracion_escalada_coordinador
      WHERE prestadora_id = p_prestadora
-  ), false);
-$$;
+  ), false)
+  AND EXISTS (
+    SELECT 1
+      FROM configuracion_escalada_relevo
+     WHERE prestadora_id = p_prestadora
+       AND minutos_demora > 0
+  );
+$function$;
 
 
 ALTER FUNCTION "interno"."relevo_configurado"("p_prestadora" "uuid") OWNER TO "postgres";
@@ -17509,6 +17536,22 @@ COMMENT ON FUNCTION "public"."tipos_de_servicio_que_rigen"("p_fecha" "date") IS 
 
 
 
+CREATE OR REPLACE FUNCTION public.turnos_cuyo_titular_aviso_la_demora(p_turnos uuid[])
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  SELECT t
+    FROM unnest(p_turnos) AS t
+   WHERE interno.prestadora_actual() IS NOT NULL
+     AND interno.el_titular_aviso_la_demora(interno.prestadora_actual(), t);
+$function$;
+
+
+ALTER FUNCTION "public"."turnos_cuyo_titular_aviso_la_demora"("p_turnos" "uuid"[]) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."turnos_guardia_asignados_sin_responder"() RETURNS TABLE("asignacion_id" "uuid", "asignado_at" timestamp with time zone, "tipo" "text", "turno_guardia_id" "uuid", "serie_id" "uuid", "ausencia_id" "uuid", "fecha" "date", "hora_inicio" time without time zone, "hora_fin" time without time zone, "dias_hasta_el_fin" smallint, "modalidad" "text", "dias_semana" "text"[], "desde" "date", "hasta" "date", "cantidad" integer, "barrios" "text"[], "niveles_de_complejidad" "text"[], "distancia_m" integer, "tareas" "jsonb")
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'interno'
@@ -20158,7 +20201,8 @@ CREATE TABLE IF NOT EXISTS "public"."configuracion_escalada_relevo" (
     "minutos_demora" integer,
     "orden_prioridad" "text"[],
     "plantilla_mensaje" "text" NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "minutos_demora_dentro_de_un_dia" CHECK ((("minutos_demora" IS NULL) OR (("minutos_demora" >= 1) AND ("minutos_demora" <= 1440))))
 );
 
 
@@ -20290,6 +20334,7 @@ CREATE TABLE IF NOT EXISTS "public"."configuracion_pago_asistentes" (
     "penalizar_titular_modo" "text",
     "penalizar_titular_valor" numeric(14,2),
     "penalizar_titular_moneda" "public"."moneda_iso",
+    "penalizar_titular_que_aviso" boolean DEFAULT true NOT NULL,
     "compensar_suplente_activa" boolean DEFAULT false NOT NULL,
     "compensar_suplente_modo" "text",
     "compensar_suplente_valor" numeric(14,2),
@@ -25023,6 +25068,7 @@ CREATE TABLE IF NOT EXISTS "public"."turno_guardia_comprobaciones" (
     "motivo_del_pedido" "text",
     "detalle_del_pedido" "text",
     CONSTRAINT "turno_guardia_comprobaciones_autorizacion_check" CHECK ((("medio" = 'autorizacion_prestadora'::"text") = ("autorizada_por" IS NOT NULL))),
+    CONSTRAINT "turno_guardia_comprobaciones_codigo_con_ubicacion_check" CHECK ((("medio" IS NULL) OR ("medio" <> ALL (ARRAY['codigo_cliente'::"text", 'codigo_asistente_saliente'::"text"])) OR (("lat" IS NOT NULL) AND ("lng" IS NOT NULL)))),
     CONSTRAINT "turno_guardia_comprobaciones_coherencia_check" CHECK (((("estado" = 'comprobada'::"text") AND ("medio" IS NOT NULL) AND ("comprobada_en" IS NOT NULL) AND ("motivo_sin_comprobar" IS NULL)) OR (("estado" = 'sin_comprobar'::"text") AND ("motivo_sin_comprobar" IS NOT NULL) AND ("medio" IS NULL)) OR (("estado" = 'pendiente_de_autorizacion'::"text") AND ("medio" IS NULL) AND ("motivo_sin_comprobar" IS NULL) AND ("pedido_en" IS NOT NULL)))),
     CONSTRAINT "turno_guardia_comprobaciones_estado_check" CHECK (("estado" = ANY (ARRAY['pendiente_de_autorizacion'::"text", 'comprobada'::"text", 'sin_comprobar'::"text"]))),
     CONSTRAINT "turno_guardia_comprobaciones_medio_check" CHECK ((("medio" IS NULL) OR ("medio" = ANY (ARRAY['codigo_cliente'::"text", 'codigo_asistente_saliente'::"text", 'autorizacion_prestadora'::"text"])))),
@@ -25266,18 +25312,6 @@ COMMENT ON COLUMN "public"."turnos_guardia_cobertura"."asistente_titular_id" IS 
 COMMENT ON COLUMN "public"."turnos_guardia_cobertura"."motivo" IS 'Causa de la sustitución: la clave o el nombre de una fila de motivos_sustitucion_turno_guardia. Vacío en las coberturas anotadas antes de que existiera el catálogo.';
 
 
-
-CREATE TABLE IF NOT EXISTS "public"."turnos_guardia_tracking_gps" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "prestadora_id" "uuid" NOT NULL,
-    "turno_guardia_id" "uuid" NOT NULL,
-    "lat" double precision NOT NULL,
-    "lng" double precision NOT NULL,
-    "registrado_at" timestamp with time zone DEFAULT "now"() NOT NULL
-);
-
-
-ALTER TABLE "public"."turnos_guardia_tracking_gps" OWNER TO "postgres";
 
 
 CREATE TABLE IF NOT EXISTS "public"."turnos_sin_cubrir_avisados" (
@@ -27351,9 +27385,6 @@ ALTER TABLE ONLY "public"."turnos_guardia"
 
 
 
-ALTER TABLE ONLY "public"."turnos_guardia_tracking_gps"
-    ADD CONSTRAINT "turnos_guardia_tracking_gps_pkey" PRIMARY KEY ("id");
-
 
 
 ALTER TABLE ONLY "public"."turnos_sin_cubrir_avisados"
@@ -28635,11 +28666,7 @@ CREATE INDEX "idx_turnos_guardia_sin_cubrir" ON "public"."turnos_guardia" USING 
 
 
 
-CREATE INDEX "idx_turnos_guardia_tracking_gps_prestadora_id" ON "public"."turnos_guardia_tracking_gps" USING "btree" ("prestadora_id");
 
-
-
-CREATE INDEX "idx_turnos_guardia_tracking_gps_turno_guardia" ON "public"."turnos_guardia_tracking_gps" USING "btree" ("turno_guardia_id");
 
 
 
@@ -30027,8 +30054,6 @@ CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDAT
 CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."turnos_guardia_cobertura" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
 
 
-
-CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."turnos_guardia_tracking_gps" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
 
 
 
@@ -33443,13 +33468,7 @@ ALTER TABLE ONLY "public"."turnos_guardia"
 
 
 
-ALTER TABLE ONLY "public"."turnos_guardia_tracking_gps"
-    ADD CONSTRAINT "turnos_guardia_tracking_gps_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id");
 
-
-
-ALTER TABLE ONLY "public"."turnos_guardia_tracking_gps"
-    ADD CONSTRAINT "turnos_guardia_tracking_gps_turno_guardia_tenant_fk" FOREIGN KEY ("turno_guardia_id", "prestadora_id") REFERENCES "public"."turnos_guardia"("id", "prestadora_id");
 
 
 
@@ -35226,8 +35245,6 @@ CREATE POLICY "coordinador_gestiona_turnos_guardia_de_sus_servicios" ON "public"
 
 
 
-CREATE POLICY "coordinador_gestiona_turnos_guardia_gps_de_sus_servicios" ON "public"."turnos_guardia_tracking_gps" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."coordinador_ve_el_turno_guardia"("turno_guardia_id")));
-
 
 
 CREATE POLICY "coordinador_gestiona_verificaciones_de_su_zona" ON "public"."verificaciones_asistente" TO "authenticated" USING (("interno"."coordinador_alcanza_asistente"("asistente_id") AND (EXISTS ( SELECT 1
@@ -36610,10 +36627,6 @@ CREATE POLICY "panel_gestiona_turnos_guardia" ON "public"."turnos_guardia" TO "a
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
-
-CREATE POLICY "panel_gestiona_turnos_guardia_tracking_gps" ON "public"."turnos_guardia_tracking_gps" TO "authenticated" USING ((("interno"."es_superadmin"() AND ("prestadora_id" = "interno"."prestadora_actual"())) OR (("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
-   FROM "public"."usuarios" "u"
-  WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'admin_prestadora'::"text")))))));
 
 
 
@@ -38140,9 +38153,6 @@ ALTER TABLE "public"."turnos_guardia" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."turnos_guardia_cobertura" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."turnos_guardia_tracking_gps" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."turnos_sin_cubrir_avisados" ENABLE ROW LEVEL SECURITY;
@@ -42131,6 +42141,13 @@ GRANT ALL ON FUNCTION "public"."tipos_de_servicio_que_rigen"("p_fecha" "date") T
 
 
 
+REVOKE ALL ON FUNCTION "public"."turnos_cuyo_titular_aviso_la_demora"("p_turnos" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."turnos_cuyo_titular_aviso_la_demora"("p_turnos" "uuid"[]) TO "service_role";
+GRANT ALL ON FUNCTION "public"."turnos_cuyo_titular_aviso_la_demora"("p_turnos" "uuid"[]) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."turnos_cuyo_titular_aviso_la_demora"("p_turnos" "uuid"[]) TO "trabajo_sin_persona";
+
+
+
 REVOKE ALL ON FUNCTION "public"."turnos_guardia_asignados_sin_responder"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."turnos_guardia_asignados_sin_responder"() TO "service_role";
 GRANT ALL ON FUNCTION "public"."turnos_guardia_asignados_sin_responder"() TO "authenticated";
@@ -45959,9 +45976,6 @@ GRANT SELECT,INSERT,DELETE ON TABLE "public"."turnos_guardia_cobertura" TO "trab
 
 
 
-GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."turnos_guardia_tracking_gps" TO "authenticated";
-GRANT ALL ON TABLE "public"."turnos_guardia_tracking_gps" TO "service_role";
-
 
 
 GRANT ALL ON TABLE "public"."turnos_sin_cubrir_avisados" TO "service_role";
@@ -47686,8 +47700,6 @@ CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."turnos_guardia" AS
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."turnos_guardia_cobertura" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
-CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."turnos_guardia_tracking_gps" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
-
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."turnos_sin_cubrir_avisados" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."uso_ia" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
@@ -47938,7 +47950,6 @@ CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR 
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."turno_guardia_guardias" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."turno_guardia_pacientes" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."turnos_guardia_cobertura" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
-CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."turnos_guardia_tracking_gps" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."turnos_guardia" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."turnos_sin_cubrir_avisados" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."uso_ia" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();

@@ -46,7 +46,6 @@ Hay 151 guardias.
 - **Lugar de entrada a la casa.** 105 guardias lo tienen. Sirve para comprobar que el Asistente llegó. Hace falta.
 - **Lugar de salida de la casa.** 90 guardias lo tienen. Sirve para comprobar que el Asistente se fue al terminar. Hace falta.
 - **Ubicación actual, salida y comprobaciones durante la guardia.** El código los usa, pero hoy están vacíos en las 151 guardias. Esperan el consentimiento de ubicación del paso del plan sobre ese tema. Hacen falta cuando se encienda.
-- **Recorrido del Asistente punto por punto.** Existe un lugar para guardarlo. Ninguna parte del código lo lee ni lo escribe, y está vacío. Ver la propuesta al final.
 - **Persona atendida dentro de la guardia.** Hay un dato que repite quién es la Persona. Ya está marcado para retirar, porque ahora se saca del Servicio. Ver la propuesta al final.
 
 ## Reportes, alertas y consentimientos
@@ -96,10 +95,9 @@ Hoy no hay ninguna postulación cargada. La postulación entra desde el sitio de
 
 Ninguno de estos cambios está aplicado. Sacar un dato es borrarlo, y lo decide el Desarrollador.
 
-1. **Recorrido del Asistente punto por punto.** Nadie lo lee ni lo escribe, y está vacío. Propuesta: sacarlo. Se pierde: nada.
-2. **Datos del navegador en los avisos de la aplicación.** Se escriben en dos lugares y nadie los lee. Hay 1 caso. Propuesta: dejar de guardarlos y sacarlos. Se pierde: el nombre del navegador de 1 cuenta de prueba.
-3. **Persona atendida dentro de la guardia.** Ya está marcada para retirar. Propuesta: terminar de sacarla. Se pierde: nada, porque el mismo dato está en el Servicio.
-4. **Notas de la Persona.** El Panel la muestra pero hoy está vacía en las 40 Personas. Propuesta: preguntarle al Desarrollador si queda. Un casillero libre junta datos de salud sin control.
+1. **Datos del navegador en los avisos de la aplicación.** Se escriben en dos lugares y nadie los lee. Hay 1 caso. Propuesta: dejar de guardarlos y sacarlos. Se pierde: el nombre del navegador de 1 cuenta de prueba.
+2. **Persona atendida dentro de la guardia.** Ya está marcada para retirar. Propuesta: terminar de sacarla. Se pierde: nada, porque el mismo dato está en el Servicio.
+3. **Notas de la Persona.** El Panel la muestra pero hoy está vacía en las 40 Personas. Propuesta: preguntarle al Desarrollador si queda. Un casillero libre junta datos de salud sin control.
 
 ## Para quien programa
 
@@ -109,7 +107,7 @@ Nombres en la base, por sección:
 - Persona: `personas` (`dni` derivado en `interno.identidad_validada` desde los dígitos 3 a 10 del CUIL cuando el catálogo tiene `contiene_dni`; `fecha_nacimiento`, `calle`, `lat`, `lng`, `email`, `notas`).
 - Cuenta: `usuarios` (`nombre`, `email`, `telefono`); `telefonos_confirmados_por_la_prestadora` (sólo identificador de verificación, usada por funciones y disparadores de la base, no por el backend); `push_subscriptions.user_agent` y `auditoria_cambio_dueno_push.user_agent` (escritas en `backend/src/utils/suscripcionesPush.js`, nunca leídas).
 - Correo repetido en `usuarios`, `asistentes`, `personas` y `personas_autorizadas`, sincronizado por disparadores.
-- Guardia: `turnos_guardia` (`ubicacion_actual`, salida, punto de entrada y de salida de la casa, `paciente_id` marcado «EN RETIRO»); `turno_guardia_comprobaciones`; `turnos_guardia_tracking_gps` (sin uso, 0 filas).
+- Guardia: `turnos_guardia` (`ubicacion_actual`, salida, punto de entrada y de salida de la casa, `paciente_id` marcado «EN RETIRO»); `turno_guardia_comprobaciones`.
 - Consentimientos: `consentimientos_pagador.pagador_nombre` y `firmante_nombre`; `consentimientos_medicacion.firmante_nombre`.
 - Postulaciones: `postulaciones`, que escribe la API pública única con `trabajo_sin_persona` (sólo inserta, sin lectura). Campos del formulario declarado `postulacion_asistente` (`formularios_declarados`, `formulario_secciones`, `formulario_campos`). Columnas de identidad: `nombre`, `apellido`, `documento_tipo`, `documento_numero`, `documento_pais`, `dni` (derivado en `interno.identidad_validada`), `cuil`, `genero`, `fecha_nacimiento`, `nacionalidad` (`catalogo_paises`); además `canal` y `campana`. Validación en el disparador `interno.la_postulacion_es_valida`. Foto en `foto_perfil_url`, depósito privado `fotos-de-postulaciones`, ruta `<prestadora_id>/<archivo>`. Columnas que el formulario de fábrica no pide: `lat`, `lng`, `anios_experiencia`, `como_conocio`, `honorario_pretendido`. Al incorporar pasan a `asistentes` (`fecha_nacimiento`, `nacionalidad`, `obra_social`, `situacion_fiscal`, `experiencia_clinica`, `estudios`, `experiencia_laboral`, `distancia_maxima_km`, `disponible_urgencias`, `disponible_con_retiro`, `disponible_sin_retiro`). Se quitó `tipo_registro_afip`.
 - Registros: `registro_actividad` (sólo nombres de columnas), `auditoria_de_accesos`, `consultas_a_hce` (ruta sin parámetros), `importaciones.errores`.

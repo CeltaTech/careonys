@@ -454,8 +454,8 @@ ausencia de otro Coordinador que lo alcanza, mientras dura. No se da acceso tota
 `coordinador` salvo en las tablas donde el PRD lo indica explícitamente.
 
 Esa función está en las policies de las tablas de Asistentes —entre otras `asistentes`,
-`verificaciones_asistente`, `ausencias`, `turnos_guardia_cobertura`, `certificados`, `incidentes_relevo`,
-`turnos_guardia_tracking_gps` y `reportes`—. Las tablas que cuelgan de una guardia —`turnos_guardia`,
+`verificaciones_asistente`, `ausencias`, `turnos_guardia_cobertura`, `certificados`, `incidentes_relevo`
+y `reportes`—. Las tablas que cuelgan de una guardia —`turnos_guardia`,
 `series_turnos_guardia`, `extensiones_de_turno_guardia`, `turno_guardia_comprobaciones`,
 `incidentes_turno_guardia_sin_cubrir`, `excepciones_de_relevo` y `consentimientos_paciente_solo`—
 usan `interno.coordinador_alcanza_turno_guardia(asistente_id)`, que además alcanza la guardia que todavía
@@ -586,10 +586,6 @@ CREATE POLICY prestadora_ve_los_contactos_vistos ON contactos_vistos_intermediac
                 AND u.rol IN ('admin_prestadora', 'coordinador'))
   );
 ```
-
-`turnos_guardia_tracking_gps` guarda el histórico de posiciones del Asistente durante una guardia
-activa, que es un dato personal sensible bajo la Ley 25.326 (geolocalización de una persona
-física).
 
 ## Datos sensibles — qué nunca se loguea ni va en URL/GET
 

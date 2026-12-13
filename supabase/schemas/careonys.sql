@@ -8683,9 +8683,24 @@ CREATE OR REPLACE FUNCTION interno.relevo_configurado(p_prestadora uuid)
  SET search_path TO 'public'
 AS $function$
   SELECT COALESCE((
-    SELECT relevo_confirmado_at IS NOT NULL
-      FROM configuracion_escalada_coordinador
-     WHERE prestadora_id = p_prestadora
+    SELECT c.coordinador_backup_id IS NOT NULL
+       AND c.minutos_antes_backup IS NOT NULL
+       AND c.convocatoria_modo IS NOT NULL
+       AND c.orden_de_llamado IS NOT NULL
+       AND (c.convocatoria_modo <> 'de_a_uno' OR c.convocatoria_minutos_por_persona IS NOT NULL)
+       AND (NOT c.fase_automatica_activa OR c.convocatoria_arranque IS NOT NULL)
+       AND (NOT c.fase_automatica_activa
+            OR c.convocatoria_arranque IS DISTINCT FROM 'si_no_actua'
+            OR c.minutos_antes_fase_automatica IS NOT NULL)
+       AND c.minutos_confirmacion_previa IS NOT NULL
+       AND c.minutos_aviso_cliente_no_vino IS NOT NULL
+       AND c.minutos_aviso_cliente_se_fue IS NOT NULL
+       AND (NOT c.sonido_de_alarma_activo
+            OR (c.segundos_entre_sonidos_al_principio IS NOT NULL
+                AND c.minutos_hasta_el_sonido_mas_rapido IS NOT NULL
+                AND c.segundos_entre_sonidos_mas_rapido IS NOT NULL))
+      FROM configuracion_escalada_coordinador c
+     WHERE c.prestadora_id = p_prestadora
   ), false)
   AND EXISTS (
     SELECT 1
@@ -20125,15 +20140,13 @@ CREATE TABLE IF NOT EXISTS "public"."configuracion_escalada_coordinador" (
     "convocatoria_minutos_por_persona" integer,
     "convocatoria_arranque" "text",
     "orden_de_llamado" "text"[],
-    "relevo_confirmado_at" timestamp with time zone,
-    "relevo_confirmado_por" "uuid",
     "alerta_aviso_telefonico_activa" boolean DEFAULT true NOT NULL,
     "alerta_aviso_demora_activa" boolean DEFAULT true NOT NULL,
     "alerta_llegada_tardia_activa" boolean DEFAULT true NOT NULL,
     "alerta_sin_aviso_ni_salida_activa" boolean DEFAULT true NOT NULL,
-    "segundos_entre_sonidos_al_principio" integer DEFAULT 30 NOT NULL,
-    "minutos_hasta_el_sonido_mas_rapido" integer DEFAULT 30 NOT NULL,
-    "segundos_entre_sonidos_mas_rapido" integer DEFAULT 4 NOT NULL,
+    "segundos_entre_sonidos_al_principio" integer,
+    "minutos_hasta_el_sonido_mas_rapido" integer,
+    "segundos_entre_sonidos_mas_rapido" integer,
     "minutos_aviso_cliente_no_vino" integer,
     "minutos_aviso_cliente_se_fue" integer,
     "minutos_confirmacion_previa" integer,
@@ -20149,7 +20162,6 @@ CREATE TABLE IF NOT EXISTS "public"."configuracion_escalada_coordinador" (
     CONSTRAINT "configuracion_escalada_coordinador_convocatoria_modo_check" CHECK (("convocatoria_modo" = ANY (ARRAY['de_a_uno'::"text", 'todos_juntos'::"text"]))),
     CONSTRAINT "configuracion_escalada_coordinador_minutos_confirmacion_previa_" CHECK ((("minutos_confirmacion_previa" >= 15) AND ("minutos_confirmacion_previa" <= 1440))),
     CONSTRAINT "configuracion_escalada_coordinador_orden_de_llamado_check" CHECK ((("orden_de_llamado" <@ ARRAY['emergencia'::"text", 'franquero'::"text", 'padron'::"text"]) AND ("cardinality"("orden_de_llamado") > 0))),
-    CONSTRAINT "configuracion_relevo_confirmada_completa" CHECK ((("relevo_confirmado_at" IS NULL) OR (("coordinador_backup_id" IS NOT NULL) AND ("minutos_antes_backup" IS NOT NULL) AND ("convocatoria_modo" IS NOT NULL) AND ("orden_de_llamado" IS NOT NULL) AND (("convocatoria_modo" <> 'de_a_uno'::"text") OR ("convocatoria_minutos_por_persona" IS NOT NULL)) AND ((NOT "fase_automatica_activa") OR ("convocatoria_arranque" IS NOT NULL)) AND ((NOT "fase_automatica_activa") OR ("convocatoria_arranque" IS DISTINCT FROM 'si_no_actua'::"text") OR ("minutos_antes_fase_automatica" IS NOT NULL)) AND ("minutos_confirmacion_previa" IS NOT NULL) AND ("minutos_aviso_cliente_no_vino" IS NOT NULL) AND ("minutos_aviso_cliente_se_fue" IS NOT NULL)))),
     CONSTRAINT "horas_antes_aviso_grave_sin_cerrar_razonable" CHECK ((("horas_antes_aviso_grave_sin_cerrar" > 0) AND ("horas_antes_aviso_grave_sin_cerrar" <= 72))),
     CONSTRAINT "minutos_gracia_cierre_turno_guardia_razonable" CHECK ((("minutos_gracia_cierre_turno_guardia" > 0) AND ("minutos_gracia_cierre_turno_guardia" <= 1440))),
     CONSTRAINT "minutos_insistencia_emergencia_razonable" CHECK ((("minutos_insistencia_emergencia" >= 1) AND ("minutos_insistencia_emergencia" <= 10))),
@@ -31210,10 +31222,6 @@ ALTER TABLE ONLY "public"."configuracion_escalada_coordinador"
 ALTER TABLE ONLY "public"."configuracion_escalada_coordinador"
     ADD CONSTRAINT "configuracion_escalada_coordinador_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
 
-
-
-ALTER TABLE ONLY "public"."configuracion_escalada_coordinador"
-    ADD CONSTRAINT "configuracion_escalada_coordinador_relevo_confirmado_por_fkey" FOREIGN KEY ("relevo_confirmado_por") REFERENCES "public"."usuarios"("id");
 
 
 

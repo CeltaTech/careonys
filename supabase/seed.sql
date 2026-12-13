@@ -1437,9 +1437,9 @@ INSERT INTO public.configuracion_visibilidad_app (prestadora_id, clave, visible)
 VALUES ('11111111-1111-4111-8111-111111111111', 'cliente_ubicacion_en_vivo', true),
        ('22222222-2222-4222-8222-222222222222', 'cliente_ubicacion_en_vivo', false);
 
--- El relevo de cada Prestadora de prueba, configurado y confirmado por su administración, como lo
--- hace cualquier Prestadora antes de asignar su primer turno de guardia. El producto no trae
--- valores de fábrica para esto, y sin el relevo confirmado la base no deja asignar ningún turno.
+-- Los reemplazos de cada Prestadora de prueba, completos, como los deja cualquier Prestadora antes
+-- de asignar su primer turno de guardia. El producto no trae valores de fábrica para esto, y
+-- mientras falte un dato obligatorio la base no deja asignar ningún turno.
 -- Los números son inventados. El Coordinador de respaldo es la administración de cada una.
 -- El margen de espera al titular que avisó que llega tarde sale de los minutos de demora del
 -- primer nivel de escalada: sin ninguno cargado el relevo no queda configurado.
@@ -1458,8 +1458,9 @@ UPDATE public.configuracion_escalada_coordinador c
        minutos_confirmacion_previa      = 120,
        minutos_aviso_cliente_no_vino    = 15,
        minutos_aviso_cliente_se_fue     = 0,
-       relevo_confirmado_at             = now(),
-       relevo_confirmado_por            = v.respaldo
+       segundos_entre_sonidos_al_principio = 30,
+       minutos_hasta_el_sonido_mas_rapido  = 30,
+       segundos_entre_sonidos_mas_rapido   = 4
   FROM (VALUES
     ('11111111-1111-4111-8111-111111111111'::uuid, '20000000-0000-4000-8000-000000000002'::uuid),
     ('22222222-2222-4222-8222-222222222222'::uuid, '50000000-0000-4000-8000-000000000001'::uuid)

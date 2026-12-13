@@ -87,9 +87,6 @@ const TIPOS_PERSONAL_EMERGENCIA = ['franquero', 'emergencia'];
 function TabServicios() {
   const { t } = useLocale();
   const { tieneFuncion } = useFunciones();
-  // La fila de la ausencia automática y del pase de guardia está detrás del candado del check-in:
-  // sin esa función no se la pide, porque la negativa del servidor tiraría abajo toda la tarjeta.
-  const conCheckIn = tieneFuncion('directa.check_in');
   const conAusenteSinRelevo = tieneFuncion('directa.ausente_sin_relevo');
   const confirmarDestructivo = useConfirmarDestructivo();
   const [niveles, setNiveles] = useState([]);
@@ -113,7 +110,7 @@ function TabServicios() {
       const [{ niveles: filas }, { dias_generacion_series_turno_guardia }, deLaFila] = await Promise.all([
         llamarApi('/escalada-relevo'),
         llamarApi('/turnos-guardia/horizonte-generacion'),
-        conCheckIn ? llamarApi('/ausencia-automatica') : null,
+        llamarApi('/ausencia-automatica'),
       ]);
       const configuracion = deLaFila?.configuracion;
       const deLaAusencia = configuracion
@@ -133,7 +130,7 @@ function TabServicios() {
       setError(mensajeDeError(err, t));
       setEstado('error');
     }
-  }, [t, conCheckIn]);
+  }, [t]);
 
   useEffect(() => {
     recargar();
@@ -216,7 +213,6 @@ function TabServicios() {
 
       {/* El pase de guardia (pendiente #113) es otra pregunta para quien configura, aunque se
           guarde en la misma fila que la ausencia automática: por eso va en su propia tarjeta. */}
-      {conCheckIn && (
       <section className="config-tarjeta">
         <h2>{t.configuracion.servicios_pase_titulo}</h2>
         <EstadoLista estado={estado} error={error} recargar={recargar}>
@@ -236,7 +232,6 @@ function TabServicios() {
           )}
         </EstadoLista>
       </section>
-      )}
 
       <section className="config-tarjeta config-ancho">
         <div className="config-titulo-con-accion">

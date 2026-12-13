@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs';
 import { correrSiLaFuncionEstaEncendida } from '../trabajoConFuncion.js';
 import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 
-const CHECK_IN = claveDeFuncion('directa.check_in');
+const PRESTACION_DIRECTA = claveDeFuncion('directa.habilitado');
 
 /** Una conexión de mentira que contesta lo encendido y cuenta cuántas veces se la leyó. */
 function conexionQueContesta(respuesta) {
@@ -40,24 +40,24 @@ function trabajoQueCuenta() {
 
 describe('correrSiLaFuncionEstaEncendida', () => {
   it('con la función apagada, la Prestadora se saltea', async () => {
-    const conexion = conexionQueContesta({ data: { [CHECK_IN]: false }, error: null });
+    const conexion = conexionQueContesta({ data: { [PRESTACION_DIRECTA]: false }, error: null });
     const trabajo = trabajoQueCuenta();
-    const corrio = await correrSiLaFuncionEstaEncendida({ funcion: CHECK_IN, conexion, correr: trabajo.correr });
+    const corrio = await correrSiLaFuncionEstaEncendida({ funcion: PRESTACION_DIRECTA, conexion, correr: trabajo.correr });
     assert.equal(corrio, false);
     assert.equal(trabajo.veces, 0);
   });
 
   it('con la función ausente de lo encendido, la Prestadora se saltea', async () => {
-    const conexion = conexionQueContesta({ data: { [claveDeFuncion('directa.habilitado')]: true }, error: null });
+    const conexion = conexionQueContesta({ data: { [claveDeFuncion('directa.ubicacion')]: true }, error: null });
     const trabajo = trabajoQueCuenta();
-    assert.equal(await correrSiLaFuncionEstaEncendida({ funcion: CHECK_IN, conexion, correr: trabajo.correr }), false);
+    assert.equal(await correrSiLaFuncionEstaEncendida({ funcion: PRESTACION_DIRECTA, conexion, correr: trabajo.correr }), false);
     assert.equal(trabajo.veces, 0);
   });
 
   it('con la función encendida, el trabajo corre una vez', async () => {
-    const conexion = conexionQueContesta({ data: { [CHECK_IN]: true }, error: null });
+    const conexion = conexionQueContesta({ data: { [PRESTACION_DIRECTA]: true }, error: null });
     const trabajo = trabajoQueCuenta();
-    const corrio = await correrSiLaFuncionEstaEncendida({ funcion: CHECK_IN, conexion, correr: trabajo.correr });
+    const corrio = await correrSiLaFuncionEstaEncendida({ funcion: PRESTACION_DIRECTA, conexion, correr: trabajo.correr });
     assert.equal(corrio, true);
     assert.equal(trabajo.veces, 1);
     assert.equal(conexion.lecturas, 1);
@@ -66,13 +66,13 @@ describe('correrSiLaFuncionEstaEncendida', () => {
   it('con la lectura fallida, falla cerrado y no corre', async () => {
     const conexion = conexionQueContesta({ data: null, error: { message: 'falla inventada' } });
     const trabajo = trabajoQueCuenta();
-    assert.equal(await correrSiLaFuncionEstaEncendida({ funcion: CHECK_IN, conexion, correr: trabajo.correr }), false);
+    assert.equal(await correrSiLaFuncionEstaEncendida({ funcion: PRESTACION_DIRECTA, conexion, correr: trabajo.correr }), false);
     assert.equal(trabajo.veces, 0);
   });
 
   it('sin conexión, falla cerrado y no corre', async () => {
     const trabajo = trabajoQueCuenta();
-    assert.equal(await correrSiLaFuncionEstaEncendida({ funcion: CHECK_IN, conexion: null, correr: trabajo.correr }), false);
+    assert.equal(await correrSiLaFuncionEstaEncendida({ funcion: PRESTACION_DIRECTA, conexion: null, correr: trabajo.correr }), false);
     assert.equal(trabajo.veces, 0);
   });
 
@@ -90,7 +90,7 @@ describe('server.js: la función de cada trabajo programado', () => {
 
   const conFuncion = {
     revisarVencimientos: 'asistentes.vencimientos',
-    revisarAusenciasAutomaticas: 'directa.check_in',
+    revisarAusenciasAutomaticas: 'directa.habilitado',
     revisarNotificacionesCoordinador: 'directa.habilitado',
     revisarConvocatoriasDeRelevo: 'directa.relevo_automatico',
     revisarLaPresencia: 'directa.ubicacion',

@@ -129,7 +129,7 @@ const conReclutamiento = exigirFuncion(claveDeFuncion('reclutamiento.habilitado'
 const conWhatsapp = exigirFuncion(claveDeFuncion('whatsapp.habilitado'));
 const conPlantillasConIa = exigirFuncion(claveDeFuncion('whatsapp.plantillas_con_ia'));
 const conUbicacion = exigirFuncion(claveDeFuncion('directa.ubicacion'));
-const conCheckIn = exigirFuncion(claveDeFuncion('directa.check_in'));
+const conPrestacionDirecta = exigirFuncion(claveDeFuncion('directa.habilitado'));
 const CLAVE_SALIDA_CON_EL_PACIENTE = claveDeFuncion('directa.salida_con_el_paciente');
 const CLAVE_AUSENCIA_AUTOMATICA = claveDeFuncion('directa.ausente_sin_relevo');
 
@@ -2743,7 +2743,7 @@ panelConfiguracionRouter.patch('/turnos-guardia/firma-del-pagador', async (req, 
 //     (CLAUDE.md §2). Ver backend/src/routes/appAsistentes.js (uso de metros_tolerancia_checkin
 //     al validar el check-in) y backend/src/utils/ausenciaAutomatica.js (uso de
 //     minutos_tolerancia_checkin y activo). ---
-panelConfiguracionRouter.get('/ausencia-automatica', conCheckIn, async (req, res) => {
+panelConfiguracionRouter.get('/ausencia-automatica', conPrestacionDirecta, async (req, res) => {
   const { data, error } = await clienteDelPedido(req)
     .from('configuracion_ausencia_automatica')
     .select(
@@ -2771,7 +2771,7 @@ panelConfiguracionRouter.get('/ausencia-automatica', conCheckIn, async (req, res
    vive en la misma fila: cada cuánto se renueva el código QR que alguien muestra en su pantalla.
    Los topes son los de las restricciones de la base; se comprueban también acá para que el rechazo
    llegue con un mensaje que la pantalla pueda explicar y no con el texto crudo de la base. */
-panelConfiguracionRouter.patch('/ausencia-automatica', conCheckIn, async (req, res) => {
+panelConfiguracionRouter.patch('/ausencia-automatica', conPrestacionDirecta, async (req, res) => {
   const {
     activo,
     minutos_tolerancia_checkin,

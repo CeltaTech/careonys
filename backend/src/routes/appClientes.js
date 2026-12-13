@@ -1459,7 +1459,7 @@ appClientesRouter.get('/facturas/:facturaId/comprobante', requiereRolCliente, ex
 // cuál de sus miembros esté en la casa ese día.
 // ============================================================================
 
-appClientesRouter.get('/codigo-de-presencia', requiereRolCliente, exigirFuncion(claveDeFuncion('directa.check_in')), async (req, res) => {
+appClientesRouter.get('/codigo-de-presencia', requiereRolCliente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   try {
     const { codigo, segundos, expiraEn } = await codigoParaMostrar({
       prestadoraId: req.usuarioCliente.prestadoraId,

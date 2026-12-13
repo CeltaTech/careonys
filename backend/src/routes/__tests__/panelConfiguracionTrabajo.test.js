@@ -32,7 +32,6 @@ let llamadas = [];
 globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
 
 const FUNCIONES_ENCENDIDAS = {
-  [claveDeFuncion('directa.check_in')]: true,
   [claveDeFuncion('directa.ubicacion')]: true,
   [claveDeFuncion('directa.salida_con_el_paciente')]: true,
   [claveDeFuncion('directa.ausente_sin_relevo')]: true,

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { requiereRolAsistente } from '../middleware/requiereRolAsistente.js';
 import { enLaPrestadora, clienteDelPedido } from '../db/connection.js';
-import { exigirFuncion, funcionHabilitada, negar } from '../middleware/exigirFuncion.js';
+import { exigirFuncion, funcionHabilitada } from '../middleware/exigirFuncion.js';
 import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { anotarConsultaAHce, origenDelPedido } from '../utils/registroDeConsultas.js';
 import { estructurarReporteIA, distanciaMetros } from '../utils/reporteIA.js';
@@ -913,12 +913,6 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkin', requiereRolAsistente, ex
   // El código va junto con el GPS, nunca en lugar de él (decisión del Desarrollador, pendiente
   // #113): se junta además de lat/lng de arriba, no en cambio de ellas.
   const comprobacionPedida = datosDeComprobacion(req.body);
-  // Sin la comprobación con código QR contratada, la llegada se marca sin comprobación. Un pedido
-  // que trae el código o la autorización está pidiendo justo lo que no está contratado.
-  const conComprobacion = await funcionHabilitada(req, claveDeFuncion('directa.check_in'));
-  if (!conComprobacion && (comprobacionPedida?.codigo || comprobacionPedida?.autorizada)) {
-    return negar(res);
-  }
 
   const db = clienteDelPedido(req);
   const turno_guardia = await turnoGuardiaDelAsistente(db, req.params.id, req.usuarioAsistente);
@@ -978,19 +972,17 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkin', requiereRolAsistente, ex
   // nada y decir que sí. No traba el turno de guardia igual — la pantalla ofrece reintentar, pedirle un
   // código a la Prestadora, o entrar con un motivo, y ese último camino nunca falla.
   let comprobacion = { estado: null };
-  if (conComprobacion) {
-    try {
-      // El código vale sólo para el turno de guardia de hoy, y «hoy» es el de la Prestadora: su
-      // zona se lee con la conexión de quien pide.
-      const zona = comprobacionPedida?.codigo
-        ? await zonaDeLaPrestadora(clienteDelPedido(req), turno_guardia.prestadora_id)
-        : null;
-      comprobacion = await registrarComprobacion({
-        turno_guardia, momento: 'checkin', lat, lng, comprobacion: comprobacionPedida, zona,
-      });
-    } catch (e) {
-      return responderError(res, e);
-    }
+  try {
+    // El código vale sólo para el turno de guardia de hoy, y «hoy» es el de la Prestadora: su
+    // zona se lee con la conexión de quien pide.
+    const zona = comprobacionPedida?.codigo
+      ? await zonaDeLaPrestadora(clienteDelPedido(req), turno_guardia.prestadora_id)
+      : null;
+    comprobacion = await registrarComprobacion({
+      turno_guardia, momento: 'checkin', lat, lng, comprobacion: comprobacionPedida, zona,
+    });
+  } catch (e) {
+    return responderError(res, e);
   }
 
   // La llegada se marca siempre; la coordenada, sólo si el consentimiento de seguimiento está
@@ -2351,7 +2343,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/reporte/confirmar', requiereRolAsi
 // o la cola del teléfono manda dos veces lo mismo— contesta que sí con `yaRegistrado`.
 // ============================================================================
 
-appAsistentesRouter.post('/turnos-guardia/:id/checkout', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), exigirFuncion(claveDeFuncion('directa.check_in')), topeDePedidos({ nombre: 'comprobacion_probar_codigo', soloSi: trajoUnCodigo }), async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/checkout', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), topeDePedidos({ nombre: 'comprobacion_probar_codigo', soloSi: trajoUnCodigo }), async (req, res) => {
   const { lat, lng } = req.body || {};
   if (typeof lat !== 'number' || typeof lng !== 'number') {
     return res.status(400).json({ error: 'Faltan coordenadas GPS' });
@@ -2419,7 +2411,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkout', requiereRolAsistente, e
 // El código que este Asistente muestra en su pantalla cuando es él el que se va y llega el
 // relevo. Se pide de nuevo cada `segundos`, y cada pedido anula el anterior: eso es lo que hace
 // que una foto de la pantalla no sirva un minuto después.
-appAsistentesRouter.get('/codigo-de-presencia', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.check_in')), async (req, res) => {
+appAsistentesRouter.get('/codigo-de-presencia', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   try {
     const { codigo, segundos, expiraEn } = await codigoParaMostrar({
       prestadoraId: req.usuarioAsistente.prestadoraId,
@@ -2435,7 +2427,7 @@ appAsistentesRouter.get('/codigo-de-presencia', requiereRolAsistente, exigirFunc
 
 // «No puedo leer el código QR.» El Asistente pide autorización y el pedido aparece en el Panel,
 // con el lugar, la hora y el motivo. No marca nada: queda esperando a quien coordina.
-appAsistentesRouter.post('/turnos-guardia/:id/comprobacion/pedido', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.check_in')), topeDePedidos({ nombre: 'comprobacion_pedir_autorizacion' }), async (req, res) => {
+appAsistentesRouter.post('/turnos-guardia/:id/comprobacion/pedido', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), topeDePedidos({ nombre: 'comprobacion_pedir_autorizacion' }), async (req, res) => {
   const { momento, lat, lng, motivo, detalle } = req.body || {};
   if (momento !== 'checkin' && momento !== 'checkout') {
     return res.status(400).json({ error: 'Momento inválido', motivo: 'faltan_datos' });
@@ -2461,7 +2453,7 @@ appAsistentesRouter.post('/turnos-guardia/:id/comprobacion/pedido', requiereRolA
 
 // En qué quedó ese pedido. La pantalla lo consulta mientras espera: cuando dice «comprobada», ya
 // lo autorizaron y el teléfono marca solo.
-appAsistentesRouter.get('/turnos-guardia/:id/comprobacion/:momento', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.check_in')), async (req, res) => {
+appAsistentesRouter.get('/turnos-guardia/:id/comprobacion/:momento', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
   const { momento } = req.params;
   if (momento !== 'checkin' && momento !== 'checkout') {
     return res.status(400).json({ error: 'Momento inválido', motivo: 'faltan_datos' });

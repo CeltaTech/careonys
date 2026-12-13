@@ -196,7 +196,7 @@ function mensajeDeLlegadaArmado() {
 // de este archivo, y no la de `entradaDePrueba.js`.
 globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
 const FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE = [
-  'directa.habilitado', 'directa.check_in', 'directa.ubicacion', 'directa.mapa', 'directa.llegada_estimada',
+  'directa.habilitado', 'directa.ubicacion', 'directa.mapa', 'directa.llegada_estimada',
   'directa.relevo_automatico', 'directa.ausencias', 'directa.salida_con_el_paciente', 'directa.reporte_por_voz',
   'directa.reporte_con_foto', 'directa.signos_vitales', 'directa.alertas_de_la_ia', 'contenidos.habilitado',
   'calificaciones.habilitado',
@@ -987,47 +987,6 @@ describe('las funciones que CeltaTech no le dejó encendidas a la Prestadora', (
   it('si la lectura de las funciones falla, se niega todo', async () => {
     respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => []);
     const { estado, cuerpo } = await pedir('GET', '/turnos-guardia');
-    assert.equal(estado, 403);
-    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
-  });
-
-  it('sin la comprobación de presencia, un check-in que trae un código se niega', async () => {
-    apagar('directa.check_in');
-    const { estado, cuerpo } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, {
-      lat: LAT, lng: LNG, comprobacion: { codigo: '123456' },
-    });
-    assert.equal(estado, 403);
-    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
-    assert.equal(turnoGuardiaMarcado(), false);
-  });
-
-  it('sin la comprobación de presencia, el check-in se marca igual y no se anota ninguna comprobación', async () => {
-    apagar('directa.check_in');
-    const { estado, cuerpo } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, {
-      lat: LAT, lng: LNG, comprobacion: { motivoSinComprobar: 'sin_camara' },
-    });
-    assert.equal(estado, 200);
-    assert.equal(cuerpo.ok, true);
-    assert.equal(turnoGuardiaMarcado(), true);
-    assert.equal(comprobacionesGuardadas().length, 0);
-  });
-
-  // Sin la comprobación de presencia la salida la cierra quien coordina desde el Panel. Con el
-  // sistema roto, el Asistente cerraría su turno sin ninguna comprobación y esta prueba vería 200.
-  it('sin la comprobación de presencia, el check-out desde la aplicación se niega y no cierra nada', async () => {
-    apagar('directa.check_in');
-    turnoGuardiaActual.checkin_at = '2026-09-09T11:00:00.000Z';
-    turnoGuardiaActual.estado = 'activa';
-    const { estado, cuerpo } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkout`, { lat: LAT, lng: LNG });
-    assert.equal(estado, 403);
-    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
-    assert.equal(cierres().length, 0);
-    assert.equal(comprobacionesGuardadas().length, 0);
-  });
-
-  it('sin la comprobación de presencia, el código de presencia no se entrega', async () => {
-    apagar('directa.check_in');
-    const { estado, cuerpo } = await pedir('GET', '/codigo-de-presencia');
     assert.equal(estado, 403);
     assert.equal(cuerpo.motivo, 'funcion_no_contratada');
   });

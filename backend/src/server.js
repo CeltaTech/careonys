@@ -313,7 +313,7 @@ programar(avisarLasHistoriasClinicasVencidas, UN_DIA_MS, { conLaPrestadora: true
 // Margen de tolerancia se mide en minutos (no en días como los vencimientos), por eso
 // corre cada 5 minutos en vez de una vez por día.
 const CINCO_MINUTOS_MS = 5 * 60 * 1000;
-programar(revisarAusenciasAutomaticas, CINCO_MINUTOS_MS, { conLaPrestadora: true, funcion: claveDeFuncion('directa.check_in') });
+programar(revisarAusenciasAutomaticas, CINCO_MINUTOS_MS, { conLaPrestadora: true, funcion: claveDeFuncion('directa.habilitado') });
 
 // Insistencia de Coordinador (punto 5, docs/PRD_06_WhatsApp_IA.md) — corre con la misma
 // cadencia que revisarAusenciasAutomaticas porque también se mide en minutos, no en días.

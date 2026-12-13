@@ -286,17 +286,17 @@ BEGIN
   -- Presenta los Reportes de todos los Pacientes del turno. Se usa adentro de los casos que cierran
   -- con el Reporte al día, y se deshace con ellos.
 
-  -- La Prestadora de prueba tiene la entrada con código QR, en la nube y en la base local: así la
-  -- salida del Asistente sólo cierra con el código leído y su ubicación.
+  -- La Prestadora de prueba tiene la prestación directa, en la nube y en la base local. La salida
+  -- del Asistente sólo cierra con el código leído y su ubicación, en todas las Prestadoras.
   INSERT INTO funciones_contratadas (prestadora_id, clave, valor)
-  VALUES (v_a, '${IDENTIDAD.codigo}.directa.habilitado', 'true'::jsonb), (v_a, '${IDENTIDAD.codigo}.directa.check_in', 'true'::jsonb)
+  VALUES (v_a, '${IDENTIDAD.codigo}.directa.habilitado', 'true'::jsonb)
   ON CONFLICT (prestadora_id, clave) DO UPDATE SET valor = 'true'::jsonb;
 
   -- Ningún otro turno del mismo Paciente puede tener una llegada posterior: sería el relevo.
   PERFORM pg_temp.entrar(NULL, v_a);
-  IF NOT interno.funcion_habilitada('${IDENTIDAD.codigo}.directa.check_in') THEN
+  IF NOT interno.funcion_habilitada('${IDENTIDAD.codigo}.directa.habilitado') THEN
     RESET ROLE;
-    RAISE EXCEPTION 'La Prestadora de prueba no quedó con la entrada con código QR';
+    RAISE EXCEPTION 'La Prestadora de prueba no quedó con la prestación directa';
   END IF;
   IF interno.llegada_del_turno_siguiente(v_turno) IS NOT NULL THEN
     RESET ROLE;

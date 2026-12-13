@@ -92,7 +92,7 @@ const SIN_CERRAR = turno_guardia('turno-guardia-sin-cerrar', '2026-09-20', 'acti
 // de este archivo, y no la de `entradaDePrueba.js`.
 globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
 const FUNCIONES_DE_LA_APLICACION_DEL_ASISTENTE = [
-  'directa.habilitado', 'directa.check_in', 'directa.ubicacion', 'directa.mapa', 'directa.llegada_estimada',
+  'directa.habilitado', 'directa.ubicacion', 'directa.mapa', 'directa.llegada_estimada',
   'directa.relevo_automatico', 'directa.ausencias', 'directa.salida_con_el_paciente', 'directa.reporte_por_voz',
   'directa.reporte_con_foto', 'directa.signos_vitales', 'directa.alertas_de_la_ia', 'contenidos.habilitado',
   'calificaciones.habilitado',

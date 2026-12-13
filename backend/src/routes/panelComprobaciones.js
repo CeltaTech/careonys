@@ -32,11 +32,11 @@ export const panelComprobacionesRouter = Router();
  * se registra con el trabajo de la Prestadora, a nombre de quien autorizó.
  */
 
-// Las dos rutas son del check-in: los pedidos de ingreso que el Panel autoriza.
-const soloConCheckIn = exigirFuncion(claveDeFuncion('directa.check_in'));
+// Las dos rutas son de la prestación directa: los pedidos de ingreso que el Panel autoriza.
+const conPrestacionDirecta = exigirFuncion(claveDeFuncion('directa.habilitado'));
 
 /** Los pedidos de autorización que están esperando a quien coordina. */
-panelComprobacionesRouter.get('/pedidos', requiereRolPanel, exigirOrganizacionActiva, soloConCheckIn, async (req, res) => {
+panelComprobacionesRouter.get('/pedidos', requiereRolPanel, exigirOrganizacionActiva, conPrestacionDirecta, async (req, res) => {
   try {
     res.json(await pedidosEsperandoAutorizacion(req.usuarioPanel.prestadoraId, clienteDelPedido(req)));
   } catch (e) {
@@ -50,7 +50,7 @@ panelComprobacionesRouter.get('/pedidos', requiereRolPanel, exigirOrganizacionAc
  *
  * LLEVA TOPE DE PEDIDOS POR MINUTO, como toda ruta que cambia el estado de un turno de guardia desde
  * afuera del domicilio. */
-panelComprobacionesRouter.post('/:id/autorizar', requiereRolPanel, exigirOrganizacionActiva, soloConCheckIn, topeDePedidos({ nombre: 'comprobacion_autorizar_ingreso' }), async (req, res) => {
+panelComprobacionesRouter.post('/:id/autorizar', requiereRolPanel, exigirOrganizacionActiva, conPrestacionDirecta, topeDePedidos({ nombre: 'comprobacion_autorizar_ingreso' }), async (req, res) => {
   try {
     res.json(
       await autorizarIngreso({

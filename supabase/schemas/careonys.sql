@@ -2187,12 +2187,11 @@ BEGIN
   END IF;
 
   -- La salida que marca el propio Asistente, sin motivo, queda comprobada siempre: con el código QR
-  -- leído en la casa o con el código del Asistente que llega a relevarlo. Vale sólo para la empresa
-  -- que usa la entrada con código QR. El cierre que hace una persona del Panel, o el que lleva un
+  -- leído en la casa o con el código del Asistente que llega a relevarlo.
+  -- El cierre que hace una persona del Panel, o el que lleva un
   -- motivo, no pasa por acá.
   IF NOT v_persona
      AND p_motivo IS NULL
-     AND interno.funcion_habilitada('careonys.directa.check_in')
      AND NOT EXISTS (
        SELECT 1
          FROM turno_guardia_comprobaciones c

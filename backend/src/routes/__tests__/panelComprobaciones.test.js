@@ -72,7 +72,7 @@ after(() => {
 beforeEach(() => {
   llamadas = [];
   respuestas.clear();
-  funciones = { [claveDeFuncion('directa.habilitado')]: true, [claveDeFuncion('directa.check_in')]: true };
+  funciones = { [claveDeFuncion('directa.habilitado')]: true };
   respuestas.set('GET /auth/v1/user', { id: USUARIO, aud: 'authenticated' });
   respuestas.set('GET /rest/v1/usuarios', [{ rol: 'admin_prestadora', prestadora_id: PRESTADORA }]);
   respuestas.set('POST /rest/v1/rpc/tiene_permiso_la_sesion', true);
@@ -92,15 +92,15 @@ async function pedir(metodo, ruta, cuerpo) {
 const tocoLosPedidos = () => llamadas.some((l) => l.clave.includes('turno_guardia_comprobaciones'));
 
 describe('la función contratada', () => {
-  it('con el check-in encendido, la bandeja se lee', async () => {
+  it('con la prestación directa, la bandeja se lee', async () => {
     const { estado, cuerpo } = await pedir('GET', '/pedidos');
     assert.equal(estado, 200);
     assert.deepEqual(cuerpo, []);
     assert.equal(tocoLosPedidos(), true);
   });
 
-  it('con el check-in apagado, ninguna de las dos rutas llega a los pedidos', async () => {
-    funciones = { [claveDeFuncion('directa.habilitado')]: true };
+  it('sin la prestación directa, ninguna de las dos rutas llega a los pedidos', async () => {
+    funciones = {};
     for (const [metodo, ruta, cuerpo] of [
       ['GET', '/pedidos'],
       ['POST', `/${COMPROBACION}/autorizar`, {}],

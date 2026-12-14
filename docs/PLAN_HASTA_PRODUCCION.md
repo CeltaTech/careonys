@@ -82,58 +82,6 @@ habilitado cada Prestadora: hoy no entra nada por ahí. Mientras tanto, «Presta
 «Match» siguen escritos en los textos del Panel. Con una sola modalidad habilitada, el Panel ya no
 la nombra.
 
-**167.** **Los textos que ven los usuarios viven en la base.** Decisión del Desarrollador: todo
-texto visible, con sus traducciones, va en la base y nunca en el código; en el código sólo van los
-comentarios. Las listas de opciones y los mensajes que manda el producto (`mensajes_del_sistema`) ya
-viven en la base; el Panel ya lee de ahí el pie de firmas (`panel/src/hooks/useFrasesDelSistema.js`).
-Lo que falta son las frases de las pantallas, que las tres aplicaciones leen de los `translations.js`. Mudarlas a la
-base con sus tres idiomas y cambiar cómo las leen el Panel y las dos aplicaciones (glosario, «Cómo
-se programan los textos»).
-
-**168.** **«Faltan datos obligatorios» sobra donde la pantalla ya marca el casillero.** El motivo
-`faltan_datos` sale en 135 lugares. Revisar formulario por formulario: donde el casillero vacío ya se
-marca, el mensaje general no aparece. Ningún mensaje repite lo que la pantalla ya muestra.
-
-**169.** **Tres errores que dicen lo mismo para situaciones distintas.** Cada uno se separa para que
-diga lo que pasó:
-- `ya_cerrada` («Ya se encuentra autorizada.»): sale también para un resumen de pago ya pagado
-  (`pagoAsistentes/rutas/liquidaciones.js`) y para un pedido de reemplazo ya contestado
-  (`routes/appAsistentes.js`) y para una instrucción de las personas autorizadas que ya no espera
-  firma (`utils/instruccionesPersonasAutorizadas.js`).
-- `periodo_invalido` («Cada cuántos se cobra…»): sale también en la Auditoría por un rango de
-  fechas mal puesto (`routes/panelAuditoria.js`).
-- `codigo_incorrecto` («Este QR no corresponde.»): sale también para el código que llega por
-  mensaje al teléfono (`utils/codigoAlTelefono.js`, `routes/cuentaSegura.js`), para el código
-  que llega al teléfono al activar la aplicación (`utils/telefonoAlActivar.js`), para la
-  comprobación de llegada del Asistente (`utils/comprobacionDePresencia.js`) y para el código de
-  las instrucciones firmadas (`utils/instruccionesPersonasAutorizadas.js`).
-
-**170.** **El texto de prueba de los consentimientos no se le muestra al Asistente.** La aplicación
-muestra «Este texto es un borrador de prueba y no tiene validez legal» cuando el texto es borrador
-(`pwa-asistentes/src/pages/TextoDeConsentimiento.jsx`). Decisión del Desarrollador: se carga el
-texto legal real o se esconde la sección mientras sea borrador.
-
-**171.** **Datos bancarios: sólo los tipos de cuenta válidos en el país de la empresa.** Con eso el
-error «Esa manera de identificar la cuenta no se usa en este país» deja de hacer falta y se borra.
-
-**172.** **Etapas de incorporación sin «Identificador interno (sin espacios)».** El sistema lo arma
-solo a partir del nombre y el casillero se saca (Configuración › Reclutamiento).
-
-**173.** **Quién modifica un turno asignado.** Si el turno lo asignó el Coordinador del Servicio,
-solo pueden modificarlo él, el administrador o quien el administrador delegue. Excepción: si el
-Coordinador no está disponible, quien lo esté supliendo.
-
-**174.** **La vuelta de una ausencia.** Francos: la vuelta es automática en la fecha, sin ningún
-mensaje. Vacaciones: el Asistente avisa desde su aplicación que vuelve y que está disponible para
-retomar sus tareas; si no avisa, el Coordinador tiene que llamarlo con tiempo suficiente para que
-no se produzca una ausencia. Para un Coordinador, la misma rutina con la administración.
-Reemplaza los mensajes `vuelta_de_ausencia_sin_confirmar` y `vuelta_de_coordinador_sin_confirmar`
-(`backend/src/utils/revisarAusenciasAvisadas.js`), que se borran.
-
-**175.** **La campanita de avisos en las aplicaciones.** Como en cualquier aplicación de celular: la
-notificación dice qué pasó, y adentro hay una campanita con el número de avisos sin leer y la
-lista. Ningún mensaje remite a la aplicación.
-
 ### Las dos aplicaciones
 
 **74. Usted** — La alerta por salida del domicilio, dos decisiones que no puedo tomar yo. Hoy la cuenta se hace con una velocidad media única y distancia en línea recta (`backend/src/utils/llegadaEstimada.js:39-45`), se dispara recién cuando alguien marcó la salida, y mide llegada tarde, no que el Asistente siga en su casa.
@@ -700,6 +648,10 @@ títulos:
   Quien tiene el Servicio asignado arma el equipo: si esa salida se elige, tiene que decir que ese
   rol nunca queda como responsable de un Servicio.
 
+**173.** **Quién modifica un turno asignado.** Si el turno lo asignó el Coordinador del Servicio,
+solo pueden modificarlo él, el administrador o quien el administrador delegue. Excepción: si el
+Coordinador no está disponible, quien lo esté supliendo. **La emergencia queda abierta:** ahí puede actuar cualquier Coordinador.
+
 Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
 
 
@@ -834,6 +786,13 @@ Reporte.
 
 **Cada pantalla nueva espera su sí para tocar la interfaz, y cada texto visible su aprobación,
 uno por uno.**
+
+**174.** **La vuelta de una ausencia.** Francos: la vuelta es automática en la fecha, sin ningún
+mensaje. Vacaciones: el Asistente avisa desde su aplicación que vuelve y que está disponible para
+retomar sus tareas; si no avisa, el Coordinador tiene que llamarlo con tiempo suficiente para que
+no se produzca una ausencia. Para un Coordinador, la misma rutina con la administración.
+Reemplaza los mensajes `vuelta_de_ausencia_sin_confirmar` y `vuelta_de_coordinador_sin_confirmar`
+(`backend/src/utils/revisarAusenciasAvisadas.js`), que se borran.
 
 ---
 
@@ -1148,6 +1107,9 @@ Y algo que hoy está mal pensado y se corrige acá: **a qué número se llama.**
 
 **80.** El Panel se instala también en el teléfono, sin dejar de ser lo que es. En la computadora sigue igual. En el teléfono se instala desde el navegador y abre primero lo urgente del día —quién no llegó, qué guardia quedó sin cubrir, a quién mandar de reemplazo—, sin perder el resto. Es el mismo programa, con la misma dirección, la misma cuenta y los mismos permisos: no es una tercera aplicación. En el iPhone los avisos llegan sólo con el Panel instalado en la pantalla de inicio, igual que en las dos aplicaciones. Las alarmas del relevo que no llega se apoyan en estos avisos: sección «El Paciente nunca queda solo». Los avisos con el Panel cerrado ya llegan; falta que se pueda instalar y que abra primero lo urgente.
 
+**171.** **Datos bancarios: sólo los tipos de cuenta válidos en el país de la empresa.** Con eso el
+error «Esa manera de identificar la cuenta no se usa en este país» deja de hacer falta y se borra.
+
 **Usted, al terminar de configurar las dos aplicaciones** — El nombre de la sección Perfil → Privacidad de la aplicación del Asistente. Tiene que abarcar todas las condiciones de trabajo que el Asistente aceptó. Textual del Desarrollador: *«deberia ser algo que abarque todas las condiciones de trabajo que el asistente acepto»*.
 
 ---
@@ -1387,7 +1349,7 @@ fuente y no se modifica.
 
 **Va al final, antes del cierre: primero tienen que funcionar todos los sistemas.**
 
-**Y va antes del paso que decide si los idiomas pasan a la base**, que es el último de esta sección, por un motivo de
+**Y va antes del paso que muda los textos a la base**, que es el último de esta sección, por un motivo de
 orden: los mensajes que manda el producto ya viven en la base, con su texto en los tres idiomas y
 lugar para una fila propia por Prestadora, que hoy ninguna tiene; lo que sigue escrito en un archivo es el texto de las pantallas del
 Panel, que es exactamente lo que barre esta sección. **No se muda lo que se va a sacar.**
@@ -1440,7 +1402,41 @@ Prestadora no ve ni sabe que existe; y la advertencia legal escrita adentro del
 código de la aplicación del Asistente, que según la regla tiene que salir del documento legal de ese
 país.
 
+**168.** **«Faltan datos obligatorios» sobra donde la pantalla ya marca el casillero.** El motivo
+`faltan_datos` sale en 135 lugares. Revisar formulario por formulario: donde el casillero vacío ya se
+marca, el mensaje general no aparece. Ningún mensaje repite lo que la pantalla ya muestra.
+
+**169.** **Tres errores que dicen lo mismo para situaciones distintas.** Cada uno se separa para que
+diga lo que pasó:
+- `ya_cerrada` («Ya se encuentra autorizada.»): sale también para un resumen de pago ya pagado
+  (`pagoAsistentes/rutas/liquidaciones.js`) y para un pedido de reemplazo ya contestado
+  (`routes/appAsistentes.js`) y para una instrucción de las personas autorizadas que ya no espera
+  firma (`utils/instruccionesPersonasAutorizadas.js`).
+- `periodo_invalido` («Cada cuántos se cobra…»): sale también en la Auditoría por un rango de
+  fechas mal puesto (`routes/panelAuditoria.js`).
+- `codigo_incorrecto` («Este QR no corresponde.»): sale también para el código que llega por
+  mensaje al teléfono (`utils/codigoAlTelefono.js`, `routes/cuentaSegura.js`), para el código
+  que llega al teléfono al activar la aplicación (`utils/telefonoAlActivar.js`), para la
+  comprobación de llegada del Asistente (`utils/comprobacionDePresencia.js`) y para el código de
+  las instrucciones firmadas (`utils/instruccionesPersonasAutorizadas.js`).
+
+**170.** **El texto de prueba de los consentimientos no se le muestra al Asistente.** La aplicación
+muestra «Este texto es un borrador de prueba y no tiene validez legal» cuando el texto es borrador
+(`pwa-asistentes/src/pages/TextoDeConsentimiento.jsx`). Decisión del Desarrollador: se carga el
+texto legal real o se esconde la sección mientras sea borrador.
+
+**172.** **Etapas de incorporación sin «Identificador interno (sin espacios)».** El sistema lo arma
+solo a partir del nombre y el casillero se saca (Configuración › Reclutamiento).
+
 **61.** Aplicar todo lo contestado.
+
+**167.** **Los textos que ven los usuarios viven en la base.** Decisión del Desarrollador: todo
+texto visible, con sus traducciones, va en la base y nunca en el código; en el código sólo van los
+comentarios. Las listas de opciones y los mensajes que manda el producto (`mensajes_del_sistema`) ya
+viven en la base; el Panel ya lee de ahí el pie de firmas (`panel/src/hooks/useFrasesDelSistema.js`).
+Lo que falta son las frases de las pantallas, que las tres aplicaciones leen de los `translations.js`. Mudarlas a la
+base con sus tres idiomas y cambiar cómo las leen el Panel y las dos aplicaciones (glosario, «Cómo
+se programan los textos»).
 
 Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
 
@@ -1448,6 +1444,10 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 ---
 
 ## Cierre
+
+**175.** **La campanita de avisos en las aplicaciones.** Como en cualquier aplicación de celular: la
+notificación dice qué pasó, y adentro hay una campanita con el número de avisos sin leer y la
+lista. Ningún mensaje remite a la aplicación. **Es pantalla nueva, así que va después de la obra.**
 
 **164.** El manual del usuario. Antes de escribirlo hay que sacar de `docs/TEXTOS_PARA_EL_MANUAL.md`
 los temas marcados «No existe», que no tienen pantalla en el Panel, o construir esas pantallas.

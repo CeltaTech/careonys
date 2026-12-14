@@ -141,19 +141,6 @@ comprobante y faltan datos de la corrección.
 
 **107. Usted** — ¿Diez pedidos por minuto y por persona es el número? El contador compartido hace falta el día que el backend se reparta en varios servicios; hoy corre en uno solo.
 
-**111.** **Lo que CeltaTech le habilita a cada Prestadora ya llega, se obedece y se esconde en
-el Panel lo que no compró.** Lo que falta:
-
-- **Qué pasa con la prestación directa cuando CeltaTech la apaga.** Decidido: se cancelan las
-  guardias programadas y no se carga nada nuevo de esa modalidad. Durante los días de consulta
-  —los mismos de la suspensión; si la orden que el panel de CeltaTech le pasa a Careonys, de
-  programa a programa, llega sin ese dato, Careonys cuenta 30— sólo el Administrador de la
-  Prestadora sigue viendo la historia clínica electrónica (HCE) y las indicaciones de medicación
-  de esa modalidad. Pasado ese
-  plazo, de esa modalidad sólo puede exportar. La exportación está disponible siempre, en
-  cualquier situación de la Prestadora, y no se apaga nunca. Falta construirlo. En Match no hay
-  nada en curso que sea de la Prestadora: lo que pactan el Cliente y el Asistente es entre ellos.
-
 **113.** Terminar el alta y construir lo contratado. Lo que falta del lado de CeltaTech —generar y
 cargar la clave compartida de la firma, firmar y mandar el alta, y entregarle al Administrador su
 primera contraseña— está en la lista de CeltaTech, `panel/docs/PENDIENTES.md`, `X-21` y `X-24`.

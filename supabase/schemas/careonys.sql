@@ -956,6 +956,103 @@ $$;
 ALTER FUNCTION "interno"."armar_el_pase"("event" "jsonb") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."cancelar_lo_programado_de_la_prestacion_directa"("p_prestadora" "uuid") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_series         uuid[];
+  v_turnos         uuid[];
+  v_interrupciones integer;
+BEGIN
+  IF p_prestadora IS NULL THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+
+  WITH s AS (
+    UPDATE public.series_turnos_guardia
+       SET estado = 'cancelada', cancelacion_origen = 'prestadora', cancelado_at = now()
+     WHERE prestadora_id = p_prestadora
+       AND canal_modalidad = 'directa'
+       AND estado = 'activa'
+    RETURNING id)
+  SELECT coalesce(array_agg(id), '{}') INTO v_series FROM s;
+
+  -- Los que todavía no empezaron, con Asistente o sin él. Los que están en curso siguen.
+  WITH t AS (
+    UPDATE public.turnos_guardia
+       SET estado = 'cancelada', cancelacion_origen = 'prestadora',
+           cancelacion_alcance = 'prestacion', interrupcion_id = NULL
+     WHERE prestadora_id = p_prestadora
+       AND canal_modalidad = 'directa'
+       AND checkin_at IS NULL
+       AND estado IN ('programada', 'pausada', 'suspendida')
+    RETURNING id)
+  SELECT coalesce(array_agg(id), '{}') INTO v_turnos FROM t;
+
+  -- Las pausas y suspensiones que colgaban de lo cancelado quedan levantadas.
+  UPDATE public.interrupciones_de_cobertura
+     SET levantada_desde = greatest(desde, interno.hoy_de_la_prestadora(prestadora_id)),
+         levantada_at    = now(),
+         levantada_por   = interno.usuario_de_la_sesion()
+   WHERE prestadora_id = p_prestadora
+     AND tipo IN ('pausa', 'suspension')
+     AND levantada_at IS NULL
+     AND (turno_guardia_id = ANY (v_turnos) OR serie_id = ANY (v_series));
+  GET DIAGNOSTICS v_interrupciones = ROW_COUNT;
+
+  -- Los turnos sin cubrir que estaban avisados dejan de estarlo. Esa cuenta trabaja con la
+  -- Prestadora de la sesión, que es la misma cuando la orden llega de CeltaTech.
+  IF interno.prestadora_actual() = p_prestadora THEN
+    PERFORM interno.anotar_turnos_sin_cubrir();
+  END IF;
+
+  RETURN jsonb_build_object('series_canceladas', cardinality(v_series),
+                            'turnos_guardia_cancelados', cardinality(v_turnos),
+                            'interrupciones_levantadas', v_interrupciones);
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."cancelar_lo_programado_de_la_prestacion_directa"("p_prestadora" "uuid") OWNER TO "postgres";
+
+REVOKE ALL ON FUNCTION "interno"."cancelar_lo_programado_de_la_prestacion_directa"("p_prestadora" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."cancelar_lo_programado_de_la_prestacion_directa"("p_prestadora" "uuid") TO "service_role";
+
+
+CREATE OR REPLACE FUNCTION "interno"."dias_de_consulta"("p_prestadora" "uuid") RETURNS integer
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $_$
+DECLARE
+  v_valor jsonb;
+  v_texto text;
+BEGIN
+  SELECT f.valor INTO v_valor
+    FROM public.funciones_contratadas f
+   WHERE f.prestadora_id = p_prestadora AND f.clave = 'careonys.dias_de_consulta';
+
+  IF NOT FOUND THEN
+    RETURN 30;
+  END IF;
+
+  v_texto := CASE jsonb_typeof(v_valor) WHEN 'number' THEN v_valor::text
+                                        WHEN 'string' THEN v_valor #>> '{}' END;
+  IF v_texto IS NULL OR v_texto !~ '^-?[0-9]{1,6}$' THEN
+    RETURN NULL;
+  END IF;
+  RETURN v_texto::integer;
+END;
+$_$;
+
+
+ALTER FUNCTION "interno"."dias_de_consulta"("p_prestadora" "uuid") OWNER TO "postgres";
+
+REVOKE ALL ON FUNCTION "interno"."dias_de_consulta"("p_prestadora" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."dias_de_consulta"("p_prestadora" "uuid") TO "service_role";
+GRANT ALL ON FUNCTION "interno"."dias_de_consulta"("p_prestadora" "uuid") TO "trabajo_sin_persona";
+
+
 CREATE OR REPLACE FUNCTION "interno"."estado_de_la_consulta"("p_prestadora" "uuid") RETURNS "text"
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -963,9 +1060,6 @@ CREATE OR REPLACE FUNCTION "interno"."estado_de_la_consulta"("p_prestadora" "uui
 DECLARE
   v_alta   timestamptz;
   v_inicio timestamptz;
-  v_valor  jsonb;
-  v_texto  text;
-  v_dias   integer;
 BEGIN
   -- En qué punto de la suspensión está la Prestadora:
   --   sin_prestadora  no hay Prestadora que mirar;
@@ -992,35 +1086,7 @@ BEGIN
      AND a.tipo IN ('suscripcion.suspendida', 'suscripcion.cancelada')
      AND (v_alta IS NULL OR a.emitido_en > v_alta);
 
-  -- Sin aviso no se sabe desde cuándo corren: falla cerrado.
-  IF v_inicio IS NULL THEN
-    RETURN 'vencida';
-  END IF;
-
-  SELECT f.valor INTO v_valor
-    FROM public.funciones_contratadas f
-   WHERE f.prestadora_id = p_prestadora AND f.clave = 'careonys.dias_de_consulta';
-
-  IF NOT FOUND THEN
-    v_dias := 30;
-  ELSE
-    v_texto := CASE jsonb_typeof(v_valor) WHEN 'number' THEN v_valor::text
-                                          WHEN 'string' THEN v_valor #>> '{}' END;
-    IF v_texto IS NULL OR v_texto !~ '^-?[0-9]{1,6}$' THEN
-      RETURN 'vencida';
-    END IF;
-    v_dias := v_texto::integer;
-  END IF;
-
-  -- -1 es sin límite, como en el resto de los límites del catálogo. Otro negativo no se entiende.
-  IF v_dias = -1 THEN
-    RETURN 'en_consulta';
-  END IF;
-  IF v_dias < 0 THEN
-    RETURN 'vencida';
-  END IF;
-
-  RETURN CASE WHEN now() < v_inicio + make_interval(days => v_dias) THEN 'en_consulta' ELSE 'vencida' END;
+  RETURN interno.punto_del_plazo_de_consulta(p_prestadora, v_inicio);
 END;
 $$;
 
@@ -1073,6 +1139,53 @@ REVOKE ALL ON FUNCTION "public"."estado_de_la_consulta_de_la_sesion"() FROM PUBL
 REVOKE ALL ON FUNCTION "public"."estado_de_la_consulta_de_la_sesion"() FROM "anon";
 GRANT ALL ON FUNCTION "public"."estado_de_la_consulta_de_la_sesion"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."estado_de_la_consulta_de_la_sesion"() TO "service_role";
+
+
+CREATE OR REPLACE FUNCTION "interno"."estado_de_la_prestacion_directa"("p_prestadora" "uuid") RETURNS "text"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_activa  boolean;
+  v_apagada timestamptz;
+BEGIN
+  IF p_prestadora IS NULL THEN
+    RETURN 'vencida';
+  END IF;
+
+  SELECT m.activa, m.desactivada_en INTO v_activa, v_apagada
+    FROM public.prestadora_modalidades m
+   WHERE m.prestadora_id = p_prestadora AND m.modalidad = 'directa';
+
+  IF NOT FOUND OR v_activa OR v_apagada IS NULL THEN
+    RETURN 'activa';
+  END IF;
+  RETURN interno.punto_del_plazo_de_consulta(p_prestadora, v_apagada);
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."estado_de_la_prestacion_directa"("p_prestadora" "uuid") OWNER TO "postgres";
+
+REVOKE ALL ON FUNCTION "interno"."estado_de_la_prestacion_directa"("p_prestadora" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."estado_de_la_prestacion_directa"("p_prestadora" "uuid") TO "service_role";
+GRANT ALL ON FUNCTION "interno"."estado_de_la_prestacion_directa"("p_prestadora" "uuid") TO "trabajo_sin_persona";
+
+
+CREATE OR REPLACE FUNCTION "interno"."la_prestacion_directa_esta_activa"("p_prestadora" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  SELECT interno.estado_de_la_prestacion_directa(p_prestadora) = 'activa';
+$$;
+
+
+ALTER FUNCTION "interno"."la_prestacion_directa_esta_activa"("p_prestadora" "uuid") OWNER TO "postgres";
+
+REVOKE ALL ON FUNCTION "interno"."la_prestacion_directa_esta_activa"("p_prestadora" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."la_prestacion_directa_esta_activa"("p_prestadora" "uuid") TO "service_role";
+GRANT ALL ON FUNCTION "interno"."la_prestacion_directa_esta_activa"("p_prestadora" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."la_prestacion_directa_esta_activa"("p_prestadora" "uuid") TO "trabajo_sin_persona";
 
 
 CREATE OR REPLACE FUNCTION "interno"."puede_leer_en_la_suspension"() RETURNS boolean
@@ -5691,6 +5804,9 @@ DECLARE
   v_antes   jsonb;
   v_despues jsonb;
   v_modalidad text;
+  v_directa_antes boolean;
+  v_directa_despues boolean;
+  v_cancelado jsonb := '{}'::jsonb;
 BEGIN
   IF p_funciones IS NULL OR jsonb_typeof(p_funciones) <> 'object' THEN
     RAISE EXCEPTION 'funciones_ilegibles';
@@ -5710,6 +5826,10 @@ BEGIN
 
   SELECT COALESCE(jsonb_object_agg(clave, valor), '{}'::jsonb) INTO v_antes
     FROM public.funciones_contratadas WHERE prestadora_id = p_prestadora;
+
+  SELECT m.activa INTO v_directa_antes
+    FROM public.prestadora_modalidades m
+   WHERE m.prestadora_id = p_prestadora AND m.modalidad = 'directa';
 
   DELETE FROM public.funciones_contratadas WHERE prestadora_id = p_prestadora;
   INSERT INTO public.funciones_contratadas (prestadora_id, clave, valor)
@@ -5732,6 +5852,11 @@ BEGIN
            desactivada_en = CASE WHEN NOT EXCLUDED.activa AND prestadora_modalidades.activa THEN now() ELSE prestadora_modalidades.desactivada_en END;
   END LOOP;
 
+  v_directa_despues := COALESCE(v_despues -> 'careonys.directa.habilitado' = 'true'::jsonb, false);
+  IF COALESCE(v_directa_antes, false) AND NOT v_directa_despues THEN
+    v_cancelado := interno.cancelar_lo_programado_de_la_prestacion_directa(p_prestadora);
+  END IF;
+
   IF v_antes IS DISTINCT FROM v_despues THEN
     INSERT INTO public.registro_actividad (prestadora_id, usuario_id, accion, tabla_afectada, registro_id, detalle)
     VALUES (p_prestadora, NULL, 'funciones_contratadas_cambiadas', 'funciones_contratadas', p_prestadora,
@@ -5747,7 +5872,8 @@ BEGIN
               'topes_cambiados',      (SELECT COALESCE(jsonb_object_agg(d.key, d.value), '{}'::jsonb)
                                          FROM jsonb_each(v_despues) d
                                         WHERE jsonb_typeof(d.value) = 'number'
-                                          AND v_antes -> d.key IS DISTINCT FROM d.value)));
+                                          AND v_antes -> d.key IS DISTINCT FROM d.value))
+            || v_cancelado);
   END IF;
 END;
 $$;
@@ -8405,6 +8531,36 @@ $$;
 ALTER FUNCTION "interno"."puede_ver_los_contactos_de_emergencia"("p_cliente" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."punto_del_plazo_de_consulta"("p_prestadora" "uuid", "p_inicio" timestamp with time zone) RETURNS "text"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_dias integer := interno.dias_de_consulta(p_prestadora);
+BEGIN
+  -- Sin inicio o sin un plazo que se entienda: falla cerrado.
+  IF p_inicio IS NULL OR v_dias IS NULL THEN
+    RETURN 'vencida';
+  END IF;
+  -- -1 es sin límite, como en el resto de los límites del catálogo. Otro negativo no se entiende.
+  IF v_dias = -1 THEN
+    RETURN 'en_consulta';
+  END IF;
+  IF v_dias < 0 THEN
+    RETURN 'vencida';
+  END IF;
+  RETURN CASE WHEN now() < p_inicio + make_interval(days => v_dias) THEN 'en_consulta' ELSE 'vencida' END;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."punto_del_plazo_de_consulta"("p_prestadora" "uuid", "p_inicio" timestamp with time zone) OWNER TO "postgres";
+
+REVOKE ALL ON FUNCTION "interno"."punto_del_plazo_de_consulta"("p_prestadora" "uuid", "p_inicio" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."punto_del_plazo_de_consulta"("p_prestadora" "uuid", "p_inicio" timestamp with time zone) TO "service_role";
+GRANT ALL ON FUNCTION "interno"."punto_del_plazo_de_consulta"("p_prestadora" "uuid", "p_inicio" timestamp with time zone) TO "trabajo_sin_persona";
+
+
 CREATE OR REPLACE FUNCTION "interno"."quien_cambia_los_contactos_de_emergencia"("p_cliente" "uuid", "p_usuario" "uuid") RETURNS "uuid"
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -8894,6 +9050,34 @@ $$;
 ALTER FUNCTION "interno"."rige_la_restriccion_de_hce"("p_prestadora" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."salud_con_la_prestacion_directa_apagada"("p_escribe" boolean, "p_exporta" boolean) RETURNS "void"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_estado text := interno.estado_de_la_prestacion_directa(interno.prestadora_actual());
+BEGIN
+  IF v_estado = 'activa' THEN
+    RETURN;
+  END IF;
+  -- El Administrador lee durante los días de consulta, y exporta siempre.
+  IF NOT coalesce(p_escribe, true)
+     AND (v_estado = 'en_consulta' OR coalesce(p_exporta, false))
+     AND coalesce(interno.es_admin_prestadora() OR interno.es_superadmin(), false) THEN
+    RETURN;
+  END IF;
+  RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."salud_con_la_prestacion_directa_apagada"("p_escribe" boolean, "p_exporta" boolean) OWNER TO "postgres";
+
+REVOKE ALL ON FUNCTION "interno"."salud_con_la_prestacion_directa_apagada"("p_escribe" boolean, "p_exporta" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."salud_con_la_prestacion_directa_apagada"("p_escribe" boolean, "p_exporta" boolean) TO "service_role";
+GRANT ALL ON FUNCTION "interno"."salud_con_la_prestacion_directa_apagada"("p_escribe" boolean, "p_exporta" boolean) TO "authenticated";
+
+
 CREATE OR REPLACE FUNCTION "interno"."se_habilita_hacia_abajo_y_nunca_a_uno_mismo"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
@@ -9054,6 +9238,28 @@ $$;
 
 
 ALTER FUNCTION "interno"."sin_firma_del_pagador_no_hay_turnos_guardia"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "interno"."sin_prestacion_directa_no_hay_turnos_guardia"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO ''
+    AS $$
+BEGIN
+  IF NEW.canal_modalidad = 'directa'
+     AND NOT interno.la_prestacion_directa_esta_activa(NEW.prestadora_id) THEN
+    RAISE EXCEPTION 'funcion_no_contratada' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."sin_prestacion_directa_no_hay_turnos_guardia"() OWNER TO "postgres";
+
+REVOKE ALL ON FUNCTION "interno"."sin_prestacion_directa_no_hay_turnos_guardia"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."sin_prestacion_directa_no_hay_turnos_guardia"() TO "service_role";
+GRANT ALL ON FUNCTION "interno"."sin_prestacion_directa_no_hay_turnos_guardia"() TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."sin_prestacion_directa_no_hay_turnos_guardia"() TO "trabajo_sin_persona";
 
 
 CREATE OR REPLACE FUNCTION "interno"."solicitud_de_derecho_la_escribe_la_base"() RETURNS "trigger"
@@ -10506,6 +10712,7 @@ DECLARE
   v_pacientes uuid[];
 BEGIN
   PERFORM interno.pedido_de_salud_valido(p_tabla, p_origen);
+  PERFORM interno.salud_con_la_prestacion_directa_apagada(true, false);
   IF p_fila IS NULL OR jsonb_typeof(p_fila) <> 'object' THEN
     RAISE EXCEPTION 'pedido_invalido' USING ERRCODE = '22023';
   END IF;
@@ -15042,6 +15249,7 @@ DECLARE
   v_pacientes uuid[];
 BEGIN
   PERFORM interno.pedido_de_salud_valido(p_tabla, p_origen);
+  PERFORM interno.salud_con_la_prestacion_directa_apagada(false, current_user = 'exportacion');
   IF p_limite IS NOT NULL AND (p_limite < 1 OR p_limite > 5000) THEN
     RAISE EXCEPTION 'pedido_invalido' USING ERRCODE = '22023';
   END IF;
@@ -15244,6 +15452,7 @@ DECLARE
   v_pacientes uuid[];
 BEGIN
   PERFORM interno.pedido_de_salud_valido(p_tabla, p_origen);
+  PERFORM interno.salud_con_la_prestacion_directa_apagada(true, false);
   IF p_cambios IS NULL OR jsonb_typeof(p_cambios) <> 'object'
      OR p_filtros IS NULL OR jsonb_typeof(p_filtros) <> 'array' OR jsonb_array_length(p_filtros) = 0 THEN
     RAISE EXCEPTION 'pedido_invalido' USING ERRCODE = '22023';
@@ -29750,7 +29959,15 @@ CREATE OR REPLACE TRIGGER "sin_firma_del_pagador_no_hay_turnos_guardia" BEFORE I
 
 
 
+CREATE OR REPLACE TRIGGER "sin_prestacion_directa_no_hay_turnos_guardia" BEFORE INSERT OR UPDATE OF "canal_modalidad" ON "public"."series_turnos_guardia" FOR EACH ROW EXECUTE FUNCTION "interno"."sin_prestacion_directa_no_hay_turnos_guardia"();
+
+
+
 CREATE OR REPLACE TRIGGER "sin_firma_del_pagador_no_hay_turnos_guardia" BEFORE INSERT OR UPDATE OF "servicio_id" ON "public"."turnos_guardia" FOR EACH ROW EXECUTE FUNCTION "interno"."sin_firma_del_pagador_no_hay_turnos_guardia"();
+
+
+
+CREATE OR REPLACE TRIGGER "sin_prestacion_directa_no_hay_turnos_guardia" BEFORE INSERT OR UPDATE OF "canal_modalidad" ON "public"."turnos_guardia" FOR EACH ROW EXECUTE FUNCTION "interno"."sin_prestacion_directa_no_hay_turnos_guardia"();
 
 
 

@@ -259,6 +259,28 @@ describe('la configuración de una función que la Prestadora no contrató', () 
     assert.deepEqual(JSON.parse(cambio.cuerpo), ubicacion);
   });
 
+  it('sin la prestación directa no hay motivos de viático que leer ni cambiar', async () => {
+    funciones = {};
+    for (const [metodo, ruta, cuerpo] of [
+      ['GET', '/motivos-viatico-turno-guardia'],
+      ['POST', '/motivos-viatico-turno-guardia', { nombre: 'Motivo inventado' }],
+      ['PATCH', '/motivos-viatico-turno-guardia/motivo-1', { activo: false }],
+      ['DELETE', '/motivos-viatico-turno-guardia/motivo-1'],
+    ]) {
+      const { estado, cuerpo: respuesta } = await pedir(metodo, ruta, cuerpo);
+      assert.equal(estado, 403, `${metodo} ${ruta}`);
+      assert.equal(respuesta.motivo, 'funcion_no_contratada');
+    }
+    assert.equal(llamadas.filter((l) => l.clave.endsWith('/motivos_viatico_turno_guardia')).length, 0);
+  });
+
+  it('con la prestación directa los motivos de viático se leen', async () => {
+    funciones = { [claveDeFuncion('directa.habilitado')]: true };
+    const { estado } = await pedir('GET', '/motivos-viatico-turno-guardia');
+    assert.equal(estado, 200);
+    assert.equal(llamadas.filter((l) => l.clave === 'GET /rest/v1/motivos_viatico_turno_guardia').length, 1);
+  });
+
   it('sin el check-in no hay ausencia automática que configurar', async () => {
     funciones = {};
     const { estado, cuerpo } = await pedir('GET', '/ausencia-automatica');

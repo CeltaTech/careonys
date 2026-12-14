@@ -21,7 +21,13 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 
 import { PERFILES, PESOS, TOPES } from '../../utils/perfilesDeCandidatos.js';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
+
+// El cálculo de candidatos es una función que CeltaTech le habilita a cada Prestadora: la prueba la
+// contesta encendida, salvo la que mira el rechazo.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const CON_CALCULO_DE_CANDIDATOS = { [claveDeFuncion('directa.candidatos')]: true };
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
 const USUARIO = '22222222-2222-2222-2222-222222222222';
@@ -106,6 +112,7 @@ function loEscrito() {
 beforeEach(() => {
   llamadas = [];
   respuestas.clear();
+  respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => CON_CALCULO_DE_CANDIDATOS);
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: 'admin_prestadora', prestadora_id: PRESTADORA }]);
   // La Prestadora con la que se escribe es la que la base deja ver a quien pide.
@@ -240,3 +247,21 @@ function noFiltraLaBase(cuerpo) {
     `el mensaje nombra algo de la base: ${texto}`
   );
 }
+
+describe('sin la función del cálculo de candidatos', () => {
+  it('leer se rechaza', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({}));
+    const { estado, cuerpo } = await leer();
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(llamadas.filter((l) => l.clave === 'GET /rest/v1/configuracion_calculo_candidatos').length, 0);
+  });
+
+  it('guardar se rechaza sin escribir nada', async () => {
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', () => ({}));
+    const { estado, cuerpo } = await guardar({ perfil: 'continuidad' });
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+    assert.equal(loEscrito(), undefined);
+  });
+});

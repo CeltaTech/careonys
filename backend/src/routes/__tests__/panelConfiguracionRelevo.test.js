@@ -18,6 +18,7 @@
 import { strict as assert } from 'node:assert';
 import { after, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
+import { claveDeFuncion } from '../../config/codigoEnCeltaTech.js';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
 
@@ -27,6 +28,12 @@ const COORDINADOR = '33333333-3333-4333-8333-333333333333';
 const AJENO = '44444444-4444-4444-8444-444444444444';
 
 let llamadas = [];
+// Los niveles de la escalada son de la prestación directa: la prueba la contesta encendida, salvo
+// la que mira el rechazo.
+globalThis.laBaseFalsaContestaLasFuncionesHabilitadas = true;
+const CON_PRESTACION_DIRECTA = { [claveDeFuncion('directa.habilitado')]: true };
+let funciones;
+
 let rolDeQuienLlama;
 /** La fila de configuración de la Prestadora, o null si no hay. */
 let guardado;
@@ -53,6 +60,7 @@ const baseFalsa = createServer((req, res) => {
     llamadas.push({ clave, url, cuerpo: crudo ? JSON.parse(crudo) : null, credencial });
     const unoSolo = (req.headers.accept || '').includes('vnd.pgrst.object+json');
     let filas = [];
+    if (clave === 'POST /rest/v1/rpc/funciones_habilitadas') filas = funciones;
     if (clave === 'GET /auth/v1/user') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ id: QUIEN_LLAMA, aud: 'authenticated' }));
@@ -116,6 +124,7 @@ const RELEVO_COMPLETO = {
 
 beforeEach(() => {
   llamadas = [];
+  funciones = CON_PRESTACION_DIRECTA;
   rolDeQuienLlama = 'admin_prestadora';
   niveles = [{ id: 'nivel-1', minutos_demora: 10 }];
   guardado = { prestadora_id: PRESTADORA, coordinador_backup_id: null, minutos_antes_backup: 15, segundos_entre_sonidos_al_principio: 30, minutos_hasta_el_sonido_mas_rapido: 25, segundos_entre_sonidos_mas_rapido: 6 };
@@ -439,4 +448,21 @@ describe('el margen de espera', () => {
     const { estado } = await pedir('PATCH', '/escalada-relevo/nivel-1', { plantilla_mensaje: 'Texto inventado' });
     assert.equal(estado, 200);
   });
+});
+
+describe('los niveles de la escalada sin la prestación directa', () => {
+  for (const [metodo, ruta, cuerpo] of [
+    ['GET', '/escalada-relevo'],
+    ['POST', '/escalada-relevo', { nivel: 2, minutos_demora: 20, plantilla_mensaje: 'Texto inventado' }],
+    ['PATCH', '/escalada-relevo/nivel-1', { plantilla_mensaje: 'Texto inventado' }],
+    ['DELETE', '/escalada-relevo/nivel-1'],
+  ]) {
+    it(`${metodo} se rechaza sin tocar los niveles`, async () => {
+      funciones = {};
+      const { estado, cuerpo: respuesta } = await pedir(metodo, ruta, cuerpo);
+      assert.equal(estado, 403);
+      assert.equal(respuesta.motivo, 'funcion_no_contratada');
+      assert.equal(llamadas.filter((l) => l.url.pathname === '/rest/v1/configuracion_escalada_relevo').length, 0);
+    });
+  }
 });

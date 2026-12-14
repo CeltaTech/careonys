@@ -153,9 +153,6 @@ el Panel lo que no compró.** Lo que falta:
   plazo, de esa modalidad sólo puede exportar. La exportación está disponible siempre, en
   cualquier situación de la Prestadora, y no se apaga nunca. Falta construirlo. En Match no hay
   nada en curso que sea de la Prestadora: lo que pactan el Cliente y el Asistente es entre ellos.
-- **Rutas del backend sin candado de función**: el cálculo de candidatos, la escalada del relevo y
-  los motivos de viático. En el Panel ya no se ven sin la función comprada, pero el backend todavía
-  las atiende.
 
 **113.** Terminar el alta y construir lo contratado. Lo que falta del lado de CeltaTech —generar y
 cargar la clave compartida de la firma, firmar y mandar el alta, y entregarle al Administrador su

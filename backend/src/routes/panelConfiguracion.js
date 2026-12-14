@@ -130,6 +130,7 @@ const conWhatsapp = exigirFuncion(claveDeFuncion('whatsapp.habilitado'));
 const conPlantillasConIa = exigirFuncion(claveDeFuncion('whatsapp.plantillas_con_ia'));
 const conUbicacion = exigirFuncion(claveDeFuncion('directa.ubicacion'));
 const conPrestacionDirecta = exigirFuncion(claveDeFuncion('directa.habilitado'));
+const conCalculoDeCandidatos = exigirFuncion(claveDeFuncion('directa.candidatos'));
 const CLAVE_SALIDA_CON_EL_PACIENTE = claveDeFuncion('directa.salida_con_el_paciente');
 const CLAVE_AUSENCIA_AUTOMATICA = claveDeFuncion('directa.ausente_sin_relevo');
 
@@ -736,7 +737,7 @@ panelConfiguracionRouter.put('/zonas/:id/lugares', async (req, res) => {
 });
 
 // --- Servicios: escalada de relevo (protocolo de continuidad de guardia) ---
-panelConfiguracionRouter.get('/escalada-relevo', async (req, res) => {
+panelConfiguracionRouter.get('/escalada-relevo', conPrestacionDirecta, async (req, res) => {
   const db = clienteDelPedido(req);
   const { data, error } = await db.from('configuracion_escalada_relevo').select('*').order('nivel');
   if (error) return responderError(res, error);
@@ -747,7 +748,7 @@ panelConfiguracionRouter.get('/escalada-relevo', async (req, res) => {
 // chico de todos los niveles es el margen de espera al titular que avisó que llega tarde.
 const minutosDeDemoraValidos = (valor) => valor === null || valor === undefined || esMinutoValido(valor);
 
-panelConfiguracionRouter.post('/escalada-relevo', async (req, res) => {
+panelConfiguracionRouter.post('/escalada-relevo', conPrestacionDirecta, async (req, res) => {
   const { nivel, minutos_demora, orden_prioridad, plantilla_mensaje } = req.body;
   if (!nivel || !plantilla_mensaje) {
     return res.status(400).json({ error: 'Faltan nivel o plantilla de mensaje' });
@@ -765,7 +766,7 @@ panelConfiguracionRouter.post('/escalada-relevo', async (req, res) => {
   res.json({ ok: true });
 });
 
-panelConfiguracionRouter.patch('/escalada-relevo/:id', async (req, res) => {
+panelConfiguracionRouter.patch('/escalada-relevo/:id', conPrestacionDirecta, async (req, res) => {
   const { nivel, minutos_demora, orden_prioridad, plantilla_mensaje } = req.body;
   if (!minutosDeDemoraValidos(minutos_demora)) {
     return responderError(res, new ErrorConMotivo('faltan_datos', 'minutos de demora fuera de rango'));
@@ -781,7 +782,7 @@ panelConfiguracionRouter.patch('/escalada-relevo/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-panelConfiguracionRouter.delete('/escalada-relevo/:id', async (req, res) => {
+panelConfiguracionRouter.delete('/escalada-relevo/:id', conPrestacionDirecta, async (req, res) => {
   const db = clienteDelPedido(req);
   const { data, error } = await db.from('configuracion_escalada_relevo').delete().eq('id', req.params.id).select('id');
   if (error) return responderError(res, error);
@@ -1347,7 +1348,7 @@ panelConfiguracionRouter.patch('/visibilidad-app/:clave', async (req, res) => {
 //     Se guarda solamente lo que corre respecto del perfil elegido, nunca la tabla entera:
 //     guardar los cuarenta números congelaría los valores de fábrica apenas alguien abriera la
 //     pantalla y le diera a guardar sin tocar nada. ---
-panelConfiguracionRouter.get('/calculo-candidatos', async (req, res) => {
+panelConfiguracionRouter.get('/calculo-candidatos', conCalculoDeCandidatos, async (req, res) => {
   const db = clienteDelPedido(req);
   const { data, error } = await db
     .from('configuracion_calculo_candidatos')
@@ -1370,7 +1371,7 @@ panelConfiguracionRouter.get('/calculo-candidatos', async (req, res) => {
   });
 });
 
-panelConfiguracionRouter.put('/calculo-candidatos', async (req, res) => {
+panelConfiguracionRouter.put('/calculo-candidatos', conCalculoDeCandidatos, async (req, res) => {
   const { perfil, pesos, topes } = req.body || {};
 
   // Llega la tabla completa desde la pantalla; acá se queda solamente lo que difiere del perfil.
@@ -2621,8 +2622,10 @@ panelConfiguracionRouter.delete('/motivos-cierre-servicio/:id', async (req, res)
 //     las arma cada Prestadora desde cero, con el mismo molde: un nombre escrito por ella, encendido
 //     o apagado, y en los motivos si piden detalle. El nombre no se cambia por lo mismo que el del
 //     motivo de cierre: la baja y la reactivación guardan el texto de ese día. ---
-function catalogoDeLaPrestadora(ruta, tabla, { conDetalle }) {
-  panelConfiguracionRouter.get(ruta, async (req, res) => {
+// `candado` es la función que la Prestadora tiene que tener encendida para tocar esa lista; sin
+// candado, la lista es de toda Prestadora.
+function catalogoDeLaPrestadora(ruta, tabla, { conDetalle, candado = (req, res, next) => next() }) {
+  panelConfiguracionRouter.get(ruta, candado, async (req, res) => {
     const { data, error } = await clienteDelPedido(req)
       .from(tabla)
       .select('*')
@@ -2632,7 +2635,7 @@ function catalogoDeLaPrestadora(ruta, tabla, { conDetalle }) {
     res.json({ filas: data });
   });
 
-  panelConfiguracionRouter.post(ruta, async (req, res) => {
+  panelConfiguracionRouter.post(ruta, candado, async (req, res) => {
     const nombre = String(req.body?.nombre ?? '').trim();
     if (!nombre) return responderError(res, new ErrorConMotivo('faltan_datos'));
     const db = clienteDelPedido(req);
@@ -2645,7 +2648,7 @@ function catalogoDeLaPrestadora(ruta, tabla, { conDetalle }) {
     res.json({ ok: true });
   });
 
-  panelConfiguracionRouter.patch(`${ruta}/:id`, async (req, res) => {
+  panelConfiguracionRouter.patch(`${ruta}/:id`, candado, async (req, res) => {
     const { activo, pide_detalle } = req.body ?? {};
     const cambios = {};
     if (activo !== undefined) cambios.activo = activo === true;
@@ -2662,7 +2665,7 @@ function catalogoDeLaPrestadora(ruta, tabla, { conDetalle }) {
     res.json({ ok: true });
   });
 
-  panelConfiguracionRouter.delete(`${ruta}/:id`, async (req, res) => {
+  panelConfiguracionRouter.delete(`${ruta}/:id`, candado, async (req, res) => {
     const { data, error } = await clienteDelPedido(req)
       .from(tabla)
       .delete()
@@ -2679,7 +2682,10 @@ catalogoDeLaPrestadora('/motivos-reactivacion-servicio', 'motivos_reactivacion_s
 catalogoDeLaPrestadora('/relaciones-laborales', 'relaciones_laborales', { conDetalle: false });
 // Los motivos de los viáticos al cubrir un turno de guardia. Nacen con los de fábrica (con clave),
 // y la Prestadora agrega, apaga o borra: el viático guarda el motivo, no la fila.
-catalogoDeLaPrestadora('/motivos-viatico-turno-guardia', 'motivos_viatico_turno_guardia', { conDetalle: false });
+catalogoDeLaPrestadora('/motivos-viatico-turno-guardia', 'motivos_viatico_turno_guardia', {
+  conDetalle: false,
+  candado: conPrestacionDirecta,
+});
 
 // --- Horizonte de generación de guardias de series abiertas — cron
 //     backend/src/utils/generacionSeriesTurnoGuardia.js. Mismo patrón que

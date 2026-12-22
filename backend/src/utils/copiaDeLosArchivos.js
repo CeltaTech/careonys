@@ -108,7 +108,7 @@ function cifrado(almacenamiento, cifrar) {
 /**
  * Copia los archivos de cada Prestadora, de a una, a los dos depósitos de respaldo. Falla —y lo
  * dice en el registro— si algún archivo o alguna Prestadora no se pudo copiar, después de haber
- * intentado con todos.
+ * intentado con todos, y también si no hubo ninguna Prestadora para copiar.
  */
 export async function copiarLosArchivosAlRespaldo({ destinos = losDestinos(), avisar = (t) => console.log(t) } = {}) {
   const total = { prestadoras: 0, prestadorasFalladas: 0, copiados: 0, yaEstaban: 0, fallados: 0 };
@@ -134,6 +134,8 @@ export async function copiarLosArchivosAlRespaldo({ destinos = losDestinos(), av
     `Archivos: ${total.prestadoras} Prestadoras, ${total.copiados} copiados, `
     + `${total.yaEstaban} ya estaban, ${total.fallados} fallados.`,
   );
+  // Sin ninguna Prestadora no hay copia: o la base no dejó leer la lista, o la lista vino vacía.
+  if (total.prestadoras === 0) throw new Error('No se copió ninguna Prestadora.');
   if (total.prestadorasFalladas > 0) {
     throw new Error(`${total.prestadorasFalladas} Prestadoras no se pudieron copiar.`);
   }

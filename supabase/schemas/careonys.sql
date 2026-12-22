@@ -9305,8 +9305,11 @@ BEGIN
 
   -- La constancia del aviso: sólo el trabajo sin persona, una vez.
   IF NEW.aviso_enviado_en IS DISTINCT FROM OLD.aviso_enviado_en THEN
+    -- El rol se lee de los datos de la sesión y no con `auth.jwt()`: las cuentas automáticas no
+    -- tienen permiso sobre el esquema `auth`, y el pedido entero se cae.
     IF OLD.aviso_enviado_en IS NOT NULL
-       OR COALESCE(auth.jwt() ->> 'role', '') <> 'trabajo_sin_persona' THEN
+       OR (coalesce(nullif(current_setting('request.jwt.claim', true), ''),
+                nullif(current_setting('request.jwt.claims', true), ''))::jsonb ->> 'role') IS DISTINCT FROM 'trabajo_sin_persona' THEN
       RAISE EXCEPTION 'no_se_edita' USING ERRCODE = 'P0001';
     END IF;
     NEW.aviso_enviado_en := now();
@@ -9934,7 +9937,10 @@ DECLARE
 BEGIN
   -- Frena sólo lo que carga una persona con sesión. El trabajo sin persona, la copia de respaldo
   -- y las migraciones pasan: levantar la suspensión es trabajo sin persona.
-  IF coalesce(auth.jwt() ->> 'role', '') <> 'authenticated' THEN
+  -- El rol se lee de los datos de la sesión y no con `auth.jwt()`: las cuentas automáticas no
+  -- tienen permiso sobre el esquema `auth`, y el pedido entero se cae.
+  IF (coalesce(nullif(current_setting('request.jwt.claim', true), ''),
+                nullif(current_setting('request.jwt.claims', true), ''))::jsonb ->> 'role') IS DISTINCT FROM 'authenticated' THEN
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
   END IF;
@@ -33884,7 +33890,10 @@ DECLARE
   v_nombre text;
   v_estado text;
 BEGIN
-  IF (auth.jwt() ->> 'role') IS DISTINCT FROM 'authenticated' THEN
+  -- El rol se lee de los datos de la sesión y no con `auth.jwt()`: las cuentas automáticas no
+  -- tienen permiso sobre el esquema `auth`, y el pedido entero se cae.
+  IF (coalesce(nullif(current_setting('request.jwt.claim', true), ''),
+                nullif(current_setting('request.jwt.claims', true), ''))::jsonb ->> 'role') IS DISTINCT FROM 'authenticated' THEN
     RETURN;
   END IF;
 

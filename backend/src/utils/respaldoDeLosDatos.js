@@ -111,7 +111,8 @@ async function yaEstaElDeHoy(destinos, prestadoraId, ahora) {
 
 /**
  * Respalda los datos de cada Prestadora, de a una, a los dos depósitos. Falla —y lo dice en el
- * registro— si alguna Prestadora no se pudo respaldar, después de haber intentado con todas.
+ * registro— si alguna Prestadora no se pudo respaldar, después de haber intentado con todas, y también
+ * si no hubo ninguna para respaldar.
  */
 export async function respaldarLosDatos({ destinos = losDestinos(), avisar = (t) => console.log(t), ahora = new Date() } = {}) {
   const total = { prestadoras: 0, respaldadas: 0, yaEstaban: 0, falladas: 0, filas: 0, vencidosBorrados: 0 };
@@ -158,6 +159,8 @@ export async function respaldarLosDatos({ destinos = losDestinos(), avisar = (t)
     `Datos: ${total.prestadoras} Prestadoras, ${total.respaldadas} respaldadas, ${total.yaEstaban} ya estaban, ${total.falladas} falladas, `
     + `${total.filas} filas, ${total.vencidosBorrados} respaldos vencidos borrados.`,
   );
+  // Sin ninguna Prestadora no hay copia: o la base no dejó leer la lista, o la lista vino vacía.
+  if (total.prestadoras === 0) throw new Error('No se respaldó ninguna Prestadora.');
   if (total.falladas > 0) throw new Error(`${total.falladas} Prestadoras no se pudieron respaldar.`);
   return total;
 }

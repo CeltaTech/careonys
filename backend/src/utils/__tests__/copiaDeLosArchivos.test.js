@@ -39,7 +39,12 @@ const almacenamiento = createServer((req, res) => {
     pedidos.push(pedido);
     res.setHeader('Content-Type', 'application/json');
     if (ruta === '/rest/v1/rpc/prestadoras_a_recorrer') {
-      res.end(JSON.stringify([UNA, OTRA]));
+      if (listaNegada) {
+        res.writeHead(403);
+        res.end(JSON.stringify({ code: '42501', message: 'permission denied for schema auth' }));
+        return;
+      }
+      res.end(JSON.stringify(aRecorrer));
       return;
     }
     if (ruta === '/rest/v1/rpc/clave_publica_del_respaldo') {
@@ -96,6 +101,9 @@ const { copiarLosArchivosAlRespaldo } = await import('../copiaDeLosArchivos.js')
 // Las claves que guarda la base de mentira, como la de verdad en su caja de secretos.
 let guardadas = {};
 let sinClave = new Set();
+// La lista de Prestadoras que contesta la base, o su negativa a darla.
+let aRecorrer = [UNA, OTRA];
+let listaNegada = false;
 async function conClave() {
   const privada = await generateIdentity();
   return { publica: await identityToRecipient(privada), privada };
@@ -114,6 +122,8 @@ beforeEach(async () => {
   falla = null;
   guardadas = { [UNA]: await conClave(), [OTRA]: await conClave() };
   sinClave = new Set();
+  aRecorrer = [UNA, OTRA];
+  listaNegada = false;
 });
 
 function destino() {
@@ -192,5 +202,17 @@ describe('la copia nocturna de los archivos', () => {
     const guardo = pedidos.find((p) => p.ruta === '/rest/v1/rpc/guardar_la_clave_del_respaldo');
     assert.equal(contenidoDe(guardo.credencial).prestadora_id, UNA);
     assert.equal(contenidoDe(guardo.credencial).role, 'copia_de_respaldo');
+  });
+});
+
+describe('una copia que no copió a nadie no termina bien', () => {
+  it('falla si la base no deja leer la lista de Prestadoras', async () => {
+    listaNegada = true;
+    await assert.rejects(copiarLosArchivosAlRespaldo({ destinos: [destino(), destino()], avisar: () => {} }), /copió ninguna Prestadora/);
+  });
+
+  it('falla si la lista de Prestadoras viene vacía', async () => {
+    aRecorrer = [];
+    await assert.rejects(copiarLosArchivosAlRespaldo({ destinos: [destino(), destino()], avisar: () => {} }), /copió ninguna Prestadora/);
   });
 });

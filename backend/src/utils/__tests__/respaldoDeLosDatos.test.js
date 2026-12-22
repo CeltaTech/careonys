@@ -39,7 +39,12 @@ const base = createServer((req, res) => {
     pedidos.push(pedido);
     res.setHeader('Content-Type', 'application/json');
     if (ruta === '/rest/v1/rpc/prestadoras_a_recorrer') {
-      res.end(JSON.stringify([UNA, OTRA]));
+      if (listaNegada) {
+        res.writeHead(403);
+        res.end(JSON.stringify({ code: '42501', message: 'permission denied for schema auth' }));
+        return;
+      }
+      res.end(JSON.stringify(aRecorrer));
       return;
     }
     const pase = contenidoDe(pedido.credencial);
@@ -90,6 +95,9 @@ const { respaldarLosDatos } = await import('../respaldoDeLosDatos.js');
 // Las claves que guarda la base de mentira, como la de verdad en su caja de secretos.
 let guardadas = {};
 let sinClave = new Set();
+// La lista de Prestadoras que contesta la base, o su negativa a darla.
+let aRecorrer = [UNA, OTRA];
+let listaNegada = false;
 // La base entrega una mitad privada que no es la pareja de la pública: el archivo armado no abre.
 let privadaEquivocada = new Map();
 async function conClave() {
@@ -108,6 +116,8 @@ beforeEach(async () => {
   pedidos = [];
   guardadas = { [UNA]: await conClave(), [OTRA]: await conClave() };
   sinClave = new Set();
+  aRecorrer = [UNA, OTRA];
+  listaNegada = false;
   privadaEquivocada = new Map();
 });
 
@@ -233,5 +243,17 @@ describe('el respaldo de los datos', () => {
     const entregas = pedidos.filter((p) => p.ruta === '/rest/v1/rpc/clave_privada_del_respaldo');
     assert.deepEqual(entregas.map((p) => contenidoDe(p.credencial).prestadora_id).sort(), [UNA, OTRA].sort());
     assert.ok(entregas.every((p) => contenidoDe(p.credencial).role === 'copia_de_respaldo'));
+  });
+});
+
+describe('una copia que no copió a nadie no termina bien', () => {
+  it('falla si la base no deja leer la lista de Prestadoras', async () => {
+    listaNegada = true;
+    await assert.rejects(respaldarLosDatos({ destinos: [destino(), destino()], avisar: () => {} }), /respaldó ninguna Prestadora/);
+  });
+
+  it('falla si la lista de Prestadoras viene vacía', async () => {
+    aRecorrer = [];
+    await assert.rejects(respaldarLosDatos({ destinos: [destino(), destino()], avisar: () => {} }), /respaldó ninguna Prestadora/);
   });
 });

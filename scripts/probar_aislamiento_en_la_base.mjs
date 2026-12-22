@@ -19,6 +19,10 @@
 // Con el filtro de la copia quitado a propósito, la prueba tiene que encontrar la filtración; y con
 // cualquier otro pase, la copia tiene que negarse.
 //
+// Por último prueba que las cuentas automáticas trabajan: que la base no les rechaza los pedidos, que
+// escriben aunque la Prestadora esté suspendida y que reciben la lista de Prestadoras. Y que a una
+// persona de una Prestadora suspendida la base sí la rechaza.
+//
 // CÓMO ENTRA. Adentro de la base local, con el mismo rol y los mismos datos de sesión que la base
 // recibe de una credencial verdadera: `authenticated` con el identificador de la cuenta, o
 // `trabajo_sin_persona` con la Prestadora. No usa contraseñas ni claves, y todo corre adentro de una
@@ -40,6 +44,7 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { claveDeFuncion } from '../backend/src/config/codigoEnCeltaTech.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -360,6 +365,106 @@ ROLLBACK;`);
   if (deOtro[0]?.[0] !== 'negado') fallas.push(`La copia de respaldo le contesta a ${como}: tiene que negarse.`);
 }
 console.log(`La copia de respaldo se niega a ${otrosPases.length} pases que no son el suyo.`);
+
+// --- Las cuentas automáticas trabajan ------------------------------------------------------------
+//
+// Antes de cada pedido la base corre una función —la que dice `pgrst.db_pre_request`— con el rol de
+// quien llama. Si esa función usa algo que las cuentas automáticas no pueden tocar, se detienen todas
+// las tareas automáticas y la copia de respaldo, y ninguna otra prueba lo ve. Acá se la corre igual
+// que en un pedido, y se escribe en una tabla con el freno de la suspensión puesto.
+
+const AUTOMATICAS = [
+  { rol: 'trabajo_sin_persona', sesion: { role: 'trabajo_sin_persona', prestadora_id: ids[0] }, como: 'trabajo_sin_persona con Prestadora' },
+  { rol: 'trabajo_sin_persona', sesion: { role: 'trabajo_sin_persona' }, como: 'trabajo_sin_persona sin Prestadora' },
+  { rol: 'copia_de_respaldo', sesion: { role: 'copia_de_respaldo', prestadora_id: ids[0] }, como: 'copia_de_respaldo con Prestadora' },
+];
+
+// Corre una orden con el rol y la sesión dados, adentro de una transacción que se deshace. Devuelve
+// 'pasó', o el código y el mensaje con que la base la rechazó. `antes` corre como dueño de la base.
+function intentar({ rol, sesion }, orden, antes = '') {
+  const { avisos } = correr(`BEGIN;
+${antes}
+SELECT set_config('request.jwt.claims', ${literal(JSON.stringify(sesion))}, true);
+SELECT set_config('request.path', '/usuarios', true);
+SET LOCAL ROLE ${rol};
+DO $intento$
+BEGIN
+  ${orden}
+  RAISE NOTICE 'intento|pasó';
+EXCEPTION WHEN OTHERS THEN
+  RAISE NOTICE 'intento|% %', SQLSTATE, SQLERRM;
+END
+$intento$;
+ROLLBACK;`);
+  return avisos.find(([quien]) => quien === 'intento')?.[1] ?? 'no contestó';
+}
+
+const SUSPENDER = `
+DELETE FROM public.funciones_contratadas WHERE prestadora_id = ${literal(ids[0])} AND clave = ${literal(claveDeFuncion('modo_lectura'))};
+INSERT INTO public.funciones_contratadas (prestadora_id, clave, valor) VALUES (${literal(ids[0])}, ${literal(claveDeFuncion('modo_lectura'))}, 'true');`;
+const TABLA_CON_FRENO = `
+CREATE TABLE public.prueba_del_freno (prestadora_id uuid);
+GRANT INSERT ON public.prueba_del_freno TO trabajo_sin_persona, copia_de_respaldo, authenticated;
+CREATE TRIGGER freno BEFORE INSERT OR UPDATE OR DELETE ON public.prueba_del_freno
+  FOR EACH ROW EXECUTE FUNCTION interno.frenar_si_esta_en_solo_lectura();
+${SUSPENDER}`;
+const ESCRIBIR = `INSERT INTO public.prueba_del_freno VALUES (${literal(ids[0])});`;
+
+const [[portero] = []] = correr(`
+  SELECT split_part(c, '=', 2) FROM pg_roles, unnest(rolconfig) c
+   WHERE rolname = 'authenticator' AND c LIKE 'pgrst.db_pre_request=%';`).filas;
+const persona = cuentas.find((c) => c.prestadora === ids[0] && c.rol !== 'admin_prestadora');
+if (!portero || !/^[a-z_]+\.[a-z_]+$/.test(portero)) {
+  fallas.push('La base no tiene configurada la función que corre antes de cada pedido: nada limita a una Prestadora suspendida.');
+} else if (!persona) {
+  fallas.push(`${nombreDe.get(ids[0])} no tiene ninguna cuenta que no sea de administración: no se puede probar la suspensión.`);
+} else {
+  for (const cuenta of AUTOMATICAS) {
+    const delPedido = intentar(cuenta, `PERFORM ${portero}();`);
+    if (delPedido !== 'pasó') fallas.push(`TAREAS DETENIDAS: la base rechaza todo pedido de ${cuenta.como}: ${delPedido}`);
+    const delFreno = intentar(cuenta, ESCRIBIR, TABLA_CON_FRENO);
+    if (delFreno !== 'pasó') fallas.push(`TAREAS DETENIDAS: ${cuenta.como} no puede escribir en una tabla con el freno de la suspensión: ${delFreno}`);
+  }
+
+  // Y la suspensión sigue limitando a las personas: sin esto, un portero que deja pasar a todos
+  // también aprobaría la prueba.
+  const sesionDePersona = { rol: 'authenticated', sesion: { sub: persona.id, role: 'authenticated' } };
+  const sinSuspender = intentar(sesionDePersona, `PERFORM ${portero}();`);
+  if (sinSuspender !== 'pasó') fallas.push(`Una persona de una Prestadora activa no puede entrar: ${sinSuspender}`);
+  const suspendida = intentar(sesionDePersona, `PERFORM ${portero}();`, SUSPENDER);
+  if (!suspendida.startsWith('42501 prestadora_suspendida')) fallas.push(`Una persona de una Prestadora suspendida no recibió el rechazo que corresponde: ${suspendida}`);
+  const escribe = intentar(sesionDePersona, ESCRIBIR, TABLA_CON_FRENO);
+  if (!escribe.startsWith('CT423')) fallas.push(`Una persona de una Prestadora suspendida no recibió el freno al escribir: ${escribe}`);
+}
+
+// La lista de Prestadoras que recorren las tareas: si vuelve vacía, no trabaja ninguna.
+const recorridas = correr(`BEGIN;
+SELECT set_config('request.jwt.claims', '{"role":"trabajo_sin_persona"}', true);
+SET LOCAL ROLE trabajo_sin_persona;
+SELECT 'recorre', r::text FROM public.prestadoras_a_recorrer() r;
+ROLLBACK;`).filas.filter(([que]) => que === 'recorre').map((f) => f.join('|'));
+for (const p of ids) {
+  if (!recorridas.some((r) => r.includes(p))) fallas.push(`TAREAS DETENIDAS: ${nombreDe.get(p)} no está en la lista que recorren las tareas automáticas.`);
+}
+
+// El mismo defecto en cualquier otra función: una que corre con los permisos de quien llama, al
+// alcance de una cuenta automática, y que nombra el esquema `auth`. Los comentarios no cuentan.
+const conAuth = correr(`
+  SELECT DISTINCT n.nspname || '.' || p.proname
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+   CROSS JOIN (VALUES ('trabajo_sin_persona'), ('copia_de_respaldo')) AS c(rol)
+   WHERE n.nspname IN ('public', 'interno') AND p.prokind IN ('f', 'p') AND NOT p.prosecdef
+     AND regexp_replace(p.prosrc, '--[^\\n]*', '', 'g') ~* '\\mauth"?\\.'
+     AND NOT has_schema_privilege(c.rol, 'auth', 'USAGE')
+     AND CASE WHEN p.prorettype = 'trigger'::regtype
+              THEN EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgfoid = p.oid AND NOT t.tgisinternal
+                              AND has_table_privilege(c.rol, t.tgrelid, 'INSERT, UPDATE, DELETE'))
+              ELSE has_schema_privilege(c.rol, n.oid, 'USAGE') AND has_function_privilege(c.rol, p.oid, 'EXECUTE') END
+   ORDER BY 1;`).filas.map(([f]) => f);
+for (const f of conAuth) fallas.push(`${f} usa el esquema auth y la puede correr una cuenta automática, que no tiene permiso sobre él.`);
+if (!fallas.some((f) => f.startsWith('TAREAS DETENIDAS'))) {
+  console.log(`Las cuentas automáticas pasan el control de cada pedido, escriben y recorren ${recorridas.length} Prestadoras.`);
+}
 
 console.log(`${identidades.length} identidades × ${tablas.length} tablas leídas sin filtro de Prestadora.`);
 console.log(`${enLasDos.length} persona(s) con cuenta en las dos Prestadoras.`);

@@ -56,6 +56,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { claveDeFuncion } from '../backend/src/config/codigoEnCeltaTech.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -633,6 +634,29 @@ async function backendLevantado(backend) {
   }
 }
 
+// Las guardias piden la prestación directa, que en la nube informa CeltaTech y la base local no
+// trae. Sin ella el backend niega todo por falta de la función, y un bloqueo así no prueba el
+// aislamiento. Se enciende en las dos Prestadoras mientras dura este tramo y al terminar se borran
+// sólo las filas agregadas acá.
+async function conLaPrestacionDirecta(prestadoraIds, tramo) {
+  const agregadas = consultarBase(
+    `WITH nuevas AS (
+       INSERT INTO public.funciones_contratadas (prestadora_id, clave, valor)
+       SELECT id, '${claveDeFuncion('directa.habilitado')}', 'true'::jsonb
+         FROM public.prestadoras WHERE id IN (${prestadoraIds.map((id) => `'${id}'`).join(', ')})
+       ON CONFLICT (prestadora_id, clave) DO NOTHING
+       RETURNING id)
+     SELECT id FROM nuevas;`,
+  ).map(([id]) => id);
+  try {
+    return await tramo();
+  } finally {
+    if (agregadas.length) {
+      consultarBase(`DELETE FROM public.funciones_contratadas WHERE id IN (${agregadas.map((id) => `'${id}'`).join(', ')});`);
+    }
+  }
+}
+
 async function probarElBackend({ backend }, sesiones, piezas) {
   console.log('\n== El backend: intentos deliberados de alcanzar datos ajenos ==\n');
 
@@ -802,7 +826,7 @@ async function principal() {
   let respuestasVacias = [];
 
   if (await backendLevantado(entorno.backend)) {
-    const delBackend = await probarElBackend(entorno, sesiones, piezas);
+    const delBackend = await conLaPrestacionDirecta([idA, idB], () => probarElBackend(entorno, sesiones, piezas));
     problemas.push(...delBackend.problemas);
     respuestasVacias = delBackend.respuestasVacias;
   } else {

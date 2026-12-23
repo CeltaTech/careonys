@@ -103,12 +103,6 @@ muestra en ningún lado.
 **94.** Los textos de la relación de dependencia. Hoy son borradores en los tres idiomas, y les
 falta la revisión profesional antes de quedar vigentes.
 
-### Respaldo, continuidad y secretos
-
-**160.** Mostrar en el Panel cuántos correos mandó cada Prestadora contra el tope de Resend. El
-conteo ya existe (`envios_de_correo`), y la pantalla está en el estante, en
-`Codigos-utiles/conteo-de-correos-contra-el-tope/`.
-
 ### Marca y dominio por Prestadora
 
 **161.** El archivo del logotipo de la marca del producto. Tiene que estar antes de la primera

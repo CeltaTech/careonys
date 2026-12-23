@@ -243,7 +243,8 @@ async function remitenteVisible(direccion, prestadoraId) {
 //
 // El despachante tiene un tope —3.000 correos por mes y como mucho 100 por día— y pasado ese
 // tope deja de aceptar envíos. Sin una cuenta propia, el tope se descubre el día que un mensaje
-// no sale; con ella, el Panel lo ve venir.
+// no sale. El tope es de la cuenta de CeltaTech y lo comparten todas las Prestadoras: la cuenta se
+// mira desde el panel de CeltaTech, nunca desde el Panel de una Prestadora.
 //
 // Se anota el hecho y nada más: cuándo, de qué Prestadora, y si el despachante lo tomó. Ni el
 // destinatario, ni el asunto, ni una línea del contenido (`celtatech/CLAUDE.md` §6).

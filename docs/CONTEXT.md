@@ -30,7 +30,7 @@
   habla por el puerto 443 (`backend/src/utils/email.js:36`, `transporteDelDespachante` en :83).
   Sin la clave del despachante usa SMTP, que es el camino de la máquina de desarrollo. Cada envío
   queda contado en `envios_de_correo`, con la Prestadora y si el despachante lo aceptó, sin
-  destinatario ni contenido (`email.js:257-270`). La dirección de envío de cada Prestadora la arma
+  destinatario ni contenido (`email.js:258-271`). La dirección de envío de cada Prestadora la arma
   `backend/src/utils/casillaDeEnvio.js` a partir de su código, y las respuestas vuelven a la
   casilla que ella declare con `backend/src/utils/reenvioDeRespuestas.js` (`careonys/CLAUDE.md`,
   «Qué es Careonys»; `docs/MARCA.md`, sección «Antes que nada: acá hay tres marcas, no una»).

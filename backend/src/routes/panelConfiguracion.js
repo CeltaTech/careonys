@@ -76,6 +76,7 @@ import {
   tramiteDelPais,
 } from '../utils/inscripcionDeLasBasesDeDatos.js';
 import { delegadoGuardado, delegadoQueSePuedeGuardar, elPaisTieneDelegado } from '../utils/delegadoDeProteccionDeDatos.js';
+import { seExigeAutorizarDatosEnElExterior } from '../utils/datosEnElExterior.js';
 import { idiomaDeLaPrestadora } from '../i18n/idiomaDeLaPrestadora.js';
 import { IDIOMAS_SOPORTADOS } from '../i18n/idiomas.js';
 import { direccionDeEnvioDe, esDireccionDeCorreo } from '../utils/email.js';
@@ -3353,7 +3354,7 @@ panelConfiguracionRouter.put('/relevo', async (req, res) => {
 
 // --- El delegado de protección de datos ---
 //
-// Nombre y correo, los dos opcionales, sólo para las Prestadoras cuyo país nombra al delegado
+// Nombre y correo, los dos opcionales, sólo para las Prestadoras cuyo país exige el delegado
 // (`utils/delegadoDeProteccionDeDatos.js`). Cada casillero se guarda solo: el dato que no viene en
 // el pedido no se toca.
 
@@ -3755,71 +3756,90 @@ panelConfiguracionRouter.put('/consentimiento-medicacion/pide-firma', async (req
 });
 
 // ============================================================================
-// La autorización de signos vitales: el texto que firma el Cliente
+// Las autorizaciones que firma el Cliente: el texto
 // ============================================================================
 //
 // El predeterminado es el de fábrica del país de la Prestadora, uno por idioma, y está en la base
-// (`textos_consentimiento`, clave `autorizacion_signos_vitales`). Rige mientras la Prestadora no
+// (`textos_consentimiento`). Rige mientras la Prestadora no
 // escriba el suyo; vaciar el suyo es volver al predeterminado. Los marcadores `{{prestadora}}` y
 // `{{paciente}}` se devuelven crudos: los reemplaza la base al armar el documento de cada Paciente.
+//
+// Cada una tiene su clave, su tabla de textos propios y, si depende de la ley del país, `seExige`:
+// donde no se exige, el Panel no la muestra ni la guarda.
 
-const CLAVE_AUTORIZACION_SIGNOS_VITALES = 'autorizacion_signos_vitales';
+const AUTORIZACIONES_CON_TEXTO = [
+  { ruta: '/autorizacion-signos-vitales', clave: 'autorizacion_signos_vitales', tabla: 'textos_autorizacion_signos_vitales' },
+  {
+    ruta: '/autorizacion-datos-en-el-exterior',
+    clave: 'autorizacion_datos_en_el_exterior',
+    tabla: 'textos_autorizacion_datos_en_el_exterior',
+    seExige: seExigeAutorizarDatosEnElExterior,
+  },
+];
 
-panelConfiguracionRouter.get('/autorizacion-signos-vitales', async (req, res) => {
-  try {
-    const db = clienteDelPedido(req);
-    const prestadoraId = await prestadoraVisible(db);
-    const [{ data: prestadora, error: errorPrestadora }, { data: propios, error: errorPropios }, deFabrica] = await Promise.all([
-      db.from('prestadoras').select('nombre_fantasia').eq('id', prestadoraId).maybeSingle(),
-      db.from('textos_autorizacion_signos_vitales').select('idioma, cuerpo').eq('prestadora_id', prestadoraId),
-      textosDeFabrica({ db, prestadoraId, clave: CLAVE_AUTORIZACION_SIGNOS_VITALES }),
-    ]);
-    if (errorPrestadora) throw errorPrestadora;
-    if (errorPropios) throw errorPropios;
+for (const { ruta, clave, tabla, seExige } of AUTORIZACIONES_CON_TEXTO) {
+  panelConfiguracionRouter.get(ruta, async (req, res) => {
+    try {
+      const db = clienteDelPedido(req);
+      const prestadoraId = await prestadoraVisible(db);
+      if (seExige && !(await seExige(db, prestadoraId))) return res.json({ aplica: false });
+      const [{ data: prestadora, error: errorPrestadora }, { data: propios, error: errorPropios }, deFabrica] = await Promise.all([
+        db.from('prestadoras').select('nombre_fantasia').eq('id', prestadoraId).maybeSingle(),
+        db.from(tabla).select('idioma, cuerpo').eq('prestadora_id', prestadoraId),
+        textosDeFabrica({ db, prestadoraId, clave }),
+      ]);
+      if (errorPrestadora) throw errorPrestadora;
+      if (errorPropios) throw errorPropios;
 
-    const textos = {};
-    for (const idioma of IDIOMAS_SOPORTADOS) {
-      const predeterminado = deFabrica[idioma] ?? null;
-      const propio = propios?.find((t) => t.idioma === idioma)?.cuerpo ?? null;
-      // Sin predeterminado en ese idioma, en ese país no hay documento: no se ofrece.
-      if (predeterminado === null) continue;
-      textos[idioma] = { cuerpo: propio ?? predeterminado, predeterminado, esDelProducto: propio === null };
+      const textos = {};
+      for (const idioma of IDIOMAS_SOPORTADOS) {
+        const predeterminado = deFabrica[idioma] ?? null;
+        const propio = propios?.find((t) => t.idioma === idioma)?.cuerpo ?? null;
+        // Sin predeterminado en ese idioma, en ese país no hay documento: no se ofrece.
+        if (predeterminado === null) continue;
+        textos[idioma] = { cuerpo: propio ?? predeterminado, predeterminado, esDelProducto: propio === null };
+      }
+      res.json({ ...(seExige && { aplica: true }), prestadora: prestadora?.nombre_fantasia ?? '', textos });
+    } catch (error) {
+      responderError(res, error);
     }
-    res.json({ prestadora: prestadora?.nombre_fantasia ?? '', textos });
-  } catch (error) {
-    responderError(res, error);
-  }
-});
+  });
 
-panelConfiguracionRouter.put('/autorizacion-signos-vitales', async (req, res) => {
-  const { cuerpo, idioma } = req.body || {};
-  if (!IDIOMAS_SOPORTADOS.includes(idioma)) return responderError(res, new ErrorConMotivo('faltan_datos'));
-  const db = clienteDelPedido(req);
-  const prestadoraId = await prestadoraVisibleOContestar(db, res);
-  if (!prestadoraId) return;
+  panelConfiguracionRouter.put(ruta, async (req, res) => {
+    const { cuerpo, idioma } = req.body || {};
+    if (!IDIOMAS_SOPORTADOS.includes(idioma)) return responderError(res, new ErrorConMotivo('faltan_datos'));
+    const db = clienteDelPedido(req);
+    const prestadoraId = await prestadoraVisibleOContestar(db, res);
+    if (!prestadoraId) return;
+    try {
+      if (seExige && !(await seExige(db, prestadoraId))) throw new ErrorConMotivo('no_encontrado');
+    } catch (error) {
+      return responderError(res, error);
+    }
 
-  if (!String(cuerpo ?? '').trim()) {
+    if (!String(cuerpo ?? '').trim()) {
+      const { error } = await db
+        .from(tabla)
+        .delete()
+        .eq('prestadora_id', prestadoraId)
+        .eq('idioma', idioma);
+      if (error) return responderError(res, error);
+      return res.json({ ok: true, esDelProducto: true });
+    }
+
     const { error } = await db
-      .from('textos_autorizacion_signos_vitales')
-      .delete()
-      .eq('prestadora_id', prestadoraId)
-      .eq('idioma', idioma);
+      .from(tabla)
+      .upsert({
+        prestadora_id: prestadoraId,
+        idioma,
+        cuerpo,
+        actualizado_por: req.usuarioPanel.id,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'prestadora_id,idioma' });
     if (error) return responderError(res, error);
-    return res.json({ ok: true, esDelProducto: true });
-  }
-
-  const { error } = await db
-    .from('textos_autorizacion_signos_vitales')
-    .upsert({
-      prestadora_id: prestadoraId,
-      idioma,
-      cuerpo,
-      actualizado_por: req.usuarioPanel.id,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'prestadora_id,idioma' });
-  if (error) return responderError(res, error);
-  res.json({ ok: true, esDelProducto: false });
-});
+    res.json({ ok: true, esDelProducto: false });
+  });
+}
 
 // Qué documentos exige cada Pagador. El producto no siembra ninguno: eso lo sabe la Prestadora
 // que trabaja con ese Pagador, y adivinarlo desde acá sería inventar un requisito que nadie

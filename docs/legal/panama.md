@@ -100,7 +100,10 @@ puede modificar**: sólo se completa donde el propio modelo lo prevé, y sólo a
 adicionales que no lo contradigan ni bajen la protección. Trae dos modelos —entre responsables, y
 entre responsable y encargado— y un tercer anexo de terminología que **equipara expresamente
 «encargado del tratamiento» a «custodio de la base de datos»**. Aun así, para datos de salud el
-art. 13 de la Ley 81 vuelve prácticamente ineludible el consentimiento explícito. **En obra** —
+art. 13 de la Ley 81 vuelve prácticamente ineludible el consentimiento explícito. La autorización para guardar los datos
+fuera del país se ve en la aplicación del Contratante y en la Ficha del Cliente
+sólo para las Prestadoras de este país y de los demás que la exigen. El Contratante la firma, y se
+puede retirar. La de los Asistentes, por sus propios datos, no está construida. **En obra** —
 pasos 5 y 127.
 
 ### Registro de bases ante la autoridad

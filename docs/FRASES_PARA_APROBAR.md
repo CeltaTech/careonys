@@ -185,3 +185,42 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Qué pasó** | no se guardó: ningún nivel de escalada tiene minutos de demora, o el cambio dejaba a todos sin minutos. Esos minutos son el tiempo que se espera al Asistente que avisó que llega tarde. |
 | **Qué puede hacer después** | cargar los minutos de demora en un nivel de escalada y volver a guardar. |
 | **Cómo se muestra** | alerta de error. |
+
+### 220. Delegado de protección de datos
+
+| | |
+|---|---|
+| **Texto actual** | «Delegado de protección de datos». Ícono de información: «Persona que la empresa nombra para controlar que se cumpla la ley de datos personales. La ley de su país la exige.» Casilleros: «Nombre» y «Correo». |
+| **¿Aparece hoy?** | sólo en Uruguay, Ecuador, Colombia, Brasil, Perú y México. |
+| **Quién lo lee** | la administración de la empresa. |
+| **Dónde está** | Panel → Configuración → datos de la empresa. |
+| **Qué estaba haciendo** | cargaba los datos de su empresa. |
+| **Qué pasó** | nada: es un casillero para completar. |
+| **Qué puede hacer después** | escribir el nombre y el correo; se guarda al salir del casillero. |
+| **Cómo se muestra** | dos casilleros con un título y un ícono de información. |
+
+### 221. Autorización para guardar los datos fuera del país
+
+| | |
+|---|---|
+| **Texto actual** | «Autorización para guardar los datos fuera del país». |
+| **¿Aparece hoy?** | sólo en Costa Rica y Panamá. |
+| **Quién lo lee** | el Contratante en su aplicación, y la administración y los Coordinadores en el Panel. |
+| **Dónde está** | aplicación de los Clientes → Paciente; Panel → Ficha del Cliente y Configuración. |
+| **Qué estaba haciendo** | miraba los datos del Paciente. |
+| **Qué pasó** | nada: muestra si la autorización está firmada. |
+| **Qué puede hacer después** | el Contratante, firmarla; la empresa, ver el documento o revocar la autorización. |
+| **Cómo se muestra** | título de tarjeta. |
+
+### 222. Revocar la autorización para guardar los datos fuera del país
+
+| | |
+|---|---|
+| **Texto actual** | Botón «Revocar». Pregunta: «¿Revocar la autorización?» |
+| **¿Aparece hoy?** | sólo en Costa Rica y Panamá. |
+| **Quién lo lee** | la administración y los Coordinadores. |
+| **Dónde está** | Panel → Ficha del Cliente. |
+| **Qué estaba haciendo** | el Contratante pidió dejar sin efecto la autorización que había firmado. |
+| **Qué pasó** | se pide confirmación antes de revocarla. |
+| **Qué puede hacer después** | confirmar o cancelar. |
+| **Cómo se muestra** | botón y ventana de confirmación. |

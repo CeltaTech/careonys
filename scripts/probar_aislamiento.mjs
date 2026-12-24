@@ -368,6 +368,10 @@ const LO_QUE_VE_CADA_UNO = [
   ['autorizaciones_monitoreo_paciente', NADA,
     `SELECT id FROM autorizaciones_monitoreo_paciente WHERE paciente_id IN (${PACIENTES_DEL_CLIENTE})`],
 
+  // La de guardar los datos fuera del país, igual: la ve quien ve la Ficha del Paciente.
+  ['autorizaciones_datos_en_el_exterior', NADA,
+    `SELECT id FROM autorizaciones_datos_en_el_exterior WHERE paciente_id IN (${PACIENTES_DEL_CLIENTE})`],
+
   ['rangos_referencia_vitales',
     `SELECT id FROM rangos_referencia_vitales WHERE paciente_id IN (${PACIENTES_DEL_ASISTENTE})`,
     `SELECT id FROM rangos_referencia_vitales WHERE paciente_id IN (${PACIENTES_DEL_CLIENTE})`],

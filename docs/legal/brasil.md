@@ -92,12 +92,21 @@ el 23 de agosto de 2025. Brasil reconoció adecuada únicamente a la Unión Euro
 CD/ANPD 32/2026. Estados Unidos no está en ninguna de las dos listas, ni la brasileña ni la
 argentina.
 
+### Delegado de protección de datos
+
+Brasil obliga al responsable a nombrar un encargado de los datos personales y a publicar quién es y
+cómo se lo contacta (LGPD, art. 41). La Resolución CD/ANPD 2/2022 exime a los agentes de pequeño
+porte que no hacen tratamiento de alto riesgo. Los casilleros con su nombre y su correo se ven en la
+configuración de las Prestadoras de este país.
+
 ### Registro de bases ante la autoridad
 
 Brasil no tiene registro de bases.
 
 ### Lo que no se verificó
 
+- **La Resolución CD/ANPD 2/2022**, que exime del delegado a los agentes de pequeño porte: no se
+  leyó su texto. De ella depende qué Prestadoras quedan eximidas.
 - **Si el proveedor de nube en Brasil cuenta como «agente de tratamento brasileiro»** a los efectos
   del art. 4º IV de la LGPD, y si Argentina «proporciona grado de protección adecuado» a esos mismos
   efectos. De esas dos respuestas depende que los datos de una Prestadora argentina alojados en São

@@ -95,7 +95,11 @@ régimen de adecuación ni lista de países adecuados: ese concepto no existe en
 transferir sin consentimiento es falta gravísima (Ley art. 31.f). El art. 40 del reglamento dice
 que entregarle los datos a un encargado no es transferencia, pero la Ley no recoge esa exclusión
 —**es una tensión de rango que decide un abogado**, y mientras tanto lo prudente es que el
-consentimiento mencione el alojamiento y dónde está. **En obra** — pasos 5 y 127.
+consentimiento mencione el alojamiento y dónde está. La autorización para guardar los datos fuera
+del país se ve en la aplicación del Contratante y en la Ficha del Cliente
+sólo para las Prestadoras de este país y de los demás que la exigen. El Contratante la firma, y se
+puede retirar. La de los Asistentes, por sus propios datos, no está construida. **En obra** — pasos 5
+y 127.
 
 **Y una advertencia que vale para los países que no llaman transferencia al encargo:** que no
 haya que firmar cláusulas de transferencia no alivia nada. El contrato de encargo sigue siendo

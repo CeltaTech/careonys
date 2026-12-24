@@ -21,6 +21,7 @@ export const T = {
       categorias: {
         alertas: 'Alertas',
         autorizaciones_monitoreo_paciente: 'Autorización al Asistente',
+        autorizaciones_datos_en_el_exterior: 'Autorización para guardar los datos fuera del país',
         cargas_sujetas_a_aprobacion: 'Cargas pendientes de aprobación',
         emergencias_turno_guardia: 'Emergencias',
         hospitalizaciones_paciente: 'Internaciones',
@@ -717,6 +718,9 @@ export const T = {
       firmar: 'Firmar',
       subir_documento: 'Subir documento',
     },
+    datos_exterior_autorizacion: {
+      titulo: 'Autorización para guardar los datos fuera del país',
+    },
     // La autorización de acceso que firma el titular. Ni un texto de acá dice que algo esté
     // trabado: hasta la firma sigue rigiendo lo anterior.
     instruccion: {
@@ -840,6 +844,7 @@ export const T = {
       categorias: {
         alertas: 'Alerts',
         autorizaciones_monitoreo_paciente: 'Assistant authorization',
+        autorizaciones_datos_en_el_exterior: 'Authorization to store data outside the country',
         cargas_sujetas_a_aprobacion: 'Entries pending approval',
         emergencias_turno_guardia: 'Emergencies',
         hospitalizaciones_paciente: 'Hospital stays',
@@ -1438,6 +1443,9 @@ export const T = {
       firmar: 'Sign',
       subir_documento: 'Upload document',
     },
+    datos_exterior_autorizacion: {
+      titulo: 'Authorization to store data outside the country',
+    },
     instruccion: {
       titulo: 'Access authorization',
       sin_instruccion: 'No authorizations to sign.',
@@ -1557,6 +1565,7 @@ export const T = {
       categorias: {
         alertas: 'Alertas',
         autorizaciones_monitoreo_paciente: 'Autorização ao Assistente',
+        autorizaciones_datos_en_el_exterior: 'Autorização para armazenar os dados fora do país',
         cargas_sujetas_a_aprobacion: 'Registros pendentes de aprovação',
         emergencias_turno_guardia: 'Emergências',
         hospitalizaciones_paciente: 'Internações',
@@ -2154,6 +2163,9 @@ export const T = {
       ver: 'Ver',
       firmar: 'Assinar',
       subir_documento: 'Enviar documento',
+    },
+    datos_exterior_autorizacion: {
+      titulo: 'Autorização para armazenar os dados fora do país',
     },
     instruccion: {
       titulo: 'Autorização de acesso',

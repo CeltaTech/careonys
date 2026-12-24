@@ -25,6 +25,14 @@ alcanza**— son los que define la introducción de `docs/CUMPLIMIENTO_NORMATIVO
 **Colombia** incluye a Estados Unidos como adecuado por Circular Externa 005 de 2017, y dentro de
 la Comunidad Andina las transferencias se consideran adecuadas. **En obra** — pasos 5 y 127.
 
+### Delegado de protección de datos
+
+Colombia obliga a todo responsable y encargado a designar a una persona o área que asuma la
+protección de los datos personales y tramite los pedidos de los titulares ([Decreto 1377 de 2013,
+art. 23](https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=53646)). La norma no la
+llama delegado. Los casilleros con su nombre y su correo se ven en la
+configuración de las Prestadoras de este país.
+
 ### Registro de bases ante la autoridad
 
 Colombia inscribe sólo por encima de 100.000 UVT de activos, con actualización anual entre el 2 de

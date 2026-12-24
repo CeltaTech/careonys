@@ -12,6 +12,7 @@ import EnlaceAlMapa from '../components/EnlaceAlMapa';
 import AvisoInstruccionPendiente from '../components/AvisoInstruccionPendiente';
 import TarjetaAcciones from '../components/TarjetaAcciones';
 import TarjetaSignosVitales from '../components/TarjetaSignosVitales';
+import TarjetaDatosEnElExterior from '../components/TarjetaDatosEnElExterior';
 import AccesosALaSaludDelPaciente from '../components/AccesosALaSaludDelPaciente';
 import PacienteSinAsistente from '../components/PacienteSinAsistente';
 
@@ -184,6 +185,8 @@ export default function PacienteDetalle() {
       )}
 
       {puedeVer('persona_autorizada_ficha_del_paciente') && <TarjetaSignosVitales pacienteId={id} />}
+
+      {puedeVer('persona_autorizada_ficha_del_paciente') && <TarjetaDatosEnElExterior pacienteId={id} />}
 
       {/* La misma condición que pone la base: el titular, o quien puede ver los datos del Paciente. */}
       {puedeVer('persona_autorizada_ficha_del_paciente') && <AccesosALaSaludDelPaciente pacienteId={id} />}

@@ -605,6 +605,11 @@ export const EXCEPCIONES = [
     clave: 'textos_consentimiento.cuerpo:AR / autorizacion_signos_vitales / v2',
     motivo: 'Es la autorización que firma el titular, en primera persona: «mi carácter» es de quien firma, no del sistema.',
   },
+  ...['AR', 'BR', 'CL', 'CO', 'CR', 'EC', 'MX', 'PA', 'PE', 'UY'].map((pais) => ({
+    regla: 'mi',
+    clave: `textos_consentimiento.cuerpo:${pais} / autorizacion_datos_en_el_exterior / v1`,
+    motivo: 'Es la autorización que firma el Cliente, en primera persona: «mis datos» es de quien firma, no del sistema.',
+  })),
   ...['La Rioja', 'La Pampa'].map((texto) => ({
     regla: 'titulo_puntuacion',
     texto,

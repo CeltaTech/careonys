@@ -1430,6 +1430,21 @@ VALUES ('a2000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-1111111
         '22222222-2222-4222-8222-222222222222/60000000-0000-4000-8000-000000000001/autorizacion-prueba-b.pdf',
         '50000000-0000-4000-8000-000000000002');
 
+-- La autorización para guardar los datos fuera del país, igual: una por Prestadora.
+INSERT INTO public.autorizaciones_datos_en_el_exterior
+  (id, prestadora_id, paciente_id, metodo, estado, documento_texto, documento_verificador,
+   documento_idioma, archivo_url, cargado_por)
+VALUES ('a3000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111',
+        '50000000-0000-4000-8000-000000000001', 'documento_firmado_panel', 'aceptada',
+        'Texto de prueba de la autorización.', 'verificador-del-exterior-a', 'es-AR',
+        '11111111-1111-4111-8111-111111111111/50000000-0000-4000-8000-000000000001/datos-en-el-exterior-prueba-a.pdf',
+        '20000000-0000-4000-8000-000000000003'),
+       ('a3000000-0000-4000-8000-000000000002', '22222222-2222-4222-8222-222222222222',
+        '60000000-0000-4000-8000-000000000001', 'documento_firmado_panel', 'aceptada',
+        'Texto de prueba de la autorización.', 'verificador-del-exterior-b', 'es-AR',
+        '22222222-2222-4222-8222-222222222222/60000000-0000-4000-8000-000000000001/datos-en-el-exterior-prueba-b.pdf',
+        '50000000-0000-4000-8000-000000000002');
+
 -- Una perilla de visibilidad tocada por cada Prestadora. La lista de perillas
 -- posibles no se siembra: vive en `backend/src/utils/catalogoVisibilidad.js` y
 -- la fila nace la primera vez que la Prestadora la cambia.

@@ -55,6 +55,13 @@ estructura; **en obra** los textos por país — paso 127.
 Perú es de los países que sí exigen la transferencia al entregarle los datos al encargado, con las
 cláusulas del modelo de su autoridad.
 
+### Delegado de protección de datos
+
+Perú obliga a nombrar un oficial de datos personales a quien trata datos sensibles como actividad
+principal, con un calendario que empieza por las empresas más grandes (reglamento, DS
+016-2024-JUS). Los casilleros con su nombre y su correo se ven en la
+configuración de las Prestadoras de este país.
+
 ### Registro de bases ante la autoridad
 
 Perú inscribe todo banco de datos en el Registro Nacional, sin umbral y de forma gratuita.
@@ -66,6 +73,9 @@ propia.
 
 ### Lo que no se verificó
 
+- **El artículo del reglamento peruano que obliga a nombrar oficial de datos personales, y su
+  calendario por tamaño de empresa.** Se conocen por el resumen de un estudio jurídico, no por el
+  texto oficial.
 - **Los valores de las unidades con que se calculan las multas** —UIT peruana— no se consultaron
   para 2026.
 

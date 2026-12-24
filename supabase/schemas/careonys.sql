@@ -3719,7 +3719,46 @@ CREATE OR REPLACE FUNCTION "interno"."documento_autorizacion_signos_vitales"("p_
 $$;
 
 
+CREATE OR REPLACE FUNCTION "interno"."documento_autorizacion_datos_en_el_exterior"("p_paciente" "uuid", "p_idioma" "text") RETURNS TABLE("titulo" "text", "texto" "text", "verificador" "text", "idioma" "text")
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  WITH datos AS (
+    SELECT pa.prestadora_id, pr.pais, pr.nombre_fantasia,
+           btrim(coalesce(pe.nombre, '') || ' ' || coalesce(pe.apellido, '')) AS paciente
+      FROM pacientes pa
+      JOIN prestadoras pr ON pr.id = pa.prestadora_id
+      JOIN personas pe ON pe.id = pa.persona_id
+     WHERE pa.id = p_paciente
+  ),
+  fabrica AS (
+    SELECT t.titulo, t.cuerpo
+      FROM textos_consentimiento t, datos d
+     WHERE t.clave = 'autorizacion_datos_en_el_exterior'
+       AND t.jurisdiccion = d.pais
+       AND t.idioma = p_idioma
+       AND NOT t.es_borrador
+       AND t.vigente_hasta IS NULL
+       AND interno.el_pais_exige_autorizar_datos_en_el_exterior(d.pais)
+     ORDER BY t.version DESC
+     LIMIT 1
+  ),
+  armado AS (
+    SELECT f.titulo,
+           replace(replace(coalesce(o.cuerpo, f.cuerpo), '{{prestadora}}', d.nombre_fantasia), '{{paciente}}', d.paciente) AS texto
+      FROM datos d
+      JOIN fabrica f ON true
+      LEFT JOIN textos_autorizacion_datos_en_el_exterior o ON o.prestadora_id = d.prestadora_id AND o.idioma = p_idioma
+  )
+  SELECT a.titulo, a.texto, encode(sha256(convert_to(a.texto, 'UTF8')), 'hex'), p_idioma
+    FROM armado a;
+$$;
+
+
 ALTER FUNCTION "interno"."documento_autorizacion_signos_vitales"("p_paciente" "uuid", "p_idioma" "text") OWNER TO "postgres";
+
+
+ALTER FUNCTION "interno"."documento_autorizacion_datos_en_el_exterior"("p_paciente" "uuid", "p_idioma" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "interno"."documentos_que_bloquean"("p_asistente_id" "uuid", "p_dia" "date", "p_paciente_id" "uuid" DEFAULT NULL::"uuid", "p_servicio_id" "uuid" DEFAULT NULL::"uuid") RETURNS "text"[]
@@ -5131,11 +5170,23 @@ $$;
 ALTER FUNCTION "interno"."es_un_documento_firmado"("p_archivo" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "interno"."el_pais_exige_autorizar_datos_en_el_exterior"("p_pais" "text") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  SELECT COALESCE((SELECT e.exigido FROM autorizacion_datos_en_el_exterior_por_pais e WHERE e.pais = p_pais), false);
+$$;
+
+
+ALTER FUNCTION "interno"."el_pais_exige_autorizar_datos_en_el_exterior"("p_pais" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "interno"."es_una_autorizacion_cargada"("p_archivo" "text") RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'interno'
     AS $$
-  SELECT EXISTS (SELECT 1 FROM autorizaciones_monitoreo_paciente a WHERE a.archivo_url = p_archivo);
+  SELECT EXISTS (SELECT 1 FROM autorizaciones_monitoreo_paciente a WHERE a.archivo_url = p_archivo)
+      OR EXISTS (SELECT 1 FROM autorizaciones_datos_en_el_exterior a WHERE a.archivo_url = p_archivo);
 $$;
 
 
@@ -5607,7 +5658,22 @@ CREATE OR REPLACE FUNCTION "interno"."firmante_autorizacion_signos_vitales"("p_p
 $$;
 
 
+CREATE OR REPLACE FUNCTION "interno"."firmante_autorizacion_datos_en_el_exterior"("p_paciente" "uuid") RETURNS "uuid"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  SELECT CASE WHEN pe.clase = 'juridica' THEN NULL ELSE pe.id END
+    FROM pacientes pa
+    JOIN clientes c ON c.id = pa.cliente_id
+    JOIN personas pe ON pe.id = c.contratante_persona_id
+   WHERE pa.id = p_paciente;
+$$;
+
+
 ALTER FUNCTION "interno"."firmante_autorizacion_signos_vitales"("p_paciente" "uuid") OWNER TO "postgres";
+
+
+ALTER FUNCTION "interno"."firmante_autorizacion_datos_en_el_exterior"("p_paciente" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "interno"."fn_modalidad_en_asignacion"() RETURNS "trigger"
@@ -12387,7 +12453,52 @@ END;
 $$;
 
 
+CREATE OR REPLACE FUNCTION "public"."cerrar_autorizacion_datos_en_el_exterior_con_documento_firmado"("p_paciente" "uuid", "p_archivo" "text", "p_idioma" "text") RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+DECLARE
+  v_quien uuid := auth.uid();
+  v_prestadora uuid := interno.prestadora_actual();
+  v_doc record;
+  v_id uuid;
+BEGIN
+  IF v_quien IS NULL OR NOT interno.es_personal_de_la_prestadora() THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pacientes WHERE id = p_paciente AND prestadora_id = v_prestadora)
+     OR NOT interno.alcanza_la_informacion_de_salud(p_paciente) THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  IF p_archivo NOT LIKE v_prestadora::text || '/' || p_paciente::text || '/autorizacion-%' THEN
+    RAISE EXCEPTION 'archivo_invalido' USING ERRCODE = '22023';
+  END IF;
+  IF EXISTS (SELECT 1 FROM autorizaciones_datos_en_el_exterior
+              WHERE paciente_id = p_paciente AND estado IN ('aceptada', 'pendiente')) THEN
+    RAISE EXCEPTION 'ya_hay_una_autorizacion' USING ERRCODE = '23505';
+  END IF;
+
+  SELECT * INTO v_doc FROM interno.documento_autorizacion_datos_en_el_exterior(p_paciente, p_idioma);
+  IF v_doc.texto IS NULL THEN
+    RAISE EXCEPTION 'sin_texto' USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO autorizaciones_datos_en_el_exterior
+    (prestadora_id, paciente_id, metodo, estado, documento_texto, documento_verificador, documento_idioma,
+     firmante_persona_id, archivo_url, cargado_por, revisado_por, revisado_en)
+  VALUES
+    (v_prestadora, p_paciente, 'documento_firmado_panel', 'aceptada', v_doc.texto, v_doc.verificador, p_idioma,
+     interno.firmante_autorizacion_datos_en_el_exterior(p_paciente), p_archivo, v_quien, v_quien, now())
+  RETURNING id INTO v_id;
+  RETURN v_id;
+END;
+$$;
+
+
 ALTER FUNCTION "public"."cerrar_autorizacion_signos_vitales_con_documento_firmado"("p_paciente" "uuid", "p_archivo" "text", "p_idioma" "text") OWNER TO "postgres";
+
+
+ALTER FUNCTION "public"."cerrar_autorizacion_datos_en_el_exterior_con_documento_firmado"("p_paciente" "uuid", "p_archivo" "text", "p_idioma" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."cerrar_firma_medicacion_con_documento_firmado"("p_firma" "uuid", "p_archivo" "text") RETURNS boolean
@@ -13945,7 +14056,32 @@ END;
 $$;
 
 
+CREATE OR REPLACE FUNCTION "public"."documento_autorizacion_datos_en_el_exterior"("p_paciente" "uuid", "p_idioma" "text") RETURNS TABLE("titulo" "text", "texto" "text", "verificador" "text", "idioma" "text")
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+DECLARE
+  v_prestadora uuid;
+BEGIN
+  SELECT pa.prestadora_id INTO v_prestadora FROM pacientes pa WHERE pa.id = p_paciente;
+  IF v_prestadora IS NULL OR v_prestadora <> interno.prestadora_actual() THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  IF auth.jwt() ->> 'role' IS DISTINCT FROM 'trabajo_sin_persona'
+     AND NOT (interno.es_personal_de_la_prestadora() AND interno.alcanza_la_informacion_de_salud(p_paciente))
+     AND NOT (p_paciente IN (SELECT interno.pacientes_del_cliente())
+              AND interno.persona_autorizada_puede(auth.uid(), 'persona_autorizada_ficha_del_paciente')) THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY SELECT * FROM interno.documento_autorizacion_datos_en_el_exterior(p_paciente, p_idioma);
+END;
+$$;
+
+
 ALTER FUNCTION "public"."documento_autorizacion_signos_vitales"("p_paciente" "uuid", "p_idioma" "text") OWNER TO "postgres";
+
+
+ALTER FUNCTION "public"."documento_autorizacion_datos_en_el_exterior"("p_paciente" "uuid", "p_idioma" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."domicilio_del_paciente_en"("p_paciente_id" "uuid", "p_fecha" "date") RETURNS TABLE("paciente_id" "uuid", "domicilio_temporal_id" "uuid", "calle" "text", "numero" "text", "piso" "text", "unidad" "text", "lugar" "text", "lat" double precision, "lng" double precision, "es_temporal" boolean, "motivo" "text", "desde" "date", "hasta" "date", "lugar_id" "uuid")
@@ -15956,16 +16092,33 @@ CREATE TABLE IF NOT EXISTS "public"."delegado_de_proteccion_de_datos_por_pais" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "pais" "text" NOT NULL,
     "fuente" "text" NOT NULL,
+    "exigido" boolean DEFAULT false NOT NULL,
     CONSTRAINT "delegado_de_proteccion_de_datos_por_pais_fuente_check" CHECK (("length"("btrim"("fuente")) > 0)),
     CONSTRAINT "delegado_de_proteccion_de_datos_por_pais_pais_check" CHECK (("pais" ~ '^[A-Z]{2}$'::"text"))
+);
+
+
+CREATE TABLE IF NOT EXISTS "public"."autorizacion_datos_en_el_exterior_por_pais" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "pais" "text" NOT NULL,
+    "fuente" "text" NOT NULL,
+    "exigido" boolean DEFAULT false NOT NULL,
+    CONSTRAINT "autorizacion_datos_en_el_exterior_por_pais_fuente_check" CHECK (("length"("btrim"("fuente")) > 0)),
+    CONSTRAINT "autorizacion_datos_en_el_exterior_por_pais_pais_check" CHECK (("pais" ~ '^[A-Z]{2}$'::"text"))
 );
 
 
 ALTER TABLE "public"."delegado_de_proteccion_de_datos_por_pais" OWNER TO "postgres";
 
 
+ALTER TABLE "public"."autorizacion_datos_en_el_exterior_por_pais" OWNER TO "postgres";
 
-COMMENT ON TABLE "public"."delegado_de_proteccion_de_datos_por_pais" IS 'Países cuya ley nombra al delegado de protección de datos, con la norma de la que sale.';
+
+
+COMMENT ON TABLE "public"."delegado_de_proteccion_de_datos_por_pais" IS 'Si la ley de cada país exige nombrar al delegado de protección de datos, con la norma. Los casilleros del delegado aparecen sólo donde "exigido" es verdadero: si cambia la ley de un país, se cambia ese dato.';
+
+
+COMMENT ON TABLE "public"."autorizacion_datos_en_el_exterior_por_pais" IS 'Si la ley de cada país exige que el Contratante autorice guardar los datos fuera del país, con la norma. La autorización aparece sólo donde "exigido" es verdadero: si cambia la ley de un país, se cambia ese dato.';
 
 
 
@@ -16598,7 +16751,66 @@ END;
 $$;
 
 
+CREATE OR REPLACE FUNCTION "public"."registrar_autorizacion_datos_en_el_exterior_del_titular"("p_usuario" "uuid", "p_paciente" "uuid", "p_idioma" "text", "p_verificador" "text", "p_archivo" "text") RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+DECLARE
+  v_prestadora uuid := interno.prestadora_actual();
+  v_doc record;
+  v_id uuid;
+BEGIN
+  IF auth.jwt() ->> 'role' IS DISTINCT FROM 'trabajo_sin_persona' OR v_prestadora IS NULL THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pacientes pa JOIN clientes c ON c.id = pa.cliente_id
+     WHERE pa.id = p_paciente AND pa.prestadora_id = v_prestadora AND c.usuario_id = p_usuario
+  ) THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  IF EXISTS (SELECT 1 FROM autorizaciones_datos_en_el_exterior
+              WHERE paciente_id = p_paciente AND estado IN ('aceptada', 'pendiente')) THEN
+    RAISE EXCEPTION 'ya_hay_una_autorizacion' USING ERRCODE = '23505';
+  END IF;
+
+  SELECT * INTO v_doc FROM interno.documento_autorizacion_datos_en_el_exterior(p_paciente, p_idioma);
+  IF v_doc.texto IS NULL THEN
+    RAISE EXCEPTION 'sin_texto' USING ERRCODE = '22023';
+  END IF;
+
+  IF p_archivo IS NULL THEN
+    IF p_verificador IS DISTINCT FROM v_doc.verificador THEN
+      RAISE EXCEPTION 'el_texto_cambio' USING ERRCODE = '22023';
+    END IF;
+    INSERT INTO autorizaciones_datos_en_el_exterior
+      (prestadora_id, paciente_id, metodo, estado, documento_texto, documento_verificador, documento_idioma,
+       firmante_persona_id, cargado_por, revisado_en)
+    VALUES
+      (v_prestadora, p_paciente, 'aplicacion', 'aceptada', v_doc.texto, v_doc.verificador, p_idioma,
+       interno.firmante_autorizacion_datos_en_el_exterior(p_paciente), p_usuario, now())
+    RETURNING id INTO v_id;
+  ELSE
+    IF p_archivo NOT LIKE v_prestadora::text || '/' || p_paciente::text || '/autorizacion-%' THEN
+      RAISE EXCEPTION 'archivo_invalido' USING ERRCODE = '22023';
+    END IF;
+    INSERT INTO autorizaciones_datos_en_el_exterior
+      (prestadora_id, paciente_id, metodo, estado, documento_texto, documento_verificador, documento_idioma,
+       firmante_persona_id, archivo_url, cargado_por)
+    VALUES
+      (v_prestadora, p_paciente, 'documento_firmado_cliente', 'pendiente', v_doc.texto, v_doc.verificador, p_idioma,
+       interno.firmante_autorizacion_datos_en_el_exterior(p_paciente), p_archivo, p_usuario)
+    RETURNING id INTO v_id;
+  END IF;
+  RETURN v_id;
+END;
+$$;
+
+
 ALTER FUNCTION "public"."registrar_autorizacion_signos_vitales_del_titular"("p_usuario" "uuid", "p_paciente" "uuid", "p_idioma" "text", "p_verificador" "text", "p_archivo" "text") OWNER TO "postgres";
+
+
+ALTER FUNCTION "public"."registrar_autorizacion_datos_en_el_exterior_del_titular"("p_usuario" "uuid", "p_paciente" "uuid", "p_idioma" "text", "p_verificador" "text", "p_archivo" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."registrar_hospitalizacion"("p_paciente" "uuid", "p_institucion" "text", "p_motivo" "text", "p_fecha_inicio" "date", "p_domicilio" "jsonb", "p_forma" "text" DEFAULT NULL::"text") RETURNS "uuid"
@@ -16889,7 +17101,53 @@ END;
 $$;
 
 
+CREATE OR REPLACE FUNCTION "public"."revisar_autorizacion_datos_en_el_exterior"("p_autorizacion" "uuid", "p_estado" "text", "p_motivo" "text") RETURNS boolean
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+DECLARE
+  v_quien uuid := auth.uid();
+  v_motivo text := nullif(btrim(coalesce(p_motivo, '')), '');
+BEGIN
+  IF v_quien IS NULL OR NOT interno.es_personal_de_la_prestadora() THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  IF p_estado NOT IN ('aceptada', 'rechazada', 'retirada') THEN
+    RAISE EXCEPTION 'estado_invalido' USING ERRCODE = '22023';
+  END IF;
+  IF p_estado = 'rechazada' AND v_motivo IS NULL THEN
+    RAISE EXCEPTION 'falta_el_motivo' USING ERRCODE = '22023';
+  END IF;
+
+  -- El retiro alcanza sólo a la autorización vigente y conserva quién la había aprobado y cuándo.
+  IF p_estado = 'retirada' THEN
+    UPDATE autorizaciones_datos_en_el_exterior a
+       SET estado = 'retirada', retirada_por = v_quien, retirada_en = now()
+     WHERE a.id = p_autorizacion
+       AND a.prestadora_id = interno.prestadora_actual()
+       AND a.estado = 'aceptada'
+       AND interno.alcanza_la_informacion_de_salud(a.paciente_id);
+    RETURN FOUND;
+  END IF;
+
+  UPDATE autorizaciones_datos_en_el_exterior a
+     SET estado = p_estado,
+         motivo_rechazo = CASE WHEN p_estado = 'rechazada' THEN v_motivo END,
+         revisado_por = v_quien,
+         revisado_en = now()
+   WHERE a.id = p_autorizacion
+     AND a.prestadora_id = interno.prestadora_actual()
+     AND a.estado = 'pendiente'
+     AND interno.alcanza_la_informacion_de_salud(a.paciente_id);
+  RETURN FOUND;
+END;
+$$;
+
+
 ALTER FUNCTION "public"."revisar_autorizacion_signos_vitales"("p_autorizacion" "uuid", "p_estado" "text", "p_motivo" "text") OWNER TO "postgres";
+
+
+ALTER FUNCTION "public"."revisar_autorizacion_datos_en_el_exterior"("p_autorizacion" "uuid", "p_estado" "text", "p_motivo" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."revisar_carga"("p_carga" "uuid", "p_acepta" boolean, "p_motivo" "text") RETURNS boolean
@@ -19435,7 +19693,36 @@ CREATE TABLE IF NOT EXISTS "public"."autorizaciones_monitoreo_paciente" (
 );
 
 
+CREATE TABLE IF NOT EXISTS "public"."autorizaciones_datos_en_el_exterior" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "paciente_id" "uuid" NOT NULL,
+    "metodo" "text" NOT NULL,
+    "estado" "text" NOT NULL,
+    "documento_texto" "text" NOT NULL,
+    "documento_verificador" "text" NOT NULL,
+    "documento_idioma" "text" NOT NULL,
+    "firmante_persona_id" "uuid",
+    "archivo_url" "text",
+    "motivo_rechazo" "text",
+    "cargado_por" "uuid" NOT NULL,
+    "revisado_por" "uuid",
+    "revisado_en" timestamp with time zone,
+    "retirada_por" "uuid",
+    "retirada_en" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "autorizaciones_datos_en_el_exterior_check" CHECK ((("metodo" = 'aplicacion'::"text") OR ("archivo_url" IS NOT NULL))),
+    CONSTRAINT "autorizaciones_datos_en_el_exterior_check1" CHECK ((("estado" <> 'rechazada'::"text") OR ("length"("btrim"(COALESCE("motivo_rechazo", ''::"text"))) > 0))),
+    CONSTRAINT "autorizaciones_datos_en_el_exterior_documento_idioma_check" CHECK (("documento_idioma" = ANY (ARRAY['es-AR'::"text", 'en'::"text", 'pt-BR'::"text"]))),
+    CONSTRAINT "autorizaciones_datos_en_el_exterior_estado_check" CHECK (("estado" = ANY (ARRAY['pendiente'::"text", 'aceptada'::"text", 'rechazada'::"text", 'retirada'::"text"]))),
+    CONSTRAINT "autorizaciones_datos_en_el_exterior_metodo_check" CHECK (("metodo" = ANY (ARRAY['aplicacion'::"text", 'documento_firmado_panel'::"text", 'documento_firmado_cliente'::"text"])))
+);
+
+
 ALTER TABLE "public"."autorizaciones_monitoreo_paciente" OWNER TO "postgres";
+
+
+ALTER TABLE "public"."autorizaciones_datos_en_el_exterior" OWNER TO "postgres";
 
 
 CREATE TABLE IF NOT EXISTS "public"."avisos_baja_servicio_con_deuda" (
@@ -25098,7 +25385,22 @@ CREATE TABLE IF NOT EXISTS "public"."textos_autorizacion_signos_vitales" (
 );
 
 
+CREATE TABLE IF NOT EXISTS "public"."textos_autorizacion_datos_en_el_exterior" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "idioma" "text" NOT NULL,
+    "cuerpo" "text" NOT NULL,
+    "actualizado_por" "uuid",
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "textos_datos_en_el_exterior_cuerpo_check" CHECK (("length"("btrim"("cuerpo")) > 0)),
+    CONSTRAINT "textos_datos_en_el_exterior_idioma_check" CHECK (("idioma" = ANY (ARRAY['es-AR'::"text", 'en'::"text", 'pt-BR'::"text"])))
+);
+
+
 ALTER TABLE "public"."textos_autorizacion_signos_vitales" OWNER TO "postgres";
+
+
+ALTER TABLE "public"."textos_autorizacion_datos_en_el_exterior" OWNER TO "postgres";
 
 
 CREATE TABLE IF NOT EXISTS "public"."textos_consentimiento" (
@@ -25996,6 +26298,10 @@ ALTER TABLE ONLY "public"."autorizaciones_monitoreo_paciente"
     ADD CONSTRAINT "autorizaciones_monitoreo_paciente_pkey" PRIMARY KEY ("id");
 
 
+ALTER TABLE ONLY "public"."autorizaciones_datos_en_el_exterior"
+    ADD CONSTRAINT "autorizaciones_datos_en_el_exterior_pkey" PRIMARY KEY ("id");
+
+
 
 ALTER TABLE ONLY "public"."avisos_baja_servicio_con_deuda"
     ADD CONSTRAINT "avisos_baja_servicio_con_deuda_baja_id_moneda_key" UNIQUE ("baja_id", "moneda");
@@ -26571,9 +26877,17 @@ ALTER TABLE ONLY "public"."delegado_de_proteccion_de_datos_por_pais"
     ADD CONSTRAINT "delegado_de_proteccion_de_datos_por_pais_pais_key" UNIQUE ("pais");
 
 
+ALTER TABLE ONLY "public"."autorizacion_datos_en_el_exterior_por_pais"
+    ADD CONSTRAINT "autorizacion_datos_en_el_exterior_por_pais_pais_key" UNIQUE ("pais");
+
+
 
 ALTER TABLE ONLY "public"."delegado_de_proteccion_de_datos_por_pais"
     ADD CONSTRAINT "delegado_de_proteccion_de_datos_por_pais_pkey" PRIMARY KEY ("id");
+
+
+ALTER TABLE ONLY "public"."autorizacion_datos_en_el_exterior_por_pais"
+    ADD CONSTRAINT "autorizacion_datos_en_el_exterior_por_pais_pkey" PRIMARY KEY ("id");
 
 
 
@@ -27545,9 +27859,17 @@ ALTER TABLE ONLY "public"."textos_autorizacion_signos_vitales"
     ADD CONSTRAINT "textos_autorizacion_signos_vitales_pkey" PRIMARY KEY ("id");
 
 
+ALTER TABLE ONLY "public"."textos_autorizacion_datos_en_el_exterior"
+    ADD CONSTRAINT "textos_datos_en_el_exterior_pkey" PRIMARY KEY ("id");
+
+
 
 ALTER TABLE ONLY "public"."textos_autorizacion_signos_vitales"
     ADD CONSTRAINT "textos_autorizacion_signos_vitales_prestadora_id_idioma_key" UNIQUE ("prestadora_id", "idioma");
+
+
+ALTER TABLE ONLY "public"."textos_autorizacion_datos_en_el_exterior"
+    ADD CONSTRAINT "textos_datos_en_el_exterior_prestadora_id_idioma_key" UNIQUE ("prestadora_id", "idioma");
 
 
 
@@ -27911,12 +28233,21 @@ CREATE INDEX "ausencias_usuario_id_idx" ON "public"."ausencias" USING "btree" ("
 CREATE INDEX "autorizaciones_monitoreo_prestadora" ON "public"."autorizaciones_monitoreo_paciente" USING "btree" ("prestadora_id");
 
 
+CREATE INDEX "autorizaciones_datos_en_el_exterior_prestadora" ON "public"."autorizaciones_datos_en_el_exterior" USING "btree" ("prestadora_id");
+
+
 
 CREATE UNIQUE INDEX "autorizaciones_monitoreo_una_aceptada" ON "public"."autorizaciones_monitoreo_paciente" USING "btree" ("paciente_id") WHERE ("estado" = 'aceptada'::"text");
 
 
+CREATE UNIQUE INDEX "autorizaciones_datos_en_el_exterior_una_aceptada" ON "public"."autorizaciones_datos_en_el_exterior" USING "btree" ("paciente_id") WHERE ("estado" = 'aceptada'::"text");
+
+
 
 CREATE UNIQUE INDEX "autorizaciones_monitoreo_una_pendiente" ON "public"."autorizaciones_monitoreo_paciente" USING "btree" ("paciente_id") WHERE ("estado" = 'pendiente'::"text");
+
+
+CREATE UNIQUE INDEX "autorizaciones_datos_en_el_exterior_una_pendiente" ON "public"."autorizaciones_datos_en_el_exterior" USING "btree" ("paciente_id") WHERE ("estado" = 'pendiente'::"text");
 
 
 
@@ -29860,6 +30191,9 @@ CREATE OR REPLACE TRIGGER "la_persona_del_rol_tiene_documento_contratante" BEFOR
 CREATE OR REPLACE TRIGGER "la_persona_del_rol_tiene_documento_firmante" BEFORE INSERT OR UPDATE OF "firmante_persona_id" ON "public"."autorizaciones_monitoreo_paciente" FOR EACH ROW EXECUTE FUNCTION "interno"."la_persona_del_rol_tiene_documento"('firmante_persona_id');
 
 
+CREATE OR REPLACE TRIGGER "la_persona_del_rol_tiene_documento_firmante" BEFORE INSERT OR UPDATE OF "firmante_persona_id" ON "public"."autorizaciones_datos_en_el_exterior" FOR EACH ROW EXECUTE FUNCTION "interno"."la_persona_del_rol_tiene_documento"('firmante_persona_id');
+
+
 
 CREATE OR REPLACE TRIGGER "la_persona_del_rol_tiene_documento_firmante" BEFORE INSERT OR UPDATE OF "firmante_persona_id" ON "public"."consentimientos_medicacion" FOR EACH ROW EXECUTE FUNCTION "interno"."la_persona_del_rol_tiene_documento"('firmante_persona_id');
 
@@ -30078,6 +30412,9 @@ CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDAT
 
 
 CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."autorizaciones_monitoreo_paciente" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
+
+
+CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."autorizaciones_datos_en_el_exterior" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
 
 
 
@@ -30318,6 +30655,9 @@ CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDAT
 
 
 CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."textos_autorizacion_signos_vitales" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
+
+
+CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."textos_autorizacion_datos_en_el_exterior" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
 
 
 
@@ -31117,9 +31457,17 @@ ALTER TABLE ONLY "public"."autorizaciones_monitoreo_paciente"
     ADD CONSTRAINT "autorizaciones_monitoreo_paciente_cargado_por_fkey" FOREIGN KEY ("cargado_por") REFERENCES "public"."usuarios"("id");
 
 
+ALTER TABLE ONLY "public"."autorizaciones_datos_en_el_exterior"
+    ADD CONSTRAINT "autorizaciones_datos_en_el_exterior_cargado_por_fkey" FOREIGN KEY ("cargado_por") REFERENCES "public"."usuarios"("id");
+
+
 
 ALTER TABLE ONLY "public"."autorizaciones_monitoreo_paciente"
     ADD CONSTRAINT "autorizaciones_monitoreo_paciente_firmante_persona_id_fkey" FOREIGN KEY ("firmante_persona_id") REFERENCES "public"."personas"("id");
+
+
+ALTER TABLE ONLY "public"."autorizaciones_datos_en_el_exterior"
+    ADD CONSTRAINT "autorizaciones_datos_en_el_exterior_firmante_persona_id_fkey" FOREIGN KEY ("firmante_persona_id") REFERENCES "public"."personas"("id");
 
 
 
@@ -31127,14 +31475,30 @@ ALTER TABLE ONLY "public"."autorizaciones_monitoreo_paciente"
     ADD CONSTRAINT "autorizaciones_monitoreo_paciente_paciente_id_fkey" FOREIGN KEY ("paciente_id") REFERENCES "public"."pacientes"("id");
 
 
+ALTER TABLE ONLY "public"."autorizaciones_datos_en_el_exterior"
+    ADD CONSTRAINT "autorizaciones_datos_en_el_exterior_paciente_id_fkey" FOREIGN KEY ("paciente_id") REFERENCES "public"."pacientes"("id");
+
+
 
 ALTER TABLE ONLY "public"."autorizaciones_monitoreo_paciente"
     ADD CONSTRAINT "autorizaciones_monitoreo_paciente_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
 
 
+ALTER TABLE ONLY "public"."autorizaciones_datos_en_el_exterior"
+    ADD CONSTRAINT "autorizaciones_datos_en_el_exterior_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
+
+
 
 ALTER TABLE ONLY "public"."autorizaciones_monitoreo_paciente"
     ADD CONSTRAINT "autorizaciones_monitoreo_paciente_revisado_por_fkey" FOREIGN KEY ("revisado_por") REFERENCES "public"."usuarios"("id");
+
+
+ALTER TABLE ONLY "public"."autorizaciones_datos_en_el_exterior"
+    ADD CONSTRAINT "autorizaciones_datos_en_el_exterior_revisado_por_fkey" FOREIGN KEY ("revisado_por") REFERENCES "public"."usuarios"("id");
+
+
+ALTER TABLE ONLY "public"."autorizaciones_datos_en_el_exterior"
+    ADD CONSTRAINT "autorizaciones_datos_en_el_exterior_retirada_por_fkey" FOREIGN KEY ("retirada_por") REFERENCES "public"."usuarios"("id");
 
 
 
@@ -33564,9 +33928,17 @@ ALTER TABLE ONLY "public"."textos_autorizacion_signos_vitales"
     ADD CONSTRAINT "textos_autorizacion_signos_vitales_actualizado_por_fkey" FOREIGN KEY ("actualizado_por") REFERENCES "public"."usuarios"("id");
 
 
+ALTER TABLE ONLY "public"."textos_autorizacion_datos_en_el_exterior"
+    ADD CONSTRAINT "textos_datos_en_el_exterior_actualizado_por_fkey" FOREIGN KEY ("actualizado_por") REFERENCES "public"."usuarios"("id");
+
+
 
 ALTER TABLE ONLY "public"."textos_autorizacion_signos_vitales"
     ADD CONSTRAINT "textos_autorizacion_signos_vitales_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
+
+
+ALTER TABLE ONLY "public"."textos_autorizacion_datos_en_el_exterior"
+    ADD CONSTRAINT "textos_datos_en_el_exterior_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
 
 
 
@@ -34836,20 +35208,35 @@ ALTER TABLE "public"."ausencias_cambios_de_fecha" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "autorizaciones_monitoreo_las_lee_el_trabajo" ON "public"."autorizaciones_monitoreo_paciente" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
 
 
+CREATE POLICY "autorizaciones_datos_en_el_exterior_las_lee_el_trabajo" ON "public"."autorizaciones_datos_en_el_exterior" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
 
 CREATE POLICY "autorizaciones_monitoreo_las_ve_el_cliente" ON "public"."autorizaciones_monitoreo_paciente" FOR SELECT TO "authenticated" USING ((("paciente_id" IN ( SELECT "interno"."pacientes_del_cliente"() AS "pacientes_del_cliente")) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_ficha_del_paciente'::"text")));
+
+
+CREATE POLICY "autorizaciones_datos_en_el_exterior_las_ve_el_cliente" ON "public"."autorizaciones_datos_en_el_exterior" FOR SELECT TO "authenticated" USING ((("paciente_id" IN ( SELECT "interno"."pacientes_del_cliente"() AS "pacientes_del_cliente")) AND "interno"."persona_autorizada_puede"("auth"."uid"(), 'persona_autorizada_ficha_del_paciente'::"text")));
 
 
 
 CREATE POLICY "autorizaciones_monitoreo_las_ve_el_coordinador" ON "public"."autorizaciones_monitoreo_paciente" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."coordinador_ve_al_paciente"("paciente_id")));
 
 
+CREATE POLICY "autorizaciones_datos_en_el_exterior_las_ve_el_coordinador" ON "public"."autorizaciones_datos_en_el_exterior" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."coordinador_ve_al_paciente"("paciente_id")));
+
+
 
 CREATE POLICY "autorizaciones_monitoreo_las_ve_la_administracion" ON "public"."autorizaciones_monitoreo_paciente" FOR SELECT TO "authenticated" USING ("interno"."es_la_administracion_de_la_prestadora"("prestadora_id"));
 
 
+CREATE POLICY "autorizaciones_datos_en_el_exterior_las_ve_la_administracion" ON "public"."autorizaciones_datos_en_el_exterior" FOR SELECT TO "authenticated" USING ("interno"."es_la_administracion_de_la_prestadora"("prestadora_id"));
+
+
 
 ALTER TABLE "public"."autorizaciones_monitoreo_paciente" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."autorizaciones_datos_en_el_exterior" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."avisos_baja_servicio_con_deuda" ENABLE ROW LEVEL SECURITY;
@@ -35903,8 +36290,14 @@ ALTER TABLE "public"."delegado_de_proteccion_de_datos" ENABLE ROW LEVEL SECURITY
 ALTER TABLE "public"."delegado_de_proteccion_de_datos_por_pais" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."autorizacion_datos_en_el_exterior_por_pais" ENABLE ROW LEVEL SECURITY;
+
+
 
 CREATE POLICY "delegado_por_pais_lo_lee_quien_tiene_sesion" ON "public"."delegado_de_proteccion_de_datos_por_pais" FOR SELECT TO "authenticated" USING (true);
+
+
+CREATE POLICY "autorizacion_exterior_por_pais_la_lee_quien_tiene_sesion" ON "public"."autorizacion_datos_en_el_exterior_por_pais" FOR SELECT TO "authenticated" USING (true);
 
 
 
@@ -37640,15 +38033,27 @@ ALTER TABLE "public"."terminos_para_pedir_una_persona" ENABLE ROW LEVEL SECURITY
 ALTER TABLE "public"."textos_autorizacion_signos_vitales" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."textos_autorizacion_datos_en_el_exterior" ENABLE ROW LEVEL SECURITY;
+
+
 CREATE POLICY "textos_autorizacion_signos_vitales_los_escribe_la_administracio" ON "public"."textos_autorizacion_signos_vitales" TO "authenticated" USING ("interno"."es_la_administracion_de_la_prestadora"("prestadora_id")) WITH CHECK ("interno"."es_la_administracion_de_la_prestadora"("prestadora_id"));
+
+
+CREATE POLICY "textos_datos_en_el_exterior_los_escribe_la_administracion" ON "public"."textos_autorizacion_datos_en_el_exterior" TO "authenticated" USING ("interno"."es_la_administracion_de_la_prestadora"("prestadora_id")) WITH CHECK ("interno"."es_la_administracion_de_la_prestadora"("prestadora_id"));
 
 
 
 CREATE POLICY "textos_autorizacion_signos_vitales_los_lee_el_trabajo" ON "public"."textos_autorizacion_signos_vitales" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
 
 
+CREATE POLICY "textos_datos_en_el_exterior_los_lee_el_trabajo" ON "public"."textos_autorizacion_datos_en_el_exterior" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
 
 CREATE POLICY "textos_autorizacion_signos_vitales_los_lee_su_prestadora" ON "public"."textos_autorizacion_signos_vitales" FOR SELECT TO "authenticated" USING ("interno"."lee_la_configuracion"("prestadora_id"));
+
+
+CREATE POLICY "textos_datos_en_el_exterior_los_lee_su_prestadora" ON "public"."textos_autorizacion_datos_en_el_exterior" FOR SELECT TO "authenticated" USING ("interno"."lee_la_configuracion"("prestadora_id"));
 
 
 
@@ -39901,6 +40306,8 @@ GRANT ALL ON FUNCTION "interno"."distancias_de_asistentes_a_pacientes"("p_asiste
 GRANT ALL ON FUNCTION "interno"."distancias_de_asistentes_a_pacientes"("p_asistentes" "uuid"[], "p_pacientes" "uuid"[], "p_fecha" "date") TO "trabajo_sin_persona";
 REVOKE ALL ON FUNCTION "interno"."documento_autorizacion_signos_vitales"("p_paciente" "uuid", "p_idioma" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."documento_autorizacion_signos_vitales"("p_paciente" "uuid", "p_idioma" "text") TO "service_role";
+REVOKE ALL ON FUNCTION "interno"."documento_autorizacion_datos_en_el_exterior"("p_paciente" "uuid", "p_idioma" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."documento_autorizacion_datos_en_el_exterior"("p_paciente" "uuid", "p_idioma" "text") TO "service_role";
 
 
 
@@ -40240,6 +40647,11 @@ GRANT ALL ON FUNCTION "interno"."es_un_documento_firmado"("p_archivo" "text") TO
 
 
 
+REVOKE ALL ON FUNCTION "interno"."el_pais_exige_autorizar_datos_en_el_exterior"("p_pais" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."el_pais_exige_autorizar_datos_en_el_exterior"("p_pais" "text") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "interno"."es_una_autorizacion_cargada"("p_archivo" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."es_una_autorizacion_cargada"("p_archivo" "text") TO "service_role";
 GRANT ALL ON FUNCTION "interno"."es_una_autorizacion_cargada"("p_archivo" "text") TO "authenticated";
@@ -40355,6 +40767,8 @@ GRANT ALL ON FUNCTION "interno"."firma_del_pagador_vigente"("p_servicio" "uuid")
 
 REVOKE ALL ON FUNCTION "interno"."firmante_autorizacion_signos_vitales"("p_paciente" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."firmante_autorizacion_signos_vitales"("p_paciente" "uuid") TO "service_role";
+REVOKE ALL ON FUNCTION "interno"."firmante_autorizacion_datos_en_el_exterior"("p_paciente" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."firmante_autorizacion_datos_en_el_exterior"("p_paciente" "uuid") TO "service_role";
 
 
 
@@ -41590,6 +42004,9 @@ GRANT ALL ON FUNCTION "public"."cargar_promocion_de_lista"("p_precio_id" bigint,
 REVOKE ALL ON FUNCTION "public"."cerrar_autorizacion_signos_vitales_con_documento_firmado"("p_paciente" "uuid", "p_archivo" "text", "p_idioma" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."cerrar_autorizacion_signos_vitales_con_documento_firmado"("p_paciente" "uuid", "p_archivo" "text", "p_idioma" "text") TO "service_role";
 GRANT ALL ON FUNCTION "public"."cerrar_autorizacion_signos_vitales_con_documento_firmado"("p_paciente" "uuid", "p_archivo" "text", "p_idioma" "text") TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."cerrar_autorizacion_datos_en_el_exterior_con_documento_firmado"("p_paciente" "uuid", "p_archivo" "text", "p_idioma" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."cerrar_autorizacion_datos_en_el_exterior_con_documento_firmado"("p_paciente" "uuid", "p_archivo" "text", "p_idioma" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."cerrar_autorizacion_datos_en_el_exterior_con_documento_firmado"("p_paciente" "uuid", "p_archivo" "text", "p_idioma" "text") TO "authenticated";
 
 
 
@@ -41889,6 +42306,10 @@ REVOKE ALL ON FUNCTION "public"."documento_autorizacion_signos_vitales"("p_pacie
 GRANT ALL ON FUNCTION "public"."documento_autorizacion_signos_vitales"("p_paciente" "uuid", "p_idioma" "text") TO "service_role";
 GRANT ALL ON FUNCTION "public"."documento_autorizacion_signos_vitales"("p_paciente" "uuid", "p_idioma" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."documento_autorizacion_signos_vitales"("p_paciente" "uuid", "p_idioma" "text") TO "trabajo_sin_persona";
+REVOKE ALL ON FUNCTION "public"."documento_autorizacion_datos_en_el_exterior"("p_paciente" "uuid", "p_idioma" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."documento_autorizacion_datos_en_el_exterior"("p_paciente" "uuid", "p_idioma" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."documento_autorizacion_datos_en_el_exterior"("p_paciente" "uuid", "p_idioma" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."documento_autorizacion_datos_en_el_exterior"("p_paciente" "uuid", "p_idioma" "text") TO "trabajo_sin_persona";
 
 
 
@@ -42210,6 +42631,8 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."delegado_de_proteccion_de_d
 
 GRANT ALL ON TABLE "public"."delegado_de_proteccion_de_datos_por_pais" TO "service_role";
 GRANT SELECT ON TABLE "public"."delegado_de_proteccion_de_datos_por_pais" TO "authenticated";
+GRANT ALL ON TABLE "public"."autorizacion_datos_en_el_exterior_por_pais" TO "service_role";
+GRANT SELECT ON TABLE "public"."autorizacion_datos_en_el_exterior_por_pais" TO "authenticated";
 
 
 
@@ -42321,6 +42744,9 @@ GRANT ALL ON FUNCTION "public"."reemplazar_precio_de_lista"("p_precio_id" bigint
 REVOKE ALL ON FUNCTION "public"."registrar_autorizacion_signos_vitales_del_titular"("p_usuario" "uuid", "p_paciente" "uuid", "p_idioma" "text", "p_verificador" "text", "p_archivo" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."registrar_autorizacion_signos_vitales_del_titular"("p_usuario" "uuid", "p_paciente" "uuid", "p_idioma" "text", "p_verificador" "text", "p_archivo" "text") TO "service_role";
 GRANT ALL ON FUNCTION "public"."registrar_autorizacion_signos_vitales_del_titular"("p_usuario" "uuid", "p_paciente" "uuid", "p_idioma" "text", "p_verificador" "text", "p_archivo" "text") TO "trabajo_sin_persona";
+REVOKE ALL ON FUNCTION "public"."registrar_autorizacion_datos_en_el_exterior_del_titular"("p_usuario" "uuid", "p_paciente" "uuid", "p_idioma" "text", "p_verificador" "text", "p_archivo" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."registrar_autorizacion_datos_en_el_exterior_del_titular"("p_usuario" "uuid", "p_paciente" "uuid", "p_idioma" "text", "p_verificador" "text", "p_archivo" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."registrar_autorizacion_datos_en_el_exterior_del_titular"("p_usuario" "uuid", "p_paciente" "uuid", "p_idioma" "text", "p_verificador" "text", "p_archivo" "text") TO "trabajo_sin_persona";
 
 
 
@@ -42363,6 +42789,9 @@ GRANT ALL ON FUNCTION "public"."revisar_apoderado"("p_id" "uuid", "p_aprobar" bo
 REVOKE ALL ON FUNCTION "public"."revisar_autorizacion_signos_vitales"("p_autorizacion" "uuid", "p_estado" "text", "p_motivo" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."revisar_autorizacion_signos_vitales"("p_autorizacion" "uuid", "p_estado" "text", "p_motivo" "text") TO "service_role";
 GRANT ALL ON FUNCTION "public"."revisar_autorizacion_signos_vitales"("p_autorizacion" "uuid", "p_estado" "text", "p_motivo" "text") TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."revisar_autorizacion_datos_en_el_exterior"("p_autorizacion" "uuid", "p_estado" "text", "p_motivo" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."revisar_autorizacion_datos_en_el_exterior"("p_autorizacion" "uuid", "p_estado" "text", "p_motivo" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."revisar_autorizacion_datos_en_el_exterior"("p_autorizacion" "uuid", "p_estado" "text", "p_motivo" "text") TO "authenticated";
 
 
 
@@ -43042,6 +43471,9 @@ GRANT ALL ON TABLE "public"."ausencias_cambios_de_fecha" TO "service_role";
 GRANT ALL ON TABLE "public"."autorizaciones_monitoreo_paciente" TO "service_role";
 GRANT SELECT ON TABLE "public"."autorizaciones_monitoreo_paciente" TO "authenticated";
 GRANT SELECT ON TABLE "public"."autorizaciones_monitoreo_paciente" TO "trabajo_sin_persona";
+GRANT ALL ON TABLE "public"."autorizaciones_datos_en_el_exterior" TO "service_role";
+GRANT SELECT ON TABLE "public"."autorizaciones_datos_en_el_exterior" TO "authenticated";
+GRANT SELECT ON TABLE "public"."autorizaciones_datos_en_el_exterior" TO "trabajo_sin_persona";
 
 
 
@@ -46106,6 +46538,9 @@ GRANT SELECT ON TABLE "public"."terminos_para_pedir_una_persona" TO "trabajo_sin
 GRANT ALL ON TABLE "public"."textos_autorizacion_signos_vitales" TO "service_role";
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."textos_autorizacion_signos_vitales" TO "authenticated";
 GRANT SELECT ON TABLE "public"."textos_autorizacion_signos_vitales" TO "trabajo_sin_persona";
+GRANT ALL ON TABLE "public"."textos_autorizacion_datos_en_el_exterior" TO "service_role";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."textos_autorizacion_datos_en_el_exterior" TO "authenticated";
+GRANT SELECT ON TABLE "public"."textos_autorizacion_datos_en_el_exterior" TO "trabajo_sin_persona";
 
 
 
@@ -47649,6 +48084,8 @@ CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."ausencias_cambios_
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."autorizaciones_monitoreo_paciente" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
+CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."autorizaciones_datos_en_el_exterior" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
+
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."avisos_baja_servicio_con_deuda" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."avisos_comerciales_procesados" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
@@ -48015,6 +48452,8 @@ CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."telefonos_de_la_pe
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."textos_autorizacion_signos_vitales" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
+CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."textos_autorizacion_datos_en_el_exterior" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
+
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."textos_consentimiento_medicacion" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."textos_consentimiento_pagador" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
@@ -48111,6 +48550,7 @@ CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR 
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."ausencias_cambios_de_fecha" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."ausencias" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."autorizaciones_monitoreo_paciente" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
+CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."autorizaciones_datos_en_el_exterior" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."avisos_baja_servicio_con_deuda" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."avisos_comerciales_procesados" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."avisos_de_documento_enviados" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
@@ -48282,6 +48722,7 @@ CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR 
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."tareas_tipo_asistente" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."telefonos_de_la_persona" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."textos_autorizacion_signos_vitales" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
+CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."textos_autorizacion_datos_en_el_exterior" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."textos_consentimiento_medicacion" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."textos_consentimiento_pagador" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."tipos_asistente" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();

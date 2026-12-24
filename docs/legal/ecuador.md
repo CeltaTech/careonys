@@ -60,9 +60,8 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   LOPDP —gran escala de categorías especiales— con el art. 47 in fine extendiendo las obligaciones
   al encargado, y con requisitos de persona: título de tercer nivel en Derecho, Comunicación o
   Tecnologías y cinco años de experiencia mínima. El delegado de CeltaTech es obligación
-  societaria suya, no del producto. El nombre y el correo del
-  delegado de la Prestadora se cargan en la configuración de la empresa, y pueden
-  quedar vacíos.
+  societaria suya, no del producto. Los casilleros con el nombre y el correo del
+  delegado se ven en la configuración de la empresa, porque la ley lo exige.
 - **Ecuador: un producto de salud es «gran escala» por definición, sin contar titulares.** El art.
   14.1 de la Resolución SPDP-SPD-2026-0005-R califica directamente como gran escala los
   tratamientos de salud hechos en el marco de sistemas asistenciales o de gestión de historiales

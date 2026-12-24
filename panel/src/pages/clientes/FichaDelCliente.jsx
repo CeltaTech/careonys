@@ -18,6 +18,7 @@ import { PrestacionesPaciente } from './PrestacionesPaciente';
 import { EditarPacienteModal } from './EditarPacienteModal';
 import { NuevoPacienteModal } from './NuevoPacienteModal';
 import { SignosVitalesPaciente } from './SignosVitalesPaciente';
+import { DatosEnElExteriorPaciente, useSeExigeDatosEnElExterior } from './DatosEnElExteriorPaciente';
 import { DomiciliosTemporalesPaciente } from './DomiciliosTemporalesPaciente';
 import { AgregarPersonaAutorizadaModal } from './AgregarPersonaAutorizadaModal';
 import { ContactosDeEmergencia } from './ContactosDeEmergencia';
@@ -91,6 +92,7 @@ export function FichaDelCliente({ id, onCerrar }) {
   const [error, setError] = useState(null);
   const [pacienteSeleccionado, setPacienteSeleccionado] = useState(null);
   const [pacienteParaVitales, setPacienteParaVitales] = useState(null);
+  const seExigeDatosEnElExterior = useSeExigeDatosEnElExterior();
   const [pacienteParaDomicilios, setPacienteParaDomicilios] = useState(null);
   const [pacienteAEditar, setPacienteAEditar] = useState(null);
   const [mostrarNuevoPaciente, setMostrarNuevoPaciente] = useState(false);
@@ -396,6 +398,11 @@ export function FichaDelCliente({ id, onCerrar }) {
                         <Button variant="secondary" onClick={() => setPacienteParaVitales(p)}>
                           {t.vitales_autorizacion.titulo}
                         </Button>{' '}
+                        {seExigeDatosEnElExterior && (
+                          <>
+                            <DatosEnElExteriorPaciente paciente={p} />{' '}
+                          </>
+                        )}
                         <Button variant="secondary" onClick={() => setPacienteParaDomicilios(p)}>
                           {t.domicilios_temporales.titulo}
                         </Button>

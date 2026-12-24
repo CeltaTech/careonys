@@ -67,6 +67,13 @@ haya que firmar cláusulas de transferencia no alivia nada. El contrato de encar
 obligatorio, con contenido mínimo, y las medidas de seguridad son las mismas. Lo único que
 desaparece es un trámite.
 
+### Delegado de protección de datos
+
+México obliga a todo responsable a designar a una persona o departamento de datos personales, que
+tramita los pedidos de los titulares ([LFPDPPP, art. 29](https://mley.mx/LFPDPPP/articulo/29/)). La
+ley no lo llama delegado. Los casilleros con su nombre y su correo se ven en la
+configuración de las Prestadoras de este país.
+
 ### Registro de bases ante la autoridad
 
 México no tiene registro.
@@ -78,6 +85,7 @@ México. Es obra propia, que el plan no construye.
 
 ### Lo que no se verificó
 
+- **El art. 29 de la LFPDPPP en el diario oficial.** Se leyó en un sitio de terceros.
 - **Dos leyes mexicanas quedaron sin leer en su texto.** El art. 4 de la LFPDPPP, porque las fuentes
   discrepan sobre una reforma de noviembre de 2025 con entrada en vigor diferida; y el art. 52 del
   Reglamento, que es la norma de cabecera del contrato de cómputo en la nube y **sólo se leyó

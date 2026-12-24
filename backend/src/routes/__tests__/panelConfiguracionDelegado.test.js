@@ -43,7 +43,7 @@ const baseFalsa = createServer((req, res) => {
     }
     if (clave === 'GET /rest/v1/prestadoras') filas = [{ id: PRESTADORA, pais }];
     if (clave === 'GET /rest/v1/delegado_de_proteccion_de_datos_por_pais') {
-      filas = url.searchParams.get('pais') === 'eq.EC' ? [{ pais: 'EC' }] : [];
+      filas = url.searchParams.get('pais') === 'eq.EC' ? [{ exigido: true }] : [{ exigido: false }];
     }
     if (clave === 'GET /rest/v1/delegado_de_proteccion_de_datos') filas = delegado ? [delegado] : [];
     if (clave === 'POST /rest/v1/rpc/tiene_permiso_la_sesion') filas = true;
@@ -112,8 +112,8 @@ describe('el delegado de protección de datos', () => {
     assert.equal(lectura.url.searchParams.get('prestadora_id'), `eq.${PRESTADORA}`);
   });
 
-  it('en un país que no nombra al delegado no hay nada que leer ni que guardar', async () => {
-    pais = 'AR';
+  for (const sinObligacion of ['AR', 'CL']) it(`en un país que no exige el delegado no hay nada que leer ni que guardar (${sinObligacion})`, async () => {
+    pais = sinObligacion;
     assert.deepEqual((await pedir('GET')).cuerpo, { aplica: false });
     assert.equal((await pedir('PUT', { nombre: 'Delia Prueba' })).estado, 404);
     assert.equal(escrituras(TABLA).length, 0);

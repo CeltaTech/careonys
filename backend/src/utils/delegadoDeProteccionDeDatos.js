@@ -5,16 +5,17 @@ import { esDireccionDeCorreo } from './email.js';
    ==========================================================================
 
    A QUIÉN LE TOCA. Lo decide el país de la Prestadora contra el catálogo
-   `delegado_de_proteccion_de_datos_por_pais`, que trae la norma. Un país sin fila no lo pide.
+   `delegado_de_proteccion_de_datos_por_pais`, que trae la norma y si es obligatorio. Donde no lo es,
+   la función queda lista y sin aparecer: encenderla es poner `exigido` en verdadero.
 
    NO BLOQUEA. Los dos datos son opcionales: se pueden dejar vacíos y se pueden vaciar. */
 
-/** ¿La ley de este país nombra al delegado? */
+/** ¿La ley de este país exige nombrar al delegado? */
 export async function elPaisTieneDelegado(db, pais) {
   if (!pais) return false;
-  const { data, error } = await db.from('delegado_de_proteccion_de_datos_por_pais').select('pais').eq('pais', pais).maybeSingle();
+  const { data, error } = await db.from('delegado_de_proteccion_de_datos_por_pais').select('exigido').eq('pais', pais).maybeSingle();
   if (error) throw error;
-  return Boolean(data);
+  return data?.exigido === true;
 }
 
 export async function delegadoGuardado(db, prestadoraId) {

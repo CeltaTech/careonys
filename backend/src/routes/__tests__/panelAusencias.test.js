@@ -100,7 +100,7 @@ after(() => {
 
 async function subir(ausenciaId) {
   const cuerpo = new FormData();
-  cuerpo.append('archivo', new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46])], { type: 'application/pdf' }), 'certificado.pdf');
+  cuerpo.append('archivo', new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34])], { type: 'application/pdf' }), 'certificado.pdf');
   const respuesta = await fetch(`${DIRECCION}/${ausenciaId}/certificado`, {
     method: 'POST',
     headers: { Authorization: sesionDePrueba(USUARIO) },

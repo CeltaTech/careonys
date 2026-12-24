@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import multer from 'multer';
+import { ErrorConMotivo } from './errorConMotivo.js';
 
 /* Cómo se nombra y dónde se guarda un archivo que sube alguien.
    ==========================================================================
@@ -35,6 +37,58 @@ export function extensionDeArchivo(mimetype) {
 /** Si el tipo de archivo es uno de los que aceptan las rutas que reciben archivos. */
 export function esTipoAceptado(mimetype) {
   return Object.hasOwn(EXTENSIONES, mimetype);
+}
+
+/* Los primeros bytes de cada formato. El tipo que declara quien sube un archivo se escribe a mano:
+   lo que el archivo es de verdad se lee adentro. */
+const empiezaCon = (...bytes) => (b) => bytes.every((byte, i) => b[i] === byte);
+const texto = (b, desde, hasta) => b.subarray(desde, hasta).toString('latin1');
+const DOCUMENTO_DE_OFFICE_VIEJO = empiezaCon(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1);
+const DOCUMENTO_DE_OFFICE = empiezaCon(0x50, 0x4b, 0x03, 0x04);
+const MARCAS_DE_HEIC = ['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1'];
+
+const CONTENIDO_POR_TIPO = {
+  // La norma del PDF admite que el encabezado esté en cualquier lugar de los primeros 1024 bytes.
+  'application/pdf': (b) => texto(b, 0, 1024).includes('%PDF-'),
+  'image/png': empiezaCon(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a),
+  'image/jpeg': empiezaCon(0xff, 0xd8, 0xff),
+  'image/webp': (b) => texto(b, 0, 4) === 'RIFF' && texto(b, 8, 12) === 'WEBP',
+  'image/heic': (b) => texto(b, 4, 8) === 'ftyp' && MARCAS_DE_HEIC.includes(texto(b, 8, 12)),
+  'image/gif': (b) => ['GIF87a', 'GIF89a'].includes(texto(b, 0, 6)),
+  'application/msword': DOCUMENTO_DE_OFFICE_VIEJO,
+  'application/vnd.ms-excel': DOCUMENTO_DE_OFFICE_VIEJO,
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': DOCUMENTO_DE_OFFICE,
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': DOCUMENTO_DE_OFFICE,
+};
+
+/** Si el archivo es de verdad del tipo que declara. Falla cerrado ante un tipo que no conoce. */
+export function elContenidoEsDelTipo(mimetype, contenido) {
+  if (!Object.hasOwn(CONTENIDO_POR_TIPO, mimetype) || !contenido?.length) return false;
+  return CONTENIDO_POR_TIPO[mimetype](contenido);
+}
+
+/**
+ * Dónde deja multer el archivo mientras se lo recibe: en la memoria, y sólo si su contenido es del
+ * tipo que declara. Si no lo es, la subida falla igual que con un archivo más pesado que el tope,
+ * y cada ruta contesta lo que ya contestaba ante un archivo que no admite. Lo usan todas las
+ * subidas con lista cerrada de tipos.
+ */
+export function enMemoriaSiEsDelTipo() {
+  const memoria = multer.memoryStorage();
+  return {
+    _handleFile(req, file, cb) {
+      memoria._handleFile(req, file, (error, guardado) => {
+        if (error) return cb(error);
+        if (!elContenidoEsDelTipo(file.mimetype, guardado.buffer)) {
+          return cb(new ErrorConMotivo('archivo_ilegible', `el contenido no es ${file.mimetype}`));
+        }
+        return cb(null, guardado);
+      });
+    },
+    _removeFile(req, file, cb) {
+      memoria._removeFile(req, file, cb);
+    },
+  };
 }
 
 // La receta de una indicación de medicación, en la carpeta del Paciente, que el depósito le deja

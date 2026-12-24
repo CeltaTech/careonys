@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import multer from 'multer';
+import { enMemoriaSiEsDelTipo } from '../utils/archivosSubidos.js';
 import { requiereRolAsistente } from '../middleware/requiereRolAsistente.js';
 import { enLaPrestadora, clienteDelPedido } from '../db/connection.js';
 import { exigirFuncion, funcionHabilitada } from '../middleware/exigirFuncion.js';
@@ -116,7 +117,7 @@ const TIPOS_FOTO_PERMITIDOS = ['image/jpeg', 'image/png'];
 const TAMANO_MAXIMO_FOTO = 8 * 1024 * 1024; // 8 MB
 
 const upload = multer({
-  storage: multer.memoryStorage(),
+  storage: enMemoriaSiEsDelTipo(),
   limits: { fileSize: TAMANO_MAXIMO_FOTO },
   fileFilter(req, file, cb) {
     cb(null, TIPOS_FOTO_PERMITIDOS.includes(file.mimetype));

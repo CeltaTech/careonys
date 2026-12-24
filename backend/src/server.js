@@ -119,9 +119,12 @@ import { panelIncidentesDeSeguridadRouter } from './routes/panelIncidentesDeSegu
 import { panelConservacionRouter } from './routes/panelConservacion.js';
 import { avisarLasHistoriasClinicasVencidas } from './utils/avisoDeHistoriasClinicasVencidas.js';
 import { reaplicarLosBorradosDeHistoriasClinicas } from './utils/reaplicacionDeBorradosDeHistorias.js';
+import { cabecerasDeSeguridad } from './middleware/cabecerasDeSeguridad.js';
 import { panelAccesoDeEmergenciaRouter } from './routes/panelAccesoDeEmergencia.js';
 
 const app = express();
+app.disable('x-powered-by');
+app.use(cabecerasDeSeguridad);
 app.use(cors());
 
 /* Las entradas que se firman van montadas ANTES del lector de JSON general, y el orden no
@@ -153,7 +156,7 @@ app.use(express.json());
    la versión que acaba de subir, y recién ahí se da por buena (CLAUDE.md §8).
 
    Corriendo en la máquina de quien programa no hay archivo y dice `desarrollo`. El número no
-   es dato sensible: es el identificador del commit de un repositorio privado, no dice nada de
+   es dato sensible: es el identificador del commit de un repositorio público, no dice nada de
    ninguna Prestadora ni de ninguna persona. */
 let versionEnElAire = 'desarrollo';
 try {

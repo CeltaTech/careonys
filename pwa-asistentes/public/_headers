@@ -1,0 +1,15 @@
+# Lo que el navegador tiene prohibido hacer con esta aplicación.
+#
+# El original es panel/public/_headers. Las copias de las dos aplicaciones las trae
+# scripts/sincronizar_copias.mjs: no se editan.
+#
+# Sólo corre el código propio: una secuencia de código que alguien logre meter en un texto no se
+# ejecuta. Ningún otro sitio puede mostrar la aplicación adentro de la suya. Las imágenes, los
+# videos y los documentos se admiten de cualquier dirección segura porque el logotipo, el mapa y
+# los contenidos salen de direcciones que elige cada Prestadora.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: wss:; frame-src 'self' blob: https:; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains

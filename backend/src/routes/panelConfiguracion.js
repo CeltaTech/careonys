@@ -8,7 +8,7 @@ import { clienteDelPedido, enLaPrestadora } from '../db/connection.js';
 import { accionesDePermisos } from '../utils/permisos.js';
 import { exigirAdministracion, exigirAdminDePrestadora } from '../middleware/exigirAdministracion.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
-import { extensionDeArchivo } from '../utils/archivosSubidos.js';
+import { enMemoriaSiEsDelTipo, extensionDeArchivo } from '../utils/archivosSubidos.js';
 import {
   DEPOSITO_DE_LOGOS_PARA_IMPRESION,
   TAMANO_MAXIMO_DEL_LOGO_PARA_IMPRESION,
@@ -241,7 +241,7 @@ const TIPOS_DE_LOGO = ['image/png', 'image/jpeg', 'image/webp'];
 const TAMANO_MAXIMO_DEL_LOGO = 2 * 1024 * 1024; // 2 MB
 
 const subidaDelLogo = multer({
-  storage: multer.memoryStorage(),
+  storage: enMemoriaSiEsDelTipo(),
   limits: { fileSize: TAMANO_MAXIMO_DEL_LOGO, files: 1 },
   fileFilter(req, file, cb) {
     cb(null, TIPOS_DE_LOGO.includes(file.mimetype));
@@ -319,7 +319,7 @@ panelConfiguracionRouter.delete('/empresa/logo', async (req, res) => {
 // Qué logo lleva cada documento lo decide `utils/logoParaImpresion.js`. Escribirlo sólo puede su
 // Administración, en su carpeta: lo hace cumplir el depósito.
 const subidaDelLogoParaImpresion = multer({
-  storage: multer.memoryStorage(),
+  storage: enMemoriaSiEsDelTipo(),
   limits: { fileSize: TAMANO_MAXIMO_DEL_LOGO_PARA_IMPRESION, files: 1 },
   fileFilter(req, file, cb) {
     cb(null, TIPOS_DE_LOGO_PARA_IMPRESION.includes(file.mimetype));

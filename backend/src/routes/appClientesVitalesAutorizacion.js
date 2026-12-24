@@ -3,7 +3,7 @@ import multer from 'multer';
 import { requiereRolCliente } from '../middleware/requiereRolCliente.js';
 import { clienteDelPedido, enLaPrestadora } from '../db/connection.js';
 import { exigeDePersonasAutorizadas, soloElTitular } from '../utils/accesosDePersonasAutorizadas.js';
-import { extensionDeArchivo } from '../utils/archivosSubidos.js';
+import { enMemoriaSiEsDelTipo, extensionDeArchivo } from '../utils/archivosSubidos.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { anotarConsultaAHce, origenDelPedido } from '../utils/registroDeConsultas.js';
 import { normalizarIdioma } from '../i18n/idiomas.js';
@@ -48,7 +48,7 @@ function conMotivo(error) {
 }
 
 const upload = multer({
-  storage: multer.memoryStorage(),
+  storage: enMemoriaSiEsDelTipo(),
   limits: { fileSize: TAMANO_MAXIMO },
   fileFilter(req, file, cb) {
     cb(null, TIPOS_PERMITIDOS.includes(file.mimetype));

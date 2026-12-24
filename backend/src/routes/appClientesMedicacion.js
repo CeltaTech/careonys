@@ -6,7 +6,7 @@ import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { clienteDelPedido } from '../db/connection.js';
 import { exigeVisible } from '../utils/visibilidadPrestadora.js';
 import { exigeDePersonasAutorizadas } from '../utils/accesosDePersonasAutorizadas.js';
-import { extensionDeArchivo } from '../utils/archivosSubidos.js';
+import { enMemoriaSiEsDelTipo, extensionDeArchivo } from '../utils/archivosSubidos.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { documentoParaFirmar, pideLaFirma } from '../utils/consentimientoMedicacion.js';
 import { tiposQuePuedenDarLaVia } from '../utils/medicacionIndicaciones.js';
@@ -39,7 +39,7 @@ const TAMANO_MAXIMO = 10 * 1024 * 1024; // 10 MB
 const FORMAS_DE_FIRMAR = ['app', 'documento_firmado'];
 
 const upload = multer({
-  storage: multer.memoryStorage(),
+  storage: enMemoriaSiEsDelTipo(),
   limits: { fileSize: TAMANO_MAXIMO },
   fileFilter(req, file, cb) {
     cb(null, TIPOS_PERMITIDOS.includes(file.mimetype));

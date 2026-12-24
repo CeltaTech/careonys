@@ -277,8 +277,8 @@ superadmin da un permiso *dentro* del tenant en el que uno está parado, no perm
 salirse de él. Una policy que diga solamente `USING (es_superadmin())` sobre una tabla con
 `prestadora_id` es un bypass cross-tenant.
 
-**Excepciones vigentes** (141 policies usan
-`es_superadmin()`; estas 6 la usan sin `prestadora_actual()` sobre una tabla que sí tiene
+**Excepciones vigentes** (172 policies usan
+`es_superadmin()`; estas 3 la usan sin `prestadora_actual()` sobre una tabla que sí tiene
 `prestadora_id`):
 
 | Tabla | Policy | Por qué se acepta |
@@ -286,9 +286,6 @@ salirse de él. Una policy que diga solamente `USING (es_superadmin())` sobre un
 | `permisos_de_acceso` | `superadmin_lee_sus_permisos_de_acceso` | Va con `admin_id = auth.uid()`: cada cuenta lee sólo sus propios permisos de acceso. |
 | `tareas_que_alcanza_la_prohibicion` | `superadmin_gestiona_lo_que_alcanza_la_prohibicion` | Va con `prestadora_id IS NULL`: alcanza sólo las filas del producto, no las de ninguna Prestadora. |
 | `vias_que_alcanza_la_prohibicion` | `superadmin_gestiona_las_vias_que_alcanza_la_prohibicion` | Ídem. |
-| `formularios_declarados` | `superadmin_gestiona_formularios` | Sin motivo escrito: alcanza los formularios de todas las Prestadoras. |
-| `formulario_secciones` | `superadmin_gestiona_secciones` | Sin motivo escrito: ídem. |
-| `formulario_campos` | `superadmin_gestiona_campos` | Sin motivo escrito: ídem. |
 
 **Si una tabla nueva necesita entrar en esta lista, no se agrega en silencio: se agrega acá con
 su motivo escrito.** Toda tabla con datos de la operación queda fuera, sin excepción.

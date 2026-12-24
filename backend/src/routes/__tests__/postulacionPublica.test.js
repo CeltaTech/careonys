@@ -387,6 +387,19 @@ describe('la postulación pública', () => {
     }]);
   });
 
+  it('un archivo que se presenta como foto y no lo es se rechaza en su casillero', async () => {
+    const formulario = new FormData();
+    formulario.append('respuesta', JSON.stringify(RESPUESTA_VALIDA));
+    formulario.append('foto', new Blob(['no es imagen'], { type: 'image/jpeg' }), 'foto.jpg');
+    const respuesta = await fetch(DIRECCION, { method: 'POST', body: formulario });
+    assert.equal(respuesta.status, 400);
+    const cuerpo = await respuesta.json();
+    assert.deepEqual(cuerpo.campos, [{
+      seccion: 'datos_personales', indice: 0, campo: 'foto', motivo: 'formato_de_archivo_no_admitido',
+      mensaje: fraseSembrada('formato_de_archivo_no_admitido', 'es-AR'),
+    }]);
+  });
+
   it('una foto válida se sube a la carpeta de la Prestadora y su ruta se guarda', async () => {
     let rutaSubida = null;
     const formulario = new FormData();

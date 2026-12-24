@@ -9,6 +9,7 @@ on:
   push:
     paths:
       - 'supabase/**'
+      - 'backend/src/**'
       - 'scripts/probar_aislamiento_en_la_base.mjs'
       - 'scripts/probar_cambio_de_responsable_de_pagos.mjs'
       - 'scripts/verificar_texto_visible.mjs'
@@ -18,6 +19,7 @@ on:
   pull_request:
     paths:
       - 'supabase/**'
+      - 'backend/src/**'
       - 'scripts/probar_aislamiento_en_la_base.mjs'
       - 'scripts/probar_cambio_de_responsable_de_pagos.mjs'
       - 'scripts/verificar_texto_visible.mjs'

@@ -38,7 +38,7 @@ import {
   conArchivosEnOrden,
   enlaceDelArchivo,
 } from '../utils/archivosDeContenidos.js';
-import { rutaDeArchivoDeContenido } from '../utils/archivosSubidos.js';
+import { enMemoriaSiEsDelTipo, rutaDeArchivoDeContenido } from '../utils/archivosSubidos.js';
 
 export const panelContenidosRouter = Router();
 
@@ -54,7 +54,7 @@ const CAMPOS = 'id, titulo, cuerpo, enlace_url, orden, destinatarios, publicado,
 // El archivo se recibe en memoria y se mira antes de guardarlo: el tope del depósito actúa recién
 // después de que el archivo ya ocupó la memoria del servidor (`celtatech/CLAUDE.md` §6).
 const recibirArchivo = multer({
-  storage: multer.memoryStorage(),
+  storage: enMemoriaSiEsDelTipo(),
   limits: { fileSize: TAMANO_MAXIMO_DE_ARCHIVO_DE_CONTENIDO, files: 1 },
   fileFilter(req, file, cb) {
     cb(null, esArchivoDeContenidoAceptado(file.mimetype));

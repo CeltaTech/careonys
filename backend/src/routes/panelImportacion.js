@@ -34,7 +34,7 @@ import { importarHojaDeMedicacion, importarHojaDeRangos } from '../utils/medicac
 import { leerDocumentoIA } from '../utils/lecturaIA.js';
 import { DEPOSITO_DE_ORIGINALES, guardarOriginal } from '../utils/originalesDeImportacion.js';
 import { enlaceTemporal } from '../utils/enlaceTemporal.js';
-import { esTipoAceptado, extensionDeArchivo, rutaDeLaReceta } from '../utils/archivosSubidos.js';
+import { esTipoAceptado, elContenidoEsDelTipo, extensionDeArchivo, rutaDeLaReceta } from '../utils/archivosSubidos.js';
 
 // La lista de precios es de la facturación del Cliente: la importa y la revisa la administración, o
 // quien tenga esta acción del catálogo de permisos, además de la de importar.
@@ -42,6 +42,8 @@ const ACCION_FACTURACION = 'ver_facturacion_cliente';
 
 // Las recetas de las indicaciones de medicación: el mismo depósito que usa el alta a mano.
 const DEPOSITO_DE_RECETAS = 'prescripciones-medicacion';
+// El mismo tope que tiene el depósito en la base.
+const TAMANO_MAXIMO_DE_LA_RECETA = 20 * 1024 * 1024;
 
 export const panelImportacionRouter = Router();
 
@@ -485,7 +487,10 @@ panelImportacionRouter.post(
     try {
       if (!esIdentificador(req.params.id)) throw new ErrorConMotivo('pedido_inexistente');
       if (!req.file?.buffer?.length) throw new ErrorConMotivo('falta_el_archivo');
-      if (!esTipoAceptado(req.file.mimetype)) throw new ErrorConMotivo('archivo_ilegible');
+      if (!esTipoAceptado(req.file.mimetype) || !elContenidoEsDelTipo(req.file.mimetype, req.file.buffer)) {
+        throw new ErrorConMotivo('archivo_ilegible');
+      }
+      if (req.file.size > TAMANO_MAXIMO_DE_LA_RECETA) throw new ErrorConMotivo('archivo_demasiado_grande');
 
       const pedido = await enLaPrestadora(prestadoraId, TRABAJO_DE_LA_IMPORTACION, (db) =>
         leerPedido(db, prestadoraId, req.params.id));

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import multer from 'multer';
+import { enMemoriaSiEsDelTipo } from '../utils/archivosSubidos.js';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
 import { exigirFuncion } from '../middleware/exigirFuncion.js';
@@ -36,7 +37,7 @@ const BUCKET = 'fotos-identidad';
 const SEGUNDOS_DEL_ENLACE_TEMPORAL = 60;
 
 const upload = multer({
-  storage: multer.memoryStorage(),
+  storage: enMemoriaSiEsDelTipo(),
   limits: { fileSize: TAMANO_MAXIMO_DE_FOTO },
   fileFilter(req, file, cb) {
     cb(null, FORMATOS_DE_FOTO.includes(file.mimetype));

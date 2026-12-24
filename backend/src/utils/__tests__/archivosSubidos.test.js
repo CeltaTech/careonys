@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { carpetaDeDocumentos, extensionDeArchivo, rutaDeDocumentoNuevo } from '../archivosSubidos.js';
+import { carpetaDeDocumentos, elContenidoEsDelTipo, extensionDeArchivo, rutaDeDocumentoNuevo } from '../archivosSubidos.js';
 
 const PRESTADORA = '11111111-1111-1111-1111-111111111111';
 const ASISTENTE = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -41,5 +41,33 @@ test('rutaDeDocumentoNuevo', async (t) => {
     const ruta = rutaDeDocumentoNuevo(PRESTADORA, ASISTENTE, 'png');
     assert.ok(ruta.startsWith(carpetaDeDocumentos(PRESTADORA, ASISTENTE)));
     assert.equal(ruta.split('/').length, 3);
+  });
+});
+
+test('elContenidoEsDelTipo', async (t) => {
+  const PDF = Buffer.from('%PDF-1.4\n');
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
+  const PAGINA = Buffer.from('<!doctype html><script>alert(1)</script>');
+
+  await t.test('acepta el archivo cuyo contenido es el que declara', () => {
+    assert.equal(elContenidoEsDelTipo('application/pdf', PDF), true);
+    assert.equal(elContenidoEsDelTipo('image/png', PNG), true);
+    assert.equal(elContenidoEsDelTipo('image/jpeg', JPEG), true);
+    assert.equal(elContenidoEsDelTipo('image/webp', Buffer.from('RIFF0000WEBPVP8 ')), true);
+  });
+
+  await t.test('rechaza una página web que se presenta como documento o como imagen', () => {
+    for (const tipo of ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/gif', 'application/msword']) {
+      assert.equal(elContenidoEsDelTipo(tipo, PAGINA), false, tipo);
+    }
+  });
+
+  await t.test('rechaza un tipo por otro, un archivo vacío y un tipo que no conoce', () => {
+    assert.equal(elContenidoEsDelTipo('image/png', JPEG), false);
+    assert.equal(elContenidoEsDelTipo('application/pdf', Buffer.alloc(0)), false);
+    assert.equal(elContenidoEsDelTipo('application/pdf', undefined), false);
+    assert.equal(elContenidoEsDelTipo('text/html', PAGINA), false);
+    assert.equal(elContenidoEsDelTipo('constructor', PDF), false);
   });
 });

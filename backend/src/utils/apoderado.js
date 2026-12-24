@@ -1,5 +1,5 @@
 import multer from 'multer';
-import { extensionDeArchivo } from './archivosSubidos.js';
+import { enMemoriaSiEsDelTipo, extensionDeArchivo } from './archivosSubidos.js';
 import { errorDeLaIdentidad } from './cuentasPanel.js';
 import { ErrorConMotivo, responderError } from './errorConMotivo.js';
 import { alinearConsentimientoPendiente } from './consentimientoPagador.js';
@@ -43,7 +43,7 @@ export function conMotivo(error) {
 }
 
 const upload = multer({
-  storage: multer.memoryStorage(),
+  storage: enMemoriaSiEsDelTipo(),
   limits: { fileSize: TAMANO_MAXIMO },
   fileFilter(req, file, cb) {
     cb(null, TIPOS_PERMITIDOS.includes(file.mimetype));

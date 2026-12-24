@@ -64,6 +64,11 @@ export const GRUPOS = [
     copias: [`pwa-asistentes/public/${archivo}`, `pwa-clientes/public/${archivo}`],
   })),
   {
+    que: 'lo que el navegador tiene prohibido hacer con cada aplicación',
+    original: 'panel/public/_headers',
+    copias: ['pwa-asistentes/public/_headers', 'pwa-clientes/public/_headers'],
+  },
+  {
     que: 'cómo se escribe el nombre de usuario que elige la persona',
     original: 'backend/src/config/reglaDeUsuario.js',
     copias: ['pwa-asistentes/src/lib/reglaDeUsuario.js', 'pwa-clientes/src/lib/reglaDeUsuario.js'],

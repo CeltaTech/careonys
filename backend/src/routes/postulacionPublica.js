@@ -9,7 +9,7 @@ import { responderError } from '../utils/errorConMotivo.js';
 import { declaracionDeFormulario, validarContraLaDeclaracion } from '../utils/declaracionDeFormulario.js';
 import { opcionesDeLasListas } from '../utils/opcionesDeLasListas.js';
 import { topeDePedidosPublicos } from '../utils/topeDePedidosPublicos.js';
-import { extensionDeArchivo } from '../utils/archivosSubidos.js';
+import { enMemoriaSiEsDelTipo, extensionDeArchivo } from '../utils/archivosSubidos.js';
 import { IDIOMAS_SOPORTADOS, idiomaDePais, normalizarIdioma } from '../i18n/idiomas.js';
 import { clavesCargadas, frase } from '../i18n/mensajesDelSistema.js';
 
@@ -150,7 +150,7 @@ function contestarCampos(res, campos, estado = 400, motivo = 'formulario_incompl
 }
 
 const recibirFoto = multer({
-  storage: multer.memoryStorage(),
+  storage: enMemoriaSiEsDelTipo(),
   limits: { fileSize: TAMANO_MAXIMO_DE_FOTO, files: 1, fields: 10, fieldSize: 200 * 1024 },
   fileFilter(req, file, cb) {
     if (file.fieldname !== 'foto' || !TIPOS_DE_FOTO.includes(file.mimetype)) {
@@ -168,6 +168,9 @@ function leerFoto(req, res, next) {
     if (!error) return next();
     if (error.code === 'LIMIT_FILE_SIZE') {
       return contestarCampos(res, [{ ...CAMPO_DE_LA_FOTO, motivo: 'archivo_demasiado_grande' }], 413, 'archivo_demasiado_grande');
+    }
+    if (error.motivo === 'archivo_ilegible') {
+      return contestarCampos(res, [{ ...CAMPO_DE_LA_FOTO, motivo: 'formato_de_archivo_no_admitido' }]);
     }
     console.error('postulacionPublica: el pedido con archivo no se pudo leer:', error.code ?? error.message);
     return res.status(400).json({ error: 'faltan_datos', motivo: 'faltan_datos' });

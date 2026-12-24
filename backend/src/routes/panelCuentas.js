@@ -39,7 +39,7 @@ import {
 import { APROBADAS, filasDeIncorporacion } from '../utils/etapasDeIncorporacion.js';
 import { requierePermiso, permisosEfectivos, tienePermiso } from '../utils/permisos.js';
 import { exigirAdministracion } from '../middleware/exigirAdministracion.js';
-import { extensionDeArchivo } from '../utils/archivosSubidos.js';
+import { enMemoriaSiEsDelTipo, extensionDeArchivo } from '../utils/archivosSubidos.js';
 import {
   personasAutorizadasConSusAccesos,
   crearInstruccion,
@@ -83,7 +83,7 @@ const DEPOSITO_INSTRUCCIONES = 'instrucciones-acceso-personas-autorizadas';
 const TIPOS_DE_DOCUMENTO_FIRMADO = ['application/pdf', 'image/jpeg', 'image/png'];
 
 const subirDocumentoFirmado = multer({
-  storage: multer.memoryStorage(),
+  storage: enMemoriaSiEsDelTipo(),
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter(req, file, cb) {
     cb(null, TIPOS_DE_DOCUMENTO_FIRMADO.includes(file.mimetype));

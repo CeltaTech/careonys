@@ -1,7 +1,7 @@
 import multer from 'multer';
 import { ErrorConMotivo } from './errorConMotivo.js';
 import { errorDeDocumentos } from './erroresDeDocumentos.js';
-import { extensionDeArchivo, rutaDeDocumentoNuevo } from './archivosSubidos.js';
+import { enMemoriaSiEsDelTipo, extensionDeArchivo, rutaDeDocumentoNuevo } from './archivosSubidos.js';
 import { fechasDelDocumento } from './estadoDelDocumento.js';
 
 // Cargar un documento del Asistente: lo que tienen en común la carga desde el Panel y la carga
@@ -20,7 +20,7 @@ export const TIPOS_DE_ARCHIVO = ['application/pdf', 'image/jpeg', 'image/png', '
 export const TAMANO_MAXIMO = 10 * 1024 * 1024;
 
 const recibirArchivo = multer({
-  storage: multer.memoryStorage(),
+  storage: enMemoriaSiEsDelTipo(),
   limits: { fileSize: TAMANO_MAXIMO },
   fileFilter(req, file, cb) {
     if (TIPOS_DE_ARCHIVO.includes(file.mimetype)) return cb(null, true);

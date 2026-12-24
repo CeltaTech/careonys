@@ -5089,7 +5089,7 @@ LANGUAGE sql
 STABLE SECURITY DEFINER
 SET search_path TO 'public', 'interno'
 AS $$
-  SELECT EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND rol = 'superadmin');
+  SELECT EXISTS (SELECT 1 FROM usuarios WHERE id = auth.uid() AND rol = 'superadmin' AND desactivada_en IS NULL);
 $$;
 
 
@@ -30519,6 +30519,14 @@ CREATE OR REPLACE TRIGGER "trg_registro_actividad_no_se_toca" BEFORE DELETE OR U
 
 
 
+CREATE OR REPLACE TRIGGER "trg_auditoria_de_accesos_no_se_toca" BEFORE DELETE OR UPDATE ON "public"."auditoria_de_accesos" FOR EACH ROW EXECUTE FUNCTION "interno"."el_registro_de_actividad_no_se_toca"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_auditoria_de_accesos_no_se_vacia" BEFORE TRUNCATE ON "public"."auditoria_de_accesos" FOR EACH STATEMENT EXECUTE FUNCTION "interno"."el_registro_de_actividad_no_se_toca"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_registro_actividad_solo_lo_permitido" BEFORE INSERT ON "public"."registro_actividad" FOR EACH ROW EXECUTE FUNCTION "interno"."el_registro_de_actividad_solo_lleva_lo_permitido"();
 
 
@@ -37418,7 +37426,7 @@ CREATE POLICY "superadmin_gestiona_advertencias_legales" ON "public"."advertenci
 
 
 
-CREATE POLICY "superadmin_gestiona_campos" ON "public"."formulario_campos" USING ("interno"."es_superadmin"()) WITH CHECK ("interno"."es_superadmin"());
+CREATE POLICY "superadmin_gestiona_campos" ON "public"."formulario_campos" USING (("interno"."es_superadmin"() AND (("prestadora_id" IS NULL) OR ("prestadora_id" = "interno"."prestadora_actual"())))) WITH CHECK (("interno"."es_superadmin"() AND (("prestadora_id" IS NULL) OR ("prestadora_id" = "interno"."prestadora_actual"()))));
 
 
 
@@ -37438,7 +37446,7 @@ CREATE POLICY "superadmin_gestiona_escalas_legales" ON "public"."escalas_legales
 
 
 
-CREATE POLICY "superadmin_gestiona_formularios" ON "public"."formularios_declarados" USING ("interno"."es_superadmin"()) WITH CHECK ("interno"."es_superadmin"());
+CREATE POLICY "superadmin_gestiona_formularios" ON "public"."formularios_declarados" USING (("interno"."es_superadmin"() AND (("prestadora_id" IS NULL) OR ("prestadora_id" = "interno"."prestadora_actual"())))) WITH CHECK (("interno"."es_superadmin"() AND (("prestadora_id" IS NULL) OR ("prestadora_id" = "interno"."prestadora_actual"()))));
 
 
 
@@ -37458,7 +37466,7 @@ CREATE POLICY "superadmin_gestiona_prestadoras" ON "public"."prestadoras" USING 
 
 
 
-CREATE POLICY "superadmin_gestiona_secciones" ON "public"."formulario_secciones" USING ("interno"."es_superadmin"()) WITH CHECK ("interno"."es_superadmin"());
+CREATE POLICY "superadmin_gestiona_secciones" ON "public"."formulario_secciones" USING (("interno"."es_superadmin"() AND (("prestadora_id" IS NULL) OR ("prestadora_id" = "interno"."prestadora_actual"())))) WITH CHECK (("interno"."es_superadmin"() AND (("prestadora_id" IS NULL) OR ("prestadora_id" = "interno"."prestadora_actual"()))));
 
 
 

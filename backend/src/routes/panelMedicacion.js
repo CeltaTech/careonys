@@ -12,7 +12,7 @@ import {
   laViaPideHabilitacion,
 } from '../utils/medicacionIndicaciones.js';
 import { advertenciaVigente, registrarAdvertencia } from '../utils/advertenciaLegal.js';
-import { extensionDeArchivo, rutaDelDocumentoFirmado } from '../utils/archivosSubidos.js';
+import { enMemoriaSiEsDelTipo, extensionDeArchivo, rutaDelDocumentoFirmado } from '../utils/archivosSubidos.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { FICHA_NOMBRE, conSuFicha } from '../utils/fichaDelPaciente.js';
 import { pideLaFirma } from '../utils/consentimientoMedicacion.js';
@@ -57,7 +57,7 @@ const TIPOS_PERMITIDOS = ['application/pdf', 'image/jpeg', 'image/png'];
 const TAMANO_MAXIMO = 10 * 1024 * 1024; // 10 MB
 
 const upload = multer({
-  storage: multer.memoryStorage(),
+  storage: enMemoriaSiEsDelTipo(),
   limits: { fileSize: TAMANO_MAXIMO },
   fileFilter(req, file, cb) {
     cb(null, TIPOS_PERMITIDOS.includes(file.mimetype));

@@ -6,7 +6,7 @@ import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
 import { exigirFuncion } from '../middleware/exigirFuncion.js';
 import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { enLaPrestadora, clienteDelPedido } from '../db/connection.js';
-import { extensionDeArchivo } from '../utils/archivosSubidos.js';
+import { enMemoriaSiEsDelTipo, extensionDeArchivo } from '../utils/archivosSubidos.js';
 import { responderError, ErrorConMotivo } from '../utils/errorConMotivo.js';
 import { hastaDondeCubrir } from '../utils/coberturaDeAusencia.js';
 import { leerViaticos, motivosDelCatalogo } from '../utils/viaticosDeCobertura.js';
@@ -26,7 +26,7 @@ const TIPOS_PERMITIDOS = ['application/pdf', 'image/jpeg', 'image/png'];
 const TAMANO_MAXIMO = 10 * 1024 * 1024; // 10 MB
 
 const upload = multer({
-  storage: multer.memoryStorage(),
+  storage: enMemoriaSiEsDelTipo(),
   limits: { fileSize: TAMANO_MAXIMO },
   fileFilter(req, file, cb) {
     cb(null, TIPOS_PERMITIDOS.includes(file.mimetype));

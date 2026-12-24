@@ -36,7 +36,8 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   exige anotar la operación ni el registro tocado. Aun así conviene anotar la operación, porque el
   art. 38 obliga a documentar «los hechos y efectos» de toda violación y sin eso es imposible.
   **Cumple**: cada lectura de información de salud queda anotada en `consultas_a_hce`, con quién, cuándo y qué Paciente.
-- **Plazo de conservación y anonimización al vencer** (Decreto art. 7). **En obra** — paso 122.
+- **Plazo de conservación y anonimización al vencer** (Decreto art. 7). **En obra** — paso 127, salvo la
+  historia clínica, que ya tiene su plazo.
 
 ### Las obligaciones particulares
 
@@ -64,7 +65,8 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   ningún plazo autónomo para pacientes vivos. Purgar por antigüedad de la última atención sería
   ilícito para el núcleo del art. 50. De ahí salen dos exigencias de producto que no se deducen de
   ningún otro país: **un dato de fallecimiento que dispare el cómputo**, y **el bloqueo de toda purga
-  automática** mientras ese dato no exista. **En obra** — paso 122.
+  automática** mientras ese dato no exista. **Cumple**: el plazo corre desde la fecha
+  de fallecimiento, y sin ella la historia no vence.
 - **Panamá: subcontratar el alojamiento necesita autorización previa y escrita, con el proveedor
   nombrado.** El art. 49 del Decreto 285. Es la misma exigencia que el art. 15 bis chileno, y alcanza
   al proveedor de nube de São Paulo. **En obra** — paso 5.

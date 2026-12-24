@@ -23,8 +23,8 @@ uno están explicados en la introducción de `docs/CUMPLIMIENTO_NORMATIVO.md`.
 | **34(3)(a)** | El cifrado exime de comunicar a las personas, **nunca** de notificar a la autoridad | **En obra** — paso 13 |
 | **35** | Evaluación de impacto obligatoria y **previa**: concurren el 35(3)(b) y cuatro criterios de la guía WP248 rev.01 contra un umbral de dos | **En obra** — paso 129 |
 | **15, 16, 17, 20** | Acceso, rectificación, supresión y portabilidad | **En obra** — paso 123 |
-| **17(3)** | El borrado es **por dato**, no por cuenta: «en la medida en que» | **En obra** — paso 122 |
-| **9(4)** | Los plazos de conservación de datos de salud los fija la ley nacional | **En obra** — pasos 122 y 127 |
+| **17(3)** | El borrado es **por dato**, no por cuenta: «en la medida en que» | **En obra** — paso 127 |
+| **9(4)** | Los plazos de conservación de datos de salud los fija la ley nacional | **En obra** — paso 127 |
 | **Capítulo V** | Transferencia internacional. Brasil no tiene decisión de adecuación | **Para la siguiente versión** — `docs/LEGAJO_PARA_EL_FUTURO.md`, «Más de una región» |
 
 ## Directiva NIS2 — 2022/2555

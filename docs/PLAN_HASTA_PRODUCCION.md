@@ -138,96 +138,6 @@ país.
 
 ### El cumplimiento que se agrega encima
 
-**122.** **El motor de conservación y borrado.** Falta seudonimizar los datos derivados donde la
-regla lo pida, y cargar las reglas de cada país cuando se escriba su documento legal.
-
-**El registro de accesos ya se borra solo** con el plazo de su país, y el resto de los países se
-carga como dato cuando se escriba su documento legal. Lo que ya se sabe: el piso general es de tres
-años (EHDS art. 9); Perú pide un mínimo de dos con disponibilidad inmediata; ningún plazo supera el
-de la historia clínica de ese país; y Brasil tiene además un piso que no es de protección de datos,
-seis meses de registros de acceso por el art. 15 del Marco Civil de Internet, bajo secreto y
-entregables sólo por orden judicial.
-
-**Lo que queda contestado:**
-
-- **Las clases de registro son dos:** el registro de accesos y la historia clínica. La base no
-  acepta otra. La regla de la historia clínica corre desde la última atención, el último registro o
-  el fallecimiento, y al vencer sólo puede avisar o conservar: nunca borra sola.
-- **Las reglas se cargan por migración, como dato.** Cada país entra cuando se escribe su documento
-  legal, sin tocar código. La de Argentina ya está: diez años desde la última atención, al vencer
-  avisa (Ley 26.529, art. 18).
-- **La fecha de fallecimiento va en los datos de la persona**, en Contactos. Es optativa, sólo para
-  personas físicas, no puede ser futura ni anterior al nacimiento, y su cambio queda en el registro
-  de actividad.
-- **Lo vencido se borra a mano, una historia por vez.** Una tarea diaria le escribe a la
-  administración de la Prestadora cuántas historias vencieron. En el Panel, la administración ve la
-  lista con la regla que aplicó cada una y borra desde la fila, después de confirmar en una ventana
-  emergente. Ese borrado es el único camino que pasa por encima de las protecciones del historial
-  clínico. El Paciente y sus datos de Contactos se conservan.
-- **Se versionan cuatro tablas clínicas más:** las alertas, las internaciones, los informes a la
-  obra social y los consentimientos de medicación. Ningún Paciente se puede borrar.
-- **El congelamiento ante una queja** lo carga y lo levanta sólo la administración, con motivo,
-  fecha de inicio y fecha de fin, hasta diez años. Queda en el registro de actividad. Mientras está
-  vigente, la historia de ese Paciente no se puede borrar.
-- **Los respaldos no se editan.** Cada borrado queda anotado, y después de restaurar un respaldo se
-  vuelven a aplicar los borrados de esa Prestadora.
-- **Los datos de un Servicio cerrado hace años** siguen la regla de la historia clínica de su país:
-  cuando vence, se borra la historia clínica, y la persona y el Paciente quedan.
-
-Lo que la tabla tiene que poder expresar, porque hay un país que obliga a cada forma:
-
-- Un plazo que corre **desde la muerte del paciente** (Panamá, 20 años). Sin fecha de fallecimiento
-  no hay vencimiento que calcular y la purga queda bloqueada. Lo único que deja destruir antes es
-  lo que no sea relevante para la asistencia, a los dos años de la última atención, y eso excluye el
-  núcleo documental del art. 50 de la Ley 68.
-- **Dos plazos encadenados que la norma suma** (Perú: 5 años de archivo activo más 15 de pasivo, 20
-  en total desde la última atención, y 40 años para el cáncer de origen ocupacional). El reloj se
-  reinicia con cada atención, la eliminación la autoriza el Archivo General de la Nación, y de la
-  historia electrónica no se borra ningún dato.
-- **Un piso de guarda que no autoriza a borrar cuando se cumple** (México, 5 años desde el último
-  acto médico). Dice hasta cuándo hay que guardar; no dice que después se pueda tirar.
-- **Un vencimiento independiente del clínico** (Costa Rica, art. 11 del reglamento: diez años desde
-  que terminó el objeto del tratamiento).
-- Un plazo que corre **desde el último ingreso de información** (Chile, 15 años, art. 11 del
-  Decreto 41/2012). Cualquier anotación posterior reinicia el reloj de toda la historia clínica.
-- **Dos plazos encadenados** (Colombia: 5 de gestión más 10 de archivo central, 15 en total desde la
-  última atención; 30 si el paciente fue víctima de violaciones a los derechos humanos, y guarda
-  permanente si la historia integra un proceso por delitos de lesa humanidad).
-- **Un vencimiento que no habilita a borrar solo.** Brasil dice 20 años desde el último registro,
-  pero los prontuários «podrán» ser eliminados, previa revisión de una comisión y con registro del
-  destino final; Colombia exige acta de eliminación firmada y remitida a dos organismos; Chile dice
-  que vencidos los 15 años el prestador **podrá** eliminar, y si lo hace necesita acta
-  protocolizada ante notario. **Vencido el plazo el sistema avisa y espera, nunca borra.** Y hay una
-  norma del consejo médico brasileño que sigue diciendo guarda permanente y que nunca fue revocada
-  expresamente: por las dudas, el defecto no elimina.
-- **Desasociar en vez de borrar** al vencer (Costa Rica, 10 años desde el hecho registrado).
-- **Seudonimizar el dato derivado**, no al vencer (Ecuador, LOPDP art. 31 numeral 2). Sobre el dato
-  operativo no es posible —identificar al paciente es la finalidad del producto—, pero sí sobre
-  tableros, estadísticas, reportes agregados, entornos de prueba, respaldos analíticos y el registro
-  de actividad. **Se seudonimiza y no se anonimiza, y es deliberado:** el numeral 3 exige
-  autorización previa de la autoridad, protocolo técnico e informe del ministerio de salud para
-  tratar datos de salud **anonimizados**, y no menciona la seudonimización.
-- **Un vencimiento donde lo correcto es no borrar** (Uruguay). Los cinco años del Decreto 355/982
-  son una facultad de destruir, pensada para los documentos físicos. Y el art. 13 del Decreto 242/017 va al revés.
-
-**El plazo de Ecuador está sin verificar** y se carga como dato el día que aparezca la fuente
-oficial, sin tocar código.
-
-El borrado tiene que alcanzar los respaldos, o hay que documentar por escrito que no puede: el
-borrado incompleto en entorno de varios clientes está nombrado como amenaza en el Apéndice C de
-NIST SP 800-66r2, lo que lo convierte en amenaza razonablemente anticipada del 164.306(a)(2).
-
-**Y el borrado es por dato, no por cuenta.** El art. 17(3) del GDPR dice «en la medida en que»: que
-la historia clínica deba conservarse no hace inborrables las preferencias de comunicación, los
-perfiles opcionales, las notas no clínicas ni las copias analíticas. Acá se contesta qué pasa con
-los datos de un Servicio cerrado hace años.
-
-**Y ante una queja, el registro de ese paciente se congela** (NEN 7513, 8.5): se guarda aparte, el
-vencimiento no lo alcanza, y se conserva hasta diez años.
-
-**Comprobación:** con dos Prestadoras de países distintos y las mismas fechas cargadas, el motor
-decide distinto en cada una y lo explica citando la regla que aplicó.
-
 **127.** **La configuración por país, cargada.** La estructura existe y tiene un solo país cargado.
 Se carga, por jurisdicción: plazos de conservación con su hecho de inicio, plazo de brecha con su
 destinatario y desde cuándo corre, plazo de respuesta a los derechos, mecanismo de transferencia
@@ -241,6 +151,20 @@ de ese país. Si el país no tiene documento, no hay aviso, y sin documento no s
 archivos existen. Argentina ya tiene su sección de protección de datos e historia clínica
 (`docs/legal/argentina.md:161`), y Brasil, Chile, Colombia, Costa Rica, Ecuador, México, Panamá, Perú y
 Uruguay dicen la conservación y la brecha; en los demás esa materia no está escrita.
+
+**De los plazos de conservación falta:**
+
+- **El del registro de accesos**, en todos los países salvo Argentina. El piso general es de tres
+  años (EHDS art. 9); Perú pide dos con disponibilidad inmediata; ninguno supera el de la historia
+  clínica de ese país; y Brasil pide además seis meses de registros de acceso por el art. 15 del
+  Marco Civil de Internet, bajo secreto y entregables sólo por orden judicial.
+- **El de la historia clínica en Costa Rica y en Ecuador.** No se encontró la norma que lo fije para
+  un prestador privado. Se carga el día que aparezca la fuente oficial.
+- **El de los datos que no son la historia clínica.** Costa Rica manda desasociarlos a los diez años
+  (Ley art. 6.1 y reglamento art. 11), y el art. 17(3) del GDPR pide que el borrado sea por dato y no
+  por cuenta: las preferencias, las notas no clínicas y las copias no se guardan porque la historia
+  clínica deba guardarse. Al terminar el contrato con una Prestadora, sus datos se devuelven o se
+  destruyen, con sus copias (HIPAA 164.504(e)(2)(ii)(J)).
 
 **Comprobación:** ningún plazo de estos aparece escrito en el código.
 
@@ -374,9 +298,10 @@ CeltaTech con un permiso de acceso.
 lo borra nadie. Todas esas escrituras van con la credencial de la persona, así que el autor queda.
 
 **La conservación corre para el registro de accesos y la historia clínica.** `reglas_de_conservacion`
-tiene dos renglones, los dos de Argentina. El de `consultas_a_hce` borra a los 36 meses, con
-preaviso por correo a los 60 días y notificación a los 30. El de la historia clínica corre desde la
-última atención y al vencer avisa: la administración borra a mano cada historia vencida, salvo que
+tiene el plazo de la historia clínica de Argentina, Brasil, Chile, Colombia, México, Panamá, Perú y
+Uruguay, y el del registro de accesos sólo de Argentina. El de `consultas_a_hce` borra a los 36 meses, con
+preaviso por correo a los 60 días y notificación a los 30. El de la historia clínica corre desde el
+hecho que fija cada país y al vencer avisa, salvo en México y Uruguay, donde se conserva: la administración borra a mano cada historia vencida, salvo que
 esté congelada por una queja. Una tarea diaria del backend manda esos dos correos a la Prestadora y deja
 constancia de cada uno; otra borra, de a una Prestadora por vez, los años enteros vencidos, y deja
 un corte que mantiene comprobable la cadena.
@@ -1102,7 +1027,7 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 
 **91. Usted** — Protección de datos personales: el texto lo tiene que dar el Desarrollador. `docs/legal/argentina.md` ya tiene la sección «Protección de datos e historia clínica» (`docs/legal/argentina.md:161`), con la ley, la conservación y la transferencia a São Paulo; lo que falta es el texto de la advertencia que se le muestra a la persona. Sin documento no hay advertencia.
 
-**92.** La advertencia. Qué se hace con los datos de un Servicio cerrado hace años, que hoy no se purgan nunca, no se contesta acá: es el paso 122, más abajo en esta misma lista.
+**92.** La advertencia. Qué se hace con los datos de un Servicio cerrado hace años, ya está contestado: siguen el plazo de la historia clínica de su país, y al vencer la administración borra esa historia a mano.
 
 **93. Usted** — La ubicación de las personas: cuatro preguntas para el profesional legal. En los 27 archivos de `docs/legal/` no aparece ni una vez «ubicación» ni «GPS», y la ley 25.326 aparece sólo en `docs/legal/argentina.md`, sin nada sobre la ubicación. El registro del consentimiento está construido. De los textos sembrados, los borradores son de relleno, y hay además una frase corta vigente para la modalidad autónoma, en los tres idiomas, que tampoco pasó por un profesional. **Mientras no haya respuesta, el seguimiento no se enciende con nadie real.**
 

@@ -28,7 +28,7 @@ la introducción de `docs/CUMPLIMIENTO_NORMATIVO.md`.
 | **164.402(2)** | Presunción de brecha salvo evaluación de cuatro factores, con carga de la prueba de la empresa | **En obra** — paso 124 |
 | **164.404(c)** | Contenido mínimo del aviso, cinco elementos | **En obra** — paso 124 |
 | **164.316(b)(2)(i)** | Conservar la documentación seis años | **En obra** — paso 129 |
-| **164.504(e)(2)(ii)(J)** | Devolver o destruir los datos al terminar el contrato, alcanzando las copias | **En obra** — paso 122 |
+| **164.504(e)(2)(ii)(J)** | Devolver o destruir los datos al terminar el contrato, alcanzando las copias | **En obra** — paso 127 |
 
 **42 U.S.C. §17941 (HITECH).** El regulador debe considerar las prácticas de seguridad reconocidas
 acreditadas **durante no menos de los doce meses anteriores** al incidente. No es puerto seguro y no

@@ -30,7 +30,7 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   `domicilios_temporales_paciente` e `informacion_de_salud_del_paciente`: cada corrección guarda la
   versión anterior, con quién la hizo y cuándo, y nadie la edita ni la borra. No se guarda una nota
   escrita que explique la corrección.
-- **Plazo de conservación y anonimización al vencer** (art. 31). **En obra** — paso 122.
+- **Plazo de conservación y anonimización al vencer** (art. 31). **En obra** — paso 127.
 
 ### Las obligaciones particulares
 
@@ -41,7 +41,9 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   registros de actividad. Y hay una trampa en el numeral 3: **todo tratamiento de datos de salud
   anonimizados necesita autorización previa de la autoridad**, con protocolo técnico e informe
   favorable de la autoridad sanitaria. **No menciona la seudonimización.** De ahí sale la regla del
-  producto: se seudonimiza, no se anonimiza. **En obra** — paso 122.
+  producto: se seudonimiza, no se anonimiza. **Cumple**: el registro de
+  actividad guarda identificadores y no nombres ni datos de salud, no hay copias analíticas y las
+  pruebas usan datos inventados.
 - **Ecuador exige representante local, y alcanza al encargado.** Art. 3 de la LOPDP y del
   Reglamento: quien no está establecido en Ecuador designa apoderado especial con residencia en el
   país, con poder apostillado. La única excepción —tratamiento ocasional, sin gran escala de

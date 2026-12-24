@@ -10,7 +10,10 @@
 // una regla inventada: dos años desde el último registro. Les carga el mismo Paciente con las mismas
 // fechas —un registro de 2014 y el último de mayo de 2023— y comprueba:
 //   1. que el motor decide distinto en cada una y cita la regla que aplicó: en Argentina no venció
-//      (diez años desde la última atención, Ley 26.529), y en ZZ sí (la regla inventada);
+//      (diez años desde la última atención, Ley 26.529), y en ZZ sí (la regla inventada). Y que
+//      cada país con su regla cargada da, con esas mismas fechas, su propio vencimiento y su
+//      propia norma; en Panamá, además, que sin fecha de fallecimiento no hay vencimiento y con
+//      ella corre desde ese día;
 //   2. que el aviso diario está pendiente sólo en ZZ;
 //   3. que ni el Paciente ni una versión del registro clínico se pueden borrar por fuera;
 //   4. que la fecha de fallecimiento no acepta una fecha futura y que su cambio queda registrado;
@@ -28,7 +31,7 @@
 // controles de alta, porque simulan registros de hace años. No usa contraseñas ni claves, y todo
 // corre adentro de una transacción que se deshace al final. Si la migración del motor todavía no
 // está aplicada en la base local, la corre adentro de esa misma transacción, y lo mismo con la de
-// la reaplicación de los borrados.
+// la reaplicación de los borrados y con la de los plazos de cada país.
 //
 // POR QUÉ PUEDE FALLAR. Cada comprobación exige un resultado positivo —una fila con la regla, un
 // error con su motivo—, no sólo la ausencia de algo: una base que lo niega todo no pasa.
@@ -71,13 +74,33 @@ const yaEstaLaReaplicacion = correr(
 );
 const migracion = (yaEsta.stdout.trim() === 't' ? '' : readFileSync(MIGRACION, 'utf8'))
   + (yaEstaLaReaplicacion.stdout.trim() === 't' ? '' : `
-${readFileSync(REAPLICACION, 'utf8')}`);
+${readFileSync(REAPLICACION, 'utf8')}`)
+  // Volver a correrla no cambia nada: lo que ya está cargado se saltea.
+  + `\n${readFileSync(join(RAIZ, 'supabase', 'migrations',
+    '20270601008500_la_conservacion_de_la_historia_clinica_por_pais.sql'), 'utf8')}`;
 
 const AR = 'aaaaaaaa-0000-4000-8000-000000000001';
 const ZZ = 'aaaaaaaa-0000-4000-8000-000000000002';
 const PAC_AR = 'cccccccc-0000-4000-8000-000000000001';
 const PAC_ZZ = 'cccccccc-0000-4000-8000-000000000002';
 const ADMIN_ZZ = 'dddddddd-0000-4000-8000-000000000002';
+
+// Lo que cada país tiene que decidir con el último registro del 2023-05-01. `null` es que no vence.
+const PAISES = [
+  ['BR', '2043-05-01', 'Lei 13.787/2018, art. 6'],
+  ['CL', '2038-05-01', 'Decreto 41/2012, art. 11'],
+  ['CO', '2038-05-01', 'Resolución 1995/1999, modificada por la Resolución 839/2017'],
+  ['MX', null, 'NOM-004-SSA3-2012, num. 5.4'],
+  ['PA', null, 'Ley 68 de 2003, art. 49'],
+  ['PE', '2043-05-01', 'NTS 139-MINSA/2018/DGAIN, num. 5.3.1'],
+  ['UY', null, 'Decreto 242/017, art. 13'],
+].map(([pais, vence, fuente], i) => ({
+  pais, vence, fuente,
+  prestadora: `aaaaaaaa-0000-4000-8000-0000000001${10 + i}`,
+  persona: `bbbbbbbb-0000-4000-8000-0000000001${10 + i}`,
+  paciente: `cccccccc-0000-4000-8000-0000000001${10 + i}`,
+}));
+const filas = (armar) => PAISES.map(armar).join(',\n  ');
 
 const prueba = `
 INSERT INTO reglas_de_conservacion
@@ -98,6 +121,14 @@ INSERT INTO alertas (prestadora_id, paciente_id, nivel, created_at)
 SELECT p, c, 'amarilla', f
   FROM (VALUES ('${AR}'::uuid, '${PAC_AR}'::uuid), ('${ZZ}'::uuid, '${PAC_ZZ}'::uuid)) x(p, c),
        (VALUES (TIMESTAMPTZ '2014-03-10 12:00-03'), (TIMESTAMPTZ '2023-05-01 12:00-03')) y(f);
+INSERT INTO prestadoras (id, razon_social, nombre_fantasia, moneda, pais, zona_horaria) VALUES
+  ${filas((x) => `('${x.prestadora}', 'Prueba ${x.pais} SA', 'Prueba ${x.pais}', 'ARS', '${x.pais}', 'America/Argentina/Buenos_Aires')`)};
+INSERT INTO personas (id, prestadora_id, clase, nombre, apellido, fecha_nacimiento) VALUES
+  ${filas((x) => `('${x.persona}', '${x.prestadora}', 'fisica', 'Ana', 'Inventada', DATE '1940-02-02')`)};
+INSERT INTO pacientes (id, prestadora_id, persona_id) VALUES
+  ${filas((x) => `('${x.paciente}', '${x.prestadora}', '${x.persona}')`)};
+INSERT INTO alertas (prestadora_id, paciente_id, nivel, created_at) VALUES
+  ${filas((x) => ['2014-03-10', '2023-05-01'].map((f) => `('${x.prestadora}', '${x.paciente}', 'amarilla', TIMESTAMPTZ '${f} 12:00-03')`).join(', '))};
 SET LOCAL session_replication_role = origin;
 
 -- 1. Mismas fechas, dos decisiones, cada una con su regla.
@@ -116,6 +147,26 @@ BEGIN
   END IF;
   RAISE NOTICE 'ok: AR no vencida, vence el % por «%»; ZZ vencida el % por «%»',
     ar.vence_el, ar.fuente, zz.vence_el, zz.fuente;
+END $$;
+${PAISES.map((x) => `DO $$
+DECLARE r record;
+BEGIN
+  SELECT * INTO STRICT r FROM interno.conservacion_de_historias_clinicas('${x.prestadora}');
+  IF r.vencida IS NOT FALSE OR r.fuente IS DISTINCT FROM '${x.fuente}'
+     OR r.vence_el IS DISTINCT FROM ${x.vence ? `DATE '${x.vence}'` : 'NULL::date'} THEN
+    RAISE EXCEPTION 'FALLA: ${x.pais} decidió %', row_to_json(r);
+  END IF;
+  RAISE NOTICE 'ok: ${x.pais} ${x.vence ? `vence el ${x.vence}` : 'no vence'} por «%»', r.fuente;
+END $$;`).join('\n')}
+DO $$
+DECLARE r record;
+BEGIN
+  UPDATE personas SET fecha_fallecimiento = DATE '2024-01-15' WHERE id = '${PAISES.find((x) => x.pais === 'PA').persona}';
+  SELECT * INTO STRICT r FROM interno.conservacion_de_historias_clinicas('${PAISES.find((x) => x.pais === 'PA').prestadora}');
+  IF r.vence_el IS DISTINCT FROM DATE '2044-01-15' THEN
+    RAISE EXCEPTION 'FALLA: PA con fallecimiento decidió %', row_to_json(r);
+  END IF;
+  RAISE NOTICE 'ok: PA con fecha de fallecimiento vence el %', r.vence_el;
 END $$;
 
 -- 2. El aviso, sólo donde venció.

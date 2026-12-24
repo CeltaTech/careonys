@@ -24,7 +24,7 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   los textos por país — paso 127.
 - **Registro de accesos con identidad y período de todas las personas que ingresaron** (reglamento
   art. 47). **Cumple**: cada lectura de información de salud queda anotada en `consultas_a_hce`, con quién, cuándo y qué Paciente.
-- **Plazo de conservación y anonimización al vencer** (Ley art. 6.1). **En obra** — paso 122.
+- **Plazo de conservación y anonimización al vencer** (Ley art. 6.1). **En obra** — paso 127.
 
 ### Las obligaciones particulares
 
@@ -47,7 +47,7 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   fuera de la ley. Lo que el Cliente de la Prestadora paga y su capacidad de pago entran por ahí. El
   art. 9.4, sobre comportamiento crediticio, es categoría aparte y rige para el Sistema Financiero
   Nacional: no aplica. Es el tercer país que protege el dato económico, con Perú y Chile. **En
-  obra** — pasos 122, 125 y 127.
+  obra** — pasos 125 y 127.
 - **Costa Rica: transmitir «por medio de mecanismos inseguros» es falta, sin que haga falta daño.**
   El art. 29.b del reglamento tipifica como falta leve recolectar, almacenar y transmitir así. Es
   el enganche directo entre una debilidad del software y la responsabilidad de la Prestadora, y no
@@ -73,7 +73,7 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
 - **Costa Rica: derecho al olvido a los diez años.** El art. 11 del reglamento, reformado en 2016,
   obliga a suprimir el dato a los diez años de terminado el objeto del tratamiento, salvo acuerdo de
   partes, relación continuada o interés público. Complementa el art. 6.1 de la Ley, que cuenta desde
-  cada hecho registrado. **En obra** — paso 122.
+  cada hecho registrado. **En obra** — paso 127.
 
 ### Transferencia internacional
 

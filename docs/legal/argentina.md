@@ -226,13 +226,14 @@ Lo demás de Argentina:
   incidente. No es obligatoria, pero es el estándar contra el que mide la autoridad. **En obra** —
   pasos 13, 124 y 125.
 - **Ley 26.529.** Historia clínica cronológica, foliada y completa, propiedad del paciente, con
-  copia entregada dentro de las 48 horas y conservación de **diez años como mínimo**. **En obra** —
-  la copia en plazo, paso 123; la conservación, paso 122.
+  copia entregada dentro de las 48 horas y conservación de **diez años como mínimo**. La
+  conservación **cumple**: el plazo está cargado y al vencer el sistema avisa, nunca borra solo. La
+  copia en plazo, **en obra** — paso 123.
 - **El art. 4(7) manda destruir, y la Ley 26.529 manda guardar diez años.** No es contradicción sino
   dos relojes: el dato deja de ser necesario y se destruye, salvo el que una ley obliga a conservar.
   La consecuencia de producto es que la conservación se parametriza por tipo de dato, con el plazo
-  más largo mandando, y nunca hay un borrado automático que alcance al registro clínico. **En obra**
-  — paso 122.
+  más largo mandando, y nunca hay un borrado automático que alcance al registro clínico. La
+  historia clínica **cumple**; los demás datos, **en obra** — paso 127.
 - **Ley 27.553 y Decreto 98/2023 — teleasistencia.** El art. 4 del Anexo es el más exigente que
   tiene Argentina sobre un producto como éste: obliga a resguardar credenciales y accesos, a alojar
   los servidores en lugar seguro, a **detectar desviaciones de información**, a **cifrar audio y

@@ -70,8 +70,10 @@ Uruguay figura en una:
 ### Las obligaciones particulares
 
 - **Uruguay exige delegado de protección de datos, y alcanza al encargado.** Por el art. 10 del
-  Decreto 64/020, cuando se tratan datos sensibles como actividad principal. **No alcanza** — es
-  obligación societaria de CeltaTech, no del producto.
+  Decreto 64/020, cuando se tratan datos sensibles como actividad principal. El delegado
+  de CeltaTech es obligación societaria suya, no del producto. El nombre y el correo del
+  delegado de la Prestadora se cargan en la configuración de la empresa, y pueden
+  quedar vacíos.
 - **El cifrado de audio y video ya no es una rareza argentina: son dos países.** El Decreto 98/2023
   argentino y el art. 10 del Decreto 127/024 uruguayo, que exige «sistema de cifrado actualizado» en
   los servicios con transmisión de audio y video en simultáneo. **En obra** — paso 13.

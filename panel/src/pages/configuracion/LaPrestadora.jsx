@@ -21,12 +21,13 @@ import { ConsentimientoMedicacionTab } from './ConsentimientoMedicacionTab';
 import { TabLugares } from './LosLugares';
 import { LaMoneda } from './LaMoneda';
 import { InscripcionDeLasBasesDeDatos } from './InscripcionDeLasBasesDeDatos';
+import { DelegadoDeProteccionDeDatos } from './DelegadoDeProteccionDeDatos';
 import { Casillero, InterruptorDeFila } from './Interruptor';
 import '../../styles/molde-paginas.css';
 
 /* Quién es la Prestadora y cómo trabaja: su nombre y sus datos, en qué moneda
    trabaja, las zonas donde presta, a qué plazo le pagan los Clientes y, en los países que lo
-   piden, la inscripción de sus bases de datos personales. Tarjetas en grilla, como la maqueta;
+   piden, la inscripción de sus bases de datos personales y su delegado de protección de datos. Tarjetas en grilla, como la maqueta;
    las que llevan una tabla ocupan el ancho entero. */
 export function ConfiguracionPrestadora() {
   const { tieneFuncion, estado } = useFunciones();
@@ -50,6 +51,7 @@ export function ConfiguracionPrestadora() {
       <ConsentimientoPagadorTab />
       {tieneFuncion('directa.medicacion') && <ConsentimientoMedicacionTab />}
       <InscripcionDeLasBasesDeDatos />
+      <DelegadoDeProteccionDeDatos />
     </div>
   );
 }

@@ -75,6 +75,7 @@ import {
   responsableQueSePuedeGuardar,
   tramiteDelPais,
 } from '../utils/inscripcionDeLasBasesDeDatos.js';
+import { delegadoGuardado, delegadoQueSePuedeGuardar, elPaisTieneDelegado } from '../utils/delegadoDeProteccionDeDatos.js';
 import { idiomaDeLaPrestadora } from '../i18n/idiomaDeLaPrestadora.js';
 import { IDIOMAS_SOPORTADOS } from '../i18n/idiomas.js';
 import { direccionDeEnvioDe, esDireccionDeCorreo } from '../utils/email.js';
@@ -3348,6 +3349,60 @@ panelConfiguracionRouter.put('/relevo', async (req, res) => {
     return responderError(res, errorLectura);
   }
   res.json({ ok: true, completo });
+});
+
+// --- El delegado de protección de datos ---
+//
+// Nombre y correo, los dos opcionales, sólo para las Prestadoras cuyo país nombra al delegado
+// (`utils/delegadoDeProteccionDeDatos.js`). Cada casillero se guarda solo: el dato que no viene en
+// el pedido no se toca.
+
+const RUTA_DEL_DELEGADO = '/delegado-de-proteccion-de-datos';
+
+panelConfiguracionRouter.get(RUTA_DEL_DELEGADO, async (req, res) => {
+  const db = clienteDelPedido(req);
+  const prestadoraId = await prestadoraVisibleOContestar(db, res);
+  if (!prestadoraId) return;
+  try {
+    if (!(await elPaisTieneDelegado(db, await paisDeLaPrestadora(db, prestadoraId)))) {
+      return res.json({ aplica: false });
+    }
+    res.json({ aplica: true, delegado: await delegadoGuardado(db, prestadoraId) });
+  } catch (e) {
+    responderError(res, e);
+  }
+});
+
+panelConfiguracionRouter.put(RUTA_DEL_DELEGADO, async (req, res) => {
+  const db = clienteDelPedido(req);
+  const prestadoraId = await prestadoraVisibleOContestar(db, res);
+  if (!prestadoraId) return;
+  let fila;
+  try {
+    if (!(await elPaisTieneDelegado(db, await paisDeLaPrestadora(db, prestadoraId)))) {
+      throw new ErrorConMotivo('no_encontrado', 'el país de la Prestadora no nombra al delegado');
+    }
+    fila = delegadoQueSePuedeGuardar(req.body);
+  } catch (e) {
+    return responderError(res, e);
+  }
+
+  const { error } = await db
+    .from('delegado_de_proteccion_de_datos')
+    .upsert({
+      prestadora_id: prestadoraId,
+      ...fila,
+      actualizado_por: req.usuarioPanel.id,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'prestadora_id' });
+  if (error) return responderError(res, error);
+
+  await registrarActividad(req.usuarioPanel, ACCION_MODIFICACION_CRITICA, {
+    tablaAfectada: 'delegado_de_proteccion_de_datos',
+    registroId: prestadoraId,
+    camposCambiados: Object.keys(fila),
+  });
+  res.json({ ok: true });
 });
 
 // --- La inscripción de las bases de datos personales ---

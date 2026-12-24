@@ -87,7 +87,9 @@ que tener su documento (`celtatech/CLAUDE.md`, sección «El riesgo legal»).
   13 lit. c), pero una evaluación socioeconómica para asignar escalas de precio o subsidios es dato
   sensible y necesita base propia.
 - **Chile: el delegado de protección de datos es potestativo.** Ecuador y Uruguay lo exigen y
-  alcanza al encargado; en Chile, en cambio, el art. 50 lo deja **potestativo**.
+  alcanza al encargado; en Chile, en cambio, el art. 50 lo deja **potestativo**. El nombre y el correo del
+  delegado de la Prestadora se cargan en la configuración de la empresa, y pueden
+  quedar vacíos.
 
 ### Transferencia internacional
 

@@ -15929,6 +15929,46 @@ $$;
 ALTER FUNCTION "public"."poner_clave_con_codigo"("p_uso" "text", "p_codigo" "text", "p_clave" "text") OWNER TO "postgres";
 
 
+CREATE TABLE IF NOT EXISTS "public"."delegado_de_proteccion_de_datos" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "nombre" "text",
+    "correo" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "actualizado_por" "uuid",
+    CONSTRAINT "delegado_de_proteccion_de_datos_correo_check" CHECK ((("correo" IS NULL) OR ("length"("btrim"("correo")) > 0))),
+    CONSTRAINT "delegado_de_proteccion_de_datos_nombre_check" CHECK ((("nombre" IS NULL) OR ("length"("btrim"("nombre")) > 0)))
+);
+
+ALTER TABLE ONLY "public"."delegado_de_proteccion_de_datos" FORCE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."delegado_de_proteccion_de_datos" OWNER TO "postgres";
+
+
+
+COMMENT ON TABLE "public"."delegado_de_proteccion_de_datos" IS 'El delegado de protección de datos de la Prestadora: su nombre y su correo, los dos opcionales. Una fila por Prestadora.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."delegado_de_proteccion_de_datos_por_pais" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "pais" "text" NOT NULL,
+    "fuente" "text" NOT NULL,
+    CONSTRAINT "delegado_de_proteccion_de_datos_por_pais_fuente_check" CHECK (("length"("btrim"("fuente")) > 0)),
+    CONSTRAINT "delegado_de_proteccion_de_datos_por_pais_pais_check" CHECK (("pais" ~ '^[A-Z]{2}$'::"text"))
+);
+
+
+ALTER TABLE "public"."delegado_de_proteccion_de_datos_por_pais" OWNER TO "postgres";
+
+
+
+COMMENT ON TABLE "public"."delegado_de_proteccion_de_datos_por_pais" IS 'Países cuya ley nombra al delegado de protección de datos, con la norma de la que sale.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."lista_precios" (
     "id" bigint NOT NULL,
     "tipo_servicio" "text" NOT NULL,
@@ -26517,6 +26557,26 @@ ALTER TABLE ONLY "public"."decisiones_de_coordinacion"
 
 
 
+ALTER TABLE ONLY "public"."delegado_de_proteccion_de_datos"
+    ADD CONSTRAINT "delegado_de_proteccion_de_datos_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."delegado_de_proteccion_de_datos"
+    ADD CONSTRAINT "delegado_de_proteccion_de_datos_prestadora_id_key" UNIQUE ("prestadora_id");
+
+
+
+ALTER TABLE ONLY "public"."delegado_de_proteccion_de_datos_por_pais"
+    ADD CONSTRAINT "delegado_de_proteccion_de_datos_por_pais_pais_key" UNIQUE ("pais");
+
+
+
+ALTER TABLE ONLY "public"."delegado_de_proteccion_de_datos_por_pais"
+    ADD CONSTRAINT "delegado_de_proteccion_de_datos_por_pais_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."desafios_de_llave"
     ADD CONSTRAINT "desafios_de_llave_desafio_key" UNIQUE ("desafio");
 
@@ -30121,6 +30181,10 @@ CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDAT
 
 
 
+CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."delegado_de_proteccion_de_datos" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."descuentos_del_servicio" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
 
 
@@ -31865,6 +31929,16 @@ ALTER TABLE ONLY "public"."decisiones_de_coordinacion"
 
 ALTER TABLE ONLY "public"."decisiones_de_coordinacion"
     ADD CONSTRAINT "decisiones_de_coordinacion_vetada_por_fkey" FOREIGN KEY ("vetada_por") REFERENCES "public"."usuarios"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."delegado_de_proteccion_de_datos"
+    ADD CONSTRAINT "delegado_de_proteccion_de_datos_actualizado_por_fkey" FOREIGN KEY ("actualizado_por") REFERENCES "public"."usuarios"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."delegado_de_proteccion_de_datos"
+    ADD CONSTRAINT "delegado_de_proteccion_de_datos_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
 
 
 
@@ -34382,6 +34456,10 @@ CREATE POLICY "administracion_gestiona_tipos_por_tipo_asistente" ON "public"."ti
 
 
 
+CREATE POLICY "administracion_carga_al_delegado" ON "public"."delegado_de_proteccion_de_datos" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
+
+
+
 CREATE POLICY "administracion_inscribe_al_responsable" ON "public"."inscripcion_del_responsable_de_las_bases" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
 
 
@@ -35815,6 +35893,18 @@ ALTER TABLE "public"."decisiones_de_coordinacion" ENABLE ROW LEVEL SECURITY;
 
 
 CREATE POLICY "derechos_los_lee_quien_tiene_sesion" ON "public"."catalogo_derechos_de_la_persona" FOR SELECT TO "authenticated", "trabajo_sin_persona" USING (true);
+
+
+
+ALTER TABLE "public"."delegado_de_proteccion_de_datos" ENABLE ROW LEVEL SECURITY;
+
+
+
+ALTER TABLE "public"."delegado_de_proteccion_de_datos_por_pais" ENABLE ROW LEVEL SECURITY;
+
+
+
+CREATE POLICY "delegado_por_pais_lo_lee_quien_tiene_sesion" ON "public"."delegado_de_proteccion_de_datos_por_pais" FOR SELECT TO "authenticated" USING (true);
 
 
 
@@ -42113,6 +42203,16 @@ GRANT ALL ON FUNCTION "public"."poner_clave_con_codigo"("p_uso" "text", "p_codig
 
 
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."lista_precios" TO "authenticated";
+GRANT ALL ON TABLE "public"."delegado_de_proteccion_de_datos" TO "service_role";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."delegado_de_proteccion_de_datos" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."delegado_de_proteccion_de_datos_por_pais" TO "service_role";
+GRANT SELECT ON TABLE "public"."delegado_de_proteccion_de_datos_por_pais" TO "authenticated";
+
+
+
 GRANT ALL ON TABLE "public"."lista_precios" TO "service_role";
 GRANT SELECT ON TABLE "public"."lista_precios" TO "trabajo_sin_persona";
 
@@ -47689,6 +47789,8 @@ CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."datos_reservados_a
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."decisiones_de_coordinacion" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
+CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."delegado_de_proteccion_de_datos" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
+
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."desafios_de_llave" AS RESTRICTIVE FOR SELECT TO "authenticated" USING ((("usuario_id" = ( SELECT "auth"."uid"() AS "uid")) OR (CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."descansos_turno_guardia" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
@@ -48073,6 +48175,7 @@ CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR 
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."datos_bancarios_asistente" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."datos_reservados_asistente" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."decisiones_de_coordinacion" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
+CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."delegado_de_proteccion_de_datos" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."descansos_turno_guardia" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."descuentos_del_servicio" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."documentos_asistente" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();

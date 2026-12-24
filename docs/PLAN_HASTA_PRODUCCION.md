@@ -145,9 +145,8 @@ país.
   2026. Chile y México no fijan un plazo en número.
 - **La respuesta a los derechos** de acceso, rectificación y copia de la historia clínica en Ecuador,
   y de esa copia en Costa Rica: sin fuente oficial confirmada.
-- **El mecanismo de transferencia internacional**, el contacto del delegado u oficial de protección
-  de datos donde sea obligatorio, y el texto de consentimiento que cubra específicamente esa
-  transferencia donde haga falta. En la base no hay nada construido de esto.
+- **El mecanismo de transferencia internacional** y el texto de consentimiento que cubra
+  específicamente esa transferencia donde haga falta. En la base no hay nada construido de esto.
 
 Vale la regla de la empresa: **el producto avisa, no bloquea**, y el aviso sale del documento legal
 de ese país. Si el país no tiene documento, no hay aviso, y sin documento no se vende ahí.

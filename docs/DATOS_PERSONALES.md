@@ -70,7 +70,8 @@ Hoy no hay ninguna postulación cargada. La postulación entra desde el sitio de
 ## Qué datos salen hacia otras empresas
 
 - **Modelo de IA de Anthropic.**
-  - Al importar una planilla se le mandan los primeros 8.000 caracteres del archivo tal como llegó, más 5 renglones de muestra. Eso incluye nombres, documentos y teléfonos de personas. Es lo que más datos personales saca hacia afuera.
+  - Al importar una planilla se le mandan los primeros 8.000 caracteres del archivo tal como llegó, más 5 renglones de muestra. Eso incluye nombres, documentos y teléfonos de personas.
+  - Cuando la importación usa la lectura por inteligencia artificial, se le manda el documento entero, por partes. Es lo que más datos personales saca hacia afuera.
   - Cuando un género o una localidad no se reconocen, se le manda ese valor suelto.
   - El reporte diario manda el texto que dictó el Asistente. Es dato de salud.
   - Las alertas tempranas mandan diagnósticos, medicación habitual y reportes. Es dato de salud.

@@ -175,30 +175,18 @@ Uruguay dicen la conservación, la brecha y la respuesta a los derechos; en los 
 
 **Comprobación:** ningún plazo de estos aparece escrito en el código.
 
-**129.** **Los documentos que pide la auditoría.** Son entregables, y sin ellos lo construido no
-cuenta.
+**129.** **Lo que falta de la auditoría.** Los documentos ya escritos están en `docs/auditoria/`.
 
-- **Análisis de riesgos que nombre expresamente el acceso entre Prestadoras como amenaza**, citando
-  el Apéndice C de NIST SP 800-66r2, que lo enumera en tres eventos. Sin esto, nada más ayuda.
-- **Evaluación de impacto.** Obligatoria y previa al tratamiento: concurren el art. 35(3)(b) del
-  GDPR y cuatro de los nueve criterios de la guía WP248 contra un umbral de dos, y los ficheros de
-  pacientes están en las listas de Francia y España. El encargado no la hace, pero el art. 28(3)(f)
-  lo obliga a asistir: es un entregable del producto. Brasil, Perú, Uruguay, Ecuador y Panamá piden
-  su equivalente.
-- **Registro de actividades del art. 30(2).** La exención del 30(5) no sirve: tratar datos del
-  art. 9 la derriba.
 - **Una prueba de penetración de tercero dirigida al
   acceso entre Prestadoras.** C5 la pide como evidencia cuando la separación no se puede demostrar
   internamente, y el art. 32(1)(d) del GDPR convierte la verificación periódica en obligación legal.
-- **La documentación de cada «Addressable» que no se implemente**, conservada seis años
-  (164.316(b)(2)(i)).
-- **La constancia de prácticas de seguridad reconocidas.** El 42 U.S.C. §17941 obliga al regulador a
-  considerarlas, pero exige acreditar **no menos de los doce meses anteriores**: lo adoptado después
-  del incidente no vale nada. Es la única palanca real que existe, y hay que empezar a acumularla
-  temprano.
+  La contrata **usted**.
 - **El compromiso de secreto del personal técnico de CeltaTech**, firmado y guardado: art. 9(3) del
-  GDPR, §203 StGB de Alemania y art. 9.1.d de la Ley 8968 de Costa Rica.
-- **`docs/CUMPLIMIENTO_NORMATIVO.md`** se mantiene al día con cada paso.
+  GDPR, §203 StGB de Alemania y art. 9.1.d de la Ley 8968 de Costa Rica. Lo firma **usted**.
+- **Los datos y las decisiones de CeltaTech** que los documentos marcan «A completar» o «Falta
+  decidir»: datos legales de la empresa, contratos con los proveedores y procedimientos internos.
+  Los da **usted**.
+- **`docs/CUMPLIMIENTO_NORMATIVO.md`** y `docs/auditoria/` se mantienen al día con cada paso.
 
 **Comprobación:** cada documento existe y lo que afirma se puede verificar en el sistema.
 
@@ -376,11 +364,13 @@ Lo que obliga cada lado, que es lo que sostiene todo lo anterior:
 
 - **Alemania.** El §393 SGB V limita el lugar de tratamiento a Alemania, el Espacio Económico
   Europeo o un tercer país con adecuación donde el proveedor tenga establecimiento nacional, y
-  exige dictamen BSI C5 Tipo 2 vigente. Brasil no califica.
+  exige dictamen BSI C5 Tipo 2 vigente. Brasil tiene decisión de adecuación desde el 26 de enero
+  de 2026, pero faltan el establecimiento en Alemania y el dictamen.
 - **Francia.** Alojar datos de salud exige alojador certificado HDS (art. L.1111-8 del Code de la
   santé publique). Hacerlo sin certificación es delito (art. L.1115-1).
-- **Unión Europea en general.** Brasil no tiene decisión de adecuación: sería transferencia del
-  Capítulo V, con cláusulas y evaluación de impacto de la transferencia.
+- **Unión Europea en general.** Brasil tiene decisión de adecuación, la Decisión de Ejecución (UE)
+  2026/179: los datos pueden ir a Brasil sin cláusulas. Los envíos posteriores a otros países
+  siguen las reglas del Capítulo V.
 - **Estados Unidos.** No hay requisito de residencia, pero sí de contrato: el proveedor de nube es
   business associate y hace falta acuerdo firmado (45 CFR 164.308(b)(1) y 164.502(e)). Supabase lo
   ofrece sólo en nivel Team o Enterprise más complemento pago, y exige recuperación a un punto en

@@ -63,7 +63,8 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   información no divulgada y PRODHAB sólo las revisa in situ ante denuncia. Y el art. 37, último
   párrafo, fija la **única periodicidad obligatoria del régimen: con datos sensibles, las medidas
   se revisan al menos una vez al año.** La
-  revisión la hace y la documenta la Prestadora; los documentos de CeltaTech, **en obra** — paso 129.
+  revisión la hace y la documenta la Prestadora; los documentos de CeltaTech están en
+  `docs/auditoria/`. El compromiso de secreto del personal técnico, **en obra** — paso 129.
 - **Costa Rica: el protocolo de actuación es obligatorio y se le entrega al encargado.** La Ley
   dice «podrán» (art. 12), pero el art. 32 del reglamento dice **deberán**, fija su contenido
   mínimo —incluido el inciso e, mantener un historial de los datos durante su tratamiento— y obliga

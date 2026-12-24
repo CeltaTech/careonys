@@ -142,8 +142,9 @@ Supabase está dada de baja y ningún archivo del repositorio la usa.
 
 - El secreto con el que el software de cobranzas firma sus avisos, y los demás secretos que carga
   cada Prestadora, se guardan cifrados con AES-256-GCM y una clave propia de esa Prestadora, que
-  vive fuera de la base. La base guarda sólo el texto cifrado, nunca en claro.
-- Trece de los catorce depósitos de archivos son privados y se sirven con enlace temporal. El único
+  guarda Vault, la caja de secretos de la base. Sólo la recibe la cuenta del trabajo de esa misma
+  Prestadora. Las tablas guardan sólo el texto cifrado, nunca en claro.
+- Quince de los dieciséis depósitos de archivos son privados y se sirven con enlace temporal. El único
   público es `marca-prestadoras`, el del logo de cada Prestadora.
 - El consentimiento se registra con texto versionado, con quién consintió, por qué medio, desde
   cuándo y hasta cuándo.
@@ -151,7 +152,13 @@ Supabase está dada de baja y ningún archivo del repositorio la usa.
 - No se entrenan modelos con datos de los Clientes, y no se monetiza ningún dato de salud. Una
   llamada de entrenamiento en el código corta la publicación del backend y de las pantallas
   (`scripts/verificar_entrenamiento_con_datos.mjs`).
+- De cada archivo que se sube se comprueba el contenido real, no sólo el nombre, y cada depósito
+  tiene un límite de tamaño y de tipos de archivo.
+- El Panel, las aplicaciones, el sitio y el backend responden con encabezados de seguridad.
 - El tráfico va cifrado.
+- Los documentos de auditoría están en `docs/auditoria/`: el análisis de riesgos, la evaluación de
+  impacto, el registro de actividades del encargado, las medidas «Addressable» de HIPAA y las
+  prácticas de seguridad reconocidas.
 
 ---
 

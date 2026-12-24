@@ -21,6 +21,10 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   años desde el fallecimiento**; la tabla que decide cuál de los dos no pudo leerse.
 - **Brecha.** **5 días hábiles** a la SPDP **y a ARCOTEL** (art. 43); el encargado avisa al
   responsable en **2 días**; al titular, **3 días desde que se conoció el riesgo** (art. 46).
+- **Respuesta a los derechos.** Supresión, 15 días corridos ([LOPDP art.
+  15](https://www.sri.gob.ec/en/derechos-de-proteccion-de-datos-personales)). Los de acceso,
+  rectificación y copia de la historia clínica no se pudieron confirmar en fuente oficial. El de la
+  brecha tampoco, porque la ley se reformó en 2026, y por eso no está cargado.
 
 ### Lo que Ecuador comparte con los demás países
 

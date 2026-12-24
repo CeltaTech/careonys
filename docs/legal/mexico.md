@@ -19,6 +19,9 @@ texto compara con «los diez países», son los diez de Latinoamérica relevados
   de guarda: cumplido, **la norma no autoriza borrar**.
 - **Brecha.** **De inmediato, sólo al titular** (ley art. 19). No hay plazo en horas y **no se
   notifica a la autoridad**.
+- **Respuesta a los derechos.** Acceso, rectificación y supresión, 20 días hábiles ([LFPDPPP art.
+  31](https://www.dof.gob.mx/nota_detalle.php?codigo=5752569&fecha=20/03/2025)). La norma no da
+  número para la copia de la historia clínica.
 
 ### Las obligaciones particulares
 

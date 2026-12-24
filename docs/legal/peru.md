@@ -16,6 +16,11 @@ documento.
 - **Conservación.** **20 años desde la última atención**: 5 de archivo activo + 15 de pasivo, y la
   propia norma hace la suma (5.3.1 num. 6 lit. e y num. 7 lit. f). **Cáncer ocupacional: 40 años**.
 - **Brecha.** **48 horas**, a la autoridad **y al titular**.
+- **Respuesta a los derechos.** Acceso, 20 días hábiles; rectificación y supresión, 10 días hábiles
+  ([DS 016-2024-JUS arts. 69.2 y 69.3](https://www.smv.gob.pe/Uploads/DS016_2024_JUS.pdf)); copia de
+  la historia clínica, 5 días hábiles ([DS 027-2015-SA art.
+  25](https://www.defensoria.gob.pe/modules/Downloads/buen_gobierno/2015/Reglamento-de-Ley-N-29414-De-Derechos-al-Servicios-de-Salud.pdf)).
+  Las 48 horas de la brecha corren desde que se conoce (DS 016-2024-JUS arts. 34.1 y 34.3).
 
 ### Consentimiento expreso para datos de salud
 

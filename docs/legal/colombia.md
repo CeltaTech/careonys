@@ -12,6 +12,13 @@ alcanza**— son los que define la introducción de `docs/CUMPLIMIENTO_NORMATIVO
 - **Historia clínica.** Res. 1995/1999 mod. **839/2017**; Ley 2015/2020; Res. 1888/2025.
 - **Conservación.** **15 años desde la última atención**: 5 de gestión + 10 de archivo central.
 - **Brecha.** **15 días hábiles**, sólo a la autoridad.
+- **Respuesta a los derechos.** Acceso, 10 días hábiles; rectificación y supresión, 15 días hábiles
+  ([Ley 1581 arts. 14 y
+  15](https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=49981)); copia de la
+  historia clínica, 5 días corridos ([Decreto 2106/2019 art.
+  102](https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=103352)). De la brecha no
+  se pudo confirmar en fuente oficial que la circular siga vigente, y por eso el plazo no está
+  cargado.
 
 ### Transferencia internacional
 

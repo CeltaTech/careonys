@@ -17,6 +17,9 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   asiento y no por expediente; al vencer, **suprimir o desasociar** (Ley art. 6.1).
 - **Brecha.** **5 días hábiles desde que ocurrió el hecho**, no desde que se conoce (reglamento
   art. 38), **al titular y a la autoridad** (art. 39).
+- **Respuesta a los derechos.** Acceso, rectificación y supresión, 5 días hábiles ([Ley 8968 art.
+  7](https://micitt.go.cr/sites/default/files/marco_juridico_legal/08.%20Ley%20n.%C2%B0%208968%20Ley%20de%20Protecci%C3%B3n%20de%20la%20Persona%20frente%20al%20tratamiento%20de%20sus%20datos%20personales..pdf)).
+  El de la copia de la historia clínica no se pudo confirmar en fuente oficial.
 
 ### Lo que Costa Rica comparte con los demás países
 

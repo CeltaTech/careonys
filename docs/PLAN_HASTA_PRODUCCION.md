@@ -138,11 +138,18 @@ país.
 
 ### El cumplimiento que se agrega encima
 
-**127.** **La configuración por país, cargada.** La estructura existe y tiene un solo país cargado.
-Se carga, por jurisdicción: plazos de conservación con su hecho de inicio, plazo de brecha con su
-destinatario y desde cuándo corre, plazo de respuesta a los derechos, mecanismo de transferencia
-internacional, contacto del delegado u oficial de protección de datos donde sea obligatorio, y el
-texto de consentimiento que cubra específicamente la transferencia internacional donde haga falta.
+**127.** **La configuración por país, cargada.** Falta cargar, por jurisdicción:
+
+- **La brecha en Brasil, Colombia y Ecuador.** No se pudo confirmar en fuente oficial: en Brasil,
+  desde cuándo corre; en Colombia, si la circular sigue vigente; en Ecuador, qué dejó la reforma de
+  2026. Chile y México no fijan un plazo en número.
+- **La respuesta a los derechos** de acceso, rectificación y copia de la historia clínica en Ecuador,
+  y de esa copia en Costa Rica: sin fuente oficial confirmada.
+- **Los feriados nacionales** de los países de la región, salvo los de Argentina y los de fecha fija
+  de Brasil. Sin ellos el vencimiento cae antes que el legal.
+- **El mecanismo de transferencia internacional**, el contacto del delegado u oficial de protección
+  de datos donde sea obligatorio, y el texto de consentimiento que cubra específicamente esa
+  transferencia donde haga falta. En la base no hay nada construido de esto.
 
 Vale la regla de la empresa: **el producto avisa, no bloquea**, y el aviso sale del documento legal
 de ese país. Si el país no tiene documento, no hay aviso, y sin documento no se vende ahí.
@@ -150,14 +157,14 @@ de ese país. Si el país no tiene documento, no hay aviso, y sin documento no s
 **Y los documentos legales de `docs/legal/` hay que ampliarlos, empezando por Argentina.** Los 27
 archivos existen. Argentina ya tiene su sección de protección de datos e historia clínica
 (`docs/legal/argentina.md:161`), y Brasil, Chile, Colombia, Costa Rica, Ecuador, México, Panamá, Perú y
-Uruguay dicen la conservación y la brecha; en los demás esa materia no está escrita.
+Uruguay dicen la conservación, la brecha y la respuesta a los derechos; en los demás esa materia no está escrita.
 
 **De los plazos de conservación falta:**
 
-- **El del registro de accesos**, en todos los países salvo Argentina. El piso general es de tres
-  años (EHDS art. 9); Perú pide dos con disponibilidad inmediata; ninguno supera el de la historia
-  clínica de ese país; y Brasil pide además seis meses de registros de acceso por el art. 15 del
-  Marco Civil de Internet, bajo secreto y entregables sólo por orden judicial.
+- **El del registro de accesos en Costa Rica y en Ecuador**, porque no puede superar el de la
+  historia clínica y ése no está. En los demás países de la región son tres años (EHDS art. 9). Perú
+  pide además dos años con disponibilidad inmediata, y Brasil, seis meses de registros de acceso por
+  el art. 15 del Marco Civil de Internet, bajo secreto y entregables sólo por orden judicial.
 - **El de la historia clínica en Costa Rica y en Ecuador.** No se encontró la norma que lo fije para
   un prestador privado. Se carga el día que aparezca la fuente oficial.
 - **El de los datos que no son la historia clínica.** Costa Rica manda desasociarlos a los diez años

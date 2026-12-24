@@ -51,6 +51,10 @@ que tener su documento (`celtatech/CLAUDE.md`, sección «El riesgo legal»).
 - **Conservación:** **20 años desde el último registro, cualquier soporte** (Lei 13.787/2018 art.
   6º §5).
 - **Brecha:** 3 días hábiles, a la autoridad y al titular.
+- **Respuesta a los derechos:** acceso, 15 días corridos ([LGPD art. 19
+  II](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm)). La ley no da número
+  para la rectificación, la supresión ni la copia de la historia clínica. De la brecha no se pudo
+  confirmar en fuente oficial desde cuándo corre el plazo, y por eso no está cargado.
 
 ### Lo que comparte con los otros nueve países
 

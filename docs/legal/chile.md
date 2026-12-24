@@ -52,6 +52,11 @@ que tener su documento (`celtatech/CLAUDE.md`, sección «El riesgo legal»).
   Eliminar después es **facultativo** (art. 12).
 - **Brecha:** **«Sin dilaciones indebidas»**, sin plazo en horas. También al titular por ser datos
   sensibles.
+- **Respuesta a los derechos:** hasta el 14 de octubre de 2027, 2 días hábiles para acceso,
+  rectificación y supresión ([Ley 19.628 art.
+  16](https://www.leychile.cl/Consulta/obtxml?opt=7&idNorma=141599)); desde el 15 de octubre de
+  2027, 30 días corridos para acceso, rectificación, supresión y oposición, prorrogables una vez por
+  hasta 30 ([Ley 21.719, art. 11](https://www.leychile.cl/Consulta/obtxml?opt=7&idNorma=1209272)).
 
 ### Las obligaciones particulares
 

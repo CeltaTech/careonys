@@ -20,6 +20,13 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
 - **Brecha.** **72 horas desde que se conoce el incidente**, a la autoridad **y a los titulares en
   el mismo acto**, sin umbral de riesgo y sin excepción por cifrado (decreto art. 37). El custodio
   avisa al responsable **«de manera inmediata»**.
+- **Respuesta a los derechos.** Acceso, 10 días hábiles, y rectificación, 5 días hábiles ([Ley
+  81/2019 arts. 16 y
+  17](https://www.sinaproc.gob.pa/wp-content/uploads/2026/08/Ley-81-de-26-de-marzo-de-2019.pdf));
+  supresión, 5 días hábiles ([guía de la
+  ANTAI](https://www.antai.gob.pa/wp-content/uploads/2024/01/GUIA-SECTOR-PRIVADO-1.pdf)); copia de
+  la historia clínica, 10 días hábiles por la misma ley. El DE 1458/2012 art. 9 da 30 días corridos
+  para esa copia; está cargado el más corto.
 
 ### Lo que Panamá comparte con los demás países
 

@@ -51,6 +51,10 @@ que tener su documento (`celtatech/CLAUDE.md`, sección «El riesgo legal»).
 - **Conservación:** 2 + 3 = 5 años (Decreto 355/982), pero es **facultad de destruir, no
   obligación de conservar**; la historia electrónica **no se borra** (242/017 art. 13).
 - **Brecha:** 72 horas, **sólo a la autoridad**.
+- **Respuesta a los derechos:** acceso, rectificación y supresión, 5 días hábiles ([Ley 18.331 arts.
+  14 y 15](https://www.impo.com.uy/bases/leyes/18331-2008)). La norma no da número para la copia de
+  la historia clínica. Las 72 horas de la brecha corren desde que se conoce ([Decreto 64/020 art.
+  4](https://www.impo.com.uy/bases/decretos/64-2020)).
 
 ### Lo que comparte con los otros nueve países
 

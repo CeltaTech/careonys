@@ -106,3 +106,14 @@ Brasil no tiene registro de bases.
   estuvo caído; se leyeron de copias de terceros. Tampoco se leyó el manual de certificación SBIS
   ni las portarias de consolidación del sistema público brasileño, y **las normas de la agencia de
   planes de salud brasileña no se relevaron**.
+
+---
+
+## Feriados nacionales
+
+El sistema los calcula con la ley para el año en curso y el siguiente, y los usa para contar los
+días hábiles de los plazos legales.
+
+Leyes 662 de 1949, 10.607 de 2002, 6.802 de 1980 y 14.759 de 2023. El Viernes Santo lo
+declara cada municipio (Ley 9.093 de 1995, art. 2), y el calendario federal lo publica como feriado
+nacional. El Carnaval y el Corpus Christi no se cargan: son días optativos de la administración.

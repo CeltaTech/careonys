@@ -144,3 +144,14 @@ completarla antes de habilitar esa Prestadora, según la regla del riesgo legal
 (`celtatech/docs/REGLAS_PRODUCTOS_CAREONYS.md`, sección «Riesgo legal», y `celtatech/CLAUDE.md`,
 sección «El riesgo legal»): «Antes de vender en un país nuevo, ese país tiene que tener su
 documento, aunque sea corto.»
+
+---
+
+## Feriados nacionales
+
+El sistema los calcula con la ley para el año en curso y el siguiente, y los usa para contar los
+días hábiles de los plazos legales.
+
+Código de Trabajo, arts. 147 a 152, según la carta del Ministerio de Trabajo sobre los
+feriados de 2027. El pase al lunes rigió sólo de 2020 a 2024. El expediente 25.593 propone reponerlo,
+y no consta aprobado.

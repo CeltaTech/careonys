@@ -257,10 +257,10 @@ Lo demás de Argentina:
 - **Sin plazo legal de notificación de brechas.** La Resolución AAIP 47/2018 sólo recomienda, y el
   plazo de 72 horas existe únicamente en un proyecto de ley. Argentina no tiene plazo cargado, y el
   incidente de una Prestadora argentina no muestra cuenta regresiva.
-- **Feriados de 2027.** Están cargados sólo los de fecha fija de la Ley 27.399. Faltan Carnaval
-  (8 y 9 de febrero), Jueves y Viernes Santo, los trasladables, el 20 de noviembre y los días no
-  laborables con fines turísticos. Se cargan con una migración cuando el gobierno los publique. Los
-  feriados que valen sólo en algunas provincias no se cargan, porque la tabla guarda país y fecha.
+- **Feriados.** Los del año en curso salen del calendario oficial. Los del año siguiente se calculan
+  con la Ley 27.399 hasta que el gobierno publica el calendario; hasta entonces faltan los días no
+  laborables con fines turísticos. Los feriados que valen sólo en algunas provincias no se cargan,
+  porque la tabla guarda país y fecha.
 - **Los proyectos de nueva ley de protección de datos no están sancionados.** No se construye contra
   ellos.
 

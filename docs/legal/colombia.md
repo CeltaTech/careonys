@@ -81,3 +81,14 @@ completarla antes de habilitar esa Prestadora, según la regla del riesgo legal
 (`celtatech/docs/REGLAS_PRODUCTOS_CAREONYS.md`, sección «Riesgo legal», y `celtatech/CLAUDE.md`,
 sección «El riesgo legal»): «Antes de vender en un país nuevo, ese país tiene que tener su
 documento, aunque sea corto.»
+
+---
+
+## Feriados nacionales
+
+El sistema los calcula con la ley para el año en curso y el siguiente, y los usa para contar los
+días hábiles de los plazos legales.
+
+Ley 51 de 1983 y Ley 2578 de 2026, art. 6 (9 de julio), que está demandada ante la
+Corte Constitucional: si la Corte la anula, ese día se saca. El texto de la Ley 2578 no se pudo
+abrir; los organismos públicos aplicaron el lunes 13 de julio de 2026.

@@ -121,3 +121,13 @@ con documentación que le dé CeltaTech. **En obra** — pasos 5 y 127.
   hospitalización domiciliaria a la atención domiciliaria ambulatoria y de libre elección, lo que
   cambia mucho la carga regulatoria. Depende de cómo esté constituida y autorizada cada Prestadora,
   y no es algo que el producto pueda resolver en abstracto.
+
+---
+
+## Feriados nacionales
+
+El sistema los calcula con la ley para el año en curso y el siguiente, y los usa para contar los
+días hábiles de los plazos legales.
+
+Leyes 2.977, 19.668, 20.148, 20.299, 20.983 y 21.357, y Código del Trabajo, arts. 35 y
+35 ter. No se cargan los días de elecciones ni los feriados de una sola región.

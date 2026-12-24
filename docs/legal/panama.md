@@ -151,3 +151,15 @@ completarla antes de habilitar esa Prestadora, según la regla del riesgo legal
 (`celtatech/docs/REGLAS_PRODUCTOS_CAREONYS.md`, sección «Riesgo legal», y `celtatech/CLAUDE.md`,
 sección «El riesgo legal»): «Antes de vender en un país nuevo, ese país tiene que tener su
 documento, aunque sea corto.»
+
+---
+
+## Feriados nacionales
+
+El sistema los calcula con la ley para el año en curso y el siguiente, y los usa para contar los
+días hábiles de los plazos legales.
+
+Código de Trabajo, arts. 46 y 47, con la Ley 28 de 2015, y Ley 291 de 2022. El feriado que
+cae domingo suma el lunes. La Ley 28 de 2015 reescribió el artículo sin los traslados al lunes de la
+Ley 70 de 2007, y por eso no se aplican. No se carga la toma de posesión del Presidente: la ley no
+dice la fecha.

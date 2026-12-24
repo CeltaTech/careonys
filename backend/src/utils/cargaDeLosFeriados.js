@@ -1,12 +1,15 @@
 import { sinPrestadora } from '../db/connection.js';
 import { lasRegiones } from '../db/regiones.js';
 import { FERIADOS_DE_ARGENTINA } from '../config/feriadosDeArgentina.js';
+import { FERIADOS_DE_LA_REGION } from '../config/feriadosDeLaRegion.js';
 import { diaYHoraEnLaZona } from './relojDeLaPrestadora.js';
 
-/* La carga automática de los feriados de Argentina.
+/* La carga automática de los feriados.
    ==========================================================================
 
-   Baja el calendario oficial del año actual y del siguiente, y anota en la base los días que no
+   De Argentina baja el calendario oficial del año actual y del siguiente. Los de los demás países
+   de la región los calcula con la ley de cada uno (config/feriadosDeLaRegion.js).
+   Anota en la base los días que no
    son hábiles para todo el país. Los feriados son los mismos para todas las Prestadoras, así que
    corre con la cuenta automática que no es de ninguna: la base sólo a ella le deja llamar a
    `anotar_feriados_del_anio`, que escribe en `feriados_por_pais` y en nada más. No usa ninguna
@@ -30,7 +33,9 @@ import { diaYHoraEnLaZona } from './relojDeLaPrestadora.js';
    Ley 27.399 fija sola (config/feriadosDeArgentina.js) y se anotan como calculadas. Los días con
    fines turísticos no se calculan: los fija el gobierno cada año. Cuando el calendario se
    publica, la base agrega lo que falte, confirma las calculadas que coinciden y borra las
-   calculadas que el gobierno movió a otro día. */
+   calculadas que el gobierno movió a otro día.
+
+   Una fecha calculada que ya se anotó no se borra sola en los países sin calendario oficial. */
 
 const CONFIGURACION = FERIADOS_DE_ARGENTINA;
 const TRABAJO = 'carga de los feriados';
@@ -82,19 +87,44 @@ export function domingoDePascua(anio) {
   return textoDeFecha(fechaUtc(anio, mes, dia));
 }
 
+// El instante medio del solsticio de junio, por la fórmula de Meeus: se aparta unos minutos del real.
+function solsticioDeJunio(anio) {
+  const y = (anio - 2000) / 1000;
+  const diaJuliano = 2451716.56767 + 365241.62603 * y + 0.00325 * y ** 2 + 0.00888 * y ** 3 - 0.0003 * y ** 4;
+  return new Date((diaJuliano - 2440587.5) * 24 * 60 * 60 * 1000);
+}
+
+function rigeEseAnio(anio, cada) {
+  return !cada || (anio >= cada.desde && (anio - cada.desde) % cada.anios === 0);
+}
+
 // Las fechas que la ley fija sola para un año, ordenadas y sin repetir.
 export function feriadosQueFijaLaLey(anio, configuracion = CONFIGURACION) {
+  const { inamovibles = [], relativosAPascua = [], trasladables = [], lunesDelMes = [] } = configuracion;
   const fechas = new Set();
-  for (const { mes, dia } of configuracion.inamovibles) fechas.add(textoDeFecha(fechaUtc(anio, mes, dia)));
+  for (const { mes, dia, cada } of inamovibles) {
+    if (rigeEseAnio(anio, cada)) fechas.add(textoDeFecha(fechaUtc(anio, mes, dia)));
+  }
 
   const pascua = new Date(`${domingoDePascua(anio)}T00:00:00Z`);
-  for (const { dias } of configuracion.relativosAPascua) fechas.add(textoDeFecha(sumarDias(pascua, dias)));
+  for (const { dias } of relativosAPascua) fechas.add(textoDeFecha(sumarDias(pascua, dias)));
 
-  for (const { mes, dia } of configuracion.trasladables) {
+  for (const { mes, dia, trasladoSegunElDia = configuracion.trasladoSegunElDia } of trasladables) {
     const origen = fechaUtc(anio, mes, dia);
-    const traslado = configuracion.trasladoSegunElDia[origen.getUTCDay()];
+    const traslado = trasladoSegunElDia?.[origen.getUTCDay()];
+    if (traslado === null) continue;
     if (!Number.isInteger(traslado)) throw new Error('Falta el traslado de un día de la semana.');
     fechas.add(textoDeFecha(sumarDias(origen, traslado)));
+  }
+
+  for (const { mes, orden } of lunesDelMes) {
+    const primero = fechaUtc(anio, mes, 1);
+    const hastaElLunes = (8 - primero.getUTCDay()) % 7;
+    fechas.add(textoDeFecha(sumarDias(primero, hastaElLunes + (orden - 1) * 7)));
+  }
+
+  if (configuracion.solsticioDeJunio) {
+    fechas.add(diaYHoraEnLaZona(solsticioDeJunio(anio), configuracion.zonaHoraria).dia);
   }
   return [...fechas].sort();
 }
@@ -182,6 +212,17 @@ async function anotar(conexion, region, { anio, fechas, origen }, configuracion)
   };
 }
 
+async function anotarEnCadaRegion({ cargas, conexion, regiones, configuracion }) {
+  const totales = { anotados: 0, confirmados: 0, borrados: 0 };
+  for (const region of regiones()) {
+    for (const carga of cargas) {
+      const resultado = await anotar(conexion, region, carga, configuracion);
+      for (const clave of Object.keys(totales)) totales[clave] += resultado[clave];
+    }
+  }
+  return totales;
+}
+
 export async function cargarLosFeriados({
   fetchar = fetch,
   conexion = sinPrestadora,
@@ -211,14 +252,33 @@ export async function cargarLosFeriados({
     }
   }
 
+  const totales = await anotarEnCadaRegion({ cargas, conexion, regiones, configuracion });
+  return { anios: cargas.map(({ anio, origen, fechas }) => ({ anio, origen, fechas: fechas.length })), ...totales };
+}
+
+// Los feriados de los demás países, calculados con su ley para el año en curso y el siguiente. La
+// falla de un país no deja sin feriados a los otros: se anotan todos y al final se avisa cuáles
+// fallaron.
+export async function cargarLosFeriadosDeLaRegion({
+  conexion = sinPrestadora,
+  regiones = lasRegiones,
+  ahora = new Date(),
+  paises = FERIADOS_DE_LA_REGION,
+} = {}) {
   const totales = { anotados: 0, confirmados: 0, borrados: 0 };
-  for (const region of regiones()) {
-    for (const carga of cargas) {
-      const resultado = await anotar(conexion, region, carga, configuracion);
-      totales.anotados += resultado.anotados;
-      totales.confirmados += resultado.confirmados;
-      totales.borrados += resultado.borrados;
+  const fallaron = [];
+  for (const configuracion of paises) {
+    try {
+      const { anio } = hoyEnElPais(ahora, configuracion.zonaHoraria);
+      const cargas = [anio, anio + 1].map((a) => (
+        { anio: a, fechas: feriadosQueFijaLaLey(a, configuracion), origen: 'calculado' }));
+      const delPais = await anotarEnCadaRegion({ cargas, conexion, regiones, configuracion });
+      for (const clave of Object.keys(totales)) totales[clave] += delPais[clave];
+    } catch (err) {
+      console.error(`${TRABAJO}: ${configuracion.pais}:`, err?.message ?? err);
+      fallaron.push(configuracion.pais);
     }
   }
-  return { anios: cargas.map(({ anio, origen, fechas }) => ({ anio, origen, fechas: fechas.length })), ...totales };
+  if (fallaron.length) throw new Error(`No se cargaron los feriados de: ${fallaron.join(', ')}.`);
+  return totales;
 }

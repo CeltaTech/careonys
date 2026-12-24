@@ -155,3 +155,14 @@ completarla antes de habilitar esa Prestadora, según la regla del riesgo legal
 (`celtatech/docs/REGLAS_PRODUCTOS_CAREONYS.md`, sección «Riesgo legal», y `celtatech/CLAUDE.md`,
 sección «El riesgo legal»): «Antes de vender en un país nuevo, ese país tiene que tener su
 documento, aunque sea corto.»
+
+---
+
+## Feriados nacionales
+
+El sistema los calcula con la ley para el año en curso y el siguiente, y los usa para contar los
+días hábiles de los plazos legales.
+
+Código del Trabajo, art. 65, con la reforma del 20 de diciembre de 2016, contrastado con
+el calendario oficial de 2025 a 2030. No se cargan los días sin jornada que el Presidente agrega por
+decreto.

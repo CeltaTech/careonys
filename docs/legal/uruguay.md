@@ -112,3 +112,14 @@ propia.
   delega condiciones y plazos en el Ministerio, que sólo los fijó para siete grupos del Plan de
   Adopción. Los cuidados domiciliarios sin habilitación sanitaria **no están en ninguno**. La
   internación domiciliaria sí es servicio habilitado y entraría como prestador privado parcial.
+
+---
+
+## Feriados nacionales
+
+El sistema los calcula con la ley para el año en curso y el siguiente, y los usa para contar los
+días hábiles de los plazos legales.
+
+Ley 12.590, art. 18, y Ley 7.556 (1 de marzo, cuando cambia el gobierno). Se cargan sólo los
+feriados en que no se trabaja. En los demás, como Carnaval y la Semana de Turismo, la ley permite
+trabajar.

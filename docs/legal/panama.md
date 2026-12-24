@@ -58,8 +58,8 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   art. 37 del Decreto 285 obliga al custodio a informarle al responsable «de manera inmediata», y
   cada responsable sólo puede ser informado de lo suyo. De ahí sale una exigencia de arquitectura
   que no es opcional: la detección tiene que poder contestar **a qué Prestadoras alcanzó el
-  incidente**, o cumplir con una obliga a filtrarle datos de otra. **En obra** — paso 124 y plan de
-  aislamiento.
+  incidente**, o cumplir con una obliga a filtrarle datos de otra. **Cumple** el aviso por
+  separado: cada incidente pertenece a una sola Prestadora y ninguna ve el de otra.
 - **Panamá: el reloj de la conservación arranca con un hecho que el sistema puede no enterarse
   nunca.** El art. 49 de la Ley 68 cuenta los veinte años **desde la muerte del paciente**, y no fija
   ningún plazo autónomo para pacientes vivos. Purgar por antigüedad de la última atención sería

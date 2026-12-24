@@ -223,12 +223,14 @@ Lo demás de Argentina:
   técnicas de integridad y seguridad. La medida contra la consulta no autorizada es el aislamiento:
   **en obra**, sección «Los cimientos» de `docs/PLAN_HASTA_PRODUCCION.md`.
 - **Resolución AAIP 47/2018.** Medidas de seguridad recomendadas y contenido del informe de
-  incidente. No es obligatoria, pero es el estándar contra el que mide la autoridad. **En obra** —
-  pasos 13, 124 y 125.
+  incidente. No es obligatoria, pero es el estándar contra el que mide la autoridad. **Cumple** el
+  registro de incidentes, con lo ocurrido, a quién alcanzó, las medidas y a quién se avisó. **En
+  obra** el cifrado y la custodia de claves — paso 13.
 - **Ley 26.529.** Historia clínica cronológica, foliada y completa, propiedad del paciente, con
   copia entregada dentro de las 48 horas y conservación de **diez años como mínimo**. La
   conservación **cumple**: el plazo está cargado y al vencer el sistema avisa, nunca borra solo. La
-  copia en plazo, **en obra** — paso 123.
+  copia en plazo **cumple**: el pedido queda registrado con su vencimiento a 48 horas y los datos se
+  exportan en un archivo.
 - **El art. 4(7) manda destruir, y la Ley 26.529 manda guardar diez años.** No es contradicción sino
   dos relojes: el dato deja de ser necesario y se destruye, salvo el que una ley obliga a conservar.
   La consecuencia de producto es que la conservación se parametriza por tipo de dato, con el plazo
@@ -247,7 +249,9 @@ Lo demás de Argentina:
 - **Ley 27.706 art. 7.** Trazabilidad que asocie inequívocamente cada acción a una persona, y al
   menos tres niveles de acceso: consulta; consulta y actualización; consulta, actualización y
   modificación. **Cumple** la trazabilidad: cada lectura de información de salud queda anotada en `consultas_a_hce`, con quién, cuándo y qué Paciente, y
-  cada corrección guarda su versión con su autor. **En obra** los tres niveles — paso 125. ⚠️ Sin verificar si fue reglamentada.
+  cada corrección guarda su versión con su autor. Los niveles de acceso: consultar y
+  editar los datos del Paciente son permisos separados; **no construido** el tercero, que separa
+  actualizar de modificar. ⚠️ Sin verificar si fue reglamentada.
 - **Registro de bases del art. 21.** Lo inscribe la Prestadora, es gratuito, y el producto le avisa.
   **En obra** — paso 127.
 - **Sin plazo legal de notificación de brechas.** La Resolución AAIP 47/2018 sólo recomienda, y el

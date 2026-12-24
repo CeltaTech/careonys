@@ -189,6 +189,8 @@ cuenta.
   considerarlas, pero exige acreditar **no menos de los doce meses anteriores**: lo adoptado después
   del incidente no vale nada. Es la única palanca real que existe, y hay que empezar a acumularla
   temprano.
+- **El compromiso de secreto del personal técnico de CeltaTech**, firmado y guardado: art. 9(3) del
+  GDPR, §203 StGB de Alemania y art. 9.1.d de la Ley 8968 de Costa Rica.
 - **`docs/CUMPLIMIENTO_NORMATIVO.md`** se mantiene al día con cada paso.
 
 **Comprobación:** cada documento existe y lo que afirma se puede verificar en el sistema.

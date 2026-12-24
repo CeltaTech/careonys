@@ -32,7 +32,8 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   reglamento: «cinco días hábiles a partir del momento en que ocurrió la vulnerabilidad». Es el
   reloj más hostil de los diez, porque puede empezar a correr antes de que nadie sepa que hay algo
   que informar, y el art. 39 obliga a avisarle al titular **y** a la autoridad. De acá sale por qué
-  el paso 124 se construye contra detección y no contra aviso. **En obra** — paso 124.
+  el registro de incidentes guarda por separado cuándo ocurrió y cuándo se conoció, y cuenta este
+  plazo desde lo primero. **Cumple.**
 - **Costa Rica, art. 9.1.d de la Ley 8968.** Tratar datos de salud exige que lo haga personal
   sanitario sujeto a secreto profesional «**o por otra persona sujeta, asimismo, a una obligación
   equivalente de secreto**». La ley no define esa frase, pero la llenan el art. 11 —que impone el
@@ -41,13 +42,13 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   tenga participación en el tratamiento o almacenamiento». De ahí se sigue que **el personal
   técnico del proveedor ya está alcanzado por la ley, y que el contrato no lo obliga sino que lo
   vuelve demostrable.** La norma **no** exige que sea personal sanitario. Tratar sin ese recaudo es
-  falta gravísima. **En obra** — paso 125.
+  falta gravísima. **No construido:** el producto no guarda la constancia del compromiso de secreto de quien trata los datos.
 - **Costa Rica: la condición socioeconómica es dato sensible.** El art. 3.e de la Ley 8968 la
   incluye en la definición, y el art. 31.a convierte en **falta gravísima** tratar datos sensibles
   fuera de la ley. Lo que el Cliente de la Prestadora paga y su capacidad de pago entran por ahí. El
   art. 9.4, sobre comportamiento crediticio, es categoría aparte y rige para el Sistema Financiero
-  Nacional: no aplica. Es el tercer país que protege el dato económico, con Perú y Chile. **En
-  obra** — pasos 125 y 127.
+  Nacional: no aplica. Es el tercer país que protege el dato económico, con Perú y Chile. **Cumple**
+  la restricción de acceso: los importes los ven sólo la administración y quien tenga el permiso.
 - **Costa Rica: transmitir «por medio de mecanismos inseguros» es falta, sin que haga falta daño.**
   El art. 29.b del reglamento tipifica como falta leve recolectar, almacenar y transmitir así. Es
   el enganche directo entre una debilidad del software y la responsabilidad de la Prestadora, y no
@@ -58,7 +59,8 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   A eso se suman el análisis de riesgo, el riesgo residual y el plan de trabajo. Las medidas son
   información no divulgada y PRODHAB sólo las revisa in situ ante denuncia. Y el art. 37, último
   párrafo, fija la **única periodicidad obligatoria del régimen: con datos sensibles, las medidas
-  se revisan al menos una vez al año.** **En obra** — pasos 125 y 126.
+  se revisan al menos una vez al año.** La
+  revisión la hace y la documenta la Prestadora; los documentos de CeltaTech, **en obra** — paso 129.
 - **Costa Rica: el protocolo de actuación es obligatorio y se le entrega al encargado.** La Ley
   dice «podrán» (art. 12), pero el art. 32 del reglamento dice **deberán**, fija su contenido
   mínimo —incluido el inciso e, mantener un historial de los datos durante su tratamiento— y obliga

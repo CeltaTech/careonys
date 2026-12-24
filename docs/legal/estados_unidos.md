@@ -12,21 +12,21 @@ la introducción de `docs/CUMPLIMIENTO_NORMATIVO.md`.
 | Artículo | Qué exige | Estado |
 |---|---|---|
 | **164.308(b)(1)** y **164.502(e)** | Contrato de business associate con cada proveedor que toque datos de salud, incluido el proveedor de nube | **En obra** — paso 5. Exige nivel de servicio con acuerdo firmado en el proveedor de base de datos |
-| **164.312(a)(2)(i)** «Required» | Identificación única de cada persona que accede | **En obra** — paso 125. Es «Required»: una cuenta compartida es incumplimiento sin evaluación de riesgo que valga |
-| **164.312(a)(2)(ii)** «Required» | Procedimiento de acceso de emergencia | **En obra** — paso 125 |
-| **164.312(a)(2)(iii)** | Cierre de sesión automático | **En obra** — paso 125. Hoy existe sólo para el permiso de acceso de CeltaTech |
+| **164.312(a)(2)(i)** «Required» | Identificación única de cada persona que accede | **Cumple**: cada persona entra con su propio usuario. Es «Required»: una cuenta compartida es incumplimiento sin evaluación de riesgo que valga |
+| **164.312(a)(2)(ii)** «Required» | Procedimiento de acceso de emergencia | **Cumple**: acceso por un tiempo limitado, con motivo y constancia |
+| **164.312(a)(2)(iii)** | Cierre de sesión automático | **Cumple**: cierre por inactividad en el Panel y en las dos aplicaciones |
 | **164.312(a)(2)(iv)** y **164.312(e)(2)(ii)** | Cifrado en reposo y en tránsito, «Addressable» | **Cumple en tránsito** (TLS forzado). **En obra** el resto — paso 13 |
 | **164.306(d)(3)** | Lo «Addressable» que no se implementa se documenta por escrito | **En obra** — paso 129 |
 | **164.312(b)** | Registro que examine la actividad sobre los sistemas con datos de salud | **Cumple**: cada lectura de información de salud queda anotada en `consultas_a_hce`, con quién, cuándo y qué Paciente; las correcciones guardan su versión con su autor, y las acciones sensibles quedan en `registro_actividad` |
-| **164.308(a)(1)(ii)(D)** «Required» | **Revisar** periódicamente los registros, con constancia | **En obra** — paso 121 |
+| **164.308(a)(1)(ii)(D)** «Required» | **Revisar** periódicamente los registros, con constancia | **Cumple**: cada revisión deja constancia de quién la hizo, cuándo y sobre qué período |
 | **164.308(a)(1)(ii)(A)** | Análisis de riesgos | **En obra** — paso 129, con el Apéndice C de NIST SP 800-66r2, que enumera el acceso entre clientes como amenaza |
 | **164.306(a)(2)** | Protección frente a amenazas razonablemente anticipadas | **En obra** — sección «Los cimientos» de `docs/PLAN_HASTA_PRODUCCION.md` |
 | **164.308(a)(7)(ii)(A)(B)(C)** «Required» | Copia exacta y recuperable, restauración, modo de emergencia | **Cumple** la copia exacta: cada respaldo nocturno se abre y se compara con los datos antes de subirlo, y se vuelve a bajar y comparar después (`docs/SECURITY.md`). **Cumple** la restauración: se prueba en una base aparte con cada cambio de la base o del código del respaldo. **No construido** el modo de emergencia |
 | **164.308(a)(4)** y mínimo necesario **164.502(b)** | Acceso acotado a lo necesario | **En obra** — sección «Los cimientos» de `docs/PLAN_HASTA_PRODUCCION.md` |
-| **164.312(d)** | Verificación de identidad de quien accede | **Cumple parcialmente**: entrada con usuario y contraseña, sin segundo factor. La entrada con token está guardada en el estante de CeltaTech (`Codigos-utiles`) — paso 125 |
-| **164.410** | El business associate notifica la brecha al covered entity | **En obra** — paso 124, construido para 24 horas |
-| **164.402(2)** | Presunción de brecha salvo evaluación de cuatro factores, con carga de la prueba de la empresa | **En obra** — paso 124 |
-| **164.404(c)** | Contenido mínimo del aviso, cinco elementos | **En obra** — paso 124 |
+| **164.312(d)** | Verificación de identidad de quien accede | **Cumple parcialmente**: entrada con usuario y contraseña, sin segundo factor. La entrada con token está guardada en el estante de CeltaTech (`Codigos-utiles`) |
+| **164.410** | El business associate notifica la brecha al covered entity | **Cumple** el registro del aviso al responsable, con su fecha |
+| **164.402(2)** | Presunción de brecha salvo evaluación de cuatro factores, con carga de la prueba de la empresa | **Cumple**: los cuatro factores, la conclusión y quién evaluó quedan guardados |
+| **164.404(c)** | Contenido mínimo del aviso, cinco elementos | **Falta** la plantilla del aviso para este país |
 | **164.316(b)(2)(i)** | Conservar la documentación seis años | **En obra** — paso 129 |
 | **164.504(e)(2)(ii)(J)** | Devolver o destruir los datos al terminar el contrato, alcanzando las copias | **En obra** — paso 127 |
 
@@ -37,7 +37,8 @@ cuenta. **En obra** — paso 129.
 
 **Estados.** Texas exige notificar dentro de los 30 días y avisar al Fiscal General cuando alcanza a
 250 residentes. California permite reclamar 1.000 dólares nominales por persona sin probar daño, lo
-que convierte cualquier brecha en litigio colectivo viable. **En obra** — paso 124.
+que convierte cualquier brecha en litigio colectivo viable. El registro de incidentes
+**cumple**; **falta** cargar los plazos de cada estado.
 
 **Lo que HIPAA no exige, y por eso no se construye por esta vía:** segundo factor, prueba de
 penetración, escaneo de vulnerabilidades, inventario de activos, auditoría anual —el 164.308(a)(8)

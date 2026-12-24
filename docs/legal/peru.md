@@ -28,7 +28,8 @@ estructura; **en obra** los textos por país — paso 127.
   la Ley 29733 pone «ingresos económicos» en la misma categoría que la salud. Es el único de los
   diez que lo hace, y significa que en Perú la facturación entra en la categoría más protegida:
   consentimiento **por escrito con firma** —manuscrita, digital o electrónica—, y las mismas
-  medidas que el dato clínico. **En obra** — pasos 125 y 127.
+  medidas que el dato clínico. **Cumple** la restricción de acceso: los importes
+  los ven sólo la administración y quien tenga el permiso.
 - **Perú: el registro de accesos se conserva dos años y tiene que estar disponible de inmediato.**
   El art. 46 del DS 016-2024-JUS lo dice con esa palabra, y enumera qué anotar: cuentas, hora de
   inicio y de fin de sesión, y las operaciones de tratamiento, **visualización**, modificación,

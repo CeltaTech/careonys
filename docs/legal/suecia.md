@@ -8,4 +8,5 @@ significa cada uno están explicados en la introducción de `docs/CUMPLIMIENTO_N
 ## Acceso a los datos del paciente
 
 - **Patientdatalagen 4 kap. 2 §** — el acceso exige relación de cuidado con el paciente. No alcanza
-  con pertenecer a la organización. **En obra** — paso 121.
+  con pertenecer a la organización. **Cumple**: el Asistente
+  alcanza sólo a los Pacientes de sus turnos de guardia, y el Coordinador sólo a los que coordina.

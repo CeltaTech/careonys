@@ -4,7 +4,7 @@
 // Uso, desde la raíz del repo:
 //   node scripts/verificar_identidad.mjs
 //
-// Comprueba dos cosas y devuelve código de salida 1 si alguna falla:
+// Comprueba cuatro cosas y devuelve código de salida 1 si alguna falla:
 //
 //   1. SINCRONÍA — los archivos que existen repetidos en varias carpetas son
 //      idénticos byte a byte a su original. Si alguien edita una sola copia,
@@ -16,6 +16,13 @@
 //      documentados; el 2026-07-27, sin que nadie los agregara a propósito, eran
 //      más de 30. Una lista escrita a mano se desactualiza sola; un chequeo que
 //      falla el build, no.
+//
+//   3. ARCHIVOS DE MARCA — en marca/archivos/ están todos los que hacen falta y
+//      cada imagen tiene la medida que pide el lugar donde se usa. La lista está
+//      en archivos_de_marca.mjs.
+//
+//   4. COLOR — el color de la marca no aparece escrito a mano: sale de
+//      identidadProducto.js. Es lo mismo que el literal, aplicado al color.
 //
 // QUÉ NO REVISA, a propósito:
 //   - Archivos .md — la documentación nombra al producto y está bien que lo haga.
@@ -36,6 +43,7 @@ import { join, dirname, relative, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { GRUPOS, TODAS_LAS_RUTAS, copiasDespegadas } from './copias_entre_apps.mjs';
+import { problemasDeLosArchivosDeMarca } from './archivos_de_marca.mjs';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -60,6 +68,7 @@ const DIRECTORIOS_IGNORADOS = new Set([
   'build',
   'coverage',
   'docs',
+  'marca',          // los originales de la marca y el material de diseño recibido
   'No hacer commit',
 ]);
 
@@ -74,6 +83,7 @@ const ARCHIVOS_PERMITIDOS = new Set([
   'scripts/verificar_identidad.mjs',
   'scripts/sincronizar_copias.mjs',
   'scripts/copias_entre_apps.mjs',
+  'scripts/archivos_de_marca.mjs',
   // El código con el que CeltaTech conoce al producto. Es nombre guardado, no marca: no cambia
   // cuando cambia la marca, y éste es el único archivo del código que lo escribe.
   'backend/src/config/codigoEnCeltaTech.js',
@@ -123,11 +133,15 @@ function* recorrer(directorio) {
 
 // --- 1. Sincronía de los archivos repetidos --------------------------------
 
-const fallasSincronia = copiasDespegadas();
+// Primero que estén los originales de la marca: si falta uno, comparar sus copias no dice nada.
+const problemasDeMarca = problemasDeLosArchivosDeMarca();
+const fallasSincronia = problemasDeMarca.length > 0 ? [] : copiasDespegadas();
 
-// --- 2. El literal escrito a mano ------------------------------------------
+// --- 2 y 4. El literal y el color escritos a mano ------------------------------------------
 
 const fallasLiteral = [];
+const fallasColor = [];
+const COLOR_DE_MARCA = IDENTIDAD.colorPrimario.toLowerCase();
 for (const rutaAbsoluta of recorrer(RAIZ)) {
   const rutaRelativa = relative(RAIZ, rutaAbsoluta).split(sep).join('/');
   if (ARCHIVOS_PERMITIDOS.has(rutaRelativa)) continue;
@@ -135,6 +149,9 @@ for (const rutaAbsoluta of recorrer(RAIZ)) {
   const lineas = readFileSync(rutaAbsoluta, 'utf8').split(/\r?\n/);
   lineas.forEach((linea, indice) => {
     if (esLineaDeComentario(linea)) return;
+    if (linea.toLowerCase().includes(COLOR_DE_MARCA)) {
+      fallasColor.push({ ruta: rutaRelativa, numero: indice + 1, texto: linea.trim() });
+    }
     const enMinuscula = sinClavesDeEntitlement(linea, rutaRelativa).toLowerCase();
     if (LITERALES.some((literal) => enMinuscula.includes(literal))) {
       fallasLiteral.push({ ruta: rutaRelativa, numero: indice + 1, texto: linea.trim() });
@@ -143,6 +160,17 @@ for (const rutaAbsoluta of recorrer(RAIZ)) {
 }
 
 // --- Informe ----------------------------------------------------------------
+
+if (problemasDeMarca.length > 0) {
+  console.error('\n✗ La marca está incompleta:\n');
+  for (const problema of problemasDeMarca) console.error(`    ${problema}`);
+}
+
+if (fallasColor.length > 0) {
+  console.error('\n✗ El color de la marca está escrito a mano:\n');
+  for (const falla of fallasColor) console.error(`    ${falla.ruta}:${falla.numero}  ${falla.texto.slice(0, 110)}`);
+  console.error('\n  Usar IDENTIDAD.colorPrimario, o el marcador {{colorPrimario}} en un .html.\n');
+}
 
 if (fallasSincronia.length > 0) {
   console.error('\n✗ Hay copias que no coinciden con su original:\n');
@@ -169,12 +197,12 @@ if (fallasLiteral.length > 0) {
   console.error('  identidadProducto.js lo resuelva. Ver celtatech/docs/PLAN_SEPARACION_CELTATECH.md, Etapa 0.5.\n');
 }
 
-if (fallasSincronia.length === 0 && fallasLiteral.length === 0) {
+if ([problemasDeMarca, fallasSincronia, fallasLiteral, fallasColor].every((f) => f.length === 0)) {
   // El número se cuenta, no se escribe: agregar un grupo a copias_entre_apps.mjs no tiene que
   // obligar a acordarse de corregir este cartel.
   const cuantasCopias = GRUPOS.reduce((total, g) => total + g.copias.length, 0);
   console.log(
-    `✓ ${cuantasCopias} copias sincronizadas (${GRUPOS.length} grupos) y ningún nombre del producto escrito a mano.`
+    `✓ ${cuantasCopias} copias sincronizadas (${GRUPOS.length} grupos), la marca completa, y ningún nombre ni color del producto escrito a mano.`
   );
   process.exit(0);
 }

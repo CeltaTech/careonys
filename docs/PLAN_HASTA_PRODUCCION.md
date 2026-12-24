@@ -103,11 +103,6 @@ muestra en ningún lado.
 **94.** Los textos de la relación de dependencia. Hoy son borradores en los tres idiomas, y les
 falta la revisión profesional antes de quedar vigentes.
 
-### Marca y dominio por Prestadora
-
-**161.** El archivo del logotipo de la marca del producto. Tiene que estar antes de la primera
-Prestadora real.
-
 ### Módulos
 
 **103.** Sacar la facturación y la cobranza a un módulo, cuando haya dónde correrlo. **Match

@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <script src="./doc-page.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { margin:0; font-family:'Public Sans',sans-serif; color:#1A2233; }
+    a { color:#145B9F; } a:hover { color:#052A4C; }
+    doc-page:not(:defined) { visibility:hidden; }
+  </style>
+</helmet>
+
+<doc-page margin="0.85in">
+  <div slot="footer" style="display:flex; font-size:10px; color:#5A6A82; border-top:1px solid #E4E9F0; padding-top:6px;">
+    <span>Careonys · Manual de operación</span>
+    <span style="margin-left:auto;">PrestDemo · uso interno</span>
+  </div>
+
+  <img src="./marca/logotipo.svg" alt="Careonys" width="150" style="width:150px; height:auto; display:block; margin-bottom:18px;" />
+  <h1 style="font-size:29px; font-weight:700; letter-spacing:-.6px; margin:0 0 6px; break-before:auto;">Manual de operación</h1>
+  <p style="font-size:13.5px; color:#5A6A82; margin:0 0 4px; line-height:1.5;">Panel de control, aplicación de la asistente y aplicación de la familia.</p>
+  <p style="font-size:12px; color:#5A6A82; margin:0; line-height:1.5;">Versión de septiembre de 2026 · Perfil de acceso: administración general.</p>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:auto;">1. Cómo se organiza el sistema</h2>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 12px;">Cuatro conceptos ordenan todo el sistema. Conviene tenerlos claros antes de operar.</p>
+  <table style="width:100%; border-collapse:collapse; font-size:12.5px; margin:0 0 14px;">
+    <thead>
+      <tr>
+        <th style="text-align:left; padding:8px; border:1px solid #E4E9F0; background:#F4F6F9; font-weight:700;">Concepto</th>
+        <th style="text-align:left; padding:8px; border:1px solid #E4E9F0; background:#F4F6F9; font-weight:700;">Qué es</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Familia o financiador</td><td style="padding:8px; border:1px solid #E4E9F0;">Quien contrata y paga. Puede ser la familia, una obra social o una prepaga.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Servicio</td><td style="padding:8px; border:1px solid #E4E9F0;">El paquete contratado para un paciente. Agrupa una o varias prestaciones.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Prestación</td><td style="padding:8px; border:1px solid #E4E9F0;">Cada componente del servicio: cuidados domiciliarios, enfermería, kinesiología, traslados. Cada una tiene su modalidad.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Turno de guardia</td><td style="padding:8px; border:1px solid #E4E9F0;">La franja horaria concreta en la que una asistente presta la prestación en el domicilio.</td></tr>
+    </tbody>
+  </table>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 8px;">La modalidad se define en cada prestación, no en el servicio, y determina quién administra los turnos y los reemplazos:</p>
+  <ul style="font-size:13px; line-height:1.6; margin:0 0 14px; padding-left:20px;">
+    <li style="margin-bottom:5px;"><strong>Directa</strong>: la empresa administra sus asistentes, turnos y reemplazos.</li>
+    <li style="margin-bottom:5px;"><strong>Tercerizada</strong>: una empresa proveedora administra su propio personal y sus reemplazos.</li>
+    <li style="margin-bottom:5px;"><strong>Red</strong>: la familia administra la relación con la asistente.</li>
+  </ul>
+  <div style="background:#F4F6F9; border:1px solid #E4E9F0; border-radius:8px; padding:11px 14px; font-size:12.5px; line-height:1.55; margin:0 0 6px;">El sistema resuelve por su cuenta todo lo que puede resolver: avisa la demora, convoca suplentes, bloquea a quien tiene documentación vencida, notifica los vencimientos. La intervención manual es la excepción. Por eso el trabajo diario consiste en atender lo que el sistema marcó, no en revisar pantalla por pantalla.</div>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">2. Ingreso</h2>
+  <img src="manual-assets/01-shot.png" style="width:100%; border:1px solid #E4E9F0; border-radius:8px; display:block; margin:0 0 4px; break-inside:avoid;" />
+  <p style="font-size:11px; color:#5A6A82; margin:0 0 14px;">Pantalla de ingreso.</p>
+  <ol style="font-size:13px; line-height:1.6; margin:0 0 12px; padding-left:20px;">
+    <li style="margin-bottom:6px;">Ingrese el correo electrónico y la contraseña asignados por la administración, y pulse <strong>Ingresar</strong>.</li>
+    <li style="margin-bottom:6px;">El sistema determina el rol y los permisos a partir de la cuenta. No hay que elegir el rol al ingresar.</li>
+    <li style="margin-bottom:6px;">Con <strong>Mantener la sesión abierta</strong> activo, el navegador conserva el acceso. No lo utilice en equipos compartidos.</li>
+    <li style="margin-bottom:6px;">Si olvidó la contraseña, pulse <strong>Recuperar acceso</strong>: se envía un enlace de restablecimiento a la dirección registrada.</li>
+  </ol>
+  <p style="font-size:13px; line-height:1.6; margin:0;">Toda la actividad dentro del panel queda registrada con el usuario que la realizó.</p>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">3. Panel de control</h2>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;">Es la primera pantalla al ingresar y cabe en una sola vista. Contiene resúmenes y gráficos; el detalle vive en cada sección.</p>
+  <img src="manual-assets/02-shot.png" style="width:100%; border:1px solid #E4E9F0; border-radius:8px; display:block; margin:0 0 4px; break-inside:avoid;" />
+  <p style="font-size:11px; color:#5A6A82; margin:0 0 14px;">Panel de control.</p>
+  <h3 style="font-size:14.5px; font-weight:700; margin:20px 0 8px;">3.1 Requiere atención ahora</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;">La banda superior reúne lo que no avanza solo. Cada cifra es un botón:</p>
+  <ol style="font-size:13px; line-height:1.6; margin:0 0 12px; padding-left:20px;">
+    <li style="margin-bottom:6px;">Pulse una cifra para filtrar el resto del panel por ese motivo. Queda marcada y aparece el aviso del filtro aplicado.</li>
+    <li style="margin-bottom:6px;">Pulse la cruz del aviso, o la misma cifra otra vez, para quitar el filtro.</li>
+  </ol>
+  <table style="width:100%; border-collapse:collapse; font-size:12.5px; margin:0 0 14px;">
+    <thead>
+      <tr>
+        <th style="text-align:left; padding:8px; border:1px solid #E4E9F0; background:#F4F6F9; font-weight:700;">Contador</th>
+        <th style="text-align:left; padding:8px; border:1px solid #E4E9F0; background:#F4F6F9; font-weight:700;">Qué significa y qué hacer</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Guardias sin cubrir</td><td style="padding:8px; border:1px solid #E4E9F0;">Turnos sin nadie asignado. Es la urgencia máxima: se resuelven en Guardias.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Ofrecidas sin respuesta</td><td style="padding:8px; border:1px solid #E4E9F0;">Ya se ofrecieron y la asistente no contestó. Vencido el plazo, se ofrecen a la siguiente.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Tarde o sin llegar</td><td style="padding:8px; border:1px solid #E4E9F0;">Turnos iniciados fuera de horario o sin registro de llegada.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Sin cerrar la salida</td><td style="padding:8px; border:1px solid #E4E9F0;">Guardias terminadas sin registrar la salida. No se liquidan hasta cerrarlas.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Documentación por vencer</td><td style="padding:8px; border:1px solid #E4E9F0;">Documentos próximos a vencer. Se regularizan en Asistentes.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Notas por revisar</td><td style="padding:8px; border:1px solid #E4E9F0;">Notas de guardia marcadas como urgentes. Se atienden en Bandeja.</td></tr>
+    </tbody>
+  </table>
+  <h3 style="font-size:14.5px; font-weight:700; margin:20px 0 8px;">3.2 Tarjetas de resumen</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 8px;">Debajo hay ocho tarjetas. Todas son puerta de entrada a su sección: cobertura de guardias, guardias abiertas por urgencia, verificación de presentismo, servicios por modalidad, cumplimiento de horas, análisis de cuidados, control de documentación y tareas.</p>
+  <p style="font-size:13px; line-height:1.6; margin:0;"><strong>Personalizar</strong>, arriba a la derecha, elige qué tarjetas se muestran y en qué orden. La selección se guarda por usuario.</p>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">4. Guardias</h2>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;">Es la sección donde se resuelve el problema más grave de la operación: que un turno quede sin cubrir. Tiene tres partes, de arriba hacia abajo: los informes, la programación de la semana y el detalle de turnos.</p>
+  <h3 style="font-size:14.5px; font-weight:700; margin:20px 0 8px;">4.1 Informes</h3>
+  <img src="manual-assets/03-shot.png" style="width:100%; border:1px solid #E4E9F0; border-radius:8px; display:block; margin:0 0 4px; break-inside:avoid;" />
+  <p style="font-size:11px; color:#5A6A82; margin:0 0 12px;">Guardias: cobertura, cumplimiento de horas, fallas de registro y verificación de presentismo.</p>
+  <ul style="font-size:13px; line-height:1.6; margin:0 0 12px; padding-left:20px;">
+    <li style="margin-bottom:5px;"><strong>Cobertura de guardias</strong>: proporción de turnos cubiertos, en riesgo y sin cubrir.</li>
+    <li style="margin-bottom:5px;"><strong>Cumplimiento de horas</strong>: horas prestadas, ofrecidas sin respuesta, sin cubrir y excedidas, sobre las programadas de la semana.</li>
+    <li style="margin-bottom:5px;"><strong>Fallas en registro de E/S</strong>: entradas sin registrar y salidas sin cerrar.</li>
+    <li style="margin-bottom:5px;"><strong>Verificación de presentismo</strong>: errores de escaneo o ubicación, y proporción de fichaje manual. Un fichaje manual alto indica que se está eludiendo la verificación.</li>
+  </ul>
+  <h3 style="font-size:14.5px; font-weight:700; margin:20px 0 8px;">4.2 Programación de la semana</h3>
+  <img src="manual-assets/04-shot.png" style="width:100%; border:1px solid #E4E9F0; border-radius:8px; display:block; margin:0 0 4px; break-inside:avoid;" />
+  <p style="font-size:11px; color:#5A6A82; margin:0 0 12px;">Grilla semanal con la fila Sin asignar arriba, y el panel Cubrir turno abierto a la derecha.</p>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;">Las asistentes son las filas y los días las columnas. La primera fila, <strong>Sin asignar</strong>, reúne los turnos que nadie cubrió: es la que hay que dejar vacía.</p>
+  <ol style="font-size:13px; line-height:1.6; margin:0 0 12px; padding-left:20px;">
+    <li style="margin-bottom:6px;">Cambie de semana con las flechas a los lados del rótulo.</li>
+    <li style="margin-bottom:6px;">Cada turno lleva un color con su palabra en la referencia: sin cubrir, ofrecido, programado, en curso, tarde y cerrado.</li>
+    <li style="margin-bottom:6px;">Pulse un turno para abrir el panel <strong>Cubrir turno</strong> a la derecha.</li>
+  </ol>
+  <h3 style="font-size:14.5px; font-weight:700; margin:20px 0 8px;">4.3 Cubrir un turno</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;">El panel propone candidatas y, junto a cada una, los motivos a favor y en contra, escritos con palabras. No hay que interpretar un puntaje.</p>
+  <ol style="font-size:13px; line-height:1.6; margin:0 0 12px; padding-left:20px;">
+    <li style="margin-bottom:6px;">Lea los motivos. A favor: veces que atendió a ese paciente, distancia al domicilio, disponibilidad. En contra: horas semanales acumuladas, documento por vencer, turno contiguo, día marcado como no disponible.</li>
+    <li style="margin-bottom:6px;"><strong>Asignar</strong> deja el turno cubierto de inmediato y notifica a la asistente y a la familia.</li>
+    <li style="margin-bottom:6px;"><strong>Ofrecer</strong> lo propone sin asignarlo. Si no responde en el plazo configurado, pasa a la siguiente candidata.</li>
+    <li style="margin-bottom:6px;">Si ninguna sirve, <strong>Convocatoria urgente a todas las suplentes de la zona</strong>: queda asignada la primera que acepte.</li>
+  </ol>
+  <div style="background:#F4F6F9; border:1px solid #E4E9F0; border-radius:8px; padding:11px 14px; font-size:12.5px; line-height:1.55; margin:0 0 6px;">Quien tenga documentación vencida, o un curso obligatorio sin aprobar, no aparece como candidata. Para habilitarla hay que regularizar el legajo en Asistentes; el sistema no permite saltear ese control desde acá.</div>
+  <h3 style="font-size:14.5px; font-weight:700; margin:20px 0 8px;">4.4 Detalle de turnos</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0;">La tabla final lista los turnos con su responsable operativo y su asignación. El botón de la derecha cambia según el estado: <strong>Resolver</strong> abre el panel de cobertura en ese turno, <strong>Solicitar</strong> pide cobertura a la empresa tercerizada, y <strong>Ver</strong> muestra el detalle del turno.</p>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">5. Servicios</h2>
+  <img src="manual-assets/10-shot.png" style="width:100%; border:1px solid #E4E9F0; border-radius:8px; display:block; margin:0 0 4px; break-inside:avoid;" />
+  <p style="font-size:11px; color:#5A6A82; margin:0 0 12px;">Listado de servicios con sus prestaciones y modalidades.</p>
+  <ol style="font-size:13px; line-height:1.6; margin:0 0 12px; padding-left:20px;">
+    <li style="margin-bottom:6px;">Antes del listado aparecen las <strong>notas de guardia a revisar</strong>: las que el sistema marcó como urgentes. Pulse una para leerla completa.</li>
+    <li style="margin-bottom:6px;">Pulse una fila para abrir la ficha del servicio.</li>
+    <li style="margin-bottom:6px;">En la ficha, cada prestación indica quién administra sus turnos. Pulse una para ver su programación.</li>
+    <li style="margin-bottom:6px;"><strong>+ Agregar</strong> suma una prestación al servicio: tipo y modalidad.</li>
+    <li style="margin-bottom:6px;">La columna de datos muestra inicio, coordinación, carga horaria, facturación y el <strong>domicilio de la guardia</strong>. Si la familia informó un domicilio temporal, figura ahí con la fecha hasta la que rige: es la dirección donde se verifica la llegada.</li>
+    <li style="margin-bottom:6px;"><strong>+ Nuevo servicio</strong> pide nombre, paciente, financiador y modalidad de la primera prestación. Queda en estado pendiente hasta programarlo.</li>
+  </ol>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">6. Asistentes</h2>
+  <img src="manual-assets/05-shot.png" style="width:100%; border:1px solid #E4E9F0; border-radius:8px; display:block; margin:0 0 4px; break-inside:avoid;" />
+  <p style="font-size:11px; color:#5A6A82; margin:0 0 12px;">Plantel, con la documentación a regularizar arriba.</p>
+  <ol style="font-size:13px; line-height:1.6; margin:0 0 12px; padding-left:20px;">
+    <li style="margin-bottom:6px;">El bloque <strong>Documentación a regularizar</strong> lista el documento, la persona y cuántos días quedan o cuánto lleva vencido.</li>
+    <li style="margin-bottom:6px;">Pulse una línea para abrir <strong>Regularizar documentación</strong>, cargue la nueva fecha de vencimiento y confirme. La asistente vuelve a estar habilitada y sus turnos dejan de figurar en conflicto.</li>
+    <li style="margin-bottom:6px;">En el listado, la columna de estado indica si está disponible, asignada, en evaluación o bloqueada, y el motivo del bloqueo.</li>
+    <li style="margin-bottom:6px;"><strong>+ Incorporar asistente</strong> da de alta con nombre, especialidad y modalidad. Ingresa en evaluación: no recibe turnos hasta completar documentación y capacitación obligatoria.</li>
+  </ol>
+  <p style="font-size:13px; line-height:1.6; margin:0;">Cuando la especialidad lo exige —enfermería, kinesiología, medicina— la matrícula profesional es uno de los documentos controlados, con su propia vigencia.</p>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">7. Capacitación</h2>
+  <img src="manual-assets/07-shot.png" style="width:100%; border:1px solid #E4E9F0; border-radius:8px; display:block; margin:0 0 4px; break-inside:avoid;" />
+  <p style="font-size:11px; color:#5A6A82; margin:0 0 12px;">Catálogo de cursos y ficha del curso seleccionado.</p>
+  <ol style="font-size:13px; line-height:1.6; margin:0 0 12px; padding-left:20px;">
+    <li style="margin-bottom:6px;">El catálogo indica, por curso, si es obligatorio u optativo, a qué especialidades aplica, cómo se dicta, su duración y la vigencia del certificado.</li>
+    <li style="margin-bottom:6px;">La ficha del curso lista los módulos con su tipo de material —video, documento, guía de práctica o clase en vivo— y el archivo correspondiente. <strong>Abrir</strong> lo muestra; <strong>Cargar material</strong> aparece cuando falta.</li>
+    <li style="margin-bottom:6px;"><strong>+ Agregar módulo</strong> suma un módulo con su título, contenido, duración, tipo y material.</li>
+    <li style="margin-bottom:6px;">El cuestionario de evaluación se muestra con la respuesta correcta marcada, junto al umbral de aprobación.</li>
+    <li style="margin-bottom:6px;"><strong>Inscribir</strong> ofrece solamente al plantel al que le corresponde el curso por especialidad y que aún no está inscripto. Elija la comisión y confirme.</li>
+    <li style="margin-bottom:6px;">En la tabla de inscriptas, el botón de cada una depende de su estado: <strong>Registrar evaluación</strong> si está cursando, <strong>Reinscribir</strong> si el certificado venció, o el certificado con su vigencia si aprobó.</li>
+  </ol>
+  <div style="background:#F4F6F9; border:1px solid #E4E9F0; border-radius:8px; padding:11px 14px; font-size:12.5px; line-height:1.55; margin:0 0 6px;">Los cursos obligatorios condicionan la asignación de turnos, siempre que la opción <strong>Capacitación obligatoria</strong> esté activa en Configuración. Al aprobar el curso, la asistente se habilita en el mismo momento.</div>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">8. Familias y financiadores. Empresas tercerizadas</h2>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;"><strong>Familias y financiadores</strong> lista los clientes con sus pacientes y la cantidad de servicios contratados. <strong>+ Nueva familia</strong> registra al cliente antes de contratar el primer servicio. La ficha reúne los datos de contacto y los servicios; el detalle operativo vive en cada servicio.</p>
+  <p style="font-size:13px; line-height:1.6; margin:0;"><strong>Empresas tercerizadas</strong> lista los proveedores que ejecutan prestaciones con su propio personal, con las prestaciones que cubren, los servicios activos y su porcentaje de cumplimiento. Cuando un turno de modalidad tercerizada queda sin cobertura, la acción es <strong>Solicitar</strong>: la responsabilidad de asignar es del proveedor, y el cumplimiento queda registrado acá.</p>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">9. Bandeja</h2>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;">Reúne lo que el sistema detectó o envió y espera una respuesta. El número junto a <strong>Bandeja</strong> en el menú indica cuántos asuntos hay pendientes.</p>
+  <img src="manual-assets/08-shot.png" style="width:100%; border:1px solid #E4E9F0; border-radius:8px; display:block; margin:0 0 4px; break-inside:avoid;" />
+  <p style="font-size:11px; color:#5A6A82; margin:0 0 12px;">Bandeja: alertas de cuidado, mensajes entrantes, avisos enviados y descargos.</p>
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">9.1 Alertas de cuidado</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 8px;">Cada noche el sistema lee las notas de guardia y marca las frases que preocupan. La alerta muestra la frase textual, su severidad y el aviso que se envió.</p>
+  <ol style="font-size:13px; line-height:1.6; margin:0 0 10px; padding-left:20px;">
+    <li style="margin-bottom:6px;"><strong>Ver la nota completa</strong> muestra el registro entero de esa guardia.</li>
+    <li style="margin-bottom:6px;"><strong>Marcar resuelta</strong> la retira de la bandeja y la deja en el historial del paciente.</li>
+  </ol>
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">9.2 Mensajes entrantes por WhatsApp</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;">Todo mensaje entrante queda marcado para revisión, clasificado por tipo —aviso de demora, consulta, disponibilidad— hasta que alguien lo atienda con <strong>Marcar atendido</strong>.</p>
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">9.3 Avisos enviados al teléfono</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;">Muestra si cada aviso llegó al teléfono: entregado, no entregado o sin suscripción. Un aviso crítico no entregado se reenvía con <strong>Reenviar</strong>. Conviene revisarlo antes del inicio de los turnos.</p>
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">9.4 Descargos de asistentes</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0;">Cuando una asistente responde a una calificación de la familia, su respuesta llega acá. <strong>Publicar descargo</strong> la muestra junto a la calificación.</p>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">10. Tareas y Mensajes</h2>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;"><strong>Tareas</strong> agrupa lo pendiente de resolución humana en vencidas, para hoy y para mañana, con su categoría y responsable. Pulse una tarea y confirme <strong>Marcar resuelta</strong> para retirarla del listado.</p>
+  <p style="font-size:13px; line-height:1.6; margin:0;"><strong>Mensajes</strong> es la conversación con familias y asistentes. Los avisos automáticos del sistema —demora en el trayecto, turno sin cobertura con suplentes convocados, documentación por vencer— quedan registrados en el hilo, diferenciados de los mensajes escritos por personas. Escriba en el campo inferior y pulse <strong>Enviar</strong>.</p>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">11. Reclutamiento</h2>
+  <img src="manual-assets/06-shot.png" style="width:100%; border:1px solid #E4E9F0; border-radius:8px; display:block; margin:0 0 4px; break-inside:avoid;" />
+  <p style="font-size:11px; color:#5A6A82; margin:0 0 12px;">Etapas del proceso, con el avance y la señal de cada postulante.</p>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;">El proceso avanza en forma automática. Arriba se indica cuántos casos requieren intervención: son los únicos que hay que atender.</p>
+  <table style="width:100%; border-collapse:collapse; font-size:12.5px; margin:0 0 12px;">
+    <thead>
+      <tr>
+        <th style="text-align:left; padding:8px; border:1px solid #E4E9F0; background:#F4F6F9; font-weight:700;">Etapa</th>
+        <th style="text-align:left; padding:8px; border:1px solid #E4E9F0; background:#F4F6F9; font-weight:700;">Requisito para avanzar</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">1. Postulación</td><td style="padding:8px; border:1px solid #E4E9F0;">Formulario completo y datos de contacto validados.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">2. Documentación</td><td style="padding:8px; border:1px solid #E4E9F0;">Identidad, domicilio, matrícula si corresponde y seguro vigente.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">3. Antecedentes y referencias</td><td style="padding:8px; border:1px solid #E4E9F0;">Certificado de antecedentes y dos referencias laborales verificadas.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">4. Entrevista</td><td style="padding:8px; border:1px solid #E4E9F0;">Entrevista realizada y evaluación de aptitud cargada.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">5. Capacitación</td><td style="padding:8px; border:1px solid #E4E9F0;">Cursos obligatorios de la empresa aprobados.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">6. Alta en el plantel</td><td style="padding:8px; border:1px solid #E4E9F0;">Legajo completo. Pasa a Asistentes con toda su información.</td></tr>
+    </tbody>
+  </table>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;">La barra de cada postulante indica su avance, y la señal a su derecha qué está ocurriendo:</p>
+  <ul style="font-size:13px; line-height:1.6; margin:0 0 12px; padding-left:20px;">
+    <li style="margin-bottom:5px;"><strong>Automático</strong>: el requisito se cumplió y el sistema lo hace avanzar.</li>
+    <li style="margin-bottom:5px;"><strong>En curso</strong>: falta información que todavía puede llegar sola.</li>
+    <li style="margin-bottom:5px;"><strong>Trabado</strong>: no avanza sin intervención. Es lo único que requiere atención.</li>
+  </ul>
+  <p style="font-size:13px; line-height:1.6; margin:0;">Pulse un postulante para ver su etapa y el requisito, y hágalo avanzar. En la última etapa la acción es <strong>Dar de alta en el plantel</strong>: pasa a Asistentes con todo lo que presentó durante el proceso. <strong>Carga manual</strong> registra una postulación recibida por fuera del formulario.</p>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">12. Facturación y pagos</h2>
+  <img src="manual-assets/09-shot.png" style="width:100%; border:1px solid #E4E9F0; border-radius:8px; display:block; margin:0 0 4px; break-inside:avoid;" />
+  <p style="font-size:11px; color:#5A6A82; margin:0 0 12px;">Facturado, cobrado, vencido y a liquidar, con la cobranza y la liquidación.</p>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;">Se cobra a la familia o al financiador por las horas prestadas, y se liquida a cada asistente por las que trabajó. En los dos casos el monto sale de las horas verificadas por presentismo, no de las programadas.</p>
+  <ol style="font-size:13px; line-height:1.6; margin:0 0 12px; padding-left:20px;">
+    <li style="margin-bottom:6px;">En <strong>Cobranza</strong>, el botón sigue el ciclo del comprobante: <strong>Emitir factura</strong>, luego <strong>Registrar cobro</strong>. Si está vencida, la acción es <strong>Reclamar</strong>.</li>
+    <li style="margin-bottom:6px;">En <strong>Liquidación</strong>, <strong>Aprobar</strong> valida las horas y <strong>Registrar pago</strong> cierra el circuito. Una vez pagada, queda disponible el recibo.</li>
+  </ol>
+  <p style="font-size:13px; line-height:1.6; margin:0;">Los turnos sin cerrar la salida no se liquidan. Ese contador del panel de control es el que hay que dejar en cero antes de cada liquidación.</p>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">13. Reportes</h2>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;">Seis indicadores con su tendencia de las últimas ocho semanas y la variación respecto del período anterior:</p>
+  <ul style="font-size:13px; line-height:1.6; margin:0 0 12px; padding-left:20px;">
+    <li style="margin-bottom:5px;"><strong>Cobertura de guardias</strong>: turnos cubiertos sobre programados.</li>
+    <li style="margin-bottom:5px;"><strong>Presentismo verificado</strong>: fichajes con escaneo y ubicación válidos.</li>
+    <li style="margin-bottom:5px;"><strong>Fichaje manual</strong>: registros sin escaneo. Cuanto más bajo, mejor.</li>
+    <li style="margin-bottom:5px;"><strong>Horas facturables</strong>: horas prestadas y validadas en el período.</li>
+    <li style="margin-bottom:5px;"><strong>Rotación del plantel</strong>: bajas sobre plantel activo.</li>
+    <li style="margin-bottom:5px;"><strong>Días de reclutamiento</strong>: promedio desde la postulación hasta el alta.</li>
+  </ul>
+  <p style="font-size:13px; line-height:1.6; margin:0;">Pulse una tarjeta para abrir el reporte completo.</p>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">14. Configuración</h2>
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">14.1 Verificación de presentismo</h3>
+  <table style="width:100%; border-collapse:collapse; font-size:12.5px; margin:0 0 12px;">
+    <thead>
+      <tr>
+        <th style="text-align:left; padding:8px; border:1px solid #E4E9F0; background:#F4F6F9; font-weight:700;">Opción</th>
+        <th style="text-align:left; padding:8px; border:1px solid #E4E9F0; background:#F4F6F9; font-weight:700;">Efecto</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Escaneo entre aplicaciones</td><td style="padding:8px; border:1px solid #E4E9F0;">La asistente escanea la aplicación de la familia o del compañero al que releva.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Geolocalización</td><td style="padding:8px; border:1px solid #E4E9F0;">Registra la posición al abrir y cerrar la guardia.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Fichaje manual</td><td style="padding:8px; border:1px solid #E4E9F0;">Permite cerrar una guardia sin escaneo. Cada caso se cuenta como excepción.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Seguimiento del trayecto</td><td style="padding:8px; border:1px solid #E4E9F0;">Calcula la llegada y avisa a la familia si hay demora.</td></tr>
+    </tbody>
+  </table>
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">14.2 Funciones de las aplicaciones</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 12px;">Conformidad de la familia, informes visibles para la familia, capacitación obligatoria y transporte alternativo. Cada opción enciende o apaga la función en las aplicaciones móviles y, en el caso de la capacitación obligatoria, también la regla que bloquea la asignación de turnos.</p>
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">14.3 Parámetros de automatización</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 12px;">Definen cuándo el sistema actúa sin esperar a la coordinación. Ajústelos con los botones más y menos: espera antes de confirmar suplente, umbral de alarma por demora, aviso previo al vencimiento de documentación y cierre de sesión por inactividad.</p>
+  <div style="background:#F4F6F9; border:1px solid #E4E9F0; border-radius:8px; padding:11px 14px; font-size:12.5px; line-height:1.55; margin:0 0 12px;">La espera antes de confirmar suplente es el parámetro más delicado: si la titular no responde dentro de ese plazo, el suplente queda firme automáticamente. Si responde a tiempo, el suplente sugerido queda como sugerencia y la decisión vuelve a la coordinación.</div>
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">14.4 Módulos contratados</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 12px;">Muestra qué tiene habilitado la empresa en su licencia y el estado de la última sincronización. Si un módulo aparece como no contratado, sus funciones no están disponibles en el panel.</p>
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">14.5 Usuarios del panel</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 10px;">Solo la administración general crea usuarios y asigna permisos. <strong>+ Nuevo usuario</strong> pide nombre, correo y rol; los permisos se derivan del rol. Se envía una invitación al correo para que defina su contraseña en el primer ingreso.</p>
+  <table style="width:100%; border-collapse:collapse; font-size:12.5px; margin:0;">
+    <thead>
+      <tr>
+        <th style="text-align:left; padding:8px; border:1px solid #E4E9F0; background:#F4F6F9; font-weight:700;">Rol</th>
+        <th style="text-align:left; padding:8px; border:1px solid #E4E9F0; background:#F4F6F9; font-weight:700;">Alcance</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Administración general</td><td style="padding:8px; border:1px solid #E4E9F0;">Acceso total, incluida la gestión de usuarios.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Coordinación</td><td style="padding:8px; border:1px solid #E4E9F0;">Servicios, guardias, asistentes y mensajes.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Administración contable</td><td style="padding:8px; border:1px solid #E4E9F0;">Facturación y reportes.</td></tr>
+      <tr><td style="padding:8px; border:1px solid #E4E9F0; font-weight:600;">Reclutamiento</td><td style="padding:8px; border:1px solid #E4E9F0;">Postulaciones y documentación.</td></tr>
+    </tbody>
+  </table>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">15. Aplicación de la asistente</h2>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 12px;">Cinco secciones en la barra inferior: Inicio, Guardias, Alertas, Formación y Perfil. Alertas y Formación llevan un distintivo con la cantidad de asuntos sin ver.</p>
+  <div style="display:flex; gap:14px; margin:0 0 6px; break-inside:avoid;">
+    <img src="manual-assets/app-asistente-formacion.png" style="width:50%; border:1px solid #E4E9F0; border-radius:8px; display:block;" />
+    <img src="manual-assets/app-asistente-perfil.png" style="width:50%; border:1px solid #E4E9F0; border-radius:8px; display:block;" />
+  </div>
+  <p style="font-size:11px; color:#5A6A82; margin:0 0 14px;">Formación y Perfil en la aplicación de la asistente.</p>
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">15.1 Antes de la guardia</h3>
+  <ol style="font-size:13px; line-height:1.6; margin:0 0 12px; padding-left:20px;">
+    <li style="margin-bottom:6px;">Si el trayecto se atrasa, la aplicación avisa la demora estimada con el mapa de seguimiento, y la familia queda notificada automáticamente.</li>
+    <li style="margin-bottom:6px;"><strong>Transporte alternativo</strong> sugiere otro medio cuando el habitual falla.</li>
+  </ol>
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">15.2 Inicio y cierre de la guardia</h3>
+  <ol style="font-size:13px; line-height:1.6; margin:0 0 12px; padding-left:20px;">
+    <li style="margin-bottom:6px;">Al llegar, la asistente escanea el código de la aplicación de la familia si es la primera guardia del día, o el de la compañera a la que releva. Junto con la ubicación, eso verifica que está en el domicilio.</li>
+    <li style="margin-bottom:6px;">Durante la guardia registra los cuidados básicos, los signos vitales —cada medición es una entrada nueva con su hora—, la curación de heridas, las notas, los formularios y las fotos. Dispone además de las notas de guardias anteriores.</li>
+    <li style="margin-bottom:6px;">Al cerrar, escanea otra vez. La conformidad del servicio no se pide en este teléfono: la expresa la familia en su propia aplicación.</li>
+  </ol>
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">15.3 Guardias</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 12px;">Muestra los turnos ofrecidos con su plazo de vencimiento, distinguiendo las convocatorias urgentes. <strong>Aceptar</strong> incorpora el turno a su semana; <strong>No puedo</strong> lo devuelve a la coordinación. Sin respuesta dentro del plazo, el turno pasa a la siguiente asistente. Debajo está la agenda de la semana con el estado de cada turno.</p>
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">15.4 Alertas</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 12px;">Recibe los avisos que le envía la coordinación y los que genera el sistema: cambios de horario, recordatorios de registro, documentación por vencer y convocatorias. El distintivo de la pestaña indica cuántos avisos hay sin ver. Los cambios de horario y las convocatorias se confirman desde Guardias; los recordatorios se cumplen dentro de la guardia en curso.</p>
+
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">15.5 Formación</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0 0 12px;">Lista sus cursos con la obligatoriedad, el avance y el estado. Dentro de un curso, cada módulo se marca al abrirlo; con todos los módulos vistos se habilita la evaluación. El cuestionario se corrige en el momento: al aprobar, el certificado queda registrado en el legajo y se libera el bloqueo de asignación.</p>
+  <h3 style="font-size:14.5px; font-weight:700; margin:18px 0 8px;">15.6 Perfil</h3>
+  <p style="font-size:13px; line-height:1.6; margin:0;">Su documentación con los vencimientos y la opción de subir la renovada, que queda en revisión hasta que la valide la coordinación; sus horas cerradas, las programadas por cerrar y el monto a liquidar con su estado; y las calificaciones recibidas, con <strong>Responder esta calificación</strong> para escribir el descargo que llega a la Bandeja del panel.</p>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">16. Aplicación de la familia</h2>
+  <div style="display:flex; gap:14px; margin:0 0 6px; break-inside:avoid;">
+    <img src="manual-assets/app-familia-inicio.png" style="width:50%; border:1px solid #E4E9F0; border-radius:8px; display:block;" />
+    <img src="manual-assets/app-familia-conformidad.png" style="width:50%; border:1px solid #E4E9F0; border-radius:8px; display:block;" />
+  </div>
+  <p style="font-size:11px; color:#5A6A82; margin:0 0 14px;">Inicio y conformidad de la guardia en la aplicación de la familia.</p>
+  <ol style="font-size:13px; line-height:1.6; margin:0 0 12px; padding-left:20px;">
+    <li style="margin-bottom:6px;">La familia ve quién viene, en qué horario y el estado del turno, junto con los avisos de demora.</li>
+    <li style="margin-bottom:6px;">Recibe los informes diarios de cada guardia —cuidados, signos vitales y notas— si la opción está habilitada en Configuración.</li>
+    <li style="margin-bottom:6px;">Al finalizar la guardia expresa su <strong>conformidad</strong>, o deja constancia de su disconformidad. Es el único lugar donde se registra: nunca se le pide en el teléfono de la asistente.</li>
+    <li style="margin-bottom:6px;">Puede consultar el plan contratado y su facturación, y escribir a la coordinación.</li>
+  </ol>
+  <p style="font-size:13px; line-height:1.6; margin:0;">El código que la asistente escanea al llegar y al salir se muestra en esta aplicación. Si el paciente pasa unos días en otro domicilio, la familia lo informa desde acá y ese pasa a ser el domicilio donde se verifica la llegada, hasta la fecha indicada.</p>
+
+  <h2 style="font-size:18px; font-weight:700; border-bottom:2px solid #145B9F; padding-bottom:6px; margin:30px 0 12px; break-before:page;">17. Rutina diaria sugerida</h2>
+  <ol style="font-size:13px; line-height:1.6; margin:0; padding-left:20px;">
+    <li style="margin-bottom:7px;">Al comenzar el día, revise <strong>Requiere atención ahora</strong> en el panel de control. Empiece por las guardias sin cubrir que comienzan en las próximas horas.</li>
+    <li style="margin-bottom:7px;">Resuelva en Guardias los turnos de la fila <strong>Sin asignar</strong>, con el panel de cobertura.</li>
+    <li style="margin-bottom:7px;">Atienda la <strong>Bandeja</strong>: alertas de cuidado urgentes, mensajes entrantes y avisos que no se entregaron.</li>
+    <li style="margin-bottom:7px;">Regularice en Asistentes la documentación vencida que esté bloqueando asignaciones.</li>
+    <li style="margin-bottom:7px;">Revise los casos <strong>Trabados</strong> de Reclutamiento; el resto avanza solo.</li>
+    <li style="margin-bottom:7px;">Antes de cerrar el día, deje en cero <strong>Sin cerrar la salida</strong>: de eso depende la liquidación.</li>
+  </ol>
+</doc-page>
+
+</x-dc>
+</body>
+</html>

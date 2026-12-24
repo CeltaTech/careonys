@@ -19,29 +19,38 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { GRUPOS, RAIZ } from './copias_entre_apps.mjs';
+import { problemasDeLosArchivosDeMarca } from './archivos_de_marca.mjs';
+
+const problemasDeMarca = problemasDeLosArchivosDeMarca();
+if (problemasDeMarca.length > 0) {
+  console.error('✗ La marca está incompleta y no se copió nada:\n');
+  for (const problema of problemasDeMarca) console.error(`    ${problema}`);
+  process.exit(1);
+}
 
 let cambiadas = 0;
 let total = 0;
 
 for (const grupo of GRUPOS) {
   console.log(`\n${grupo.que} — original: ${grupo.original}`);
-  const contenido = readFileSync(join(RAIZ, grupo.original), 'utf8');
+  // En bytes y no como texto: también hay imágenes.
+  const contenido = readFileSync(join(RAIZ, grupo.original));
 
   for (const ruta of grupo.copias) {
     total++;
     const destino = join(RAIZ, ruta);
     let actual = null;
     try {
-      actual = readFileSync(destino, 'utf8');
+      actual = readFileSync(destino);
     } catch {
       // todavía no existe — se crea abajo
     }
-    if (actual === contenido) {
+    if (actual?.equals(contenido)) {
       console.log(`  = ${ruta} (ya estaba al día)`);
       continue;
     }
     mkdirSync(dirname(destino), { recursive: true });
-    writeFileSync(destino, contenido, 'utf8');
+    writeFileSync(destino, contenido);
     console.log(`  ↻ ${ruta} (actualizada)`);
     cambiadas++;
   }

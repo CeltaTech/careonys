@@ -1,7 +1,7 @@
 # Marca del producto y de cada Prestadora
 
-> Describe la marca del producto, la de cada Prestadora y dónde vive cada una. El producto no
-> tiene isotipo ni logotipo diseñados. El dominio es `careonys.com`, declarado en
+> Describe la marca del producto, la de cada Prestadora y dónde vive cada una. Los
+> archivos del isotipo y del logotipo del producto están en `marca/archivos/`. El dominio es `careonys.com`, declarado en
 > `backend/src/config/identidadProducto.js`.
 
 ## 0. Antes que nada: acá hay tres marcas, no una
@@ -117,7 +117,7 @@ cumplir la base, no la pantalla.
 | | Qué es | ¿Cambia si se renombra el producto? |
 |---|---|---|
 | **Isotipo** | El símbolo solo, sin texto | Sí |
-| **Logotipo** | El símbolo junto al nombre escrito | Sí |
+| **Logotipo** | El nombre escrito, con el arco del símbolo sobre la palabra | Sí |
 
 El isotipo es el que va en los lugares chicos y cuadrados: el ícono de la app en el teléfono,
 la pestaña del navegador, la notificación push. El logotipo va donde hay ancho: el
@@ -134,14 +134,22 @@ encabezado del Panel, la firma de un email.
   cae al nombre del producto. La marca **dibujada** no pasa por acá y sigue saliendo
   de `useMarca()`: un marcador reemplaza texto, y una imagen no es texto.
 - **Los colores** (`colorPrimario`, `colorFondo`) ya salen de ahí, y de ahí los toma el
-  manifiesto de las dos PWA.
+  manifiesto de las dos PWA y, por el marcador `{{colorPrimario}}`, el `index.html` de cada una.
 - **El nombre del manifiesto y el `<title>`** de las PWA ya se arman desde la identidad.
 
-## 3. Íconos y favicon
+## 3. Los archivos de la marca, y cómo se cambia entera
 
-`identidadProducto.js` apunta `isotipo` a `/favicon.svg` (el archivo provisorio que ya existe
-en las tres apps) y deja `logotipo` en `null`. **Ningún archivo lee esos dos campos.** Las rutas
-de los íconos están escritas a mano: el manifiesto de las dos PWA (`vite.config.js`) declara
-`icon-192.png`, `icon-512.png`, `icon-maskable-192.png` e `icon-maskable-512.png`, y el
-`index.html` de cada app apunta a `favicon.svg` y, en las dos PWA, a `icon-192.png` como
-`apple-touch-icon`. Son los archivos provisorios que viven en `public/`.
+Los originales están en `marca/archivos/`. Son los únicos que se tocan: `favicon.svg`, los cuatro
+íconos de las aplicaciones (`icon-*.png`) y `apple-touch-icon.png` se copian desde ahí a cada
+carpeta, según la lista de `scripts/archivos_de_marca.mjs`. El isotipo y el logotipo, en sus
+variantes para fondo claro, fondo oscuro, una sola tinta, correo, línea al pie y redes, están ahí
+y ninguna pantalla los muestra todavía. En `marca/origen/` está el material del que salieron.
+
+Para cambiar la marca entera:
+
+1. Reemplazar los archivos de `marca/archivos/`, con el mismo nombre y las mismas medidas.
+2. Cambiar nombre y colores en `backend/src/config/identidadProducto.js`.
+3. Correr `node scripts/sincronizar_copias.mjs`, que reparte los archivos y la identidad.
+
+`scripts/verificar_identidad.mjs` hace fallar cada `push` si una copia quedó distinta de su
+original, si falta un archivo o si una imagen no tiene la medida que corresponde.

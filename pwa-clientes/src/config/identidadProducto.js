@@ -20,12 +20,13 @@
 // se sostiene con un invariante verificado, no con un import que el despliegue
 // no permite.
 //
-// CÓMO SE LE CAMBIA EL NOMBRE AL PRODUCTO
-//   1. Editar los valores de IDENTIDAD en este archivo.
-//   2. Correr `node scripts/sincronizar_copias.mjs` desde la raíz del repo.
-//   3. Listo. No hay que tocar ningún otro archivo: todo texto visible usa los
-//      marcadores {{producto}} / {{productoCorto}} / {{dominio}} y se resuelve en
-//      tiempo de ejecución.
+// CÓMO SE LE CAMBIA LA MARCA ENTERA AL PRODUCTO
+//   1. Editar los valores de IDENTIDAD en este archivo: el nombre y los colores.
+//   2. Reemplazar los dibujos de marca/archivos/ por los nuevos, con el mismo nombre.
+//   3. Correr `node scripts/sincronizar_copias.mjs` desde la raíz del repo.
+//   4. Listo. No hay que tocar ningún otro archivo: todo texto visible usa los
+//      marcadores {{producto}} / {{productoCorto}} / {{dominio}}, el color de la
+//      barra del teléfono usa {{colorPrimario}}, y las imágenes se copian solas.
 //
 // `codigo` es la única excepción: NO se cambia nunca. Es la clave técnica con la
 // que CeltaTech identifica al producto, y con ella se arman el nombre de la base
@@ -60,13 +61,6 @@
 // una línea discreta al pie —"con la tecnología de {{producto}}"—, que va
 // siempre y no se consulta contra nada. Ese es el ÚNICO uso admitido de
 // IDENTIDAD en una superficie de Cliente o de Asistente.
-//
-// Hoy eso NO se cumple: las dos PWA muestran el nombre del producto como marca
-// principal en su encabezado y en las notificaciones push, y el email de
-// activación —que se manda solo a Clientes y Asistentes— también. Es anterior a
-// este archivo y está registrado como pendiente #95 en docs/PLAN_HASTA_PRODUCCION.md.
-// Mientras siga abierto, no agregar ningún uso nuevo de IDENTIDAD en las PWA
-// fuera de esa línea al pie.
 //
 // Excepción decidida junto con el modelo: el nombre y el ícono de la PWA
 // instalada en el teléfono (manifiesto, <title>) SÍ llevan la marca del
@@ -124,17 +118,12 @@ export const IDENTIDAD = {
   // tiene que leer el aviso: hoy es quien opera, y quien opera es la empresa.
   emailSoporte: 'soporte@celtatech.com',
 
-  // Colores del manifiesto de las PWA y del sistema de diseño.
+  // colorPrimario: el azul de la marca, el de las letras del logotipo. Es también el
+  // de la barra del teléfono en la aplicación instalada. Resuelve {{colorPrimario}}.
+  // colorFondo: el de la pantalla que muestra el teléfono mientras abre la
+  // aplicación instalada, detrás del ícono.
   colorPrimario: '#1a2744',
-  colorFondo: '#ffffff',
-
-  // Rutas públicas de los archivos de marca, servidas desde public/ de cada app.
-  // Contrato de qué archivos tienen que existir: docs/MARCA.md.
-  // isotipo = la marca sola (el símbolo). logotipo = símbolo + nombre.
-  // logotipo en null mientras no exista el archivo: los puntos de consumo tienen
-  // que tolerar null y caer al texto, nunca romper por una imagen que falta.
-  isotipo: '/favicon.svg',
-  logotipo: null,
+  colorFondo: '#1a2744',
 };
 
 // ---------------------------------------------------------------------------
@@ -173,6 +162,12 @@ function validarIdentidad(identidad) {
     problemas.push(`dominio "${identidad.dominio}": sin protocolo y sin barra final (ej. "careonys.com")`);
   }
 
+  for (const campo of ['colorPrimario', 'colorFondo']) {
+    if (!/^#[0-9a-f]{6}$/i.test(identidad[campo])) {
+      problemas.push(`${campo} "${identidad[campo]}": tiene que ser un color con numeral y seis cifras`);
+    }
+  }
+
   if (problemas.length > 0) {
     throw new Error(`identidadProducto.js tiene la configuración mal escrita:\n  - ${problemas.join('\n  - ')}`);
   }
@@ -192,9 +187,10 @@ const MARCADORES = {
   '{{producto}}': () => IDENTIDAD.nombre,
   '{{productoCorto}}': () => IDENTIDAD.nombreCorto,
   '{{dominio}}': () => IDENTIDAD.dominio,
+  '{{colorPrimario}}': () => IDENTIDAD.colorPrimario,
 };
 
-const PATRON_MARCADOR = /\{\{(producto|productoCorto|dominio)\}\}/g;
+const PATRON_MARCADOR = /\{\{(producto|productoCorto|dominio|colorPrimario)\}\}/g;
 
 // Reemplaza los marcadores de un texto suelto. Si no hay marcadores devuelve la
 // misma referencia, sin crear un string nuevo.

@@ -16,13 +16,12 @@
 //   npx wrangler pages deploy sitio-web/dist --project-name=careonys-sitio
 // ---------------------------------------------------------------------------
 
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aplicarIdentidad } from './src/config/identidadProducto.js';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
-const RAIZ = join(AQUI, '..');
 const DESTINO = join(AQUI, 'dist');
 
 mkdirSync(DESTINO, { recursive: true });
@@ -35,15 +34,10 @@ if (html.includes('{{')) {
 writeFileSync(join(DESTINO, 'index.html'), html, 'utf8');
 console.log('  ✓ index.html');
 
-// 2. El ícono. Sale del Panel para no tener dos archivos de marca distintos
-//    dando vueltas; el contrato de qué archivos de marca existen es docs/MARCA.md.
-const ICONO_ORIGEN = join(RAIZ, 'panel', 'public', 'favicon.svg');
-if (existsSync(ICONO_ORIGEN)) {
-  copyFileSync(ICONO_ORIGEN, join(DESTINO, 'favicon.svg'));
-  console.log('  ✓ favicon.svg');
-} else {
-  console.warn('  ! No se encontró panel/public/favicon.svg — la página sale sin ícono');
-}
+// 2. El ícono. Es la copia propia del sitio: el original está en marca/archivos/ y lo trae
+//    scripts/sincronizar_copias.mjs. Si falta, el armado se corta acá.
+copyFileSync(join(AQUI, 'favicon.svg'), join(DESTINO, 'favicon.svg'));
+console.log('  ✓ favicon.svg');
 
 // 3. Cualquier dirección de este dominio muestra la misma página. Mientras esto
 //    sea una página de obra, entrar a /servicios no tiene que dar un 404 feo.

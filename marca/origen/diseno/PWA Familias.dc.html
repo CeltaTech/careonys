@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+<template id="__bundler_thumbnail" data-bg-color="#145B9F"><svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><text x="100" y="115" font-size="60" font-family="sans-serif" font-weight="700" fill="#fff" text-anchor="middle">FM</text></svg></template>
+
+</head>
+<body>
+<x-dc>
+
+<helmet>
+<link rel="icon" type="image/svg+xml" href="./marca/favicon.svg">
+<link rel="apple-touch-icon" href="./marca/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Public Sans', sans-serif; }
+  </style>
+</helmet>
+<div style="min-height:100vh; background:#F4F6F9; display:flex; align-items:center; justify-content:center; padding:40px;">
+  <x-import component-from-global-scope="IOSDevice" from="./ios-frame.jsx" hint-size="390px,844px">
+    <div style="height:100%; display:flex; flex-direction:column; background:#F4F6F9; font-family:'Public Sans',sans-serif; color:#1A2233;">
+
+      <!-- HEADER -->
+      <div style="padding:54px 20px 12px; flex-shrink:0; background:#052A4C; color:#fff;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <div style="width:22px; height:22px; border-radius:6px; background:rgba(255,255,255,.14); color:#fff; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; flex-shrink:0;">P</div>
+              <div>
+                <div style="font-size:12px; font-weight:700; letter-spacing:-.1px; color:#fff;">PrestDemo</div>
+              </div>
+            </div>
+            <div style="font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:18px;">Hola, Rosa</div>
+          </div>
+          <div style="width:36px; height:36px; border-radius:50%; background:#145B9F; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700;">RG</div>
+        </div>
+      </div>
+
+      <div style="flex:1; overflow:auto; padding:16px;">
+
+        <!-- ===== INICIO ===== -->
+        <sc-if value="{{ isInicio }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#E4F4EF; border-radius:10px; padding:8px 12px; margin-bottom:14px; font-size:11px; color:#0B6B5B; font-weight:600;">{{ alertaBannerLabel }}</div>
+          <sc-if value="{{ mostrarConformidad }}" hint-placeholder-val="{{ false }}">
+            <div style="background:#fff; border:1px solid #E4E9F0; border-radius:12px; padding:14px; margin-bottom:16px;">
+              <div style="font-size:13px; font-weight:700; margin-bottom:2px;">Guardia finalizada</div>
+              <div style="font-size:12px; color:#5A6A82; margin-bottom:10px;">Martín Vargas · hoy 08:00–14:00 · Doña Pirulita</div>
+              <button onClick="{{ onIrAConformidad }}" style="width:100%; background:#145B9F; color:#fff; border:none; border-radius:999px; padding:12px; font-size:13px; font-weight:700; cursor:pointer;">Confirmar conformidad con la guardia</button>
+            </div>
+          </sc-if>
+          <div style="font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.08em; margin-bottom:8px;">Ahora mismo</div>
+          <div style="background:#fff; border:1px solid #E4E9F0; border-radius:16px; padding:16px; margin-bottom:20px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px;">
+              <div style="font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:16px; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;">Doña Pirulita</div>
+              <span style="{{ 'background:#E4F4EF;color:#0B6B5B;font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;white-space:nowrap;flex-shrink:0;' }}">En guardia</span>
+            </div>
+            <div style="font-size:13px; color:#5A6A82; margin-bottom:10px;">Martín Vargas · desde 08:04</div>
+            <button onClick="{{ onIrMensajes }}" style="width:100%; background:#145B9F; color:#fff; border:none; border-radius:999px; padding:11px; font-size:13px; font-weight:700; cursor:pointer;">Enviar mensaje al equipo</button>
+          </div>
+
+          <div style="font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.08em; margin-bottom:8px;">Últimos informes</div>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <sc-for list="{{ informesRecientes }}" as="i" hint-placeholder-count="2">
+              <div onClick="{{ i.onOpen }}" style="background:#fff; border:1px solid #E4E9F0; border-radius:12px; padding:12px 14px; cursor:pointer;">
+                <div style="display:flex; justify-content:space-between; gap:8px; align-items:baseline;">
+                  <div style="font-size:13px; font-weight:600; white-space:nowrap; flex-shrink:0;">{{ i.fecha }}</div>
+                  <div style="font-size:12px; color:#5A6A82; white-space:nowrap; flex-shrink:0;">{{ i.asistente }}</div>
+                </div>
+                <div style="font-size:12px; color:#5A6A82; margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ i.resumen }}</div>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <!-- ===== INFORME DETALLE ===== -->
+        <sc-if value="{{ isInformeDetalle }}" hint-placeholder-val="{{ false }}">
+          <button onClick="{{ onVolverInicio }}" style="background:transparent; border:none; color:#145B9F; font-size:13px; font-weight:600; cursor:pointer; padding:0; margin-bottom:14px;">‹ Volver</button>
+          <div style="background:#fff; border:1px solid #E4E9F0; border-radius:16px; padding:18px;">
+            <div style="font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:15px; margin-bottom:4px;">{{ informeSel.fecha }}</div>
+            <div style="font-size:12px; color:#5A6A82; margin-bottom:14px;">Asistente: {{ informeSel.asistente }}</div>
+            <div style="font-size:13px; line-height:1.5;">{{ informeSel.resumen }}</div>
+          </div>
+        </sc-if>
+
+        <!-- ===== MENSAJES ===== -->
+        <sc-if value="{{ isMensajes }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:12px;">
+            <sc-for list="{{ mensajes }}" as="m" hint-placeholder-count="3">
+              <div style="{{ m.burbujaStyle }}">
+                <div style="font-size:10px; opacity:0.7; margin-bottom:2px;">{{ m.autor }}</div>
+                <div style="font-size:13px;">{{ m.texto }}</div>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <!-- ===== CONFORMIDAD CON LA GUARDIA ===== -->
+        <sc-if value="{{ isConformidad }}" hint-placeholder-val="{{ false }}">
+          <button onClick="{{ onVolverInicio }}" style="background:transparent; border:none; color:#145B9F; font-size:13px; font-weight:600; cursor:pointer; padding:0; margin-bottom:14px;">‹ Volver</button>
+          <div style="font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.08em; margin-bottom:8px;">Conformidad con la guardia</div>
+          <div style="font-size:12px; color:#5A6A82; margin-bottom:14px;">Martín Vargas · hoy 08:00–14:00 · Doña Pirulita. Confirme con su firma que la guardia se cumplió correctamente.</div>
+          <canvas ref="{{ canvasRef }}" width="358" height="180" onPointerDown="{{ onFirmaDown }}" onPointerMove="{{ onFirmaMove }}" onPointerUp="{{ onFirmaUp }}" onPointerLeave="{{ onFirmaUp }}" style="width:100%; height:180px; background:#fff; border:1px solid #E4E9F0; border-radius:10px; touch-action:none;"></canvas>
+          <div style="font-size:11px; color:#C4CEDB; text-align:center; margin-top:6px;">Firme aquí ✕</div>
+          <div style="display:flex; gap:10px; margin-top:16px;">
+            <button onClick="{{ onBorrarFirma }}" style="flex:1; background:transparent; border:1px solid #E4E9F0; border-radius:999px; padding:12px; font-size:13px; font-weight:700; cursor:pointer;">Borrar</button>
+            <button onClick="{{ onConfirmarFirma }}" style="{{ confirmarFirmaStyle }}">Confirmar</button>
+          </div>
+        </sc-if>
+
+        <!-- ===== PLAN DE CUIDADO ===== -->
+        <sc-if value="{{ isPlan }}" hint-placeholder-val="{{ false }}">
+          <div style="font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.08em; margin-bottom:8px;">Cuidados indicados</div>
+          <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:20px;">
+            <sc-for list="{{ cuidadosPlan }}" as="c" hint-placeholder-count="4">
+              <div style="background:#fff; border:1px solid #E4E9F0; border-radius:10px; padding:12px 14px; font-size:13px;">{{ c }}</div>
+            </sc-for>
+          </div>
+          <div style="font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.08em; margin-bottom:8px;">Mi código de check-in</div>
+          <div style="background:#fff; border:1px solid #E4E9F0; border-radius:16px; padding:20px; display:flex; flex-direction:column; align-items:center; gap:10px;">
+            <div style="width:150px; height:150px; border-radius:12px; background:repeating-linear-gradient(45deg,#052A4C 0 8px,#F4F6F9 8px 16px); display:flex; align-items:center; justify-content:center;">
+              <div style="background:#052A4C; color:#fff; padding:8px 12px; border-radius:6px; font-size:11px; font-weight:700;">QR Familia</div>
+            </div>
+            <div style="font-size:11px; color:#5A6A82; text-align:center;">Mostralo al asistente cuando llegue o se retire, para confirmar el check-in/check-out.</div>
+          </div>
+        </sc-if>
+
+        <!-- ===== FACTURACIÓN ===== -->
+        <sc-if value="{{ isFacturacion }}" hint-placeholder-val="{{ false }}">
+          <div style="font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.08em; margin-bottom:8px;">Facturas</div>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <sc-for list="{{ facturas }}" as="f" hint-placeholder-count="3">
+              <div style="background:#fff; border:1px solid #E4E9F0; border-radius:12px; padding:12px 14px; display:flex; align-items:center; gap:10px;">
+                <div style="flex:1;">
+                  <div style="font-size:13px; font-weight:600;">{{ f.periodo }}</div>
+                  <div style="font-size:12px; color:#5A6A82;">{{ f.monto }}</div>
+                </div>
+                <span style="{{ f.statusStyle }}">{{ f.statusLabel }}</span>
+              </div>
+            </sc-for>
+          </div>
+          <button style="width:100%; margin-top:16px; background:#145B9F; color:#fff; border:none; border-radius:999px; padding:13px; font-size:14px; font-weight:700; cursor:pointer;">Pagar pendiente</button>
+        </sc-if>
+        <!-- Línea al pie: la marca principal es la de la empresa -->
+        <div style="display:flex; align-items:center; justify-content:center; gap:6px; padding:26px 0 6px; font-size:11px; color:#5A6A82;">
+          <span>con la tecnología de</span>
+          <img src="./marca/logotipo-linea-pie.svg" alt="Careonys" width="72" style="width:72px; height:auto; display:block; transform:translateY(-1px);">
+        </div>
+      </div>
+
+      <!-- TAB BAR -->
+      <div style="flex-shrink:0; display:flex; border-top:1px solid #E4E9F0; background:#fff; padding:8px 0 4px;">
+        <button onClick="{{ onTabInicio }}" style="{{ tabStyle_inicio }}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin:0 auto; display:block;"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></svg><div style="font-size:10px; margin-top:2px;">Inicio</div></button>
+        <sc-if value="{{ mensajeriaHabilitada }}" hint-placeholder-val="{{ true }}">
+          <button onClick="{{ onTabMensajes }}" style="{{ tabStyle_mensajes }}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin:0 auto; display:block;"><path d="M21 11.5a8.4 8.4 0 0 1-8.9 8.4 8.6 8.6 0 0 1-3.3-.7L3 21l1.8-5.4A8.4 8.4 0 0 1 3.4 11 8.5 8.5 0 0 1 13.5 3a8.4 8.4 0 0 1 7.5 8.5z"/></svg><div style="font-size:10px; margin-top:2px;">Mensajes</div></button>
+        </sc-if>
+        <button onClick="{{ onTabPlan }}" style="{{ tabStyle_plan }}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin:0 auto; display:block;"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4"/><path d="M8.5 10h7"/><path d="M8.5 14h7"/><path d="M8.5 18h4"/></svg><div style="font-size:10px; margin-top:2px;">Cuidados</div></button>
+        <sc-if value="{{ facturacionHabilitada }}" hint-placeholder-val="{{ true }}">
+          <button onClick="{{ onTabFacturacion }}" style="{{ tabStyle_facturacion }}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin:0 auto; display:block;"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M2.5 10h19"/><path d="M6 14.5h4"/></svg><div style="font-size:10px; margin-top:2px;">Facturación</div></button>
+        </sc-if>
+      </div>
+
+    </div>
+  </x-import>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:390,&quot;height&quot;:844}, &quot;facturacionHabilitada&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Funciones (definidas en Configuración del panel)&quot;}, &quot;mensajeriaHabilitada&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Funciones (definidas en Configuración del panel)&quot;}, &quot;alertasTiempoReal&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Funciones (definidas en Configuración del panel)&quot;}, &quot;conformidadHabilitada&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Funciones (definidas en Configuración del panel)&quot;}}">
+const INFORMES = [
+  { fecha: '2026-08-04', asistente: 'Martín Vargas', resumen: 'Buen ánimo. Almorzó completo. Signos vitales normales.' },
+  { fecha: '2026-08-03', asistente: 'Martín Vargas', resumen: 'Sesión de kinesiología completada sin incidentes.' },
+];
+const CUIDADOS_PLAN = [
+  'Control de presión arterial 2 veces al día',
+  'Asistencia para higiene y vestimenta',
+  'Acompañamiento en traslados dentro del domicilio',
+  'Administración de Enalapril 10mg (08:00 y 20:00)',
+];
+const MENSAJES = [
+  { autor: 'Coordinación', texto: 'Hola Rosa, mañana Martín llega 15 minutos más tarde por tránsito, ya avisado.', yo: false },
+  { autor: 'Vos', texto: 'Perfecto, gracias por avisar.', yo: true },
+];
+const FACTURAS = [
+  { periodo: 'Agosto 2026', monto: '$185.000', status: 'pendiente' },
+  { periodo: 'Julio 2026', monto: '$185.000', status: 'pagada' },
+  { periodo: 'Junio 2026', monto: '$172.000', status: 'pagada' },
+];
+const FACT_META = {
+  pendiente: { label: 'Pendiente', style: 'background:#FBF0DC;color:#8A6410;font-size:11px;font-weight:700;padding:4px 9px;border-radius:20px;' },
+  pagada: { label: 'Pagada', style: 'background:#E4F4EF;color:#0B6B5B;font-size:11px;font-weight:700;padding:4px 9px;border-radius:20px;' },
+};
+
+class Component extends DCLogic {
+  state = { screen: 'inicio', informeSelIdx: null, conformada: false, haTrazo: false };
+  canvasRef = { current: null };
+  drawing = false;
+
+  getCtx() {
+    const c = this.canvasRef.current;
+    if (!c) return null;
+    if (c.width !== c.clientWidth) { c.width = c.clientWidth; c.height = c.clientHeight; }
+    return c.getContext('2d');
+  }
+  posFromEvent(e) {
+    const c = this.canvasRef.current;
+    const r = c.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  renderVals() {
+    const { screen, informeSelIdx, conformada, haTrazo } = this.state;
+    const conformidadHabilitada = this.props.conformidadHabilitada ?? true;
+    const facturacionHabilitada = this.props.facturacionHabilitada ?? true;
+    const mensajeriaHabilitada = this.props.mensajeriaHabilitada ?? true;
+    const alertasTiempoReal = this.props.alertasTiempoReal ?? true;
+    const tabBase = 'flex:1; background:transparent; border:none; padding:6px 0; cursor:pointer;';
+    const tabColor = (name) => tabBase + (screen === name || (name==='inicio' && screen==='informeDetalle') ? ' color:#145B9F;' : ' color:#C4CEDB;');
+
+    return {
+      isInicio: screen === 'inicio',
+      isInformeDetalle: screen === 'informeDetalle',
+      isMensajes: screen === 'mensajes',
+      isPlan: screen === 'plan',
+      isConformidad: screen === 'conformidad',
+      mostrarConformidad: conformidadHabilitada && !conformada,
+      onIrAConformidad: () => this.setState({ screen: 'conformidad' }),
+      canvasRef: this.canvasRef,
+      onFirmaDown: e => { this.drawing = true; const ctx = this.getCtx(); const p = this.posFromEvent(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.strokeStyle = '#052A4C'; },
+      onFirmaMove: e => { if (!this.drawing) return; const ctx = this.getCtx(); const p = this.posFromEvent(e); ctx.lineTo(p.x, p.y); ctx.stroke(); this.setState({ haTrazo: true }); },
+      onFirmaUp: () => { this.drawing = false; },
+      onBorrarFirma: () => { const ctx = this.getCtx(); if (ctx) ctx.clearRect(0,0,this.canvasRef.current.width,this.canvasRef.current.height); this.setState({ haTrazo: false }); },
+      onConfirmarFirma: () => { if (haTrazo) this.setState({ conformada: true, screen: 'inicio' }); },
+      confirmarFirmaStyle: `flex:1; border:none; border-radius:999px; padding:12px; font-size:13px; font-weight:700; cursor:${haTrazo?'pointer':'not-allowed'}; background:${haTrazo?'#145B9F':'#E4E9F0'}; color:${haTrazo?'#fff':'#C4CEDB'};`,
+      isFacturacion: screen === 'facturacion',
+      facturacionHabilitada, mensajeriaHabilitada,
+      alertaBannerLabel: alertasTiempoReal ? 'Alertas en tiempo real activadas' : 'Resumen diario a las 20:00',
+
+      informesRecientes: INFORMES.map((i, idx) => ({ ...i, onOpen: () => this.setState({ screen: 'informeDetalle', informeSelIdx: idx }) })),
+      informeSel: informeSelIdx != null ? INFORMES[informeSelIdx] : null,
+      onVolverInicio: () => this.setState({ screen: 'inicio' }),
+      onIrMensajes: () => this.setState({ screen: 'mensajes' }),
+
+      mensajes: MENSAJES.map(m => ({ ...m,
+        burbujaStyle: m.yo
+          ? 'align-self:flex-end; max-width:80%; background:#145B9F; color:#fff; border-radius:14px 14px 2px 14px; padding:10px 12px; margin-left:auto;'
+          : 'max-width:80%; background:#fff; border:1px solid #E4E9F0; border-radius:14px 14px 14px 2px; padding:10px 12px;' })),
+
+      cuidadosPlan: CUIDADOS_PLAN,
+      facturas: FACTURAS.map(f => ({ ...f, statusLabel: FACT_META[f.status].label, statusStyle: FACT_META[f.status].style })),
+
+      onTabInicio: () => this.setState({ screen: 'inicio' }),
+      onTabMensajes: () => this.setState({ screen: 'mensajes' }),
+      onTabPlan: () => this.setState({ screen: 'plan' }),
+      onTabFacturacion: () => this.setState({ screen: 'facturacion' }),
+      tabStyle_inicio: tabColor('inicio'),
+      tabStyle_mensajes: tabColor('mensajes'),
+      tabStyle_plan: tabColor('plan'),
+      tabStyle_facturacion: tabColor('facturacion'),
+    };
+  }
+}
+
+</script>
+</body>
+</html>

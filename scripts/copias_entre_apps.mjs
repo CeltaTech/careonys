@@ -39,6 +39,30 @@ export const GRUPOS = [
       'sitio-web/src/config/identidadProducto.js',
     ],
   },
+  // La marca dibujada. Los originales están en marca/archivos/ y se reemplazan ahí, con el mismo
+  // nombre. Cada unidad lleva su copia porque se publica sola, y porque sólo se publica la unidad
+  // en la que algo cambió: sin copia propia, un ícono nuevo no llegaría hasta el próximo cambio.
+  {
+    que: 'el ícono de la pestaña del navegador',
+    original: 'marca/archivos/favicon.svg',
+    copias: [
+      'panel/public/favicon.svg',
+      'pwa-asistentes/public/favicon.svg',
+      'pwa-clientes/public/favicon.svg',
+      'sitio-web/favicon.svg',
+    ],
+  },
+  ...[
+    'icon-192.png',
+    'icon-512.png',
+    'icon-maskable-192.png',
+    'icon-maskable-512.png',
+    'apple-touch-icon.png',
+  ].map((archivo) => ({
+    que: 'el ícono de la aplicación instalada en el teléfono',
+    original: `marca/archivos/${archivo}`,
+    copias: [`pwa-asistentes/public/${archivo}`, `pwa-clientes/public/${archivo}`],
+  })),
   {
     que: 'cómo se escribe el nombre de usuario que elige la persona',
     original: 'backend/src/config/reglaDeUsuario.js',
@@ -559,15 +583,16 @@ export const TODAS_LAS_RUTAS = GRUPOS.flatMap((g) => [g.original, ...g.copias]);
 export function copiasDespegadas() {
   const despegadas = [];
   for (const grupo of GRUPOS) {
-    const original = readFileSync(join(RAIZ, grupo.original), 'utf8');
+    // En bytes y no como texto: también hay imágenes.
+    const original = readFileSync(join(RAIZ, grupo.original));
     for (const copia of grupo.copias) {
       let actual = null;
       try {
-        actual = readFileSync(join(RAIZ, copia), 'utf8');
+        actual = readFileSync(join(RAIZ, copia));
       } catch {
         // no existe todavía: cuenta como despegada
       }
-      if (actual !== original) despegadas.push({ que: grupo.que, original: grupo.original, copia });
+      if (!actual?.equals(original)) despegadas.push({ que: grupo.que, original: grupo.original, copia });
     }
   }
   return despegadas;

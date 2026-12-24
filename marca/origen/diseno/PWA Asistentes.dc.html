@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+<template id="__bundler_thumbnail" data-bg-color="#052A4C"><svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><text x="100" y="115" font-size="60" font-family="sans-serif" font-weight="700" fill="#fff" text-anchor="middle">AS</text></svg></template>
+
+</head>
+<body>
+<x-dc>
+
+<helmet>
+<link rel="icon" type="image/svg+xml" href="./marca/favicon.svg">
+<link rel="apple-touch-icon" href="./marca/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Public Sans', sans-serif; }
+  </style>
+</helmet>
+<div style="min-height:100vh; background:#EDEBE1; display:flex; align-items:center; justify-content:center; padding:40px;">
+  <x-import component-from-global-scope="IOSDevice" from="./ios-frame.jsx" hint-size="390px,844px">
+    <div style="height:100%; display:flex; flex-direction:column; background:#F4F6F6; font-family:'Public Sans',sans-serif; color:#1A2B2E; position:relative;">
+
+      <!-- NAV SUPERIOR: logo + Inicio / Guardias / Alertas / Chat -->
+      <div style="flex-shrink:0; background:#052A4C; padding-top:54px;">
+        <div style="display:flex; align-items:center; gap:8px; padding:8px 12px 0;">
+          <div style="width:26px; height:26px; border-radius:7px; background:#052A4C; flex-shrink:0; display:flex; align-items:center; justify-content:center; color:#fff; font-family:'Public Sans',sans-serif; font-weight:700; font-size:12px;">P</div>
+          <div><div style="color:#fff; font-size:14px; font-weight:700; letter-spacing:-.2px;">PrestDemo</div></div>
+        </div>
+        <div style="display:flex; padding:4px 6px 8px;">
+          <button onClick="{{ onTabInicioNav }}" style="flex:1; background:transparent; border:none; padding:4px 0; cursor:pointer; color:{{ colorInicio }};">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v9a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-9"/></svg>
+            <div style="font-size:9px; margin-top:2px; font-weight:600;">Inicio</div>
+          </button>
+          <button onClick="{{ onTabGuardiasNav }}" style="flex:1; background:transparent; border:none; padding:4px 0; cursor:pointer; color:{{ colorGuardias }};">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>
+            <div style="font-size:9px; margin-top:2px; font-weight:600;">Guardias</div>
+          </button>
+          <button onClick="{{ onTabAlertasNav }}" style="flex:1; background:transparent; border:none; padding:4px 0; cursor:pointer; color:{{ colorAlertas }}; position:relative;">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin:0 auto; display:block;"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+            <sc-if value="{{ alertasCount }}" hint-placeholder-val="{{ false }}"><span style="position:absolute; top:0px; right:22%; background:#C0392B; color:#fff; font-size:9.5px; font-weight:700; border-radius:9px; padding:1px 5px;">{{ alertasCount }}</span></sc-if>
+            <div style="font-size:9px; margin-top:2px; font-weight:600;">Alertas</div>
+          </button>
+          <button onClick="{{ onTabFormacion }}" style="flex:1; background:transparent; border:none; padding:4px 0; cursor:pointer; color:{{ colorFormacion }}; position:relative;">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin:0 auto; display:block;"><path d="M12 4 3 8l9 4 9-4-9-4z"/><path d="M7 10.5V16c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-5.5"/></svg>
+            <sc-if value="{{ cursosPendientesCount }}" hint-placeholder-val="{{ false }}"><span style="position:absolute; top:0px; right:18%; background:#C0392B; color:#fff; font-size:9.5px; font-weight:700; border-radius:9px; padding:1px 5px;">{{ cursosPendientesCount }}</span></sc-if>
+            <div style="font-size:9px; margin-top:2px; font-weight:600;">Formación</div>
+          </button>
+          <button onClick="{{ onTabPerfil }}" style="flex:1; background:transparent; border:none; padding:4px 0; cursor:pointer; color:{{ colorPerfil }}; position:relative;">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin:0 auto; display:block;"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.3 3.1-5.6 7-5.6s7 2.3 7 5.6"/></svg>
+            <sc-if value="{{ perfilPendientesCount }}" hint-placeholder-val="{{ false }}"><span style="position:absolute; top:0px; right:18%; background:#C0392B; color:#fff; font-size:9.5px; font-weight:700; border-radius:9px; padding:1px 5px;">{{ perfilPendientesCount }}</span></sc-if>
+            <div style="font-size:9px; margin-top:2px; font-weight:600;">Perfil</div>
+          </button>
+        </div>
+        <sc-if value="{{ checkedIn }}" hint-placeholder-val="{{ false }}">
+          <div onClick="{{ onVerGuardiaEnCurso }}" style="background:#fff; padding:10px 16px; display:flex; align-items:center; gap:8px; cursor:pointer;">
+            <div style="font-size:12px; color:#1A2B2E;">EN GUARDIA desde {{ horaCheckin }} (&lt;1m)</div>
+            <div style="margin-left:auto; color:#5A6A82; font-size:14px;">›</div>
+          </div>
+        </sc-if>
+      </div>
+
+      <div style="flex:1; overflow:auto;">
+
+        <!-- ===== GUARDIAS: ofrecidas y mi semana ===== -->
+        <sc-if value="{{ isGuardias }}" hint-placeholder-val="{{ false }}">
+          <sc-if value="{{ hayOfrecidos }}" hint-placeholder-val="{{ true }}">
+            <div style="padding:14px 16px 8px; font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.05em;">Turnos ofrecidos</div>
+            <sc-for list="{{ turnosOfrecidos }}" as="of" hint-placeholder-count="2">
+              <div style="background:#fff; border-top:1px solid #E1E7E6; padding:13px 16px;">
+                <div style="display:flex; align-items:baseline; gap:9px;">
+                  <div style="font-size:14px; font-weight:700; min-width:0;">{{ of.cuando }}</div>
+                  <div style="margin-left:auto; {{ of.urgenciaStyle }}">{{ of.urgencia }}</div>
+                </div>
+                <div style="font-size:12.5px; color:#3E4C4A; margin-top:4px;">{{ of.paciente }} · {{ of.domicilio }}</div>
+                <div style="font-size:11.5px; color:#5A6A82; margin-top:3px;">{{ of.detalle }}</div>
+                <div style="font-size:11px; color:#5A6A82; margin-top:6px;">Vence en {{ of.vence }}</div>
+                <div style="display:flex; gap:9px; margin-top:11px;">
+                  <button onClick="{{ of.onRechazar }}" style="flex:1; background:#fff; color:#5A6A82; border:1px solid #E1E7E6; border-radius:8px; padding:11px; font-size:12px; font-weight:700; cursor:pointer;">NO PUEDO</button>
+                  <button onClick="{{ of.onAceptar }}" style="{{ of.aceptarStyle }}">{{ of.aceptarLabel }}</button>
+                </div>
+              </div>
+            </sc-for>
+            <div style="padding:12px 16px; font-size:11px; color:#5A6A82; line-height:1.5;">Si no responde antes del vencimiento, el turno se ofrece a la siguiente asistente de la lista.</div>
+          </sc-if>
+
+          <div style="padding:14px 16px 8px; font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.05em;">Mi semana</div>
+          <sc-for list="{{ misTurnos }}" as="tu" hint-placeholder-count="5">
+            <div style="background:#fff; border-top:1px solid #E1E7E6; padding:12px 16px; display:flex; align-items:center; gap:11px;">
+              <div style="width:44px; flex-shrink:0;">
+                <div style="font-size:10px; color:#5A6A82; text-transform:uppercase; font-weight:700;">{{ tu.dia }}</div>
+                <div style="font-size:15px; font-weight:700; line-height:1.1;">{{ tu.numero }}</div>
+              </div>
+              <div style="flex:1; min-width:0;">
+                <div style="font-size:13.5px; font-weight:600;">{{ tu.horario }}</div>
+                <div style="font-size:11.5px; color:#5A6A82; margin-top:2px;">{{ tu.paciente }}</div>
+              </div>
+              <div style="{{ tu.badgeStyle }}">{{ tu.estado }}</div>
+            </div>
+          </sc-for>
+          <div style="height:14px;"></div>
+        </sc-if>
+
+        <!-- ===== FORMACIÓN: mis cursos ===== -->
+        <sc-if value="{{ isFormacion }}" hint-placeholder-val="{{ false }}">
+          <div style="padding:14px 16px 8px; font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.05em;">Mis cursos</div>
+          <sc-for list="{{ misCursos }}" as="cu" hint-placeholder-count="3">
+            <div onClick="{{ cu.onAbrir }}" style="background:#fff; border-top:1px solid #E1E7E6; padding:13px 16px; cursor:pointer; display:flex; align-items:center; gap:11px;">
+              <div style="flex:1; min-width:0;">
+                <div style="font-size:14px; font-weight:700; line-height:1.3;">{{ cu.titulo }}</div>
+                <div style="font-size:11.5px; color:#5A6A82; margin-top:3px;">{{ cu.resumen }}</div>
+                <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+                  <div style="flex:1; height:5px; background:#E4E9F0; border-radius:3px; overflow:hidden;">
+                    <div style="height:100%; width:{{ cu.avance }}; background:{{ cu.avanceColor }};"></div>
+                  </div>
+                  <div style="font-size:10.5px; font-weight:700; color:#5A6A82;">{{ cu.avance }}</div>
+                </div>
+              </div>
+              <div style="{{ cu.badgeStyle }}">{{ cu.estado }}</div>
+            </div>
+          </sc-for>
+          <div style="padding:14px 16px; font-size:11.5px; color:#5A6A82; line-height:1.5;">Los cursos obligatorios sin aprobar impiden que se le asignen turnos.</div>
+        </sc-if>
+
+        <!-- ===== CURSO: módulos y material ===== -->
+        <sc-if value="{{ isCurso }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; border-bottom:1px solid #E1E7E6;">
+            <button onClick="{{ onVolverFormacion }}" style="background:transparent; border:none; font-size:20px; color:#1A2B2E; cursor:pointer; padding:0;">‹</button>
+            <div style="min-width:0;">
+              <div style="font-weight:700; font-size:15px; line-height:1.25;">{{ cursoSel.titulo }}</div>
+              <div style="font-size:11px; color:#5A6A82;">{{ cursoSel.resumen }}</div>
+            </div>
+          </div>
+          <div style="padding:12px 16px; font-size:12px; color:#5A6A82; line-height:1.5; background:#fff; border-bottom:1px solid #E1E7E6;">{{ cursoSel.descripcion }}</div>
+          <div style="padding:14px 16px 8px; font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.05em;">Módulos</div>
+          <sc-for list="{{ cursoModulos }}" as="mo" hint-placeholder-count="4">
+            <div onClick="{{ mo.onAbrir }}" style="background:#fff; border-top:1px solid #E1E7E6; padding:12px 16px; cursor:pointer; display:flex; align-items:center; gap:11px;">
+              <div style="{{ mo.checkStyle }}">{{ mo.check }}</div>
+              <div style="flex:1; min-width:0;">
+                <div style="font-size:13.5px; font-weight:600; line-height:1.3;">{{ mo.titulo }}</div>
+                <div style="font-size:11px; color:#5A6A82; margin-top:2px;">{{ mo.tipo }} · {{ mo.duracion }}</div>
+              </div>
+              <div style="font-size:11px; font-weight:700; color:#145B9F; flex-shrink:0;">{{ mo.accion }}</div>
+            </div>
+          </sc-for>
+          <div style="padding:16px;">
+            <button onClick="{{ onRendir }}" style="{{ rendirStyle }}">{{ rendirLabel }}</button>
+            <sc-if value="{{ certificadoAbierto }}" hint-placeholder-val="{{ false }}">
+              <div style="margin-top:12px; background:#fff; border:1px solid #C6E6DE; border-radius:10px; padding:16px; text-align:center;">
+                <div style="font-size:10px; font-weight:700; color:#0B6B5B; text-transform:uppercase; letter-spacing:.1em;">Certificado de aprobación</div>
+                <div style="font-size:15px; font-weight:700; margin:8px 0 3px; line-height:1.3;">{{ cursoSel.titulo }}</div>
+                <div style="font-size:12px; color:#5A6A82; line-height:1.5;">{{ yo.nombre }} · {{ yo.id }}</div>
+                <div style="margin-top:12px; padding-top:12px; border-top:1px solid #F1F5F9; display:flex; gap:12px;">
+                  <div style="flex:1; min-width:0;">
+                    <div style="font-size:10px; color:#5A6A82; text-transform:uppercase; letter-spacing:.05em; font-weight:700;">Aprobado</div>
+                    <div style="font-size:12.5px; font-weight:600; margin-top:3px;">{{ certificado.fecha }}</div>
+                  </div>
+                  <div style="flex:1; min-width:0;">
+                    <div style="font-size:10px; color:#5A6A82; text-transform:uppercase; letter-spacing:.05em; font-weight:700;">Vigencia</div>
+                    <div style="font-size:12.5px; font-weight:600; margin-top:3px;">{{ certificado.vigencia }}</div>
+                  </div>
+                </div>
+                <div style="font-size:10.5px; color:#5A6A82; margin-top:12px; line-height:1.5;">Emitido por PrestDemo · registrado en su legajo</div>
+              </div>
+            </sc-if>
+            <div style="font-size:11px; color:#5A6A82; margin-top:8px; line-height:1.5;">{{ notaAprobacion }}</div>
+          </div>
+        </sc-if>
+
+        <!-- ===== EVALUACIÓN ===== -->
+        <sc-if value="{{ isEvaluacion }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; border-bottom:1px solid #E1E7E6;">
+            <button onClick="{{ onVolverCurso }}" style="background:transparent; border:none; font-size:20px; color:#1A2B2E; cursor:pointer; padding:0;">‹</button>
+            <div><div style="font-weight:700; font-size:15px;">Evaluación</div><div style="font-size:11px; color:#5A6A82;">{{ cursoSel.titulo }}</div></div>
+          </div>
+          <sc-for list="{{ preguntas }}" as="pr" hint-placeholder-count="3">
+            <div style="background:#fff; border-top:1px solid #E1E7E6; padding:14px 16px;">
+              <div style="font-size:13.5px; font-weight:600; line-height:1.4; margin-bottom:10px;">{{ pr.n }}. {{ pr.texto }}</div>
+              <div style="display:flex; flex-direction:column; gap:7px;">
+                <sc-for list="{{ pr.opciones }}" as="op" hint-placeholder-count="4">
+                  <div onClick="{{ op.onElegir }}" style="{{ op.style }}">{{ op.label }}</div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-for>
+          <div style="padding:16px;">
+            <button onClick="{{ onEntregar }}" style="{{ entregarStyle }}">{{ entregarLabel }}</button>
+          </div>
+        </sc-if>
+
+        <!-- ===== RESULTADO DE LA EVALUACIÓN ===== -->
+        <sc-if value="{{ isResultado }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:60px 24px; text-align:center;">
+            <div style="{{ resultadoIconoStyle }}">{{ resultadoIcono }}</div>
+            <div style="font-weight:700; font-size:17px; margin:16px 0 6px;">{{ resultadoTitulo }}</div>
+            <div style="font-size:13px; color:#5A6A82; line-height:1.5; margin-bottom:20px;">{{ resultadoTexto }}</div>
+            <button onClick="{{ onVolverFormacion }}" style="background:#145B9F; color:#fff; border:none; border-radius:8px; padding:13px 22px; font-size:13px; font-weight:700; cursor:pointer;">VOLVER A MIS CURSOS</button>
+          </div>
+        </sc-if>
+
+        <!-- ===== PERFIL ===== -->
+        <sc-if value="{{ isPerfil }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; padding:16px; display:flex; align-items:center; gap:12px; border-bottom:1px solid #E1E7E6;">
+            <div style="width:48px; height:48px; border-radius:50%; background:#EAF0F7; color:#3A5372; display:flex; align-items:center; justify-content:center; font-size:16px; font-weight:700; flex-shrink:0;">{{ yo.iniciales }}</div>
+            <div style="min-width:0;">
+              <div style="font-size:15px; font-weight:700;">{{ yo.nombre }}</div>
+              <div style="font-size:11.5px; color:#5A6A82;">{{ yo.legajo }}</div>
+            </div>
+          </div>
+
+          <div style="padding:14px 16px 8px; font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.05em;">Mi documentación</div>
+          <sc-for list="{{ misDocumentos }}" as="doc" hint-placeholder-count="3">
+            <div style="background:#fff; border-top:1px solid #E1E7E6; padding:12px 16px; display:flex; align-items:center; gap:11px;">
+              <div style="flex:1; min-width:0;">
+                <div style="font-size:13.5px; font-weight:600;">{{ doc.titulo }}</div>
+                <div style="font-size:11px; color:{{ doc.color }}; margin-top:2px; font-weight:600;">{{ doc.estado }}</div>
+              </div>
+              <button onClick="{{ doc.onSubir }}" style="{{ doc.botonStyle }}">{{ doc.accion }}</button>
+            </div>
+          </sc-for>
+
+          <div style="padding:14px 16px 8px; font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.05em;">Mis horas de la semana</div>
+          <div style="background:#fff; border-top:1px solid #E1E7E6; border-bottom:1px solid #E1E7E6; margin-bottom:10px;">
+            <div style="display:flex; padding:14px 16px; gap:10px;">
+              <sc-for list="{{ misHoras }}" as="mh" hint-placeholder-count="3">
+                <div style="flex:1; min-width:0;">
+                  <div style="font-size:20px; font-weight:700; color:{{ mh.color }}; line-height:1;">{{ mh.n }}</div>
+                  <div style="font-size:10.5px; color:#5A6A82; margin-top:4px; line-height:1.3;">{{ mh.label }}</div>
+                </div>
+              </sc-for>
+            </div>
+            <div style="padding:12px 16px; border-top:1px solid #EDF1F0; display:flex; align-items:center; gap:10px;">
+              <div style="font-size:12px; color:#5A6A82; flex:1;">Estado de la liquidación</div>
+              <div style="{{ liquidacionBadge }}">{{ liquidacionEstado }}</div>
+            </div>
+            <div style="padding:0 16px 14px; font-size:11px; color:#5A6A82; line-height:1.5;">Se liquidan las horas con entrada y salida registradas. Las guardias en curso se suman al cerrarlas.</div>
+          </div>
+
+          <div style="padding:14px 16px 8px; font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.05em;">Calificaciones recibidas</div>
+          <sc-for list="{{ misCalificaciones }}" as="ca" hint-placeholder-count="2">
+            <div style="background:#fff; border-top:1px solid #E1E7E6; padding:13px 16px;">
+              <div style="display:flex; align-items:baseline; gap:9px;">
+                <div style="font-size:13px; font-weight:700; min-width:0;">{{ ca.familia }}</div>
+                <div style="margin-left:auto; font-size:12px; font-weight:700; color:{{ ca.color }}; flex-shrink:0;">{{ ca.estrellas }}</div>
+              </div>
+              <div style="font-size:12px; color:#3E4C4A; line-height:1.45; margin-top:6px;">{{ ca.comentario }}</div>
+              <sc-if value="{{ ca.tieneDescargo }}" hint-placeholder-val="{{ false }}">
+                <div style="font-size:11.5px; color:#5A6A82; line-height:1.45; margin-top:8px; padding-left:9px; border-left:2px solid #C4CEDB;">Mi respuesta: {{ ca.descargo }}</div>
+              </sc-if>
+              <sc-if value="{{ ca.puedeResponder }}" hint-placeholder-val="{{ false }}">
+                <button onClick="{{ ca.onResponder }}" style="width:100%; margin-top:10px; background:#F0F5FA; color:#145B9F; border:1px solid #D3E1EF; border-radius:8px; padding:10px; font-size:12px; font-weight:700; cursor:pointer;">RESPONDER ESTA CALIFICACIÓN</button>
+              </sc-if>
+            </div>
+          </sc-for>
+          <div style="height:14px;"></div>
+        </sc-if>
+
+        <!-- ===== DESCARGO ===== -->
+        <sc-if value="{{ isDescargo }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; border-bottom:1px solid #E1E7E6;">
+            <button onClick="{{ onVolverPerfil }}" style="background:transparent; border:none; font-size:20px; color:#1A2B2E; cursor:pointer; padding:0;">‹</button>
+            <div><div style="font-weight:700; font-size:15px;">Responder la calificación</div><div style="font-size:11px; color:#5A6A82;">{{ descargoSel.familia }}</div></div>
+          </div>
+          <div style="padding:14px 16px; background:#fff; border-bottom:1px solid #E1E7E6;">
+            <div style="font-size:12px; color:#3E4C4A; line-height:1.45; padding-left:9px; border-left:2px solid #C4CEDB;">{{ descargoSel.comentario }}</div>
+          </div>
+          <div style="padding:16px;">
+            <div style="font-size:12px; color:#5A6A82; margin-bottom:9px; line-height:1.5;">Su respuesta se publica junto a la calificación, después de que la revise la coordinación.</div>
+            <textarea value="{{ descargoTexto }}" onChange="{{ onDescargoTextoChange }}" placeholder="Explique lo sucedido con los datos que tenga" rows="7" style="width:100%; padding:12px; border:1px solid #E1E7E6; border-radius:8px; font-size:13px; font-family:'Public Sans',sans-serif; resize:vertical; box-sizing:border-box;"></textarea>
+            <button onClick="{{ onEnviarDescargo }}" style="{{ enviarDescargoStyle }}">ENVIAR RESPUESTA</button>
+          </div>
+        </sc-if>
+
+        <!-- ===== INICIO ===== -->
+        <sc-if value="{{ isInicio }}" hint-placeholder-val="{{ false }}">
+          <div style="padding:14px 16px 8px; font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.05em;">{{ tituloGuardiaActual }}</div>
+          <div style="background:#fff; margin:0 0 10px; border-top:1px solid #E1E7E6; border-bottom:1px solid #E1E7E6;">
+            <div style="padding:14px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #EDF1F0;">
+              <div style="font-size:15px; font-weight:700;">{{ guardiaActual.paciente }}</div>
+              <button onClick="{{ onVerContactos }}" style="background:transparent; border:none; padding:0; font-size:12px; color:#145B9F; font-weight:700; cursor:pointer; font-family:inherit;">{{ contactosLabel }}</button>
+            </div>
+            <div style="padding:10px 16px; display:flex; align-items:center; gap:8px; border-bottom:1px solid #EDF1F0; font-size:13px; color:#3E4C4A;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5A6A82" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>{{ guardiaActual.horario }}</span>
+            </div>
+            <div style="padding:10px 16px; display:flex; align-items:center; gap:8px; font-size:13px; color:#1A2B2E;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5A6A82" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></svg><span style="flex:1;">{{ guardiaActual.domicilio }}<div style="font-size:10.5px; color:#8A6410; font-weight:600; margin-top:2px;">{{ guardiaActual.domicilioNota }}</div></span>
+              <button onClick="{{ onVerMapa }}" style="background:transparent; border:none; padding:0; color:#145B9F; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; flex-shrink:0;">{{ mapaLabel }}</button>
+            </div>
+            <sc-if value="{{ contactosAbierto }}" hint-placeholder-val="{{ false }}">
+              <div style="border-top:1px solid #EDF1F0;">
+                <sc-for list="{{ contactos }}" as="co" hint-placeholder-count="3">
+                  <div style="padding:11px 16px; border-bottom:1px solid #F1F5F9; display:flex; align-items:center; gap:10px;">
+                    <div style="flex:1; min-width:0;">
+                      <div style="font-size:12.5px; font-weight:700;">{{ co.quien }}</div>
+                      <div style="font-size:11px; color:#5A6A82; margin-top:2px;">{{ co.rol }}</div>
+                    </div>
+                    <div style="font-size:12px; font-weight:700; color:#145B9F; flex-shrink:0;">{{ co.telefono }}</div>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+            <sc-if value="{{ mapaAbierto }}" hint-placeholder-val="{{ false }}">
+              <div style="border-top:1px solid #EDF1F0; padding:12px 16px;">
+                <div style="height:118px; border-radius:8px; background:linear-gradient(135deg,#DCE7E5,#C7D6D3); position:relative; overflow:hidden;">
+                  <div style="position:absolute; top:20%; left:14%; width:9px; height:9px; border-radius:50%; background:#145B9F; box-shadow:0 0 0 5px rgba(20,91,159,.25);"></div>
+                  <div style="position:absolute; top:66%; left:78%; width:9px; height:9px; border-radius:50%; background:#1A2B2E;"></div>
+                  <div style="position:absolute; top:23%; left:17%; width:62%; height:0; border-top:2px dashed #5A6A82; transform:rotate(29deg); transform-origin:left;"></div>
+                  <div style="position:absolute; bottom:7px; left:9px; font-size:10px; color:#3E4C4A; background:rgba(255,255,255,.78); padding:2px 7px; border-radius:4px;">{{ mapaNota }}</div>
+                </div>
+              </div>
+            </sc-if>
+          </div>
+          <sc-if value="{{ demoraActiva }}" hint-placeholder-val="{{ false }}">
+            <div style="margin:0 16px 14px; background:#FCEFEA; border:1px solid #E8A87C; border-radius:8px; padding:14px;">
+              <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#8A3E13" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M12 4.5 21 19.5H3z"/><path d="M12 10v4"/><path d="M12 16.6v.4"/></svg>
+                <div style="font-weight:700; font-size:13px; color:#8A3E13;">Posible demora: llega {{ minutosDemora }} min tarde</div>
+              </div>
+              <div style="height:110px; border-radius:6px; background:linear-gradient(135deg,#DCE7E5,#C7D6D3); position:relative; overflow:hidden; margin-bottom:10px;">
+                <div style="position:absolute; top:20%; left:15%; width:9px; height:9px; border-radius:50%; background:#145B9F; box-shadow:0 0 0 5px rgba(20,91,159,.25);"></div>
+                <div style="position:absolute; top:65%; left:78%; width:9px; height:9px; border-radius:50%; background:#1A2B2E;"></div>
+                <div style="position:absolute; top:22%; left:18%; width:60%; height:2px; background:#8A9694; border-top:2px dashed #8A9694; transform:rotate(28deg); transform-origin:left;"></div>
+                <div style="position:absolute; bottom:6px; left:8px; font-size:10px; color:#3E4C4A; background:rgba(255,255,255,.7); padding:2px 6px; border-radius:4px;">Seguimiento en vivo</div>
+              </div>
+              <div style="font-size:12px; color:#5B4A3A; margin-bottom:10px;">La familia ya fue notificada de la demora automáticamente.</div>
+              <div style="display:flex; gap:8px;">
+                <button onClick="{{ onVerTransporteAlt }}" style="flex:1; background:#1A2B2E; color:#fff; border:none; border-radius:6px; padding:10px; font-size:12px; font-weight:700; cursor:pointer;">{{ transporteAltLabel }}</button>
+                <button onClick="{{ onDescartarDemora }}" style="background:transparent; border:1px solid #C7D0CE; border-radius:6px; padding:10px 12px; font-size:12px; font-weight:700; cursor:pointer;">OK</button>
+              </div>
+              <sc-if value="{{ transporteAbierto }}" hint-placeholder-val="{{ false }}">
+                <div style="margin-top:10px; background:#fff; border:1px solid #E8A87C; border-radius:8px; overflow:hidden;">
+                  <sc-for list="{{ transporteOpciones }}" as="tr" hint-placeholder-count="3">
+                    <div style="padding:10px 12px; border-bottom:1px solid #F1F5F9; display:flex; align-items:center; gap:10px;">
+                      <div style="flex:1; min-width:0;">
+                        <div style="font-size:12.5px; font-weight:700;">{{ tr.medio }}</div>
+                        <div style="font-size:11px; color:#5A6A82; margin-top:2px;">{{ tr.detalle }}</div>
+                      </div>
+                      <div style="font-size:12px; font-weight:700; color:#0B6B5B; flex-shrink:0;">{{ tr.llegada }}</div>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </div>
+          </sc-if>
+          <div style="padding:0 16px 16px;">
+            <sc-if value="{{ puedeIniciar }}" hint-placeholder-val="{{ true }}">
+              <button onClick="{{ onIrACheckin }}" style="width:100%; background:#145B9F; color:#fff; border:none; border-radius:8px; padding:13px; font-size:14px; font-weight:700; cursor:pointer;">INICIAR GUARDIA</button>
+            </sc-if>
+            <sc-if value="{{ estaEnGuardia }}" hint-placeholder-val="{{ false }}">
+              <button onClick="{{ onVerGuardiaEnCurso }}" style="width:100%; background:#0B6B5B; color:#fff; border:none; border-radius:8px; padding:13px; font-size:14px; font-weight:700; cursor:pointer;">VER LA GUARDIA EN CURSO</button>
+            </sc-if>
+          </div>
+
+          <div style="padding:6px 16px 8px; font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.05em;">Próximas guardias</div>
+          <sc-for list="{{ proximasGuardias }}" as="g" hint-placeholder-count="2">
+            <div style="background:#fff; margin-bottom:1px; padding:12px 16px; border-top:1px solid #E1E7E6; border-bottom:1px solid #E1E7E6;">
+              <div style="font-size:14px; font-weight:700;">{{ g.paciente }}</div>
+              <div style="font-size:12px; color:#5A6A82; margin-top:2px;">{{ g.fecha }} · {{ g.horario }}</div>
+            </div>
+          </sc-for>
+        </sc-if>
+
+        <!-- ===== CHECK-IN ===== -->
+        <sc-if value="{{ isCheckin }}" hint-placeholder-val="{{ false }}">
+          <div style="padding:20px 16px;">
+            <div style="text-align:center; margin-bottom:18px;">
+              <div style="font-weight:700; font-size:16px; margin-bottom:4px;">Confirme su llegada</div>
+              <div style="font-size:12px; color:#5A6A82;">Escanee el código de la familia para iniciar la guardia.</div>
+            </div>
+            <div style="background:#fff; border:1px solid #E1E7E6; border-radius:8px; padding:24px; display:flex; flex-direction:column; align-items:center; gap:14px;">
+              <div style="width:170px; height:170px; border-radius:8px; background:repeating-linear-gradient(45deg,#1A2B2E 0 8px,#F4F6F6 8px 16px); display:flex; align-items:center; justify-content:center;">
+                <div style="background:#1A2B2E; color:#fff; padding:8px 12px; border-radius:6px; font-size:11px; font-weight:700;">Escanear QR</div>
+              </div>
+              <button onClick="{{ onEscanearQR }}" style="width:100%; background:#145B9F; color:#fff; border:none; border-radius:8px; padding:13px; font-size:14px; font-weight:700; cursor:pointer;">SIMULAR ESCANEO</button>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- ===== FICHA DE LA GUARDIA (hub) ===== -->
+        <sc-if value="{{ isFicha }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; border-bottom:1px solid #E1E7E6;">
+            <button onClick="{{ onTabInicioBtn }}" style="background:transparent; border:none; font-size:20px; color:#1A2B2E; cursor:pointer; padding:0;">‹</button>
+            <div style="min-width:0;">
+              <div style="font-weight:700; font-size:15px;">Guardia con {{ guardiaActual.paciente }}</div>
+              <div style="font-size:11px; color:#5A6A82;">{{ guardiaActual.horario }} · {{ guardiaActual.domicilio }}</div>
+            </div>
+          </div>
+
+          <div style="padding:14px 16px 8px; font-size:11px; font-weight:700; color:#5A6A82; text-transform:uppercase; letter-spacing:.05em;">Registro de la guardia</div>
+          <div style="background:#fff; border-top:1px solid #E1E7E6; border-bottom:1px solid #E1E7E6;">
+            <sc-for list="{{ hubItems }}" as="it" hint-placeholder-count="7">
+              <div onClick="{{ it.onOpen }}" style="{{ it.rowStyle }}">
+                <div style="width:28px; height:28px; border-radius:8px; background:#EAF0F7; color:#145B9F; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{ it.d }}"></path></svg>
+                </div>
+                <div style="flex:1; min-width:0; font-size:14px; font-weight:600;">{{ it.titulo }}</div>
+                <div style="font-size:12px; color:#5A6A82; flex-shrink:0;">{{ it.subtitulo }}</div>
+                <div style="color:#5A6A82; font-size:15px; flex-shrink:0;">›</div>
+              </div>
+            </sc-for>
+          </div>
+
+          <div style="padding:16px;">
+            <button onClick="{{ onIrACierre }}" style="{{ finalizarBotonStyle }}">FINALIZAR LA GUARDIA</button>
+          </div>
+        </sc-if>
+
+        <!-- ===== CUIDADOS BÁSICOS ===== -->
+        <sc-if value="{{ isADLs }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; border-bottom:1px solid #E1E7E6;">
+            <button onClick="{{ onVolverFicha }}" style="background:transparent; border:none; font-size:20px; color:#1A2B2E; cursor:pointer; padding:0;">‹</button>
+            <div><div style="font-weight:700; font-size:15px;">Cuidados básicos</div><div style="font-size:11px; color:#5A6A82;">Tareas previstas para esta guardia</div></div>
+          </div>
+          <div style="background:#fff; border-bottom:1px solid #E1E7E6;">
+            <sc-for list="{{ cuidadosChecklist }}" as="cu" hint-placeholder-count="5">
+              <div onClick="{{ cu.onToggle }}" style="padding:13px 16px; display:flex; align-items:center; gap:12px; cursor:pointer; border-bottom:1px solid #EDF1F0;">
+                <div style="{{ cu.checkStyle }}">{{ cu.checkMark }}</div>
+                <div style="{{ cu.textStyle }}">{{ cu.texto }}</div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="padding:14px 16px; font-size:11.5px; color:#5A6A82; line-height:1.5;">Las tareas las define el servicio contratado. Marque cada una al completarla.</div>
+        </sc-if>
+
+        <!-- ===== SIGNOS VITALES ===== -->
+        <sc-if value="{{ isVitales }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; border-bottom:1px solid #E1E7E6;">
+            <button onClick="{{ onVolverFicha }}" style="background:transparent; border:none; font-size:20px; color:#1A2B2E; cursor:pointer; padding:0;">‹</button>
+            <div><div style="font-weight:700; font-size:15px;">Signos vitales</div><div style="font-size:11px; color:#5A6A82;">Cada medición queda registrada con su hora</div></div>
+          </div>
+          <sc-for list="{{ vitalesForm }}" as="v" hint-placeholder-count="5">
+            <div style="background:#fff; border-top:1px solid #E1E7E6; padding:13px 16px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <div style="font-size:14px; font-weight:600;">{{ v.label }}</div>
+                <button onClick="{{ v.onAbrirRegistro }}" style="background:#145B9F; color:#fff; border:none; border-radius:6px; padding:6px 12px; font-size:11px; font-weight:700; cursor:pointer;">+ MEDICIÓN</button>
+              </div>
+              <sc-if value="{{ v.tieneEntradas }}" hint-placeholder-val="{{ false }}">
+                <div style="display:flex; flex-direction:column; gap:5px;">
+                  <sc-for list="{{ v.entradas }}" as="en" hint-placeholder-count="2">
+                    <div style="display:flex; align-items:center; gap:10px; background:#F4F6F9; border-radius:6px; padding:7px 10px;">
+                      <div style="font-size:11px; font-weight:700; color:#5A6A82; flex-shrink:0;">{{ en.hora }}</div>
+                      <div style="font-size:12.5px; font-weight:600;">{{ en.valor }}</div>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-if>
+              <sc-if value="{{ v.sinEntradas }}" hint-placeholder-val="{{ true }}">
+                <div style="font-size:11.5px; color:#5A6A82;">Sin mediciones en esta guardia.</div>
+              </sc-if>
+            </div>
+          </sc-for>
+
+          <sc-if value="{{ vitalRegistroAbierto }}" hint-placeholder-val="{{ false }}">
+            <div style="position:absolute; inset:0; background:rgba(10,26,44,.42); display:flex; align-items:flex-end;">
+              <div style="background:#fff; width:100%; border-radius:14px 14px 0 0; padding:18px 16px 22px;">
+                <div style="font-size:15px; font-weight:700;">{{ vitalRegistroLabel }}</div>
+                <div style="font-size:11.5px; color:#5A6A82; margin:3px 0 12px;">Se registra a las {{ vitalRegistroHora }}</div>
+                <input value="{{ vitalRegistroValor }}" onChange="{{ onVitalRegistroValorChange }}" placeholder="Valor medido" style="width:100%; height:42px; border:1px solid #E1E7E6; border-radius:8px; padding:0 12px; font-size:14px; font-family:'Public Sans',sans-serif; box-sizing:border-box;" />
+                <div style="display:flex; gap:8px; margin-top:14px;">
+                  <button onClick="{{ onCancelarVitalRegistro }}" style="flex:1; background:transparent; border:1px solid #C7D0CE; border-radius:8px; padding:12px; font-size:13px; font-weight:700; cursor:pointer;">CANCELAR</button>
+                  <button onClick="{{ onGuardarVitalRegistro }}" style="flex:1; background:#145B9F; color:#fff; border:none; border-radius:8px; padding:12px; font-size:13px; font-weight:700; cursor:pointer;">GUARDAR</button>
+                </div>
+              </div>
+            </div>
+          </sc-if>
+        </sc-if>
+
+        <!-- ===== CURACIÓN DE HERIDAS ===== -->
+        <sc-if value="{{ isHeridas }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; border-bottom:1px solid #E1E7E6;">
+            <button onClick="{{ onVolverFicha }}" style="background:transparent; border:none; font-size:20px; color:#1A2B2E; cursor:pointer; padding:0;">‹</button>
+            <div><div style="font-weight:700; font-size:15px;">Curación de heridas</div><div style="font-size:11px; color:#5A6A82;">Ubicación, estado y material utilizado</div></div>
+          </div>
+          <div style="padding:16px;">
+            <textarea value="{{ heridaTexto }}" onChange="{{ onHeridaTextoChange }}" placeholder="Ubicación, estado de la herida, apósito utilizado, indicaciones…" rows="8" style="width:100%; padding:12px; border:1px solid #E1E7E6; border-radius:8px; font-size:13px; font-family:'Public Sans',sans-serif; resize:vertical; box-sizing:border-box;"></textarea>
+          </div>
+        </sc-if>
+
+        <!-- ===== NOTAS ===== -->
+        <sc-if value="{{ isNotas }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; border-bottom:1px solid #E1E7E6;">
+            <button onClick="{{ onVolverFicha }}" style="background:transparent; border:none; font-size:20px; color:#1A2B2E; cursor:pointer; padding:0;">‹</button>
+            <div><div style="font-weight:700; font-size:15px;">Notas de la guardia</div><div style="font-size:11px; color:#5A6A82;">Lo que la coordinación y la familia van a leer</div></div>
+          </div>
+          <div style="padding:16px;">
+            <textarea value="{{ informeTexto }}" onChange="{{ onInformeTextoChange }}" placeholder="Estado del paciente, novedades, lo que quedó pendiente…" rows="8" style="width:100%; padding:12px; border:1px solid #E1E7E6; border-radius:8px; font-size:13px; font-family:'Public Sans',sans-serif; resize:vertical; box-sizing:border-box;"></textarea>
+          </div>
+        </sc-if>
+
+        <!-- ===== NOTAS ANTERIORES ===== -->
+        <sc-if value="{{ isNotasAnteriores }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; border-bottom:1px solid #E1E7E6;">
+            <button onClick="{{ onVolverFicha }}" style="background:transparent; border:none; font-size:20px; color:#1A2B2E; cursor:pointer; padding:0;">‹</button>
+            <div><div style="font-weight:700; font-size:15px;">Notas anteriores</div><div style="font-size:11px; color:#5A6A82;">Guardias previas de este paciente</div></div>
+          </div>
+          <sc-for list="{{ notasAnteriores }}" as="na" hint-placeholder-count="2">
+            <div style="background:#fff; border-top:1px solid #E1E7E6; padding:13px 16px;">
+              <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700;">
+                <span>{{ na.fecha }}</span><span style="color:#5A6A82; font-weight:400;">{{ na.asistente }}</span>
+              </div>
+              <div style="font-size:12.5px; color:#3E4C4A; margin-top:5px; line-height:1.45;">{{ na.texto }}</div>
+            </div>
+          </sc-for>
+        </sc-if>
+
+        <!-- ===== FORMULARIOS ===== -->
+        <sc-if value="{{ isFormularios }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; border-bottom:1px solid #E1E7E6;">
+            <button onClick="{{ onVolverFicha }}" style="background:transparent; border:none; font-size:20px; color:#1A2B2E; cursor:pointer; padding:0;">‹</button>
+            <div><div style="font-weight:700; font-size:15px;">Formularios</div><div style="font-size:11px; color:#5A6A82;">Documentación del servicio</div></div>
+          </div>
+          <sc-for list="{{ formularios }}" as="fo" hint-placeholder-count="3">
+            <div style="background:#fff; border-top:1px solid #E1E7E6; padding:13px 16px; display:flex; align-items:center; gap:11px;">
+              <div style="flex:1; min-width:0; font-size:13.5px; font-weight:600;">{{ fo.titulo }}</div>
+              <div style="font-size:12px; font-weight:700; {{ fo.estadoStyle }}">{{ fo.estado }}</div>
+            </div>
+          </sc-for>
+        </sc-if>
+
+        <!-- ===== FOTOS ===== -->
+        <sc-if value="{{ isFotos }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; border-bottom:1px solid #E1E7E6;">
+            <button onClick="{{ onVolverFicha }}" style="background:transparent; border:none; font-size:20px; color:#1A2B2E; cursor:pointer; padding:0;">‹</button>
+            <div><div style="font-weight:700; font-size:15px;">Fotos</div><div style="font-size:11px; color:#5A6A82;">Sólo lo que autorice la familia</div></div>
+          </div>
+          <div style="padding:16px;">
+            <sc-if value="{{ hayFotos }}" hint-placeholder-val="{{ false }}">
+              <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:14px;">
+                <sc-for list="{{ fotos }}" as="ft" hint-placeholder-count="3">
+                  <div style="aspect-ratio:1; border-radius:9px; background:linear-gradient(135deg,#DCE7E5,#C7D6D3); position:relative; overflow:hidden; display:flex; align-items:flex-end;">
+                    <div style="width:100%; background:rgba(5,42,76,.66); color:#fff; font-size:9px; padding:3px 5px;">{{ ft.hora }}</div>
+                    <div onClick="{{ ft.onQuitar }}" style="position:absolute; top:4px; right:4px; width:18px; height:18px; border-radius:50%; background:rgba(5,42,76,.72); color:#fff; font-size:11px; display:flex; align-items:center; justify-content:center; cursor:pointer;">×</div>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+            <sc-if value="{{ sinFotos }}" hint-placeholder-val="{{ true }}">
+              <div style="border:1px dashed #C7D0CE; border-radius:10px; padding:30px 16px; text-align:center; background:#fff; margin-bottom:14px;">
+                <div style="font-size:13px; font-weight:700; margin-bottom:5px;">Sin fotos en esta guardia</div>
+                <div style="font-size:11.5px; color:#5A6A82; line-height:1.5;">Las fotos se adjuntan al informe del día y las ve la coordinación.</div>
+              </div>
+            </sc-if>
+            <button onClick="{{ onTomarFoto }}" style="width:100%; background:#145B9F; color:#fff; border:none; border-radius:8px; padding:13px; font-size:14px; font-weight:700; cursor:pointer;">TOMAR FOTO</button>
+            <div style="font-size:11px; color:#5A6A82; margin-top:9px; line-height:1.5;">La familia autorizó fotografiar la herida y el registro de medicación.</div>
+          </div>
+        </sc-if>
+
+        <!-- ===== CIERRE ===== -->
+        <sc-if value="{{ isCierre }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; border-bottom:1px solid #E1E7E6;">
+            <button onClick="{{ onVolverFicha }}" style="background:transparent; border:none; font-size:20px; color:#1A2B2E; cursor:pointer; padding:0;">‹</button>
+            <div style="font-weight:700; font-size:15px;">Check-out</div>
+          </div>
+          <div style="padding:16px;">
+            <div style="font-size:13px; color:#5B6B69; margin-bottom:16px;">Si es la última guardia del día, escanee el código de la familia. Si sigue otro asistente, escanee el suyo.</div>
+            <button onClick="{{ onCheckout }}" style="width:100%; background:#145B9F; color:#fff; border:none; border-radius:8px; padding:13px; font-size:14px; font-weight:700; cursor:pointer;">ESCANEAR Y CERRAR GUARDIA</button>
+          </div>
+        </sc-if>
+
+        <!-- ===== ALERTAS ===== -->
+        <sc-if value="{{ isAlertas }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; padding:14px 16px; font-weight:700; font-size:15px; border-bottom:1px solid #E1E7E6;">Alertas</div>
+          <sc-for list="{{ alertas }}" as="a" hint-placeholder-count="2">
+            <div style="background:#fff; padding:12px 16px; border-bottom:1px solid #EDF1F0;">
+              <div style="font-size:13px; font-weight:600;">{{ a.titulo }}</div>
+              <div style="font-size:12px; color:#5A6A82; margin-top:2px;">{{ a.detalle }}</div>
+            </div>
+          </sc-for>
+        </sc-if>
+
+        <!-- ===== LISTO ===== -->
+        <sc-if value="{{ isListo }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:70px 24px; text-align:center;">
+            <div style="width:60px; height:60px; border-radius:50%; background:#145B9F; color:#fff; display:flex; align-items:center; justify-content:center; font-size:26px; margin-bottom:16px;">✓</div>
+            <div style="font-weight:700; font-size:16px; margin-bottom:6px;">Guardia cerrada</div>
+            <div style="font-size:13px; color:#5A6A82;">El informe quedó registrado y disponible para el coordinador y la familia.</div>
+            <button onClick="{{ onVolverInicio }}" style="margin-top:22px; background:transparent; border:1px solid #C7D0CE; border-radius:8px; padding:10px 20px; font-size:13px; font-weight:700; cursor:pointer;">VOLVER AL INICIO</button>
+          </div>
+        </sc-if>
+
+        <!-- Línea al pie: la marca principal es la de la empresa -->
+        <div style="display:flex; align-items:center; justify-content:center; gap:6px; padding:22px 16px 46px; font-size:11px; color:#5A6A82;">
+          <span>con la tecnología de</span>
+          <img src="./marca/logotipo-linea-pie.svg" alt="Careonys" width="72" style="width:72px; height:auto; display:block; transform:translateY(-1px);">
+        </div>
+      </div>
+
+      <!-- burbuja de WhatsApp flotante -->
+      <div style="position:absolute; right:14px; bottom:14px; width:44px; height:44px; border-radius:50%; background:#25D366; color:#fff; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 10px rgba(0,0,0,0.2);">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.85.5 3.58 1.4 5.06L2 22l5.2-1.5a9.85 9.85 0 0 0 4.84 1.27h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.5 2 12.04 2zm5.78 14.02c-.24.68-1.4 1.3-1.94 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.6-2.9-1.25-4.79-4.17-4.93-4.36-.14-.19-1.18-1.57-1.18-3 0-1.42.75-2.12 1.02-2.4.27-.29.6-.36.79-.36.2 0 .39 0 .56.01.18.01.42-.07.65.5.24.58.82 2 .89 2.15.08.15.13.32.02.5-.1.19-.16.31-.3.48-.15.17-.31.38-.44.5-.14.14-.29.28-.13.55.17.28.75 1.24 1.61 2 .89.79 1.65 1.06 1.94 1.18.29.12.46.1.63-.06.17-.17.7-.79.89-1.06.19-.27.38-.22.63-.13.25.1 1.63.77 1.9.91.27.14.46.2.53.32.06.12.06.68-.18 1.36z"/></svg>
+      </div>
+
+    </div>
+  </x-import>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const CUIDADOS_DEMO = [
+  'Control de presión arterial 2 veces al día',
+  'Asistencia para higiene y vestimenta',
+  'Acompañamiento en traslados dentro del domicilio',
+  'Administración de Enalapril 10mg (08:00 y 20:00)',
+];
+const ALERTAS_DEMO = [
+  { titulo: 'Cambio de horario', detalle: 'La guardia de mañana se adelantó a las 07:30.' },
+  { titulo: 'Aviso de coordinación', detalle: 'Recuerde subir la foto del registro de medicación.' },
+];
+const VITALES_DEF = [
+  { key:'presion', label:'Presión arterial', tags:['Brazo izquierdo'] },
+  { key:'pulso', label:'Pulso', tags:['Radial','Ritmo regular'] },
+  { key:'temperatura', label:'Temperatura', tags:['Vía oral'] },
+  { key:'saturacion', label:'Saturación O2', tags:['Sensor en dedo'] },
+  { key:'respiracion', label:'Respiración', tags:['Ritmo regular','Esfuerzo normal'] },
+];
+const YO = { nombre:'Juana López', id:'AS-1024', especialidad:'Cuidados domiciliarios', modalidad:'Directa' };
+YO.iniciales = YO.nombre.split(' ').map(w => w[0]).slice(0,2).join('');
+YO.legajo = YO.id + ' · ' + YO.especialidad + ' · ' + YO.modalidad;
+
+const NOTAS_ANTERIORES = [
+  { fecha:'2026-09-03', asistente:'Juana López', texto:'Buen ánimo. Almorzó completo. Signos vitales normales.' },
+  { fecha:'2026-09-01', asistente:'Enf. Gómez', texto:'Curación del talón sin signos de infección. Apósito cambiado.' },
+];
+function inicioMin(horario) {
+  const m = String(horario).match(/(\d{1,2}):(\d{2})/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : 0;
+}
+function horas(horario) {
+  const m = String(horario).match(/(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/);
+  if (!m) return 0;
+  const i = Number(m[1]) * 60 + Number(m[2]);
+  let f = Number(m[3]) * 60 + Number(m[4]);
+  if (f <= i) f += 1440;
+  return (f - i) / 60;
+}
+
+const DOMICILIOS = {
+  'Juan Pérez': { calle:'Av. Rivadavia 4820', nota:'Domicilio temporal hasta el 18/09 · casa de su hija' },
+  'Roberto Méndez': { calle:'Olazábal 2317', nota:'' },
+  'Laura Chávez': { calle:'Bulnes 1240', nota:'' },
+  'Ana Fernández': { calle:'Güemes 3380', nota:'' },
+};
+
+const CONTACTOS = [
+  { quien:'Rosa Pérez', rol:'Hija · contacto principal', telefono:'11 4021 8877' },
+  { quien:'Familia Pérez', rol:'Teléfono del domicilio', telefono:'11 4783 2210' },
+  { quien:'Lucía Ferrer', rol:'Coordinación de PrestDemo', telefono:'11 5566 0140' },
+  { quien:'Emergencias médicas', rol:'Cobertura del paciente', telefono:'0800 333 1234' },
+];
+
+const TRANSPORTE_ALT = [
+  { medio:'Remis San Martín', detalle:'Pasa a buscarla en 4 minutos · $3.800', llegada:'Llega 07:56' },
+  { medio:'Línea 105', detalle:'Parada a 2 cuadras · próxima unidad en 6 minutos', llegada:'Llega 08:04' },
+  { medio:'Subte línea A + 8 cuadras', detalle:'Sin demoras informadas en el servicio', llegada:'Llega 08:11' },
+];
+
+const OFRECIDOS = [
+  { id:'O-01', urgente:true, dia:'Mar', numero:'8', cuando:'Martes 8, 20:00 – 08:00', horario:'20:00 – 08:00',
+    paciente:'Laura Chávez', domicilio:'Bulnes 1240', detalle:'Turno de noche, 12 h · S-0003 · a 2,4 km', vence:'35 minutos' },
+  { id:'O-02', urgente:false, dia:'Vie', numero:'11', cuando:'Viernes 11, 14:00 – 20:00', horario:'14:00 – 20:00',
+    paciente:'Ana Fernández', domicilio:'Güemes 3380', detalle:'Turno de tarde, 6 h · S-0005 · a 5,1 km', vence:'6 horas' },
+];
+
+const MIS_TURNOS = [
+  { dia:'Lun', numero:'7', horario:'14:00 – 20:00', paciente:'Juan Pérez', estado:'Cerrado' },
+  { dia:'Mar', numero:'8', horario:'14:00 – 20:00', paciente:'Juan Pérez', estado:'Programado' },
+  { dia:'Mié', numero:'9', horario:'14:00 – 20:00', paciente:'Juan Pérez', estado:'Programado' },
+  { dia:'Jue', numero:'10', horario:'14:00 – 20:00', paciente:'Juan Pérez', estado:'Programado' },
+  { dia:'Dom', numero:'13', horario:'08:00 – 14:00', paciente:'Roberto Méndez', estado:'Programado' },
+];
+
+const MIS_CURSOS = [
+  { id:'C-01', titulo:'Cuidados básicos y movilización', obligatorio:true, estado:'Aprobado',
+    dictado:'En línea', duracion:'12 h', umbral:'Se aprueba con el 70 % de respuestas correctas.', vigencia:'24 meses', aprobado:'12/02/2026',
+    descripcion:'Higiene, alimentación asistida, cambios de posición y traslado seguro de la persona cuidada.',
+    modulos:[
+      ['Higiene y confort en la cama','3 h','Video'],
+      ['Alimentación asistida','2 h','Documento'],
+      ['Movilización y traslado','3 h','Video'],
+      ['Prevención de caídas','2 h','Guía de práctica'],
+      ['Registro de la guardia','2 h','Documento'],
+    ],
+    preguntas:[
+      ['¿Cada cuánto se recomienda cambiar de posición a una persona en cama para prevenir escaras?',['Cada 2 horas','Una vez por turno','Sólo si se queja','Cada 8 horas'],0],
+      ['Ante signos de disfagia durante la comida, corresponde',['Espesar los líquidos y avisar a coordinación','Insistir despacio hasta terminar','Suspender la alimentación por 24 horas','Dar agua fría'],0],
+      ['Para trasladar a la persona de la cama a la silla, lo primero es',['Bloquear las ruedas y explicarle lo que se va a hacer','Levantarla con la espalda','Pedirle que se apure','Retirar los apoyos'],0],
+    ] },
+  { id:'C-02', titulo:'Primeros auxilios y RCP', obligatorio:true, estado:'Aprobado',
+    dictado:'Presencial, en sede', duracion:'8 h', umbral:'Práctica sobre maniquí evaluada por la instructora.', vigencia:'12 meses', aprobado:'06/03/2026',
+    descripcion:'Reanimación cardiopulmonar, atragantamiento y manejo inicial de urgencias en el domicilio.',
+    modulos:[
+      ['Evaluación inicial','1 h','Documento'],
+      ['RCP en adultos','3 h','Clase en vivo'],
+      ['Atragantamiento','2 h','Clase en vivo'],
+      ['Urgencias frecuentes','2 h','Guía de práctica'],
+    ],
+    preguntas:[
+      ['Ante una persona que no responde y no respira, la primera acción es',['Iniciar compresiones y pedir ayuda','Darle agua','Sentarla','Buscar el documento'],0],
+      ['La maniobra de Heimlich se aplica cuando',['Hay obstrucción de la vía aérea con tos inefectiva','La persona tose con fuerza','Hay dolor de cabeza','Hay fiebre'],0],
+    ] },
+  { id:'C-05', titulo:'Uso de la aplicación del asistente', obligatorio:true, estado:'Aprobado',
+    dictado:'En línea', duracion:'2 h', umbral:'Se aprueba completando el ejercicio guiado dentro de la aplicación.', vigencia:'Sin vencimiento', aprobado:'12/02/2026',
+    descripcion:'Registro de entrada y salida con escaneo, carga de signos vitales, informe de guardia y aviso de demora.',
+    modulos:[
+      ['Entrada y salida','30 min','Video'],
+      ['Durante la guardia','45 min','Video'],
+      ['Avisos y demoras','45 min','Guía de práctica'],
+    ],
+    preguntas:[
+      ['Al llegar al domicilio, para iniciar la guardia corresponde',['Escanear el código de la familia o del compañero al que releva','Avisar por mensaje','Anotar la hora en un papel','Esperar que la familia confirme'],0],
+      ['Si el turno anterior sigue en el domicilio, el escaneo se hace',['Sobre la aplicación del asistente al que releva','Sobre la aplicación de la familia','No se escanea','Sobre el documento del paciente'],0],
+      ['Ante un retraso en el trayecto, lo primero es',['Informar la demora desde la aplicación','Apurarse sin avisar','Llamar al paciente','Cancelar el turno'],0],
+    ] },
+  { id:'C-06', titulo:'Cuidados en oxigenoterapia', obligatorio:false, estado:'Cursando',
+    dictado:'En línea', duracion:'4 h', umbral:'Se aprueba con el 70 % de respuestas correctas.', vigencia:'24 meses',
+    descripcion:'Uso del concentrador, control del caudal indicado y señales de alarma en el domicilio.',
+    modulos:[
+      ['El equipo y su cuidado','1 h','Video'],
+      ['Caudal indicado y registro','1,5 h','Documento'],
+      ['Señales de alarma','1,5 h','Guía de práctica'],
+    ],
+    preguntas:[
+      ['Si el paciente refiere falta de aire con el caudal indicado, corresponde',['Avisar a coordinación y no modificar el caudal','Subir el caudal hasta que mejore','Retirar la cánula','Esperar hasta el fin del turno'],0],
+      ['El caudal de oxígeno lo indica',['El médico tratante, y queda registrado en la ficha','La familia según cómo lo ve','La asistente según el momento','El proveedor del equipo'],0],
+      ['Ante olor a quemado en el concentrador',['Apagarlo, desconectarlo y avisar de inmediato','Ventilar y seguir usándolo','Bajar el caudal','Cambiar la cánula'],0],
+    ] },
+  { id:'C-03', titulo:'Acompañamiento en demencias', obligatorio:false, estado:'Cursando',
+    dictado:'Videollamada en vivo', duracion:'10 h', umbral:'Trabajo final sobre un caso propio.', vigencia:'36 meses',
+    descripcion:'Trato y comunicación con personas con deterioro cognitivo, y manejo de episodios de agitación.',
+    modulos:[
+      ['Qué cambia en la persona','2 h','Clase en vivo'],
+      ['Comunicación sin confrontar','3 h','Video'],
+      ['Episodios de agitación','3 h','Clase en vivo'],
+      ['Sostén de la familia','2 h','Documento'],
+    ],
+    preguntas:[
+      ['Ante un episodio de agitación, la primera intervención es',['Bajar los estímulos del entorno y hablar con calma','Sujetar a la persona','Discutir para corregirla','Retirarse del domicilio'],0],
+    ] },
+];
+
+// legajo de AS-1024 en el panel: sólo la evaluación trimestral está por vencer
+const AVISO_PREVIO_DIAS = 30; // parámetro de la configuración de la prestadora
+const MIS_DOCUMENTOS = [
+  { id:'D-01', titulo:'Documento de identidad', dias:null },
+  { id:'D-02', titulo:'Certificado de antecedentes', dias:68 },
+  { id:'D-03', titulo:'Certificado de salud', dias:210 },
+  { id:'D-04', titulo:'Evaluación trimestral', dias:3 },
+];
+function estadoDoc(d) {
+  if (d.dias === null) return 'Vigente, sin vencimiento';
+  if (d.dias < 0) return 'Vencido hace ' + Math.abs(d.dias) + ' días';
+  if (d.dias <= AVISO_PREVIO_DIAS) return 'Vence en ' + d.dias + (d.dias === 1 ? ' día' : ' días');
+  return 'Vigente · vence en ' + d.dias + ' días';
+}
+function docPendiente(d, override) {
+  if (override) return false;
+  return d.dias !== null && d.dias <= AVISO_PREVIO_DIAS;
+}
+
+const MIS_CALIFICACIONES = [
+  { id:'K-01', familia:'Familia Pérez', estrellas:5, puedeResponder:false,
+    comentario:'Muy atenta y puntual. Mi padre está cómodo con ella.' },
+  { id:'K-02', familia:'Familia González', estrellas:2, puedeResponder:true,
+    comentario:'Llegó tarde y no avisó.' },
+];
+
+const FORMULARIOS_DEF = [
+  { titulo:'Consentimiento informado', estado:'Firmado' },
+  { titulo:'Evaluación de riesgo de caídas', estado:'Pendiente' },
+  { titulo:'Autorización de traslado', estado:'Firmado' },
+];
+
+class Component extends DCLogic {
+  state = {
+    screen: 'inicio',
+    checkedIn: false,
+    horaCheckin: '',
+    cuidadosHechos: {},
+    informeTexto: '',
+    heridaTexto: '',
+    demoraActiva: true,
+    minutosDemora: 12,
+    vitales: {},
+    vitalRegistroAbierto: false,
+    vitalRegistroKey: null,
+    vitalRegistroValor: '',
+    cursoSelId: 'C-01',
+    cursosEstado: {},
+    modulosVistos: { 'C-03': { 0:true, 1:true, 2:true }, 'C-06': { 0:true } },
+    respuestas: {},
+    ultimoPct: 0,
+    documentosSubidos: {},
+    descargoSelId: 'K-02',
+    descargoTexto: '',
+    descargosEnviados: {},
+    ofrecidosResueltos: {},
+    practicaAgendada: {},
+    transporteAbierto: false,
+    contactosAbierto: false,
+    mapaAbierto: false,
+    fotos: [],
+    turnosCerrados: {},
+    certificadoAbierto: null,
+  };
+  canvasRef = { current: null };
+  drawing = false;
+
+  getCtx() {
+    const c = this.canvasRef.current;
+    if (!c) return null;
+    if (c.width !== c.clientWidth) { c.width = c.clientWidth; c.height = c.clientHeight; }
+    return c.getContext('2d');
+  }
+  posFromEvent(e) {
+    const c = this.canvasRef.current;
+    const r = c.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  renderVals() {
+    const { screen, ofrecidosResueltos, practicaAgendada, transporteAbierto, contactosAbierto, mapaAbierto, fotos, turnosCerrados, certificadoAbierto, cursoSelId, cursosEstado, modulosVistos, respuestas, ultimoPct, documentosSubidos, descargoSelId, descargoTexto, descargosEnviados, checkedIn, horaCheckin, cuidadosHechos, informeTexto, heridaTexto, vitales, demoraActiva, minutosDemora, vitalRegistroAbierto, vitalRegistroKey, vitalRegistroValor } = this.state;
+
+
+    const cuidadosChecklist = CUIDADOS_DEMO.map((texto, idx) => {
+      const hecho = !!cuidadosHechos[idx];
+      return {
+        texto, hecho,
+        checkMark: hecho ? '✓' : '',
+        checkStyle: `width:20px; height:20px; border-radius:4px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:12px; color:#fff; background:${hecho ? '#145B9F' : '#E1E7E6'};`,
+        textStyle: `font-size:13px; ${hecho ? 'color:#5A6A82; text-decoration:line-through;' : 'color:#1A2B2E;'}`,
+        onToggle: () => this.setState(s => ({ cuidadosHechos: { ...s.cuidadosHechos, [idx]: !s.cuidadosHechos[idx] } })),
+      };
+    });
+    const adlsHechos = cuidadosChecklist.filter(c=>c.hecho).length;
+
+    const vitalesForm = VITALES_DEF.map(v => {
+      const entradas = vitales[v.key] || [];
+      return {
+        key: v.key, label: v.label, tags: v.tags,
+        entradas,
+        tieneEntradas: entradas.length > 0,
+        sinEntradas: entradas.length === 0,
+        onAbrirRegistro: () => this.setState({ vitalRegistroAbierto: true, vitalRegistroKey: v.key, vitalRegistroValor: '' }),
+      };
+    });
+    const vitalesCargados = VITALES_DEF.filter(v => (vitales[v.key]||[]).length > 0).length;
+    const vitalRegistroDef = VITALES_DEF.find(v => v.key === vitalRegistroKey);
+
+    const rowStyle = (last) => `padding:13px 16px; display:flex; align-items:center; gap:12px; cursor:pointer; ${last?'':'border-bottom:1px solid #EDF1F0;'}`;
+    const hubItems = [
+      { d:'M12 20s-7-4.6-7-9.4a4.1 4.1 0 0 1 7-2.9 4.1 4.1 0 0 1 7 2.9C19 15.4 12 20 12 20z', titulo:'Cuidados básicos', subtitulo: adlsHechos+'/'+cuidadosChecklist.length, onOpen: ()=>this.setState({screen:'adls'}), rowStyle: rowStyle(false) },
+      { d:'M3 12h4l2.5-6 3.5 12 2.5-6H21', titulo:'Signos Vitales', subtitulo: vitalesCargados+'/'+VITALES_DEF.length, onOpen: ()=>this.setState({screen:'vitales'}), rowStyle: rowStyle(false) },
+      { d:'M4 8.5A2.5 2.5 0 0 1 6.5 6h11A2.5 2.5 0 0 1 20 8.5v7A2.5 2.5 0 0 1 17.5 18h-11A2.5 2.5 0 0 1 4 15.5zM12 9v6M9 12h6', titulo:'Curación de heridas', subtitulo: heridaTexto ? '✓' : 'No aplica', onOpen: ()=>this.setState({screen:'heridas'}), rowStyle: rowStyle(false) },
+      { d:'M5 6.5h14M5 11.5h14M5 16.5h9', titulo:'Notas', subtitulo: informeTexto ? '✓' : '', onOpen: ()=>this.setState({screen:'notas'}), rowStyle: rowStyle(false) },
+      { d:'M6 3.5h8.5L18 7v13.5H6zM14 3.5V7h4M9.5 12.5h5M9.5 16h3', titulo:'Notas anteriores', subtitulo: NOTAS_ANTERIORES.length, onOpen: ()=>this.setState({screen:'notasAnteriores'}), rowStyle: rowStyle(false) },
+      { d:'M9.5 6.5H7v14h10v-14h-2.5M9.5 4.5h5v3h-5zM9.5 14l1.8 1.8 3.7-3.8', titulo:'Formularios', subtitulo: FORMULARIOS_DEF.length, onOpen: ()=>this.setState({screen:'formularios'}), rowStyle: rowStyle(false) },
+      { d:'M4.5 8.5h3l1.4-2h6.2l1.4 2h3v10h-15zM12 16.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', titulo:'Fotos', subtitulo: fotos.length ? String(fotos.length) : '', onOpen: ()=>this.setState({screen:'fotos'}), rowStyle: rowStyle(true) },
+    ];
+
+    const enGuardiaScreens = ['guardias','ficha','adls','vitales','notas','heridas','notasAnteriores','formularios','fotos','cierre','listo'];
+    const activo = '#fff', inactivo = 'rgba(255,255,255,0.65)';
+
+    const cursoSelObj = MIS_CURSOS.find(c => c.id === cursoSelId) || MIS_CURSOS[0];
+    const modsHechos = modulosVistos[cursoSelObj.id] || {};
+    const todosVistos = cursoSelObj.modulos.every((m,i) => modsHechos[i]);
+    const autogestionado = String(cursoSelObj.dictado).startsWith('En línea');
+    const esPresencial = String(cursoSelObj.dictado).startsWith('Presencial');
+    const respondidas = Object.keys(respuestas).length;
+    const califSel = MIS_CALIFICACIONES.find(c => c.id === descargoSelId) || MIS_CALIFICACIONES[0];
+    const cursosPendientes = MIS_CURSOS.filter(c => c.obligatorio && (cursosEstado[c.id] || c.estado) !== 'Aprobado');
+
+
+    // agenda única: mis turnos más los ofrecimientos aceptados, en orden
+    const agenda = MIS_TURNOS.concat(
+      OFRECIDOS.filter(o => ofrecidosResueltos[o.id] === 'aceptado')
+        .map(o => ({ dia:o.dia, numero:o.numero, horario:o.horario, paciente:o.paciente, estado:'Programado' }))
+    ).sort((a,b) => (Number(a.numero) - Number(b.numero)) || (inicioMin(a.horario) - inicioMin(b.horario)));
+
+    // la guardia de referencia sale de la agenda: la que está en curso o la próxima programada
+    // el turno cerrado queda registrado: la semilla ya no manda
+    const clave = t => t.dia + t.numero;
+    const proxima = agenda.find(t => t.estado === 'Programado' && !turnosCerrados[clave(t)])
+      || agenda.find(t => !turnosCerrados[clave(t)]) || agenda[0];
+    const enCurso = checkedIn ? proxima : null;
+    const estadoTurno = t => turnosCerrados[clave(t)] ? 'Cerrado'
+      : (checkedIn && t === proxima) ? 'En curso' : t.estado;
+
+    // las horas salen de la agenda, con el mismo criterio que la liquidación del panel
+    const horasCerradas = agenda.reduce((acc,x) => {
+      const e = estadoTurno(x);
+      return acc + (e === 'Cerrado' || e === 'Tarde' ? horas(x.horario) : 0);
+    }, 0);
+    const horasEnCurso = agenda.reduce((acc,x) => {
+      const e = estadoTurno(x);
+      return acc + (e === 'Programado' || e === 'En curso' ? horas(x.horario) : 0);
+    }, 0);
+    const guardiaActual = {
+      paciente: proxima.paciente,
+      horario: proxima.horario,
+      cuando: enCurso ? 'En curso' : proxima.dia + ' ' + proxima.numero,
+      domicilio: DOMICILIOS[proxima.paciente] ? DOMICILIOS[proxima.paciente].calle : 'Domicilio del paciente',
+      domicilioNota: DOMICILIOS[proxima.paciente] ? DOMICILIOS[proxima.paciente].nota : '',
+    };
+
+    const estadoDe = c => cursosEstado[c.id] || c.estado;
+    const badgeCurso = e => 'font-size:10px; font-weight:700; border-radius:6px; padding:3px 8px; flex-shrink:0; '
+      + (e === 'Aprobado' ? 'background:#E4F4EF; color:#0B6B5B;'
+        : e === 'Vencido' ? 'background:#FBE6E6; color:#A82E2E;'
+        : e === 'Cursando' ? 'background:#EAF1F9; color:#12599C;' : 'background:#FBF1DC; color:#8A6410;');
+
+    return {
+      onTabFormacion: () => this.setState({ screen: 'formacion' }),
+      onTabPerfil: () => this.setState({ screen: 'perfil' }),
+      colorFormacion: ['formacion','curso','evaluacion','resultado'].includes(screen) ? '#fff' : inactivo,
+      colorPerfil: ['perfil','descargo'].includes(screen) ? '#fff' : inactivo,
+      cursosPendientesCount: cursosPendientes.length ? String(cursosPendientes.length) : '',
+      perfilPendientesCount: (MIS_CALIFICACIONES.filter(c => c.puedeResponder && !descargosEnviados[c.id]).length
+        + MIS_DOCUMENTOS.filter(d => docPendiente(d, !!documentosSubidos[d.id])).length) || '',
+
+      yo: YO,
+      contactosAbierto, mapaAbierto,
+      contactosLabel: contactosAbierto ? 'CERRAR' : 'LLAMAR',
+      mapaLabel: mapaAbierto ? 'OCULTAR MAPA' : 'ABRIR EN MAPAS',
+      onVerContactos: () => this.setState({ contactosAbierto: !contactosAbierto, mapaAbierto: false }),
+      onVerMapa: () => this.setState({ mapaAbierto: !mapaAbierto, contactosAbierto: false }),
+      contactos: CONTACTOS,
+      mapaNota: 'A 2,4 km · 14 min en transporte · domicilio temporal',
+      isGuardias: screen === 'guardias',
+      hayOfrecidos: OFRECIDOS.filter(o => !ofrecidosResueltos[o.id]).length > 0,
+      turnosOfrecidos: OFRECIDOS.filter(o => !ofrecidosResueltos[o.id]).map(o => {
+        const choque = MIS_TURNOS.find(t => t.dia === o.dia && t.numero === o.numero);
+        const encadena = choque ? horas(choque.horario) + horas(o.horario) : 0;
+        const incompatible = !!choque;
+        return {
+          cuando: o.cuando, paciente: o.paciente, domicilio: o.domicilio, vence: o.vence,
+          detalle: incompatible
+            ? 'Incompatible: ese día ya cubre ' + choque.horario + ' · encadenaría ' + encadena + ' h seguidas'
+            : o.detalle,
+          urgencia: incompatible ? 'Incompatible' : o.urgente ? 'Convocatoria urgente' : 'Ofrecido',
+          urgenciaStyle: 'font-size:10px; font-weight:700; border-radius:6px; padding:3px 8px; flex-shrink:0; '
+            + (incompatible ? 'background:#FBF1DC; color:#8A6410;'
+              : o.urgente ? 'background:#FBE6E6; color:#A82E2E;' : 'background:#F3EEFC; color:#4A3277;'),
+          aceptarLabel: incompatible ? 'NO DISPONIBLE' : 'ACEPTAR',
+          aceptarStyle: 'flex:1; border:none; border-radius:8px; padding:11px; font-size:12px; font-weight:700; background:'
+            + (incompatible ? '#DDE3E8' : '#145B9F') + '; color:' + (incompatible ? '#4C5A6E' : '#fff')
+            + '; cursor:' + (incompatible ? 'not-allowed' : 'pointer') + ';',
+          onAceptar: () => { if (!incompatible) this.setState(s => ({ ofrecidosResueltos: { ...s.ofrecidosResueltos, [o.id]: 'aceptado' } })); },
+          onRechazar: () => this.setState(s => ({ ofrecidosResueltos: { ...s.ofrecidosResueltos, [o.id]: 'rechazado' } })),
+        };
+      }),
+      misTurnos: agenda.map(t => {
+        const est = estadoTurno(t);
+        return {
+          ...t, estado: est,
+          badgeStyle: 'font-size:10px; font-weight:700; border-radius:6px; padding:3px 8px; flex-shrink:0; '
+            + (est === 'Cerrado' ? 'background:#F4F6F9; color:#5A6A82;'
+              : est === 'En curso' ? 'background:#E4F4EF; color:#0B6B5B;'
+              : est === 'Tarde' ? 'background:#FBF1DC; color:#8A6410;' : 'background:#EAF1F9; color:#12599C;'),
+        };
+      }),
+
+      isFormacion: screen === 'formacion',
+      isCurso: screen === 'curso',
+      isEvaluacion: screen === 'evaluacion',
+      isResultado: screen === 'resultado',
+      isPerfil: screen === 'perfil',
+      isDescargo: screen === 'descargo',
+
+      misCursos: MIS_CURSOS.map(c => {
+        const e = estadoDe(c);
+        const vistos = Object.values(modulosVistos[c.id] || {}).filter(Boolean).length;
+        const pct = e === 'Aprobado' ? 100 : Math.round((vistos / c.modulos.length) * 100);
+        return {
+          titulo: c.titulo, estado: e, badgeStyle: badgeCurso(e),
+          resumen: (c.obligatorio ? 'Obligatorio · ' : 'Optativo · ') + c.dictado + ' · ' + c.duracion,
+          avance: pct + '%',
+          avanceColor: e === 'Aprobado' ? '#0B8A78' : e === 'Vencido' ? '#E34B4B' : '#145B9F',
+          onAbrir: () => this.setState({ screen:'curso', cursoSelId: c.id }),
+        };
+      }),
+      cursoSel: { titulo: cursoSelObj.titulo, descripcion: cursoSelObj.descripcion, umbral: cursoSelObj.umbral,
+        resumen: cursoSelObj.dictado + ' · ' + cursoSelObj.duracion },
+      cursoModulos: cursoSelObj.modulos.map((m,i) => ({
+        titulo: m[0], tipo: m[2], duracion: m[1],
+        check: modsHechos[i] ? '✓' : String(i+1),
+        checkStyle: 'width:24px; height:24px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; '
+          + (modsHechos[i] ? 'background:#0B8A78; color:#fff;' : 'background:#EAF0F7; color:#3A5372;'),
+        accion: modsHechos[i] ? 'VISTO' : (m[2] === 'Clase en vivo' ? 'AGENDA' : 'ABRIR'),
+        onAbrir: () => this.setState(s => ({ modulosVistos: { ...s.modulosVistos, [cursoSelObj.id]: { ...(s.modulosVistos[cursoSelObj.id] || {}), [i]: true } } })),
+      })),
+      rendirLabel: estadoDe(cursoSelObj) === 'Aprobado' ? (certificadoAbierto === cursoSelObj.id ? 'OCULTAR CERTIFICADO' : 'VER MI CERTIFICADO')
+        : !autogestionado ? (practicaAgendada[cursoSelObj.id] ? (esPresencial ? 'PRÁCTICA AGENDADA' : 'ENCUENTRO AGENDADO') : (esPresencial ? 'AGENDAR MI PRÁCTICA' : 'AGENDAR EL ENCUENTRO'))
+        : todosVistos ? 'RENDIR LA EVALUACIÓN' : 'COMPLETE LOS MÓDULOS PARA RENDIR',
+      rendirStyle: 'width:100%; border:none; border-radius:8px; padding:13px; font-size:14px; font-weight:700; background:'
+        + (estadoDe(cursoSelObj) === 'Aprobado' ? '#0B6B5B'
+          : !autogestionado ? (practicaAgendada[cursoSelObj.id] ? '#E4F4EF' : '#145B9F')
+          : todosVistos ? '#145B9F' : '#DDE3E8')
+        + '; color:' + (estadoDe(cursoSelObj) === 'Aprobado' ? '#fff'
+          : !autogestionado ? (practicaAgendada[cursoSelObj.id] ? '#0B6B5B' : '#fff')
+          : todosVistos ? '#fff' : '#4C5A6E')
+        + '; cursor:' + (!autogestionado || todosVistos || estadoDe(cursoSelObj) === 'Aprobado' ? 'pointer' : 'not-allowed') + ';',
+      certificadoAbierto: certificadoAbierto === cursoSelObj.id,
+      certificado: { fecha: cursoSelObj.aprobado || 'Hoy', vigencia: cursoSelObj.vigencia || 'Sin vencimiento' },
+      onRendir: () => {
+        if (estadoDe(cursoSelObj) === 'Aprobado') {
+          this.setState(s => ({ certificadoAbierto: s.certificadoAbierto === cursoSelObj.id ? null : cursoSelObj.id }));
+          return;
+        }
+        if (!autogestionado) { this.setState(s => ({ practicaAgendada: { ...s.practicaAgendada, [cursoSelObj.id]: true } })); return; }
+        if (todosVistos) this.setState({ screen:'evaluacion', respuestas:{} });
+      },
+      notaAprobacion: autogestionado
+        ? cursoSelObj.umbral
+        : cursoSelObj.umbral + ' La aprobación la registra la coordinación' + (esPresencial ? ' después de la práctica' : ' al corregir el trabajo final') + ': no se rinde desde el teléfono.',
+      onVolverFormacion: () => this.setState({ screen:'formacion' }),
+      onVolverCurso: () => this.setState({ screen:'curso' }),
+      onVolverPerfil: () => this.setState({ screen:'perfil' }),
+
+      preguntas: (cursoSelObj.preguntas || []).map((p,i) => ({
+        n: String(i+1), texto: p[0],
+        opciones: p[1].map((op,j) => ({
+          label: op,
+          onElegir: () => this.setState(s => ({ respuestas: { ...s.respuestas, [i]: j } })),
+          style: 'font-size:12.5px; border-radius:8px; padding:11px 12px; cursor:pointer; line-height:1.35; border:1px solid '
+            + (respuestas[i] === j ? '#145B9F' : '#E1E7E6') + '; background:'
+            + (respuestas[i] === j ? '#EAF1F9' : '#fff') + '; color:'
+            + (respuestas[i] === j ? '#0F2C4C' : '#1A2B2E') + '; font-weight:' + (respuestas[i] === j ? '700' : '400') + ';',
+        })),
+      })),
+      entregarLabel: respondidas === (cursoSelObj.preguntas || []).length ? 'ENTREGAR LA EVALUACIÓN' : 'RESPONDA TODAS LAS PREGUNTAS',
+      entregarStyle: 'width:100%; border:none; border-radius:8px; padding:13px; font-size:14px; font-weight:700; background:'
+        + (respondidas === (cursoSelObj.preguntas || []).length ? '#145B9F' : '#DDE3E8')
+        + '; color:' + (respondidas === (cursoSelObj.preguntas || []).length ? '#fff' : '#4C5A6E') + '; cursor:pointer;',
+      onEntregar: () => {
+        const pgs = cursoSelObj.preguntas || [];
+        if (respondidas !== pgs.length) return;
+        const correctas = pgs.filter((p,i) => respuestas[i] === p[2]).length;
+        const pct = Math.round((correctas / pgs.length) * 100);
+        const aprueba = pct >= 70;
+        this.setState(s => ({
+          screen:'resultado', ultimoPct: pct,
+          cursosEstado: { ...s.cursosEstado, [cursoSelObj.id]: aprueba ? 'Aprobado' : 'Cursando' },
+        }));
+      },
+      resultadoIcono: ultimoPct >= 70 ? '✓' : '!',
+      resultadoIconoStyle: 'width:64px; height:64px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:28px; font-weight:700; color:#fff; background:'
+        + (ultimoPct >= 70 ? '#0B8A78' : '#E0A400') + ';',
+      resultadoTitulo: ultimoPct >= 70 ? 'Curso aprobado' : 'No alcanzó el umbral',
+      resultadoTexto: ultimoPct >= 70
+        ? 'Obtuvo ' + ultimoPct + '% de respuestas correctas. El certificado queda registrado en su legajo con la vigencia del curso.'
+        : 'Obtuvo ' + ultimoPct + '%. ' + cursoSelObj.umbral + ' Puede repasar los módulos y volver a rendir.',
+
+      misDocumentos: MIS_DOCUMENTOS.map(d => {
+        const enRevision = !!documentosSubidos[d.id];
+        const pendiente = docPendiente(d, enRevision);
+        const est = enRevision ? 'En revisión' : estadoDoc(d);
+        return {
+          titulo: d.titulo, estado: est,
+          color: enRevision ? '#12599C' : d.dias !== null && d.dias < 0 ? '#A82E2E' : pendiente ? '#8A6410' : '#0B6B5B',
+          accion: pendiente ? 'RENOVAR' : 'VER',
+          botonStyle: 'border-radius:7px; padding:8px 13px; font-size:11px; font-weight:700; cursor:pointer; flex-shrink:0; border:1px solid '
+            + (pendiente ? 'transparent; background:#145B9F; color:#fff;' : '#D3E1EF; background:#F0F5FA; color:#145B9F;'),
+          onSubir: () => { if (pendiente) this.setState(s => ({ documentosSubidos: { ...s.documentosSubidos, [d.id]: true } })); },
+        };
+      }),
+      misHoras: [
+        { n: String(horasCerradas) + ' h', label:'Cerradas y verificadas', color:'#0B6B5B' },
+        { n: String(horasEnCurso) + ' h', label:'Programadas por cerrar', color:'#12599C' },
+        { n: '$' + (horasCerradas * 4800).toLocaleString('es-AR'), label:'A liquidar', color:'#1A2B2E' },
+      ],
+      liquidacionEstado: 'Aprobada por coordinación',
+      liquidacionBadge: 'font-size:10px; font-weight:700; border-radius:6px; padding:3px 8px; background:#EAF1F9; color:#12599C;',
+
+      misCalificaciones: MIS_CALIFICACIONES.map(c => ({
+        familia: c.familia, comentario: c.comentario, estrellas: '★'.repeat(c.estrellas) + '☆'.repeat(5 - c.estrellas),
+        color: c.estrellas >= 4 ? '#0B6B5B' : c.estrellas >= 3 ? '#8A6410' : '#A82E2E',
+        tieneDescargo: !!descargosEnviados[c.id],
+        descargo: descargosEnviados[c.id] || '',
+        puedeResponder: c.puedeResponder && !descargosEnviados[c.id],
+        onResponder: () => this.setState({ screen:'descargo', descargoSelId: c.id, descargoTexto:'' }),
+      })),
+      descargoSel: { familia: califSel.familia, comentario: califSel.comentario },
+      descargoTexto,
+      onDescargoTextoChange: e => this.setState({ descargoTexto: e.target.value }),
+      enviarDescargoStyle: 'width:100%; margin-top:14px; border:none; border-radius:8px; padding:13px; font-size:14px; font-weight:700; background:'
+        + (descargoTexto.trim() ? '#145B9F' : '#DDE3E8') + '; color:' + (descargoTexto.trim() ? '#fff' : '#4C5A6E') + '; cursor:pointer;',
+      onEnviarDescargo: () => {
+        if (!descargoTexto.trim()) return;
+        this.setState(s => ({ descargosEnviados: { ...s.descargosEnviados, [califSel.id]: descargoTexto.trim() }, screen:'perfil' }));
+      },
+
+      isInicio: screen === 'inicio',
+      isCheckin: screen === 'checkin',
+      isFicha: screen === 'ficha',
+      isADLs: screen === 'adls',
+      isVitales: screen === 'vitales',
+      isNotas: screen === 'notas',
+      isHeridas: screen === 'heridas',
+      isNotasAnteriores: screen === 'notasAnteriores',
+      isFormularios: screen === 'formularios',
+      isFotos: screen === 'fotos',
+      isCierre: screen === 'cierre',
+      isAlertas: screen === 'alertas',
+      isListo: screen === 'listo',
+
+      checkedIn, horaCheckin,
+      demoraActiva, minutosDemora,
+      onDescartarDemora: () => this.setState({ demoraActiva: false }),
+      onVerTransporteAlt: () => this.setState({ transporteAbierto: !transporteAbierto }),
+      transporteAbierto,
+      transporteAltLabel: transporteAbierto ? 'OCULTAR OPCIONES' : 'TRANSPORTE ALTERNATIVO',
+      transporteOpciones: TRANSPORTE_ALT,
+      guardiaActual,
+      tituloGuardiaActual: enCurso ? 'Guardia en curso' : 'Próxima guardia',
+      puedeIniciar: !checkedIn,
+      estaEnGuardia: checkedIn,
+      // las próximas guardias salen de la agenda: los turnos que todavía no empezaron
+      proximasGuardias: agenda.filter(t => estadoTurno(t) === 'Programado' && t !== proxima).slice(0, 3).map(t => ({
+        paciente: t.paciente, fecha: t.dia + ' ' + t.numero, horario: t.horario,
+      })),
+      onIrACheckin: () => this.setState({ screen: 'checkin' }),
+      onEscanearQR: () => {
+        const hora = new Date().toTimeString().slice(0,5);
+        this.setState({ checkedIn: true, horaCheckin: hora, screen: 'ficha' });
+      },
+      onVerGuardiaEnCurso: () => this.setState({ screen: 'ficha' }),
+      onTabInicioBtn: () => this.setState({ screen:'guardias' }),
+
+      hubItems,
+      hayFotos: fotos.length > 0,
+      sinFotos: fotos.length === 0,
+      fotos: fotos.map((f,i) => ({
+        hora: f.hora,
+        onQuitar: () => this.setState(s => ({ fotos: s.fotos.filter((x,j) => j !== i) })),
+      })),
+      onTomarFoto: () => this.setState(s => ({ fotos: [...s.fotos, { hora: new Date().toTimeString().slice(0,5) }] })),
+      onVolverFicha: () => this.setState({ screen: 'ficha' }),
+      onIrACierre: () => this.setState({ screen: 'cierre' }),
+
+      cuidadosChecklist,
+      vitalesForm,
+      vitalRegistroAbierto,
+      vitalRegistroLabel: vitalRegistroDef ? vitalRegistroDef.label : '',
+      vitalRegistroHora: new Date().toTimeString().slice(0,5),
+      vitalRegistroValor,
+      onVitalRegistroValorChange: e => this.setState({ vitalRegistroValor: e.target.value }),
+      onCancelarVitalRegistro: () => this.setState({ vitalRegistroAbierto: false }),
+      onGuardarVitalRegistro: () => {
+        if (!vitalRegistroValor.trim()) return;
+        const hora = new Date().toTimeString().slice(0,5);
+        this.setState(s => ({
+          vitales: { ...s.vitales, [vitalRegistroKey]: [...(s.vitales[vitalRegistroKey]||[]), { hora, valor: vitalRegistroValor }] },
+          vitalRegistroAbierto: false, vitalRegistroValor: '',
+        }));
+      },
+      informeTexto,
+      heridaTexto,
+      onHeridaTextoChange: e => this.setState({ heridaTexto: e.target.value }),
+      onInformeTextoChange: e => this.setState({ informeTexto: e.target.value }),
+      notasAnteriores: NOTAS_ANTERIORES,
+      formularios: FORMULARIOS_DEF.map(f => ({ ...f, estadoStyle: f.estado==='Firmado' ? 'color:#1F6B47;' : 'color:#8A6410;' })),
+
+      finalizarBotonStyle: `width:100%; border:none; border-radius:8px; padding:13px; font-size:14px; font-weight:700; cursor:pointer; background:#1A2B2E; color:#fff;`,
+      onCheckout: () => this.setState(s => ({ screen:'listo', checkedIn:false,
+        turnosCerrados: { ...s.turnosCerrados, [clave(proxima)]: true } })),
+      onVolverInicio: () => this.setState({ screen: 'inicio', checkedIn: false, cuidadosHechos: {}, informeTexto: '', vitales: {}, fotos: [], heridaTexto: '' }),
+
+      alertas: ALERTAS_DEMO,
+      alertasCount: ALERTAS_DEMO.length,
+      colorInicio: (screen==='inicio') ? activo : inactivo,
+      colorGuardias: enGuardiaScreens.includes(screen) ? activo : inactivo,
+      colorAlertas: (screen==='alertas') ? activo : inactivo,
+      inactivoColor: inactivo,
+      onTabInicioNav: () => this.setState({screen:'inicio'}),
+      onTabGuardiasNav: () => this.setState({screen:'guardias'}),
+      onTabAlertasNav: () => this.setState({screen:'alertas'}),
+    };
+  }
+}
+
+</script>
+</body>
+</html>

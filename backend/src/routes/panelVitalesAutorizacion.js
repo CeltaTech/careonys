@@ -11,4 +11,5 @@ import { rutasDeLaAutorizacionDelPanel } from './autorizacionDelPanel.js';
 // revisa.
 export const panelVitalesAutorizacionRouter = rutasDeLaAutorizacionDelPanel(AUTORIZACION_DE_SIGNOS_VITALES, {
   controles: [exigirFuncion(claveDeFuncion('directa.signos_vitales'))],
+  seRetira: true,
 });

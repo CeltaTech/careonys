@@ -17081,11 +17081,22 @@ BEGIN
   IF v_quien IS NULL OR NOT interno.es_personal_de_la_prestadora() THEN
     RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
   END IF;
-  IF p_estado NOT IN ('aceptada', 'rechazada') THEN
+  IF p_estado NOT IN ('aceptada', 'rechazada', 'retirada') THEN
     RAISE EXCEPTION 'estado_invalido' USING ERRCODE = '22023';
   END IF;
   IF p_estado = 'rechazada' AND v_motivo IS NULL THEN
     RAISE EXCEPTION 'falta_el_motivo' USING ERRCODE = '22023';
+  END IF;
+
+  -- El retiro alcanza sólo a la autorización vigente y conserva quién la había aprobado y cuándo.
+  IF p_estado = 'retirada' THEN
+    UPDATE autorizaciones_monitoreo_paciente a
+       SET estado = 'retirada', retirada_por = v_quien, retirada_en = now()
+     WHERE a.id = p_autorizacion
+       AND a.prestadora_id = interno.prestadora_actual()
+       AND a.estado = 'aceptada'
+       AND interno.alcanza_la_informacion_de_salud(a.paciente_id);
+    RETURN FOUND;
   END IF;
 
   UPDATE autorizaciones_monitoreo_paciente a
@@ -19887,10 +19898,12 @@ CREATE TABLE IF NOT EXISTS "public"."autorizaciones_monitoreo_paciente" (
     "revisado_por" "uuid",
     "revisado_en" timestamp with time zone,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "retirada_por" "uuid",
+    "retirada_en" timestamp with time zone,
     CONSTRAINT "autorizaciones_monitoreo_paciente_check" CHECK ((("metodo" = 'aplicacion'::"text") OR ("archivo_url" IS NOT NULL))),
     CONSTRAINT "autorizaciones_monitoreo_paciente_check1" CHECK ((("estado" <> 'rechazada'::"text") OR ("length"("btrim"(COALESCE("motivo_rechazo", ''::"text"))) > 0))),
     CONSTRAINT "autorizaciones_monitoreo_paciente_documento_idioma_check" CHECK (("documento_idioma" = ANY (ARRAY['es-AR'::"text", 'en'::"text", 'pt-BR'::"text"]))),
-    CONSTRAINT "autorizaciones_monitoreo_paciente_estado_check" CHECK (("estado" = ANY (ARRAY['pendiente'::"text", 'aceptada'::"text", 'rechazada'::"text"]))),
+    CONSTRAINT "autorizaciones_monitoreo_paciente_estado_check" CHECK (("estado" = ANY (ARRAY['pendiente'::"text", 'aceptada'::"text", 'rechazada'::"text", 'retirada'::"text"]))),
     CONSTRAINT "autorizaciones_monitoreo_paciente_metodo_check" CHECK (("metodo" = ANY (ARRAY['aplicacion'::"text", 'documento_firmado_panel'::"text", 'documento_firmado_cliente'::"text"])))
 );
 
@@ -31762,6 +31775,10 @@ ALTER TABLE ONLY "public"."autorizaciones_datos_en_el_exterior"
 
 ALTER TABLE ONLY "public"."autorizaciones_monitoreo_paciente"
     ADD CONSTRAINT "autorizaciones_monitoreo_paciente_revisado_por_fkey" FOREIGN KEY ("revisado_por") REFERENCES "public"."usuarios"("id");
+
+
+ALTER TABLE ONLY "public"."autorizaciones_monitoreo_paciente"
+    ADD CONSTRAINT "autorizaciones_monitoreo_paciente_retirada_por_fkey" FOREIGN KEY ("retirada_por") REFERENCES "public"."usuarios"("id");
 
 
 ALTER TABLE ONLY "public"."autorizaciones_datos_en_el_exterior"

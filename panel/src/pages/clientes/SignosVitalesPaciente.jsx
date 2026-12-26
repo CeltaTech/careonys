@@ -12,7 +12,11 @@ export function SignosVitalesPaciente({ paciente, clienteId, puedeRegistrar, esA
     <AutorizacionDelPaciente
       paciente={paciente}
       llamarApi={llamarApi}
-      textos={{ titulo: t.vitales_autorizacion.titulo }}
+      textos={{
+        titulo: t.vitales_autorizacion.titulo,
+        retirar: t.datos_exterior_autorizacion.retirar,
+        retirar_confirmacion: t.datos_exterior_autorizacion.retirar_confirmacion,
+      }}
       tituloDelDocumento={(textos) => textos.vitales_autorizacion.titulo_texto}
       onClose={onClose}
     >

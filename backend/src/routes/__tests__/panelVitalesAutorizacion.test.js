@@ -477,6 +477,17 @@ describe('revisar el documento que subió el Cliente', () => {
     assert.equal(estado, 400);
     assert.equal(cuerpo.motivo, 'falta_el_motivo');
   });
+
+  it('se revoca a nombre de quien lo hace', async () => {
+    respuestas.set('POST /rest/v1/rpc/revisar_autorizacion_signos_vitales', () => true);
+
+    const { estado } = await pedir('POST', `/autorizacion/${AUTORIZACION}/retirar`, {});
+
+    assert.equal(estado, 200);
+    const [llamada] = rpc('revisar_autorizacion_signos_vitales');
+    assert.equal(llamada.cuerpo.p_autorizacion, AUTORIZACION);
+    assert.equal(llamada.cuerpo.p_estado, 'retirada');
+  });
 });
 
 describe('los signos vitales son una función contratada', () => {

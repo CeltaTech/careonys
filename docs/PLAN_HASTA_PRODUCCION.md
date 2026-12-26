@@ -79,14 +79,15 @@ pendiente sobre desde dónde usa Match el Cliente de la Prestadora, y se resuelv
 ### Los carteles y el texto visible del Panel
 
 **64.** Que el Panel nombre la modalidad con el nombre comercial que informa CeltaTech como dato.
-**Espera el paso 111**, que es la puerta por la que CeltaTech le informa al producto qué tiene
-habilitado cada Prestadora: hoy no entra nada por ahí. Mientras tanto, «Prestación directa» y
+La puerta por la que CeltaTech informa qué tiene habilitado cada Prestadora ya está construida.
+Falta que CeltaTech mande por ahí el nombre comercial, y que el producto lo guarde y lo muestre.
+Mientras tanto, «Prestación directa» y
 «Match» siguen escritos en los textos del Panel. Con una sola modalidad habilitada, el Panel ya no
 la nombra.
 
 ### Las dos aplicaciones
 
-**74. Usted** — La alerta por salida del domicilio, dos decisiones que no puedo tomar yo. Hoy la cuenta se hace con una velocidad media única y distancia en línea recta (`backend/src/utils/llegadaEstimada.js:39-45`), se dispara recién cuando alguien marcó la salida, y mide llegada tarde, no que el Asistente siga en su casa.
+**74. Usted** — La alerta por salida del domicilio, dos decisiones que no puedo tomar yo. Hoy la cuenta se hace con una velocidad media única y distancia en línea recta corregida con un factor de recorrido (`backend/src/utils/llegadaEstimada.js`), se dispara recién cuando alguien marcó la salida, y mide llegada tarde, no que el Asistente siga en su casa.
 
 - **El tiempo de viaje real sale de un servicio de mapas ajeno.** Cuál se contrata, con qué cuenta y qué se le manda en cada consulta —las coordenadas de la casa de una persona salen del producto— es decisión suya, y la credencial la pone usted.
 - **Y exige mirar el teléfono antes de que la guardia empiece.** Hoy el GPS se sigue sólo durante el viaje, desde «Salgo ahora» hasta que escanea la entrada, y con consentimiento vigente (`pwa-asistentes/src/pages/TurnoGuardiaActivo.jsx:324-335`). Leerlo antes, mientras todavía no empezó a trabajar, es seguir a alguien fuera de su horario: hay que decidir si se hace, con qué advertencia y con qué permiso.
@@ -132,7 +133,7 @@ comprobante y faltan datos de la corrección.
 
 **107. Usted** — ¿Diez pedidos por minuto y por persona es el número? El contador compartido hace falta el día que el backend se reparta en varios servicios; hoy corre en uno solo.
 
-**113.** Terminar el alta y construir lo contratado. Lo que falta del lado de CeltaTech —generar y
+**113.** Terminar el alta. Del lado de Careonys está construida. Lo que falta del lado de CeltaTech —generar y
 cargar la clave compartida de la firma, firmar y mandar el alta, y entregarle al Administrador su
 primera contraseña— está en la lista de CeltaTech, `panel/docs/PENDIENTES.md`, `X-21` y `X-24`.
 
@@ -140,8 +141,13 @@ primera contraseña— está en la lista de CeltaTech, `panel/docs/PENDIENTES.md
 
 **127.** **La configuración de Argentina, cargada.** Falta:
 
-- **El consentimiento expreso para tratar datos de salud.** Entre los textos de consentimiento de
-  Argentina no hay ninguno que lo pida (Ley 25.326 art. 8).
+- **La consulta al abogado sobre los datos de salud.** La hace **Usted**. Se le pregunta si hace
+  falta que el Cliente firme un consentimiento o alcanza con informarle, porque el contrato ya
+  habilita a tratar los datos que necesita (Ley 25.326 art. 5) y a los datos de salud los rigen
+  además los arts. 7 y 8; si el Contratante puede consentir por el Paciente; y en qué documento se
+  informa quién ve los datos, el domicilio de la empresa responsable y si darlos es obligatorio o
+  voluntario (art. 6). La autorización para guardar los datos fuera del país ya está construida,
+  nombra los datos de salud y está apagada en Argentina: no se escribe otra.
 - **El plazo de los datos que no son la historia clínica.** Hay que destruirlos cuando dejan de ser
   necesarios (Ley 25.326 art. 4, inciso 7), y ese plazo no está cargado. Los de la historia clínica y
   del registro de accesos sí.
@@ -186,10 +192,8 @@ contestada sale de esta lista:
 - Lista en vez de texto libre, y nombre calculado del Cliente (`docs/claude_history.md:527`).
 - Matrícula obligatoria y cómo se verifica (`docs/claude_history.md:305`).
 - Marca de la Prestadora y marca compartida (`docs/claude_history.md:240`).
-- Suplente y relevo (`docs/claude_history.md:10`).
 - La asignación recorta lo que ve cada Coordinadora (`docs/claude_history.md:574`).
 - Identificadores nombrados por su función (`docs/claude_history.md:222`).
-- La lista de emergencias la arma cada Prestadora (`docs/claude_history.md:539`).
 - Alcance de cada prestación en dos listas (`docs/claude_history.md:357`).
 - Cliente es la palabra, y quien firma es el Contratante a secas (`docs/claude_history.md:550`).
 - Número nuevo de teléfono con código (`docs/claude_history.md:545`).
@@ -223,99 +227,19 @@ pantallas que ya existen.
 
 **Cada paso termina con su comprobación, y no se empieza el siguiente sin que la del anterior pase.**
 
-### Qué hay hoy
-
-Medido contra la base en vivo y contra el código, no contra documentos.
-
-**La llave que abría todo ya no existe.** Ningún archivo del repositorio la usa: lo que
-pide una persona entra con su credencial (`clienteDelPedido(req)`), lo que la persona no puede
-hacer, con el trabajo de su Prestadora (`enLaPrestadora`), y la copia nocturna de los archivos, de
-a una Prestadora, con la credencial de la copia de respaldo, que sólo lista y baja los archivos de
-esa Prestadora. No está en Railway ni en los secretos de GitHub, y en Supabase la clave secreta
-está borrada y las claves heredadas, apagadas.
-
-**El filtro escrito a mano sigue, pero ya no es lo que separa.** `acotarAPrestadora` está definido
-en `backend/src/middleware/alcancePrestadora.js:32` y lo llaman
-`backend/src/routes/panelPersonasTelefonos.js:60` y `acotarAUsuariosDelPanel`
-(`alcancePrestadora.js:83`), que usan `backend/src/routes/panelUsuarios.js` y
-`backend/src/utils/cuentasPanel.js`. El resto de las consultas nombra la Prestadora a mano. Si falta uno, la base no devuelve nada ajeno: lo comprueba
-`scripts/probar_aislamiento_en_la_base.mjs`, que lee cada tabla con cada cuenta sembrada de las
-dos Prestadoras de prueba sin ningún filtro, y corre en cada push que toca `supabase/`.
-
-**Ninguna tabla nace sin protección.** `scripts/verificar_proteccion_por_fila.mjs` corre en cada
-push y falla si una tabla del esquema declarado no tiene la protección por fila encendida o no
-tiene política, o si un depósito de archivos no tiene política.
-
-**Los 15 depósitos de archivos tienen política.** La autorización de monitoreo, los documentos
-del Asistente, los documentos del Pagador y el documento firmado de las personas autorizadas ya se sirven
-con el acceso de quien pide, y ahí dice que no el depósito.
-
-**La protección por fila está puesta y la base es la que decide.** Todas las tablas la tienen
-encendida y con política, y ninguna depende de nada que aporte el backend: la Prestadora la resuelve
-`interno.prestadora_actual()` con la cuenta de quien entró, o la credencial del trabajo de esa
-Prestadora.
-
-**La información de salud sale sólo por el registro.** Las diez tablas de
-`interno.tablas_de_salud()` llevan la política restrictiva `la_informacion_de_salud_pasa_por_el_registro`,
-y nadie las lee directo: el backend las lee con `backend/src/db/informacionDeSalud.js`, que anota
-cada lectura encadenada en `consultas_a_hce`, y el Panel las pide a
-`/api/panel/informacion-de-salud/<tabla>`. Quién vio la información de salud de un Cliente se ve en
-su Ficha, en «Accesos a la información de salud», sólo para la administración, y se baja como
-planilla para entregársela. `auditoria_de_accesos` es otra cosa: lo que hace el personal de
-CeltaTech con un permiso de acceso.
-
-**El registro clínico ya no se pisa.** Cada alta, corrección o baja de `indicaciones_medicacion`,
-`rangos_referencia_vitales`, `domicilios_temporales_paciente` e
-`informacion_de_salud_del_paciente` deja una copia en
-`versiones_registro_clinico`, con autor, momento y nota aclaratoria, y ese historial no lo edita ni
-lo borra nadie. Todas esas escrituras van con la credencial de la persona, así que el autor queda.
-
-**La conservación corre para el registro de accesos y la historia clínica.** `reglas_de_conservacion`
-tiene el plazo de la historia clínica de Argentina, Brasil, Chile, Colombia, México, Panamá, Perú y
-Uruguay, y el del registro de accesos sólo de Argentina. El de `consultas_a_hce` borra a los 36 meses, con
-preaviso por correo a los 60 días y notificación a los 30. El de la historia clínica corre desde el
-hecho que fija cada país y al vencer avisa, salvo en México y Uruguay, donde se conserva: la administración borra a mano cada historia vencida, salvo que
-esté congelada por una queja. Una tarea diaria del backend manda esos dos correos a la Prestadora y deja
-constancia de cada uno; otra borra, de a una Prestadora por vez, los años enteros vencidos, y deja
-un corte que mantiene comprobable la cadena.
-Para todo lo demás no hay plazo ni tarea que purgue. Lo que hay es borrado lógico: un dato marcado
-como borrado queda para siempre.
-
-**La exportación existe:** la administración carga el pedido de la persona y le baja sus datos
-desde el Panel.
-
-**El Panel cierra la sesión por inactividad**, encendido por defecto a los 15 minutos y ajustable
-por Prestadora. **Las dos aplicaciones no la cierran.**
-
-**La estructura de configuración por país está hecha y vacía.** `advertencias_legales` tiene 9
-filas, todas de jurisdicción `AR`, y las nueve son de materia laboral o de Match: ninguna es
-de protección de datos. `escalas_legales` también es sólo `AR`.
-
-**Los datos están en São Paulo** (`sa-east-1`). Para Brasil es tratamiento local; para todos los
-demás países es transferencia internacional hacia Brasil.
-
-**Lo que sí está bien.** Los secretos de terceros se guardan cifrados con la clave de cada
-Prestadora, no en claro; hoy no hay ninguno cargado. Catorce de los quince depósitos son privados —el único público es el de la marca de las Prestadoras— y se sirven con enlace temporal. El consentimiento se registra
-con texto versionado, con quién consintió, por qué medio, desde cuándo y hasta cuándo.
-
 ### Qué queda cuando esto termina
 
 - **`acotarAPrestadora` se borra.** Con la base decidiendo, un filtro en el código es una
   duplicación que puede contradecirla.
-- **Ningún archivo se autoriza sólo por el texto de su ruta:** la carpeta de la Prestadora se
-  exige siempre, y el acceso además sale de la fila que nombra el archivo o del alcance de quien
-  pide.
-
 Y lo que queda cuando termina el resto de esta lista, que se apoya sobre lo anterior:
 
 - **El resto de los datos tiene plazo, y al vencer se desasocia**, según lo que mande el país de
   esa Prestadora. Hoy tienen plazo sólo el registro de accesos y la historia clínica.
-- **Cuando una persona pide sus datos, el sistema arma solo la exportación** dentro del plazo de su
-  país.
-- **Un incidente se puede acotar a las personas realmente alcanzadas y avisar en 24 horas.**
+- **El aviso de un incidente tiene su texto y su plazo**, los que manda el país de esa Prestadora.
+  Faltan los dos: no hay ningún texto cargado. El registro del incidente, las personas alcanzadas,
+  la evaluación y la constancia ya están construidos.
 - **El sistema sabe en qué país opera cada Prestadora** y de ahí salen los plazos, los textos y los
   avisos. Ninguno está escrito en el código.
-- **Existen los documentos que la auditoría pide**, y dicen la verdad porque salen del sistema.
 
 ### Los pasos
 
@@ -337,9 +261,9 @@ Lo que obliga la ley argentina, que es lo que sostiene todo lo anterior:
   de los 30 días corridos de firmado porque no sigue el modelo (art. 2 de esa disposición).
   **Tiene que estar firmado y presentado antes del alta de la primera Prestadora real: `X-31`.** La excepción de datos médicos del art. 12(2)(b) es para un intercambio
   concreto exigido por el tratamiento de un paciente y no cubre alojar el padrón: no se la invoca.
-  **Y hay cuatro destinos donde no haría falta ningún instrumento, porque la lista argentina los
-  declara adecuados: la Unión Europea, el Reino Unido, Suiza y Uruguay.** Uruguay es el único de la
-  región y el de menor demora de conexión, y eso es dato para esta misma decisión.
+  **Y hay destinos donde no haría falta ningún instrumento, porque la lista argentina los
+  declara adecuados: entre ellos, la Unión Europea, el Reino Unido, Suiza y Uruguay.** La lista está
+  en `docs/legal/argentina.md`.
 
 **Comprobación:** por cada país donde haya una Prestadora dada de alta, su documento en
 `docs/legal/<país>.md` nombra qué habilita el alojamiento y con qué instrumento. Sin eso, el alta no se aprueba.
@@ -366,8 +290,8 @@ nada**, así que queda señalado y se decide cuando la fusión llegue a esa etap
 No cambian ninguna pantalla, ningún texto visible ni ninguna regla de negocio. **Lo único que se
 nota es el alcance del Coordinador**: el backend ya no saltea la regla que la base tiene, y con su
 propia credencial el Coordinador ve los Clientes, los Pacientes y los Servicios de los Servicios que
-coordina (`interno.coordina_el_servicio`, `supabase/schemas/careonys.sql:1206`), y los Asistentes y
-las guardias de los lugares que coordina (`interno.coordinador_alcanza_asistente`, `:1241`). El
+coordina, con los Asistentes de esos Servicios, y los Asistentes y las guardias de los lugares que
+coordina. El
 Administrador sigue viendo todo, y una emergencia que llega a todos los Coordinadores la ve
 cualquiera. Fuera de eso, nadie que use
 el producto nota nada, salvo que un error de programación ya no puede filtrar datos de otra
@@ -377,7 +301,7 @@ Prestadora.
 
 ## La mudanza desde Match
 
-**Va primero, y por eso está acá arriba.** Casi todo lo que sigue se encarece si se construye
+Casi todo lo que sigue se encarece si se construye
 antes: cada pantalla de configuración nueva escrita a mano es una que después hay que deshacer, y
 la sección de Reclutamiento está esperando justamente esto.
 
@@ -725,57 +649,16 @@ a WhatsApp, y en la Ficha del cliente sí lo tiene (`linkWhatsapp`, `panel/src/l
 
 ## El tablero de Situación operativa
 
-**Lo decidió el Desarrollador renglón por renglón.** Cada renglón es una tarjeta, una lista o un
-gráfico. Van ordenados de lo más grave a lo de rutina, un clic abre el detalle, y nada aparece dos
-veces. El tablero vive en Inicio, debajo de los pendientes de la persona, y cada renglón se compara
-con el mes anterior. Inicio absorbe el Resumen del mes, que deja de ser una página aparte.
+**141.** Lo que falta del tablero de Inicio:
 
-Los renglones, en este orden:
-
-- **Emergencia.** Lo que un Asistente avisó con el botón de emergencia y nadie tomó todavía. Cuenta
-  sólo eso; la lista de emergencias está en la sección «Las dos aplicaciones».
-- **Ausencias no programadas.** Asistentes que no llegaron a su turno.
-- **Ingreso/Egreso en espera.** Asistentes que están en el domicilio esperando el código para
-  registrar la entrada o la salida.
-- **Turnos sin asignación.** Turnos sin Asistente, incluidos los que se asignaron y se rechazaron.
-- **Asistente ausente.** El relevo que no llegó.
-- **Salida sin registrar.** El nombre es provisorio: al Desarrollador no le gusta y no encontró uno
-  mejor. Hoy el Panel lo muestra como «Sin cerrar la salida».
-- **Estado del Paciente.** Los avisos amarillos o rojos que dejó la revisión de los informes y que
-  nadie resolvió.
-- **Documentación.** Matrícula y demás documentos de los Asistentes, vencidos o por vencer. Al abrirlo
-  se ve qué documento tiene el problema. El mismo aviso le aparece al Asistente en su aplicación.
-- **Informes.** Turnos terminados sin informe. Al hacer clic, quien coordina o administra ve de qué
-  se trata.
-- **Prospecto, Oportunidad o Cliente**, según la etapa comercial en que esté cada uno.
-- **Postulante.** Personas que se postularon para trabajar. Es parte de Reclutamiento.
-
-**Salida sin registrar, y lo mismo con la entrada.** Si el turno terminó y la salida no se
-registró, a los 15 minutos aparece el aviso; cada Prestadora cambia ese plazo en su configuración.
-El renglón dice sólo «Salida sin registrar»; al hacer clic
-muestra las horas de entrada y salida registradas y las que faltan, del turno y del siguiente, sin
-ninguna frase que las interprete. Un Asistente que se queda de más sin que lo releven hace
-saltar la alarma del relevo que no llegó, salvo que sea el último turno de la guardia. La
-coordinación consulta a los Asistentes involucrados: si fue un olvido, cierra el turno a mano; si
-fue otra cosa, busca la solución; si no puede resolverlo, lo pasa al escalón de arriba.
-
-**Cómo se cierra un turno, qué pasa sin Reporte y qué se le avisa al Cliente** está en la
-sección «El Paciente nunca queda solo». De ahí salen también los estados nuevos que este tablero
-tiene que mostrar: Egreso sin relevo y Relevo de emergencia.
-
-**Lo que sale del tablero.** Turnos de hoy, Servicios en curso y Asistentes trabajando, porque no
-piden hacer nada. Y las cuentas esperando su contraseña, que desaparecen con la regla del número nuevo,
-en la sección «La entrada y el restablecimiento de la contraseña».
-
-**Lo que va a Inicio, en gráficos, debajo del tablero:**
-
-- **Servicios a lo largo del tiempo**, en una línea mes por mes.
-- **Prestaciones**, en una torta que las cuenta, y **Ventas**, en otra que las pondera por lo que
-  se vende de cada una. Ventas la ve sólo la administración, igual que los pagos a los Asistentes.
-
-**141.** Construir en Inicio los tres gráficos: Servicios mes por mes, la torta de Prestaciones y
-la torta de Ventas. El tablero de Inicio ya tiene diez de los once renglones; el de Prospecto,
-Oportunidad o Cliente espera al paso 53, porque las etapas comerciales todavía no existen.
+- **El detalle de «Salida sin registrar».** Al hacer clic tiene que mostrar las horas de entrada y
+  de salida registradas y las que faltan, del turno y del siguiente, sin ninguna frase que las
+  interprete. Hoy muestra el momento, el Asistente, los Pacientes y el enlace al turno.
+- **Un solo nombre.** El tablero dice «Salida sin registrar», y otras partes del Panel siguen
+  diciendo «Sin cerrar la salida».
+- **Nada aparece dos veces.** Los gráficos de abajo del tablero repiten los turnos en curso, los
+  Asistentes ausentes sin relevo, la documentación por vencer y las alertas.
+- **El renglón de Prospecto, Oportunidad o Cliente**, que espera al paso 53.
 
 **53.** Construir las tres etapas comerciales en Contactos, con la etapa calculada a partir de los
 presupuestos, que hoy no existen, y usando OctoCRM a través de su API. Antes, usted decide qué
@@ -804,9 +687,7 @@ muestra el tablero de los Clientes.
 
 ---
 
-## Los cambios del diseño que se deshicieron
-
-**## Lo que la maqueta del Panel no trae
+## Lo que la maqueta del Panel no trae
 
 Dos cosas que hoy existen y que la maqueta no muestra. Quitarlas es un cambio aparte, que usted
 aprueba.
@@ -815,10 +696,9 @@ aprueba.
 
 1. **Las cuatro secciones de Match en el menú.** ¿Se quitan del menú, o se conservan dentro del
    menú nuevo?
-2. **La columna de Match en el Directorio de Clientes**, que hoy ve sólo la administración de una
-   Prestadora con Match habilitado. ¿Se quita, o se conserva?
-
-uanto se tome.
+2. **Las tres columnas de Match en el Directorio de Clientes** —modalidad, monto y próximo cobro—,
+   que hoy ve sólo la administración de una Prestadora con Match habilitado. ¿Se quitan, o se
+   conservan?
 
 ---
 
@@ -850,8 +730,9 @@ escribió sin mirarlo.
 **La modalidad se decide en el reclutamiento.** El postulante dice en qué modalidades se ofrece
 —Prestación directa, Match o las dos, entre las que la Prestadora tiene habilitadas— y la
 Prestadora lo habilita o no en cada una como uno de los pasos del reclutamiento. No es una casilla
-que se configura después en el Legajo. Hoy el Asistente no tiene modalidad propia: trabaja en
-todas las que la Prestadora tiene habilitadas, sin que nadie lo elija.
+que se configura después en el Legajo. Hoy la modalidad se elige al dar de alta al
+Asistente en el Panel. Falta que la diga el postulante y que habilitarla sea un paso del
+reclutamiento.
 
 **Primero el Certificado de Aptitud, después Activo.** El certificado es lo que cierra la
 verificación, y recién con él se lo pasa a Activo. Hoy el código lo tiene al revés: el certificado
@@ -873,14 +754,15 @@ configuración una de dos formas de trabajo:
    renuncia a saber dónde está el Asistente durante el resto de la guardia.
 
 En ninguna de las dos el Asistente decide nada desde la aplicación: en Perfil → Privacidad sólo
-ve el texto que firmó. Lo que falta es el paso del reclutamiento donde se firma.
+ve el texto que firmó. Lo que falta es el paso del reclutamiento donde se firma, y retirar la
+vía por la que el Asistente podía retirar su consentimiento por su cuenta.
 
 El reclutamiento va dentro de Careonys, con la base de Careonys. La base de Asistentes de cada
 Prestadora es una sola para las dos modalidades.
 
-**67. Usted** — ¿Se le bloquea la asignación de guardias a quien no está inscripto en monotributo, o se avisa y decide la Prestadora? La regla del producto dice avisar, no bloquear, así que el PRD y la regla no coinciden. **Lo que se asigna es un turno de guardia**, y asignarlo supone el Servicio armado, más arriba en esta lista.
+**67. Usted** — ¿Se le bloquea la asignación de guardias a quien no está inscripto en monotributo, o se avisa y decide la Prestadora? La regla del producto dice avisar, no bloquear. **Lo que se asigna es un turno de guardia**, y asignarlo supone el Servicio armado, más arriba en esta lista.
 
-**68.** Construirlo según lo contestado. Incluye un sexto número en los totales de Postulaciones —las aprobadas sin monotributo—, que hoy arma cinco.
+**68.** Construirlo según lo contestado. Incluye un número más en los totales de Postulaciones: las aprobadas sin monotributo.
 
 **142. Usted** — Dos cosas del reclutamiento que no tienen definición:
 
@@ -928,7 +810,7 @@ Falta que usted conteste dos cosas:
 Y algo que hoy está mal pensado y se corrige acá: **a qué número se llama.** `telefonos_de_emergencia` guarda un número por lugar, provincia o país, y la respuesta automática de WhatsApp busca primero el de la provincia del Paciente (`backend/src/utils/respuestaAutomaticaWhatsapp.js:120-130`). Pero no distingue la clase de emergencia —salud, policía, bomberos—, como señaló el Desarrollador con `https://www.argentina.gob.ar/tema/emergencias`. Se corrige con la lista de emergencias, cuando se decida qué número corresponde a cada una.
 
 
-**80.** El Panel se instala también en el teléfono, sin dejar de ser lo que es. En la computadora sigue igual. En el teléfono se instala desde el navegador y abre primero lo urgente del día —quién no llegó, qué guardia quedó sin cubrir, a quién mandar de reemplazo—, sin perder el resto. Es el mismo programa, con la misma dirección, la misma cuenta y los mismos permisos: no es una tercera aplicación. En el iPhone los avisos llegan sólo con el Panel instalado en la pantalla de inicio, igual que en las dos aplicaciones. Las alarmas del relevo que no llega se apoyan en estos avisos: sección «El Paciente nunca queda solo». Los avisos con el Panel cerrado ya llegan; falta que se pueda instalar y que abra primero lo urgente.
+**80.** El Panel se instala también en el teléfono, sin dejar de ser lo que es. En la computadora sigue igual. En el teléfono se instala desde el navegador y abre primero lo urgente del día —quién no llegó, qué guardia quedó sin cubrir, a quién mandar de reemplazo—, sin perder el resto. Es el mismo programa, con la misma dirección, la misma cuenta y los mismos permisos: no es una tercera aplicación. En el iPhone los avisos llegan sólo con el Panel instalado en la pantalla de inicio, igual que en las dos aplicaciones. Las alarmas del relevo que no llega se apoyan en estos avisos: sección «El Paciente nunca queda solo». Los avisos con el Panel cerrado ya llegan y la entrada ya muestra primero lo pendiente; falta que se pueda instalar.
 
 **171.** **Datos bancarios: sólo los tipos de cuenta válidos en el país de la empresa.** Con eso el
 error «Esa manera de identificar la cuenta no se usa en este país» deja de hacer falta y se borra.
@@ -988,7 +870,7 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 
 ## Marca y dominio por Prestadora
 
-**100.** Que la conversación quede guardada adentro del producto, según lo que se conteste sobre el botón de contacto de «Asistente Asignado», más arriba en esta misma lista. Hasta que el Panel no tenga un hilo de dos puntas, lo que se hablan el Cliente y el Asistente en prestación directa se va a WhatsApp y no queda adentro de ningún lado. El chat interno ya está construido entero —hilos, mensajes, tapado del contacto, pantallas en las dos aplicaciones, mensaje al celular y videollamada—, pero **sólo funciona donde la Prestadora pone Asistentes disponibles para que el Cliente elija**: exige un Cliente y un Asistente que se hayan encontrado ahí. En prestación directa no hay hilo, y hacia la Prestadora tampoco: el único canal con el Panel va en un solo sentido, del Panel al Asistente, y no hay dónde guardar lo que contesta.
+**100.** Que la conversación quede guardada adentro del producto, según lo que se conteste sobre el botón de contacto de «Asistente Asignado», más arriba en esta misma lista. Hasta que el Panel no tenga un hilo de dos puntas, lo que se hablan el Cliente y el Asistente en prestación directa se va a WhatsApp y no queda adentro de ningún lado. El chat interno ya está construido entero —hilos, mensajes, tapado del contacto, pantallas en las dos aplicaciones, mensaje al celular y videollamada—, pero **sólo funciona donde la Prestadora pone Asistentes disponibles para que el Cliente elija**: exige un Cliente y un Asistente que se hayan encontrado ahí. En prestación directa no hay hilo, y hacia la Prestadora tampoco: el único canal con el Panel va en un solo sentido, del Panel al Asistente, y al Asistente le falta la pantalla para contestar; dónde guardar su respuesta ya existe.
 
 Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
 
@@ -1026,16 +908,11 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 
 **Usted — para analizar, no para resolver ahora.** Un registro de cambios general: qué dato
 cambió, de qué valor a qué valor, quién y cuándo, para cualquier tabla que lo necesite. Hoy no
-existe: cada cambio que se registra tiene su lista propia, y hoy son nueve —las seis `auditoria_*`,
+existe: cada cambio que se registra tiene su lista propia, y hoy son varias —las `auditoria_*`,
 el historial del registro clínico, el registro de actividad y los cambios de la fecha prevista de
 vuelta de una ausencia—. El registro de actividad anota qué campo cambió, y de qué valor a qué valor
 sólo en algunas acciones. Si se construye, se decide si absorbe el historial
 del registro clínico y el de las ausencias, o si quedan varias listas para lo mismo.
-
-
-**112. Usted** — Qué hace Careonys de su lado cuando recibe esa orden y adentro quedan Asistentes
-trabajando y Clientes con acceso abierto. Cortar el acceso y dejarlo todo en su lugar no es lo
-mismo que darlo de baja.
 
 
 **114. Usted** — El acompañamiento online: ¿prestación más, o guardia sin domicilio? Si es guardia, hay que decidir qué reemplaza al check-in por ubicación. **Las dos palabras son ahora dos niveles distintos del glosario**, así que la pregunta elige entre uno y el otro: una Prestación con su precio y sus horarios, o una guardia que se reparte en turnos. Y lo que reemplaza al check-in por ubicación es del turno, no de la guardia.
@@ -1151,25 +1028,17 @@ curso. **Cada cambio lo aprueba usted, uno por uno, antes de hacerlo.**
 proporcional. Y **cuando un texto sale, sale el cartel entero**: no queda el recuadro vacío
 diciendo nada.
 
-**Contra qué choca esta revisión en el resto de la lista.** Son tres:
+**Contra qué choca esta revisión en el resto de la lista.** Son dos:
 
 - **La advertencia legal del código no la contesta usted.** Por regla el aviso sale del documento
-  legal de ese país, y ese documento no existe. Espera a lo del abogado, más abajo, no a una
-  respuesta suya.
+  legal de ese país. El de Argentina ya existe (`docs/legal/argentina.md`).
 - **El barrido del tuteo alcanza pantallas que todavía no están escritas** —el formulario de
   postulación, lo que falta de las dos aplicaciones—. No se barre dos veces: la regla queda
   escrita y cada pantalla nueva nace cumpliéndola.
 
-**Y el texto de la sugerencia de Asistentes es el mismo trabajo que el acto**, no uno de carteles:
-la pantalla dice que ordena por zona y el cálculo no la mira. Se arregla arreglando el cálculo.
-
 **54. Usted** — Los carteles que esperan su texto, cuyo detalle está en
-`docs/CARTELES_DEL_PANEL.md`. Las fichas 2, 9 y 12 ya tienen el texto o el molde escrito en el
+`docs/CARTELES_DEL_PANEL.md`. Las fichas 2 y 9 ya tienen el texto escrito en el
 `.docx` y lo único que falta es confirmarlo.
-
-**55. Usted** — La pregunta que usted dejó escrita en el `.docx`: si alguna pantalla dice «La
-Prestadora». Sí lo dicen, y el relevamiento completo está en `docs/NOMBRAR_A_LA_PRESTADORA.md`. La
-otra pregunta, qué es un selector, era de la fila 4, un cartel que ya no está en el código.
 
 **56. Usted** — El cartel que quedó parado porque no ubicó la situación: la ficha 21 de
 `docs/CARTELES_DEL_PANEL.md`. Va con la pantalla delante.
@@ -1191,22 +1060,17 @@ código de la aplicación del Asistente, que según la regla tiene que salir del
 país.
 
 **168.** **«Faltan datos obligatorios» sobra donde la pantalla ya marca el casillero.** El motivo
-`faltan_datos` sale en 135 lugares. Revisar formulario por formulario: donde el casillero vacío ya se
+`faltan_datos` sale en muchos lugares. Revisar formulario por formulario: donde el casillero vacío ya se
 marca, el mensaje general no aparece. Ningún mensaje repite lo que la pantalla ya muestra.
 
 **169.** **Tres errores que dicen lo mismo para situaciones distintas.** Cada uno se separa para que
 diga lo que pasó:
 - `ya_cerrada` («Ya se encuentra autorizada.»): sale también para un resumen de pago ya pagado
-  (`pagoAsistentes/rutas/liquidaciones.js`) y para un pedido de reemplazo ya contestado
-  (`routes/appAsistentes.js`) y para una instrucción de las personas autorizadas que ya no espera
-  firma (`utils/instruccionesPersonasAutorizadas.js`).
+  (`pagoAsistentes/rutas/liquidaciones.js`).
 - `periodo_invalido` («Cada cuántos se cobra…»): sale también en la Auditoría por un rango de
   fechas mal puesto (`routes/panelAuditoria.js`).
-- `codigo_incorrecto` («Este QR no corresponde.»): sale también para el código que llega por
-  mensaje al teléfono (`utils/codigoAlTelefono.js`, `routes/cuentaSegura.js`), para el código
-  que llega al teléfono al activar la aplicación (`utils/telefonoAlActivar.js`), para la
-  comprobación de llegada del Asistente (`utils/comprobacionDePresencia.js`) y para el código de
-  las instrucciones firmadas (`utils/instruccionesPersonasAutorizadas.js`).
+- `codigo_incorrecto` («Este QR no corresponde.»): sale también para el código que llega al teléfono
+  al activar la aplicación del Asistente (`utils/telefonoAlActivar.js`).
 
 **170.** **El texto de prueba de los consentimientos no se le muestra al Asistente.** La aplicación
 muestra «Este texto es un borrador de prueba y no tiene validez legal» cuando el texto es borrador
@@ -1239,6 +1103,7 @@ lista. Ningún mensaje remite a la aplicación. **Es pantalla nueva, así que va
 
 **164.** El manual del usuario. Antes de escribirlo hay que sacar de `docs/TEXTOS_PARA_EL_MANUAL.md`
 los temas marcados «No existe», que no tienen pantalla en el Panel, o construir esas pantallas.
+Antes hay que revisar esas marcas, porque algunos de esos temas ya tienen algo construido.
 
 **132. Usted** — El documento de roles generado desde la base: ¿para quién es, interno de CeltaTech o manual para la Prestadora?
 

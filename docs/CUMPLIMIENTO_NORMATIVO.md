@@ -74,8 +74,9 @@ Países Bajos y Portugal suman lo propio en su documento.
 **Las cinco exigencias que los diez comparten, y que el plan traduce a producto:**
 
 1. **Consentimiento expreso para datos de salud** (Costa Rica art. 5, Panamá art. 8, Brasil art. 11,
-   Argentina art. 8, Ecuador, Perú). **Cumple** la estructura; **en obra** los textos por país, en
-   `docs/PLAN_HASTA_PRODUCCION.md` el de Argentina y en `docs/PLAN_DE_OTROS_PAISES.md` los demás.
+   Ecuador, Perú; en Argentina, la Ley 25.326 lo pide en el art. 5, con excepciones). **Cumple** la
+   estructura; la consulta sobre Argentina está en `docs/PLAN_HASTA_PRODUCCION.md` y los textos de los
+   demás países, en `docs/PLAN_DE_OTROS_PAISES.md`.
 2. **Acceso limitado a lo necesario.** La norma panameña no dice «mínimo privilegio»: el art. 8 del
    Decreto 285 se titula **principio de proporcionalidad**, y su párrafo final impone tres límites
    que se acumulan — **quién** accede (sólo quien lo necesita para su función), **cuánta**

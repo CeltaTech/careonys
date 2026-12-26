@@ -272,8 +272,13 @@ materia de datos de salud de Argentina es esta sección. **Cumple**.
 De las cinco exigencias que los diez comparten, listadas en `docs/CUMPLIMIENTO_NORMATIVO.md`,
 Argentina figura en dos:
 
-- **Consentimiento expreso para datos de salud** (Ley 25.326 art. 8). **Cumple** la estructura;
-  **en obra** los textos por país — `docs/PLAN_HASTA_PRODUCCION.md`, «Los pasos comenzados».
+- **Consentimiento para datos de salud.** La Ley 25.326 pide consentimiento libre, expreso e
+  informado para tratar datos personales, con excepciones, entre ellas la relación contractual
+  (art. 5); dice que nadie está obligado a dar datos sensibles (art. 7); habilita a los
+  establecimientos y profesionales de la salud a tratar los de sus pacientes, con secreto
+  profesional (art. 8); y obliga a informar antes de pedirlos (art. 6). **Cumple** la estructura;
+  **por confirmar** con el abogado si hace falta la firma o alcanza con informar —
+  `docs/PLAN_HASTA_PRODUCCION.md`, «Los pasos comenzados».
 - **Corrección por nota aclaratoria, nunca por sobreescritura.** El Decreto 1089/2012, anexo I, art. 15, pide escribir «ERROR» y hacer
   la aclaración en el espacio siguiente, sin tachar ni escribir sobre lo escrito. **Cumple** en no sobreescribir, en `indicaciones_medicacion`, `rangos_referencia_vitales`,
   `domicilios_temporales_paciente` e `informacion_de_salud_del_paciente`: cada corrección guarda la

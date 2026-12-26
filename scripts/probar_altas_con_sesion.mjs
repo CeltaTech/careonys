@@ -1460,7 +1460,7 @@ async function probarLaFirmaDelResponsableDePagos({ base, llavePublica }, d) {
   } finally {
     opcion(opcionAntes === 'true');
     consultarBase(`DELETE FROM public.turnos_guardia WHERE servicio_id = '${servicio}';`);
-    consultarBase(`DELETE FROM public.consentimientos_pagador WHERE servicio_id = '${servicio}';`);
+    consultarBase(`SET session_replication_role = replica; DELETE FROM public.consentimientos_pagador WHERE servicio_id = '${servicio}';`);
     consultarBase(`DELETE FROM public.pagadores_del_servicio WHERE servicio_id = '${servicio}';`);
     consultarBase(`DELETE FROM public.condiciones_comerciales_servicio WHERE servicio_id = '${servicio}';`);
     borrarCronogramaDelServicio(servicio);

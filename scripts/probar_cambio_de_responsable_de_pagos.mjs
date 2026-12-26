@@ -180,12 +180,16 @@ BEGIN
   SET LOCAL ROLE authenticated;
   v_resultados := v_resultados || coalesce(public.falta_la_firma_del_pagador('${SERVICIO}')::text, 'nada');
   RESET ROLE;
-  ${documento(PRIMERO, 'cerrado')}
-  SET LOCAL ROLE authenticated;
-  v_resultados := v_resultados || coalesce(public.falta_la_firma_del_pagador('${SERVICIO}')::text, 'nada');
-  RESET ROLE;
-  DELETE FROM public.consentimientos_pagador
-   WHERE servicio_id = '${SERVICIO}' AND pagador_persona_id = '${PRIMERO}' AND estado = 'cerrado';
+  -- La firma del primero se deshace para el paso 9. Un documento firmado no se puede borrar, así que
+  -- se carga adentro de un bloque que termina en error a propósito: la base vuelve atrás sola.
+  BEGIN
+    ${documento(PRIMERO, 'cerrado')}
+    SET LOCAL ROLE authenticated;
+    v_r := coalesce(public.falta_la_firma_del_pagador('${SERVICIO}')::text, 'nada');
+    RAISE EXCEPTION USING ERRCODE = 'PRB01', MESSAGE = 'se deshace la firma del primero';
+  EXCEPTION WHEN SQLSTATE 'PRB01' THEN NULL;
+  END;
+  v_resultados := v_resultados || v_r;
   SET LOCAL ROLE authenticated;
 
   -- 9. Un hasta antes del desde; y el fin del primero, que no firmó, ayer.

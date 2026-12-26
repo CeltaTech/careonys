@@ -166,8 +166,7 @@ Uruguay dicen la conservación, la brecha y la respuesta a los derechos; en los 
 - **El de los datos que no son la historia clínica.** Costa Rica manda desasociarlos a los diez años
   (Ley art. 6.1 y reglamento art. 11), y el art. 17(3) del GDPR pide que el borrado sea por dato y no
   por cuenta: las preferencias, las notas no clínicas y las copias no se guardan porque la historia
-  clínica deba guardarse. Al terminar el contrato con una Prestadora, sus datos se devuelven o se
-  destruyen, con sus copias (HIPAA 164.504(e)(2)(ii)(J)).
+  clínica deba guardarse.
 
 **Comprobación:** ningún plazo de estos aparece escrito en el código.
 

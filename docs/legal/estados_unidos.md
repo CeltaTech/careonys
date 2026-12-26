@@ -28,7 +28,7 @@ la introducción de `docs/CUMPLIMIENTO_NORMATIVO.md`.
 | **164.402(2)** | Presunción de brecha salvo evaluación de cuatro factores, con carga de la prueba de la empresa | **Cumple**: los cuatro factores, la conclusión y quién evaluó quedan guardados |
 | **164.404(c)** | Contenido mínimo del aviso, cinco elementos | **Falta** la plantilla del aviso para este país |
 | **164.316(b)(2)(i)** | Conservar la documentación seis años | **Cumple en parte** — el historial del repositorio conserva todas las versiones de los documentos. Los registros que no la alcanzan están en `docs/auditoria/MEDIDAS_ADDRESSABLE.md` |
-| **164.504(e)(2)(ii)(J)** | Devolver o destruir los datos al terminar el contrato, alcanzando las copias | **En obra** — paso 127 |
+| **164.504(e)(2)(ii)(J)** | Devolver o destruir los datos al terminar el contrato, alcanzando las copias | **En obra** — se construye con el panel de CeltaTech; `celtatech/docs/NOTAS_DE_CLAUDE_PARA_CELTATECH.md`, «Fin del contrato: entrega y borrado de los datos» |
 
 **42 U.S.C. §17941 (HITECH).** El regulador debe considerar las prácticas de seguridad reconocidas
 acreditadas **durante no menos de los doce meses anteriores** al incidente. No es puerto seguro y no

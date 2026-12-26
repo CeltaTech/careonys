@@ -1144,3 +1144,16 @@ p {
     background: var(--mal-fondo);
   }
 }
+
+/* El texto que se lee antes de firmarlo. */
+.texto-a-aceptar {
+  white-space: pre-wrap;
+  font-size: 12px;
+  padding: 10px;
+  border: 1px solid var(--linea);
+  border-radius: 7px;
+  background: var(--blanco);
+  margin-bottom: 10px;
+  max-height: 200px;
+  overflow-y: auto;
+}

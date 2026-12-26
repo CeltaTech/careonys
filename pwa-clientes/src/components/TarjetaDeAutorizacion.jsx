@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { useLocale } from '../i18n/LocaleContext';
 import { mensajeDeError } from '../lib/errores';
-import ApoderadoDelCliente from './ApoderadoDelCliente';
 import {
   esteAparatoGuardaLlaves,
   firmarConLaLlaveDelAparato,
@@ -11,10 +10,10 @@ import {
 } from '../lib/llaveDelDispositivo';
 
 /**
- * Una autorización que firma el Cliente sobre su Paciente. La casilla se marca sola cuando hay una
- * aceptada. Sin ninguna —ni pendiente—, el titular la firma acá o sube el documento firmado, que
- * queda pendiente hasta que se lo acepte en el Panel. Hoy la usan dos: la de signos vitales y la de
- * guardar los datos fuera del país.
+ * Una autorización que se firma en la aplicación. La casilla se marca sola cuando hay una aceptada.
+ * Sin ninguna —ni pendiente—, el titular la firma acá o sube el documento firmado, que queda
+ * pendiente hasta que se lo acepte en el Panel. En la aplicación de los Clientes la usan la de
+ * signos vitales y la de guardar los datos fuera del país; en la de los Asistentes, esta última.
  *
  * Firmar es tocar «Firmar» con el texto delante: no hay casilla de por medio. El texto vuelve con
  * su identificador de verificación, y la base comprueba que se firmó ese y no otro.
@@ -25,10 +24,14 @@ import {
  * Con `dependeDelPais`, la tarjeta aparece sólo cuando el backend contesta que la ley del país la
  * exige: ni mientras carga ni si la consulta falla, para que no asome donde no corresponde.
  *
+ * `personaId` es el Paciente del que se habla; el Asistente no la pasa, porque es su propia sesión.
+ * `textos` trae los rótulos de los botones. `pie` dibuja lo que va al final de la tarjeta mientras
+ * quien mira puede firmar, y recibe con qué volver a cargarla.
+ *
  * `llamadas` es fija: se arma afuera del componente que la pasa, una sola vez.
  */
 export default function TarjetaDeAutorizacion({
-  pacienteId, llamadas, nombre, idTitulo, titulo, apoderado = null, dependeDelPais = false,
+  personaId = null, llamadas, nombre, idTitulo, titulo, textos, pie = null, dependeDelPais = false,
 }) {
   const { t, locale } = useLocale();
   const [datos, setDatos] = useState(null);
@@ -46,13 +49,13 @@ export default function TarjetaDeAutorizacion({
     setParaFirmar(null);
     setFirmado(null);
     try {
-      setDatos(await llamadas.consultar(pacienteId));
+      setDatos(await llamadas.consultar(personaId));
       setEstado('listo');
     } catch (fallo) {
       setError(mensajeDeError(fallo, t, nombre));
       setEstado('error');
     }
-  }, [pacienteId, llamadas, nombre, t]);
+  }, [personaId, llamadas, nombre, t]);
 
   useEffect(() => {
     cargar();
@@ -82,7 +85,7 @@ export default function TarjetaDeAutorizacion({
   }
 
   async function mostrarTexto() {
-    const documento = await ejecutar(() => llamadas.documento(pacienteId, locale), 'texto para firmar');
+    const documento = await ejecutar(() => llamadas.documento(personaId, locale), 'texto para firmar');
     if (documento) setParaFirmar(documento);
   }
 
@@ -97,7 +100,7 @@ export default function TarjetaDeAutorizacion({
         await guardarLaLlaveEnEsteAparato({ desafio: api.desafioDeLlave, guardar: api.guardarLlave });
         firma = await firmarConLaLlaveDelAparato(api.desafioDeFirma);
       }
-      return llamadas.firmar(pacienteId, {
+      return llamadas.firmar(personaId, {
         respuesta: firma,
         verificador: paraFirmar.verificador,
         idioma: paraFirmar.idioma,
@@ -112,7 +115,7 @@ export default function TarjetaDeAutorizacion({
     if (!archivo) return;
     const cuerpo = new FormData();
     cuerpo.append('archivo', archivo);
-    const hecho = await ejecutar(() => llamadas.subir(pacienteId, locale, cuerpo), 'subir el documento');
+    const hecho = await ejecutar(() => llamadas.subir(personaId, locale, cuerpo), 'subir el documento');
     if (hecho) cargar();
   }
 
@@ -133,7 +136,7 @@ export default function TarjetaDeAutorizacion({
         <>
           <label className="pwa-card-dato">
             <input type="checkbox" checked={autorizacion?.estado === 'aceptada'} readOnly disabled />{' '}
-            {t.vitales_autorizacion.autorizacion}
+            {textos.autorizacion}
           </label>
 
           {firmado?.texto && <div className="texto-a-aceptar">{firmado.texto}</div>}
@@ -142,7 +145,7 @@ export default function TarjetaDeAutorizacion({
           <div className="pwa-acciones">
             {autorizacion && !firmado && (
               <button type="button" className="btn" onClick={ver} disabled={ocupado}>
-                {t.vitales_autorizacion.ver}
+                {textos.ver}
               </button>
             )}
             {firmaEnLaAplicacion && paraFirmar && (
@@ -151,7 +154,7 @@ export default function TarjetaDeAutorizacion({
                   {t.comun.cancelar}
                 </button>
                 <button type="button" className="btn btn-primary" onClick={firmar} disabled={ocupado}>
-                  {t.vitales_autorizacion.firmar}
+                  {textos.firmar}
                 </button>
               </>
             )}
@@ -159,11 +162,11 @@ export default function TarjetaDeAutorizacion({
               <>
                 {guardaLlaves && firmaEnLaAplicacion && (
                   <button type="button" className="btn" onClick={mostrarTexto} disabled={ocupado}>
-                    {t.vitales_autorizacion.firmar}
+                    {textos.firmar}
                   </button>
                 )}
                 <button type="button" className="btn" onClick={() => elegirArchivo.current?.click()} disabled={ocupado}>
-                  {t.vitales_autorizacion.subir_documento}
+                  {textos.subir_documento}
                 </button>
                 <input
                   ref={elegirArchivo}
@@ -176,7 +179,7 @@ export default function TarjetaDeAutorizacion({
             )}
           </div>
 
-          {apoderado && datos?.puedeFirmar && <ApoderadoDelCliente funcion={apoderado} embebido onCambio={cargar} />}
+          {pie && datos?.puedeFirmar && pie(cargar)}
         </>
       )}
     </section>

@@ -30,6 +30,11 @@ export const GRUPOS = [
     copias: ['pwa-asistentes/src/lib/listasDeOpciones.js'],
   },
   {
+    que: 'la tarjeta con la que se firma una autorización',
+    original: 'pwa-clientes/src/components/TarjetaDeAutorizacion.jsx',
+    copias: ['pwa-asistentes/src/components/TarjetaDeAutorizacion.jsx'],
+  },
+  {
     que: 'la identidad del producto',
     original: 'backend/src/config/identidadProducto.js',
     copias: [

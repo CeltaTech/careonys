@@ -17,6 +17,7 @@ import { TurnosGuardiaTab } from './TurnosGuardiaTab';
 import { EvaluacionesTab } from './EvaluacionesTab';
 import { AusenciasCoberturaTab } from './AusenciasCoberturaTab';
 import { ComunicacionTab } from './ComunicacionTab';
+import { DatosEnElExteriorAsistente } from './DatosEnElExteriorAsistente';
 import { DesactivarAsistenteModal } from './DesactivarAsistenteModal';
 import { BloqueDeAntecedentes } from '../../components/antecedentes/BloqueDeAntecedentes';
 import { mensajeDeError } from '../../lib/errores';
@@ -210,6 +211,7 @@ export function FichaDelAsistente({ id, tiposPorId, estadoDeDocumentacion, onDes
             <Link to="/turnos-guardia?eje=asistente" className="padron-enlace">{t.nav.turnos_guardia}</Link>
             {vePagos && <Link to="/pagos-asistentes" className="padron-enlace">{t.nav.pagos_asistentes}</Link>}
           </nav>
+          <DatosEnElExteriorAsistente asistente={asistente} />
           {/* Desactivar es parte de «Alta, baja y modificación de Asistentes», y sólo hay qué desactivar si el Asistente tiene cuenta. */}
           {puedeDesactivar && (
             <div className="padron-ficha-acciones">

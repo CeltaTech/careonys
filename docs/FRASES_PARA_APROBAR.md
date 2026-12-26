@@ -205,11 +205,11 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 |---|---|
 | **Texto actual** | «Autorización para guardar los datos fuera del país». |
 | **¿Aparece hoy?** | sólo en Costa Rica y Panamá. |
-| **Quién lo lee** | el Contratante en su aplicación, y la administración y los Coordinadores en el Panel. |
-| **Dónde está** | aplicación de los Clientes → Paciente; Panel → Ficha del Cliente y Configuración. |
-| **Qué estaba haciendo** | miraba los datos del Paciente. |
+| **Quién lo lee** | el Contratante y el Asistente, cada uno en su aplicación, y la administración y los Coordinadores en el Panel. |
+| **Dónde está** | aplicación de los Clientes → Paciente; aplicación de los Asistentes → Perfil; Panel → Ficha del Cliente, Legajo del Asistente y Configuración. |
+| **Qué estaba haciendo** | miraba los datos del Paciente, o el Asistente los suyos. |
 | **Qué pasó** | nada: muestra si la autorización está firmada. |
-| **Qué puede hacer después** | el Contratante, firmarla; la empresa, ver el documento o revocar la autorización. |
+| **Qué puede hacer después** | el Contratante o el Asistente, firmarla; la empresa, ver el documento o revocar la autorización. |
 | **Cómo se muestra** | título de tarjeta. |
 
 ### 222. Revocar la autorización para guardar los datos fuera del país
@@ -219,8 +219,8 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Texto actual** | Botón «Revocar». Pregunta: «¿Revocar la autorización?» |
 | **¿Aparece hoy?** | sólo en Costa Rica y Panamá. |
 | **Quién lo lee** | la administración y los Coordinadores. |
-| **Dónde está** | Panel → Ficha del Cliente. |
-| **Qué estaba haciendo** | el Contratante pidió dejar sin efecto la autorización que había firmado. |
+| **Dónde está** | Panel → Ficha del Cliente y Legajo del Asistente. |
+| **Qué estaba haciendo** | el Contratante o el Asistente pidió dejar sin efecto la autorización que había firmado. |
 | **Qué pasó** | se pide confirmación antes de revocarla. |
 | **Qué puede hacer después** | confirmar o cancelar. |
 | **Cómo se muestra** | botón y ventana de confirmación. |

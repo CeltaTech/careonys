@@ -3655,6 +3655,8 @@ export const T = {
       titulo: 'Autorización para guardar los datos fuera del país',
       retirar: 'Revocar',
       retirar_confirmacion: '¿Revocar la autorización?',
+      contratante: 'Contratante',
+      asistente: 'Asistente',
     },
     equipo_servicio: {
       titulo: 'Equipo',
@@ -7669,6 +7671,8 @@ export const T = {
       titulo: 'Authorization to store data outside the country',
       retirar: 'Revoke',
       retirar_confirmacion: 'Revoke the authorization?',
+      contratante: 'Contracting party',
+      asistente: 'Assistant',
     },
     equipo_servicio: {
       titulo: 'Team',
@@ -11675,6 +11679,8 @@ export const T = {
       titulo: 'Autorização para armazenar os dados fora do país',
       retirar: 'Revogar',
       retirar_confirmacion: 'Revogar a autorização?',
+      contratante: 'Contratante',
+      asistente: 'Assistente',
     },
     equipo_servicio: {
       titulo: 'Equipe',

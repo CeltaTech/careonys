@@ -103,8 +103,9 @@ entre responsable y encargado— y un tercer anexo de terminología que **equipa
 art. 13 de la Ley 81 vuelve prácticamente ineludible el consentimiento explícito. La autorización para guardar los datos
 fuera del país se ve en la aplicación del Contratante y en la Ficha del Cliente
 sólo para las Prestadoras de este país y de los demás que la exigen. El Contratante la firma, y se
-puede retirar. La de los Asistentes, por sus propios datos, no está construida. **En obra** —
-pasos 5 y 127.
+puede revocar. La de cada Asistente, por sus propios datos, se ve en su aplicación y en su Legajo,
+con las mismas condiciones. Si falta alguna de las dos firmas, el sistema lo muestra y no frena el
+trabajo.
 
 ### Registro de bases ante la autoridad
 

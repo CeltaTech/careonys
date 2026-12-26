@@ -90,16 +90,19 @@ proveedor de servicios o intermediario tecnológico». Pero la Ley 8968 no recog
 su art. 31.f sanciona como falta gravísima transferir sin consentimiento. Un reglamento no puede
 angostar la ley que reglamenta, así que **esto no se da por resuelto**.
 
+Por eso el sistema pide la autorización expresa para guardar los datos fuera del país: la del
+Contratante, en su aplicación y en la Ficha del Cliente, y la de cada Asistente por sus propios
+datos, en su aplicación y en su Legajo. Las dos se pueden revocar. Si falta una firma, el sistema lo
+muestra y no frena el trabajo.
+
 **Costa Rica** exige consentimiento expreso que cubra específicamente la transferencia, sin
 régimen de adecuación ni lista de países adecuados: ese concepto no existe en su derecho, y
 transferir sin consentimiento es falta gravísima (Ley art. 31.f). El art. 40 del reglamento dice
 que entregarle los datos a un encargado no es transferencia, pero la Ley no recoge esa exclusión
 —**es una tensión de rango que decide un abogado**, y mientras tanto lo prudente es que el
-consentimiento mencione el alojamiento y dónde está. La autorización para guardar los datos fuera
-del país se ve en la aplicación del Contratante y en la Ficha del Cliente
-sólo para las Prestadoras de este país y de los demás que la exigen. El Contratante la firma, y se
-puede retirar. La de los Asistentes, por sus propios datos, no está construida. **En obra** — pasos 5
-y 127.
+consentimiento mencione el alojamiento y dónde está. El texto de fábrica dice «dentro y fuera del
+país» y no nombra el país: **si la ley obliga a nombrarlo lo confirma un abogado antes de vender en
+Costa Rica**. Cada Prestadora puede cambiar ese texto en Configuración.
 
 **Y una advertencia que vale para los países que no llaman transferencia al encargo:** que no
 haya que firmar cláusulas de transferencia no alivia nada. El contrato de encargo sigue siendo

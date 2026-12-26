@@ -206,6 +206,18 @@ export const api = {
   llaves: () => pedido('/llaves'),
   desafioDeLlave: () => pedido('/llaves/desafio', { method: 'POST' }),
   guardarLlave: (respuesta) => pedido('/llaves', { method: 'POST', body: JSON.stringify({ respuesta }) }),
+  desafioDeFirma: () => pedido('/llaves/firma/desafio', { method: 'POST' }),
+  // La autorización para guardar los datos fuera del país. Es siempre la de quien inició sesión: el
+  // primer lugar es el de la persona en la tarjeta compartida, y acá no se usa.
+  autorizacionDatosEnElExterior: () => pedido('/datos-en-el-exterior'),
+  verAutorizacionDatosEnElExterior: (id) =>
+    pedido(`/datos-en-el-exterior/autorizacion/${encodeURIComponent(id)}`),
+  documentoDatosEnElExterior: (_persona, idioma) =>
+    pedido(`/datos-en-el-exterior/documento?idioma=${encodeURIComponent(idioma)}`),
+  firmarDatosEnElExterior: (_persona, datos) =>
+    pedido('/datos-en-el-exterior/firmar', { method: 'POST', body: JSON.stringify(datos) }),
+  subirDatosEnElExterior: (_persona, idioma, cuerpo) =>
+    pedido(`/datos-en-el-exterior/documento?idioma=${encodeURIComponent(idioma)}`, { method: 'POST', body: cuerpo }),
   sacarLlave: (id) => pedido(`/llaves/${id}`, { method: 'DELETE' }),
   llaveUsada: (id) => pedido(`/llaves/${id}/usada`, { method: 'POST' }),
   // La consulta de relevo: las abiertas de esta persona, y su respuesta: si puede ir y en cuántos minutos llega.

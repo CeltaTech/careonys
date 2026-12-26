@@ -3775,6 +3775,12 @@ const AUTORIZACIONES_CON_TEXTO = [
     tabla: 'textos_autorizacion_datos_en_el_exterior',
     seExige: seExigeAutorizarDatosEnElExterior,
   },
+  {
+    ruta: '/autorizacion-datos-en-el-exterior-del-asistente',
+    clave: 'autorizacion_datos_en_el_exterior_del_asistente',
+    tabla: 'textos_autorizacion_datos_en_el_exterior_del_asistente',
+    seExige: seExigeAutorizarDatosEnElExterior,
+  },
 ];
 
 for (const { ruta, clave, tabla, seExige } of AUTORIZACIONES_CON_TEXTO) {

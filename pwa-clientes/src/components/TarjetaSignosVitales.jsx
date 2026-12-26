@@ -1,5 +1,6 @@
 import { api } from '../lib/api';
 import { useLocale } from '../i18n/LocaleContext';
+import ApoderadoDelCliente from './ApoderadoDelCliente';
 import TarjetaDeAutorizacion from './TarjetaDeAutorizacion';
 
 const LLAMADAS = {
@@ -15,12 +16,13 @@ export default function TarjetaSignosVitales({ pacienteId }) {
   const { t } = useLocale();
   return (
     <TarjetaDeAutorizacion
-      pacienteId={pacienteId}
+      personaId={pacienteId}
       llamadas={LLAMADAS}
       nombre="autorización de signos vitales"
       idTitulo="tarjeta-signos-vitales"
       titulo={t.vitales_autorizacion.titulo}
-      apoderado="signos_vitales"
+      textos={t.vitales_autorizacion}
+      pie={(cargar) => <ApoderadoDelCliente funcion="signos_vitales" embebido onCambio={cargar} />}
     />
   );
 }

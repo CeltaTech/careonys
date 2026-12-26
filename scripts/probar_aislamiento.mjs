@@ -372,6 +372,9 @@ const LO_QUE_VE_CADA_UNO = [
   ['autorizaciones_datos_en_el_exterior', NADA,
     `SELECT id FROM autorizaciones_datos_en_el_exterior WHERE paciente_id IN (${PACIENTES_DEL_CLIENTE})`],
 
+  // La del Asistente es suya: no la ve otro Asistente ni ningún Cliente.
+  ['autorizaciones_datos_en_el_exterior_del_asistente',
+    `SELECT id FROM autorizaciones_datos_en_el_exterior_del_asistente WHERE asistente_id = '{p}'`, NADA],
   ['rangos_referencia_vitales',
     `SELECT id FROM rangos_referencia_vitales WHERE paciente_id IN (${PACIENTES_DEL_ASISTENTE})`,
     `SELECT id FROM rangos_referencia_vitales WHERE paciente_id IN (${PACIENTES_DEL_CLIENTE})`],

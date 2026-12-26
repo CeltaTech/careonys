@@ -1,5 +1,5 @@
-// La autorización del Cliente para guardar los datos fuera del país aparece sólo donde la ley la
-// exige. Por qué existe esta prueba:
+// La autorización para guardar los datos fuera del país, la del Cliente y la del Asistente, aparece
+// sólo donde la ley la exige. Por qué existe esta prueba:
 //
 //   · Donde la ley no la exige, la función tiene que quedar lista y sin aparecer: ni se la muestra,
 //     ni se guarda un documento, ni se lee ninguna autorización.
@@ -22,8 +22,10 @@ const USUARIO = '22222222-2222-4222-8222-222222222222';
 const PACIENTE = '33333333-3333-4333-8333-333333333333';
 const AUTORIZACION = '44444444-4444-4444-8444-444444444444';
 const CLIENTE = '55555555-5555-4555-8555-555555555555';
+const ASISTENTE = '66666666-6666-4666-8666-666666666666';
 
 const AUTORIZACIONES = 'GET /rest/v1/autorizaciones_datos_en_el_exterior';
+const AUTORIZACIONES_DEL_ASISTENTE = 'GET /rest/v1/autorizaciones_datos_en_el_exterior_del_asistente';
 const CATALOGO = 'GET /rest/v1/autorizacion_datos_en_el_exterior_por_pais';
 
 /** Qué contesta la base a cada `MÉTODO /ruta`. Cada prueba prepara lo suyo. */
@@ -82,11 +84,15 @@ const { default: express } = await import('express');
 await import('express-async-errors');
 const { panelDatosEnElExteriorRouter } = await import('../panelDatosEnElExterior.js');
 const { appClientesDatosEnElExteriorRouter } = await import('../appClientesDatosEnElExterior.js');
+const { appAsistentesDatosEnElExteriorRouter } = await import('../appAsistentesDatosEnElExterior.js');
+const { panelDatosEnElExteriorDelAsistenteRouter } = await import('../panelDatosEnElExteriorDelAsistente.js');
 
 const app = express();
 app.use(express.json());
 app.use('/panel', panelDatosEnElExteriorRouter);
 app.use('/cliente', appClientesDatosEnElExteriorRouter);
+app.use('/panel-asistente', panelDatosEnElExteriorDelAsistenteRouter);
+app.use('/asistente', appAsistentesDatosEnElExteriorRouter);
 const backend = app.listen(0, '127.0.0.1');
 await new Promise((listo) => backend.on('listening', listo));
 const DIRECCION = `http://127.0.0.1:${backend.address().port}`;
@@ -108,10 +114,10 @@ async function pedir(metodo, ruta, cuerpo) {
   return { estado: respuesta.status, cuerpo: await respuesta.json() };
 }
 
-async function subirDocumentoFirmado(parte) {
+async function subirDocumentoFirmado(donde) {
   const cuerpo = new FormData();
   cuerpo.append('archivo', new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34])], { type: 'application/pdf' }), 'autorizacion.pdf');
-  const respuesta = await fetch(`${DIRECCION}/${parte}/${PACIENTE}/documento`, {
+  const respuesta = await fetch(`${DIRECCION}/${donde}/documento`, {
     method: 'POST',
     headers: { Authorization: credencial() },
     body: cuerpo,
@@ -137,6 +143,7 @@ const DONDE_NO_SE_EXIGE = [
 /** Que no se haya mostrado, leído ni guardado nada de una autorización que la ley no pide. */
 function nadaSeToco() {
   assert.equal(llamadasA(AUTORIZACIONES).length, 0);
+  assert.equal(llamadasA(AUTORIZACIONES_DEL_ASISTENTE).length, 0);
   assert.equal(subidas().length, 0);
   assert.equal(llamadas.some((l) => l.clave.includes('/rpc/') && l.clave.includes('datos_en_el_exterior')), false);
 }
@@ -149,6 +156,10 @@ beforeEach(() => {
   respuestas.set('POST /rest/v1/registro_actividad', []);
   respuestas.set('POST /rest/v1/consultas_a_hce', []);
   respuestas.set('GET /rest/v1/pacientes', [{ id: PACIENTE, prestadora_id: PRESTADORA, cliente_id: CLIENTE }]);
+  respuestas.set('GET /rest/v1/asistentes', [{ id: ASISTENTE, prestadora_id: PRESTADORA }]);
+  respuestas.set(AUTORIZACIONES_DEL_ASISTENTE, [
+    { id: AUTORIZACION, metodo: 'aplicacion', estado: 'aceptada', created_at: '2026-10-01T10:00:00Z' },
+  ]);
   respuestas.set(AUTORIZACIONES, [
     { id: AUTORIZACION, metodo: 'aplicacion', estado: 'aceptada', created_at: '2026-10-01T10:00:00Z' },
   ]);
@@ -186,11 +197,11 @@ describe('en el Panel', () => {
     dondeSeExige();
     respuestas.set('POST /rest/v1/rpc/cerrar_autorizacion_datos_en_el_exterior_con_documento_firmado', null);
 
-    const { estado } = await subirDocumentoFirmado('panel');
+    const { estado } = await subirDocumentoFirmado(`panel/${PACIENTE}`);
 
     assert.equal(estado, 200);
     const [subida] = subidas();
-    assert.ok(subida.clave.includes(`/${PRESTADORA}/${PACIENTE}/datos-en-el-exterior-`), subida.clave);
+    assert.ok(subida.clave.includes(`/${PRESTADORA}/${PACIENTE}/autorizacion-datos-en-el-exterior-`), subida.clave);
     const [cierre] = rpc('cerrar_autorizacion_datos_en_el_exterior_con_documento_firmado');
     assert.equal(cierre.credencial, credencial());
     assert.equal(cierre.cuerpo.p_paciente, PACIENTE);
@@ -218,7 +229,7 @@ describe('en el Panel', () => {
       assert.deepEqual(await pedir('GET', '/panel'), { estado: 200, cuerpo: { aplica: false } });
       assert.deepEqual(await pedir('GET', `/panel/${PACIENTE}`), { estado: 200, cuerpo: { aplica: false } });
       assert.equal((await pedir('GET', `/panel/${PACIENTE}/para-firmar`)).estado, 404);
-      assert.equal((await subirDocumentoFirmado('panel')).estado, 404);
+      assert.equal((await subirDocumentoFirmado(`panel/${PACIENTE}`)).estado, 404);
       nadaSeToco();
     });
   }
@@ -267,7 +278,111 @@ describe('en la aplicación del Cliente', () => {
       assert.deepEqual(await pedir('GET', `/cliente/${PACIENTE}`), { estado: 200, cuerpo: { aplica: false } });
       assert.equal((await pedir('GET', `/cliente/${PACIENTE}/documento`)).estado, 404);
       assert.equal((await pedir('POST', `/cliente/${PACIENTE}/firmar`, { idioma: 'es-AR' })).estado, 404);
-      assert.equal((await subirDocumentoFirmado('cliente')).estado, 404);
+      assert.equal((await subirDocumentoFirmado(`cliente/${PACIENTE}`)).estado, 404);
+      nadaSeToco();
+    });
+  }
+});
+
+describe('en el Legajo del Asistente', () => {
+  beforeEach(() => {
+    respuestas.set('GET /rest/v1/usuarios', [{ rol: 'admin_prestadora', prestadora_id: PRESTADORA, desactivada_en: null }]);
+  });
+
+  it('donde la ley la exige, muestra la que rige, leída con la credencial de quien pide', async () => {
+    dondeSeExige();
+
+    const { estado, cuerpo } = await pedir('GET', `/panel-asistente/${ASISTENTE}`);
+
+    assert.equal(estado, 200);
+    assert.equal(cuerpo.aplica, true);
+    assert.equal(cuerpo.autorizacion.id, AUTORIZACION);
+    const [consulta] = llamadasA(AUTORIZACIONES_DEL_ASISTENTE);
+    assert.equal(consulta.credencial, credencial());
+    assert.ok(consulta.url.includes(`asistente_id=eq.${ASISTENTE}`), consulta.url);
+    assert.equal(llamadasA('POST /rest/v1/consultas_a_hce').length, 0);
+  });
+
+  it('el documento firmado se guarda en el lugar del Asistente y después se cierra', async () => {
+    dondeSeExige();
+    respuestas.set('POST /rest/v1/rpc/cerrar_datos_en_el_exterior_del_asistente_con_documento', null);
+
+    const { estado } = await subirDocumentoFirmado(`panel-asistente/${ASISTENTE}`);
+
+    assert.equal(estado, 200);
+    const [subida] = subidas();
+    assert.ok(subida.clave.includes(`/${PRESTADORA}/${ASISTENTE}/autorizacion-datos-en-el-exterior-`), subida.clave);
+    const [cierre] = rpc('cerrar_datos_en_el_exterior_del_asistente_con_documento');
+    assert.equal(cierre.credencial, credencial());
+    assert.equal(cierre.cuerpo.p_asistente, ASISTENTE);
+    assert.ok(subida.clave.endsWith(cierre.cuerpo.p_archivo), cierre.cuerpo.p_archivo);
+    assert.ok(llamadas.indexOf(subida) < llamadas.indexOf(cierre), 'se cerró antes de guardar');
+  });
+
+  it('se revoca a nombre de quien lo hace', async () => {
+    dondeSeExige();
+    respuestas.set('POST /rest/v1/rpc/revisar_autorizacion_datos_en_el_exterior_del_asistente', true);
+
+    const { estado } = await pedir('POST', `/panel-asistente/autorizacion/${AUTORIZACION}/retirar`, {});
+
+    assert.equal(estado, 200);
+    const [llamada] = rpc('revisar_autorizacion_datos_en_el_exterior_del_asistente');
+    assert.equal(llamada.credencial, credencial());
+    assert.equal(llamada.cuerpo.p_autorizacion, AUTORIZACION);
+    assert.equal(llamada.cuerpo.p_estado, 'retirada');
+  });
+
+  for (const [caso, preparar] of DONDE_NO_SE_EXIGE) {
+    it(`no aparece ni se guarda nada si ${caso}`, async () => {
+      preparar();
+
+      assert.deepEqual(await pedir('GET', `/panel-asistente/${ASISTENTE}`), { estado: 200, cuerpo: { aplica: false } });
+      assert.equal((await pedir('GET', `/panel-asistente/${ASISTENTE}/para-firmar`)).estado, 404);
+      assert.equal((await subirDocumentoFirmado(`panel-asistente/${ASISTENTE}`)).estado, 404);
+      nadaSeToco();
+    });
+  }
+});
+
+describe('en la aplicación del Asistente', () => {
+  beforeEach(() => {
+    respuestas.set('GET /rest/v1/usuarios', [{ rol: 'asistente', prestadora_id: PRESTADORA, desactivada_en: null }]);
+  });
+
+  it('donde la ley la exige, la ve y la puede firmar', async () => {
+    dondeSeExige();
+    respuestas.set(AUTORIZACIONES_DEL_ASISTENTE, []);
+
+    const { estado, cuerpo } = await pedir('GET', '/asistente');
+
+    assert.equal(estado, 200);
+    assert.equal(cuerpo.aplica, true);
+    assert.equal(cuerpo.autorizacion, null);
+    assert.equal(cuerpo.puedeFirmar, true);
+  });
+
+  it('el documento firmado que sube queda a su nombre', async () => {
+    dondeSeExige();
+    respuestas.set('POST /rest/v1/rpc/registrar_autorizacion_datos_en_el_exterior_del_asistente', AUTORIZACION);
+
+    const { estado } = await subirDocumentoFirmado('asistente');
+
+    assert.ok(estado === 200 || estado === 201, String(estado));
+    const [subida] = subidas();
+    assert.ok(subida.clave.includes(`/${PRESTADORA}/${ASISTENTE}/autorizacion-datos-en-el-exterior-`), subida.clave);
+    const [registro] = rpc('registrar_autorizacion_datos_en_el_exterior_del_asistente');
+    assert.equal(registro.cuerpo.p_asistente, ASISTENTE);
+    assert.equal(registro.cuerpo.p_usuario, USUARIO);
+  });
+
+  for (const [caso, preparar] of DONDE_NO_SE_EXIGE) {
+    it(`no aparece ni se guarda nada si ${caso}`, async () => {
+      preparar();
+
+      assert.deepEqual(await pedir('GET', '/asistente'), { estado: 200, cuerpo: { aplica: false } });
+      assert.equal((await pedir('GET', '/asistente/documento')).estado, 404);
+      assert.equal((await pedir('POST', '/asistente/firmar', { idioma: 'es-AR' })).estado, 404);
+      assert.equal((await subirDocumentoFirmado('asistente')).estado, 404);
       nadaSeToco();
     });
   }

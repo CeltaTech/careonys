@@ -145,9 +145,7 @@ país.
   2026. Chile y México no fijan un plazo en número.
 - **La respuesta a los derechos** de acceso, rectificación y copia de la historia clínica en Ecuador,
   y de esa copia en Costa Rica: sin fuente oficial confirmada.
-- **El mecanismo de transferencia internacional**, que va en los contratos de CeltaTech, y la
-  autorización de los Asistentes para guardar sus propios datos fuera del país, donde la ley la
-  exige: Costa Rica y Panamá. La del Contratante ya funciona.
+- **El mecanismo de transferencia internacional**, que va en los contratos de CeltaTech.
 
 Vale la regla de la empresa: **el producto avisa, no bloquea**, y el aviso sale del documento legal
 de ese país. Si el país no tiene documento, no hay aviso, y sin documento no se vende ahí.

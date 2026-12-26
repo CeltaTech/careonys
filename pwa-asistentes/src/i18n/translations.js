@@ -739,6 +739,13 @@ export const T = {
       confirmar: 'Sí, dejarlo así',
       guardando: 'Guardando…',
     },
+    datos_exterior_autorizacion: {
+      titulo: 'Autorización para guardar los datos fuera del país',
+      autorizacion: 'Autorización',
+      ver: 'Ver',
+      firmar: 'Firmar',
+      subir_documento: 'Subir documento',
+    },
     // La tarjeta Privacidad de Perfil: lo que el Asistente firmó.
     consentimientos: {
       titulo: 'Privacidad',
@@ -1489,6 +1496,13 @@ export const T = {
       confirmar: 'Yes, leave it like this',
       guardando: 'Saving…',
     },
+    datos_exterior_autorizacion: {
+      titulo: 'Authorization to store data outside the country',
+      autorizacion: 'Authorization',
+      ver: 'View',
+      firmar: 'Sign',
+      subir_documento: 'Upload document',
+    },
     consentimientos: {
       titulo: 'Privacy',
       aviso_borrador:
@@ -2232,6 +2246,13 @@ export const T = {
       confirmar_aviso: 'Depois não pode ser corrigido.',
       confirmar: 'Sim, deixar assim',
       guardando: 'Salvando…',
+    },
+    datos_exterior_autorizacion: {
+      titulo: 'Autorização para armazenar os dados fora do país',
+      autorizacion: 'Autorização',
+      ver: 'Ver',
+      firmar: 'Assinar',
+      subir_documento: 'Enviar documento',
     },
     consentimientos: {
       titulo: 'Privacidade',

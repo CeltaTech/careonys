@@ -9,6 +9,7 @@ import { traducirValor } from '../i18n/valores';
 import { nombreTipo } from '../lib/tipoDeAsistente';
 import { textoDeLaOpcion } from '../lib/listasDeOpciones';
 import Consentimientos from '../components/Consentimientos';
+import TarjetaDatosEnElExterior from '../components/TarjetaDatosEnElExterior';
 import LlavesDeEsteAparato from '../components/LlavesDeEsteAparato';
 
 export default function MiPerfil() {
@@ -266,6 +267,7 @@ export default function MiPerfil() {
           propósito: es algo que la persona tiene que poder volver a mirar
           cuando quiera, no un trámite de una sola vez que después desaparece. */}
       <Consentimientos />
+      <TarjetaDatosEnElExterior />
 
       {/* Cómo se entra a esta aplicación, y cómo se sale. Va al final: son cosas de este aparato
           y no del trabajo. */}

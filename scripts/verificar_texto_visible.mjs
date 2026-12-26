@@ -369,6 +369,7 @@ const TEXTOS_DE_LA_PLATAFORMA = [
   },
   { tabla: 'textos_autorizacion_signos_vitales', señal: 'idioma', columnas: ['cuerpo'], idioma: 'idioma', soloGeneral: true },
   { tabla: 'textos_autorizacion_datos_en_el_exterior', señal: 'idioma', columnas: ['cuerpo'], idioma: 'idioma', soloGeneral: true },
+  { tabla: 'textos_autorizacion_datos_en_el_exterior_del_asistente', señal: 'idioma', columnas: ['cuerpo'], idioma: 'idioma', soloGeneral: true },
   { tabla: 'textos_consentimiento_medicacion', señal: 'idioma', columnas: ['cuerpo'], idioma: 'idioma', soloGeneral: true },
   { tabla: 'textos_consentimiento_pagador', señal: 'idioma', columnas: ['cuerpo'], idioma: 'idioma', soloGeneral: true },
   // Los catálogos generales.

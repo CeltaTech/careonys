@@ -8,7 +8,7 @@ import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 
-/* El texto de una autorización que firma el Cliente sobre su Paciente. Se edita en el idioma en que está abierto el Panel. Mientras la Prestadora no lo cambie rige el
+/* El texto de una autorización, la que firma el Contratante o la que firma el Asistente. Se edita en el idioma en que está abierto el Panel. Mientras la Prestadora no lo cambie rige el
    predeterminado de su país, y guardar el predeterminado tal cual es volver a él: la base borra el
    propio y el texto vuelve a seguir al de fábrica. */
 export function TextoDeAutorizacion({ ruta, titulo, onClose }) {
@@ -40,7 +40,11 @@ export function TextoDeAutorizacion({ ruta, titulo, onClose }) {
 
   const texto = datos?.textos?.[locale];
   const etiquetas = useMemo(
-    () => ({ prestadora: datos?.prestadora ?? '', paciente: t.vitales_autorizacion.paciente }),
+    () => ({
+      prestadora: datos?.prestadora ?? '',
+      paciente: t.vitales_autorizacion.paciente,
+      asistente: t.datos_exterior_autorizacion.asistente,
+    }),
     [datos?.prestadora, t],
   );
 

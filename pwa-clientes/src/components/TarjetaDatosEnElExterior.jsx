@@ -15,11 +15,12 @@ export default function TarjetaDatosEnElExterior({ pacienteId }) {
   const { t } = useLocale();
   return (
     <TarjetaDeAutorizacion
-      pacienteId={pacienteId}
+      personaId={pacienteId}
       llamadas={LLAMADAS}
       nombre="autorización para guardar datos fuera del país"
       idTitulo="tarjeta-datos-en-el-exterior"
       titulo={t.datos_exterior_autorizacion.titulo}
+      textos={t.vitales_autorizacion}
       dependeDelPais
     />
   );

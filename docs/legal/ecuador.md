@@ -2,7 +2,8 @@
 
 ## Protección de datos e historia clínica
 
-Los estados —**Cumple**, **En obra** con su paso de `docs/PLAN_HASTA_PRODUCCION.md`, y **No
+Los estados —**Cumple**, **En obra** con su lugar en `docs/PLAN_DE_OTROS_PAISES.md` o en
+`docs/PLAN_HASTA_PRODUCCION.md`, y **No
 alcanza**— son los que define la introducción de `docs/CUMPLIMIENTO_NORMATIVO.md`. Cuando el
 texto compara con «los diez países», son los de Latinoamérica relevados en ese documento.
 
@@ -29,12 +30,12 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
 ### Lo que Ecuador comparte con los demás países
 
 - **Consentimiento expreso para datos de salud.** **Cumple** la estructura; **en obra** los textos
-  por país — paso 127.
+  por país — `docs/PLAN_DE_OTROS_PAISES.md`, «Ecuador».
 - **Corrección por nota aclaratoria, nunca por sobreescritura.** **Cumple** en no sobreescribir, en `indicaciones_medicacion`, `rangos_referencia_vitales`,
   `domicilios_temporales_paciente` e `informacion_de_salud_del_paciente`: cada corrección guarda la
   versión anterior, con quién la hizo y cuándo, y nadie la edita ni la borra. No se guarda una nota
   escrita que explique la corrección.
-- **Plazo de conservación y anonimización al vencer** (art. 31). **En obra** — paso 127.
+- **Plazo de conservación y anonimización al vencer** (art. 31). **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Ecuador».
 
 ### Las obligaciones particulares
 
@@ -70,13 +71,13 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   obligatorio, evaluación de impacto previa, registro de actividades reforzado (art. 15), auditoría
   cada doce meses (art. 17) e informe anual de cumplimiento (art. 18), todo conservado cinco
   años**. Es la carga formal más pesada de los diez países. **No alcanza** en su parte societaria;
-  **en obra** — pasos 127 y 129.
+  **en obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Ecuador», y `docs/PLAN_HASTA_PRODUCCION.md`, «Los pasos comenzados».
 - **Ecuador: la telesalud tiene norma propia y es la más nueva del relevamiento.** El Acuerdo
   Ministerial 00044-2025 exige **dos consentimientos separados** —uno para usar medios telemáticos y
   otro para tratar los datos—, cifrado en la transmisión, cumplimiento del Esquema Gubernamental de
   Seguridad de la Información, un registro de trazabilidad de los servicios prestados y estándares de
   interoperabilidad **DICOM, HL7, FHIR, LOINC y SNOMED-CT**. Sólo se activa si el producto presta
-  teleconsulta, teleseguimiento o telemonitoreo. **En obra** — pasos 13 y 127.
+  teleconsulta, teleseguimiento o telemonitoreo. **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Ecuador», y `docs/PLAN_HASTA_PRODUCCION.md`, «Los pasos comenzados».
 - **Ecuador: la empresa prestadora necesita permiso anual de ACESS.** Arts. 8 y 9 del Acuerdo
   Ministerial 00032-2020, con una excepción expresa: el profesional en libre ejercicio que atiende a
   domicilio **sin establecimiento** no lo requiere. La normativa sanitaria propia de la atención

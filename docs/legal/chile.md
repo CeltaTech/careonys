@@ -38,7 +38,8 @@ que tener su documento (`celtatech/CLAUDE.md`, sección «El riesgo legal»).
 ## Protección de datos e historia clínica
 
 > Los estados —**Cumple**,
-> **En obra** con su paso de `docs/PLAN_HASTA_PRODUCCION.md`, y **No alcanza**— significan lo que
+> **En obra** con su lugar en `docs/PLAN_DE_OTROS_PAISES.md` o en
+> `docs/PLAN_HASTA_PRODUCCION.md`, y **No alcanza**— significan lo que
 > dice la introducción de `docs/CUMPLIMIENTO_NORMATIVO.md`. Lo que comparten los diez países
 > relevados se queda allá.
 
@@ -80,7 +81,7 @@ que tener su documento (`celtatech/CLAUDE.md`, sección «El riesgo legal»).
 - **Chile: subcontratar el alojamiento necesita permiso escrito de cada Prestadora.** El art. 15 bis
   prohíbe subencargar sin autorización específica y por escrito del responsable, y aun autorizada
   subsiste la responsabilidad solidaria. El proveedor de nube es un subencargado. **En obra** —
-  paso 5.
+  `docs/PLAN_DE_OTROS_PAISES.md`, «Chile».
 - **Chile: la situación socioeconómica pasa a ser dato sensible.** El art. 2 lit. g) del texto que
   entra en vigor la pone junto a la salud. Es el segundo país que lo hace, después de Perú. Y el
   matiz importa: lo que el Cliente de la Prestadora paga por el servicio se trata por la ejecución del contrato (art.
@@ -96,7 +97,7 @@ que tener su documento (`celtatech/CLAUDE.md`, sección «El riesgo legal»).
 **Chile** no tiene todavía lista de países adecuados ni cláusulas modelo —la Agencia no está
 constituida—, así que la única vía practicable al 1-12-2026 es la del art. 27 lit. b), cláusulas
 contractuales, **y la carga de acreditarlo es de la Prestadora** (art. 28), que sólo puede hacerlo
-con documentación que le dé CeltaTech. **En obra** — pasos 5 y 127.
+con documentación que le dé CeltaTech. **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Chile».
 
 ### Registro de bases ante la autoridad
 

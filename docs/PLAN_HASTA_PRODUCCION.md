@@ -3,8 +3,10 @@
 **Una sola lista, en orden.** Se hace de arriba abajo, en el orden en que están escritos los pasos. **Acá no se escribe
 cuántos pasos son**, porque el total se corre solo con cada paso que se borra.
 
-**Está todo acá.** Lo que falta para vender, lo que falta para que el aislamiento lo haga cumplir
-la base, y lo que falta para resistir una auditoría de datos de salud. No hay otra lista.
+**Está todo lo que hace falta para poner a trabajar a la primera Prestadora real, que es de
+Argentina:** lo que falta para vender, lo que falta para que el aislamiento lo haga cumplir la base,
+y lo que falta para resistir una auditoría de datos de salud. Lo que falta para vender en los demás
+países está en `docs/PLAN_DE_OTROS_PAISES.md`, y no se hace desde acá.
 
 **El orden se eligió por un criterio y no por otro:** primero lo que obliga a reescribir si se deja
 para después, y al final lo que se agrega encima sin tocar nada. No se escribe algo para después
@@ -133,40 +135,19 @@ comprobante y faltan datos de la corrección.
 **113.** Terminar el alta y construir lo contratado. Lo que falta del lado de CeltaTech —generar y
 cargar la clave compartida de la firma, firmar y mandar el alta, y entregarle al Administrador su
 primera contraseña— está en la lista de CeltaTech, `panel/docs/PENDIENTES.md`, `X-21` y `X-24`.
-Falta acá la región por país: con una sola región alcanza; con más de una, el alta elige según el
-país.
 
 ### El cumplimiento que se agrega encima
 
-**127.** **La configuración por país, cargada.** Falta cargar, por jurisdicción:
+**127.** **La configuración de Argentina, cargada.** Falta:
 
-- **La brecha en Brasil, Colombia y Ecuador.** No se pudo confirmar en fuente oficial: en Brasil,
-  desde cuándo corre; en Colombia, si la circular sigue vigente; en Ecuador, qué dejó la reforma de
-  2026. Chile y México no fijan un plazo en número.
-- **La respuesta a los derechos** de acceso, rectificación y copia de la historia clínica en Ecuador,
-  y de esa copia en Costa Rica: sin fuente oficial confirmada.
-- **El mecanismo de transferencia internacional**, que va en los contratos de CeltaTech.
+- **El consentimiento expreso para tratar datos de salud.** Entre los textos de consentimiento de
+  Argentina no hay ninguno que lo pida (Ley 25.326 art. 8).
+- **El plazo de los datos que no son la historia clínica.** Hay que destruirlos cuando dejan de ser
+  necesarios (Ley 25.326 art. 4, inciso 7), y ese plazo no está cargado. Los de la historia clínica y
+  del registro de accesos sí.
 
-Vale la regla de la empresa: **el producto avisa, no bloquea**, y el aviso sale del documento legal
-de ese país. Si el país no tiene documento, no hay aviso, y sin documento no se vende ahí.
-
-**Y los documentos legales de `docs/legal/` hay que ampliarlos, empezando por Argentina.** Los 27
-archivos existen. Argentina ya tiene su sección de protección de datos e historia clínica
-(`docs/legal/argentina.md:161`), y Brasil, Chile, Colombia, Costa Rica, Ecuador, México, Panamá, Perú y
-Uruguay dicen la conservación, la brecha y la respuesta a los derechos; en los demás esa materia no está escrita.
-
-**De los plazos de conservación falta:**
-
-- **El del registro de accesos en Costa Rica y en Ecuador**, porque no puede superar el de la
-  historia clínica y ése no está. En los demás países de la región son tres años (EHDS art. 9). Perú
-  pide además dos años con disponibilidad inmediata, y Brasil, seis meses de registros de acceso por
-  el art. 15 del Marco Civil de Internet, bajo secreto y entregables sólo por orden judicial.
-- **El de la historia clínica en Costa Rica y en Ecuador.** No se encontró la norma que lo fije para
-  un prestador privado. Se carga el día que aparezca la fuente oficial.
-- **El de los datos que no son la historia clínica.** Costa Rica manda desasociarlos a los diez años
-  (Ley art. 6.1 y reglamento art. 11), y el art. 17(3) del GDPR pide que el borrado sea por dato y no
-  por cuenta: las preferencias, las notas no clínicas y las copias no se guardan porque la historia
-  clínica deba guardarse.
+Vale la regla de la empresa: **el producto avisa, no bloquea**, y el aviso sale de
+`docs/legal/argentina.md`.
 
 **Comprobación:** ningún plazo de estos aparece escrito en el código.
 
@@ -339,37 +320,16 @@ Y lo que queda cuando termina el resto de esta lista, que se apoya sobre lo ante
 ### Los pasos
 
 **5.** **Dónde viven los datos: São Paulo.**
-Decidido. No se abre alojamiento europeo hasta que haya un cliente europeo: pagar por un mercado
-que todavía no existe es gasto sin contrapartida, y esa puerta se abre el día que haga falta.
-Hasta entonces **Europa no se vende**, y no por trámite: Alemania y Francia exigen que los datos
-de salud estén en Europa —no necesariamente en su propio país— y con un proveedor que tenga la
-certificación de salud de ese país. Eso se comprueba contra la norma de cada uno el día que se
-escriba su documento legal. **Estados Unidos sí se puede vender sin mudar nada**, porque no
-exige residencia: lo que pide es el contrato con el proveedor de la nube, que es dinero y no obra.
-
-**Preparar el producto para más de una región queda para la siguiente versión**, cuando haya un
-cliente que la pida: está en `docs/LEGAJO_PARA_EL_FUTURO.md`, «Más de una región».
+Decidido. Para los demás países, lo que obliga cada uno sobre el lugar de los datos está en
+`docs/PLAN_DE_OTROS_PAISES.md`.
 
 **Lo que no es código: los contratos con los proveedores, firmados y presentados antes del alta de
 la primera Prestadora real.** Alojar en São Paulo los datos de una Prestadora argentina es una
 transferencia internacional, y la habilitan esos contratos. Son de CeltaTech y están en su lista,
 `panel/docs/PENDIENTES.md`, `X-31`. No se da de alta una Prestadora real hasta cerrarlo.
 
-Lo que obliga cada lado, que es lo que sostiene todo lo anterior:
+Lo que obliga la ley argentina, que es lo que sostiene todo lo anterior:
 
-- **Alemania.** El §393 SGB V limita el lugar de tratamiento a Alemania, el Espacio Económico
-  Europeo o un tercer país con adecuación donde el proveedor tenga establecimiento nacional, y
-  exige dictamen BSI C5 Tipo 2 vigente. Brasil tiene decisión de adecuación desde el 26 de enero
-  de 2026, pero faltan el establecimiento en Alemania y el dictamen.
-- **Francia.** Alojar datos de salud exige alojador certificado HDS (art. L.1111-8 del Code de la
-  santé publique). Hacerlo sin certificación es delito (art. L.1115-1).
-- **Unión Europea en general.** Brasil tiene decisión de adecuación, la Decisión de Ejecución (UE)
-  2026/179: los datos pueden ir a Brasil sin cláusulas. Los envíos posteriores a otros países
-  siguen las reglas del Capítulo V.
-- **Estados Unidos.** No hay requisito de residencia, pero sí de contrato: el proveedor de nube es
-  business associate y hace falta acuerdo firmado (45 CFR 164.308(b)(1) y 164.502(e)). Supabase lo
-  ofrece sólo en nivel Team o Enterprise más complemento pago, y exige recuperación a un punto en
-  el tiempo, forzado de SSL, restricciones de red y registro de conexiones siempre encendido.
 - **Argentina, que es el primer mercado.** Es el caso más fácil y no es automático: Brasil no
   figura en la lista de países adecuados del art. 3 de la Disposición 60-E/2016, sustituido por la
   Resolución AAIP 34/2019. Alojar en São Paulo es transferencia del art. 12 de la Ley 25.326, y lo
@@ -380,35 +340,6 @@ Lo que obliga cada lado, que es lo que sostiene todo lo anterior:
   **Y hay cuatro destinos donde no haría falta ningún instrumento, porque la lista argentina los
   declara adecuados: la Unión Europea, el Reino Unido, Suiza y Uruguay.** Uruguay es el único de la
   región y el de menor demora de conexión, y eso es dato para esta misma decisión.
-- **Brasil.** Un dato brasileño alojado en Brasil no es transferencia y no necesita instrumento.
-  Brasil sólo declaró adecuada a la Unión Europea (Resolución CD/ANPD 32/2026); hacia cualquier
-  otro destino rigen las cláusulas-patrón del Anexo II de la Resolución CD/ANPD 19/2024, que se
-  adoptan **íntegras y sin modificar** —cualquier cambio las invalida— y cuyo plazo de adaptación
-  de contratos anteriores venció el 23 de agosto de 2025.
-- **Latinoamérica.** Ninguno de los diez países prohíbe el destino ni obliga a alojar dentro de sus
-  fronteras. Costa Rica exige consentimiento expreso que cubra específicamente la transferencia
-  internacional, no el genérico de tratamiento (Ley 8968 art. 14; omitirlo es falta gravísima).
-  Panamá exige informar cuál condición del art. 33 se invoca. Argentina, Brasil y Perú exigen
-  cláusulas contractuales del modelo de su autoridad. Colombia no exige nada especial hacia Estados
-  Unidos.
-- **Tres países no llaman transferencia a esto.** **Ecuador** lo dice expresamente —art. 4 y art.
-  34 de la LOPDP, y art. 23 de la Resolución SPDP-SPD-2026-0004-R: «el encargo de tratamiento no
-  constituye una transferencia ni comunicación de datos personales»—, y en consecuencia las
-  cláusulas iberoamericanas entre responsable y encargado **no son aplicables allá**: lo que hace
-  falta es el contrato de encargo del art. 34. **Costa Rica** excluyó lo mismo al reformar la
-  definición. **Uruguay** llegó al mismo lugar por otro camino: Brasil no está en su lista de
-  países adecuados (Resoluciones URCDP 23/021 y 63/023), pero la URCDP declaró ajustadas a la
-  normativa nacional las cláusulas contractuales de AWS (Resolución 42/022) y autorizó
-  transferencias fundadas en ellas (Resolución 18/024). Eso habilita São Paulo para datos
-  uruguayos.
-- **Chile, que es el caso más incómodo.** Su ley entra en vigor el 1-12-2026 y **la Agencia todavía
-  no está constituida**: no hay lista de países adecuados, no hay cláusulas modelo, no hay contratos
-  tipo. La única vía practicable es la del art. 27 lit. b), cláusulas contractuales, y el art. 28
-  pone **la carga de acreditarlo sobre la Prestadora**, que sólo puede hacerlo con documentación que
-  le dé CeltaTech. Además el art. 15 bis prohíbe subencargar sin **autorización específica y por
-  escrito** de cada Prestadora —el proveedor de nube es un subencargado, y la autorización hay que
-  pedirla y guardarla—. Y no hay refugio geográfico: el art. 1 bis lit. b) aplica la ley chilena al
-  encargado que trabaja para un responsable establecido en Chile, esté donde esté.
 
 **Comprobación:** por cada país donde haya una Prestadora dada de alta, su documento en
 `docs/legal/<país>.md` nombra qué habilita el alojamiento y con qué instrumento. Sin eso, el alta no se aprueba.
@@ -1139,16 +1070,6 @@ tener cargado lo suyo. Lo de cada país, con artículo, está en su documento, e
 
 Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
 
-
-
-
-
-
-
-
-
-
-
 ### Lo que no hay que construir
 
 Cada renglón es un ahorro, y está verificado.
@@ -1167,39 +1088,14 @@ Cada renglón es un ahorro, y está verificado.
 - **C5 no es una certificación**, es un dictamen de auditor. Pero el §393 SGB V lo vuelve condición
   legal en Alemania.
 - **ISO 27799 no se certifica**, y 27017 y 27018 no se certifican por separado.
-- **No hace falta construir el proyecto estadounidense de 2025.** No es ley y está en acciones de
-  largo plazo con fecha proyectada en julio de 2027.
-- **El producto no es una DiGA alemana.**
 - **El Reglamento de ciberresiliencia no alcanza al software como servicio.**
-- **El esquema nacional de seguridad español no aplica** salvo que se venda al sector público.
 - **HIPAA no exige inventario de activos, ni mapa de red, ni auditoría anual, ni prueba de
   restauración, ni prueba de penetración.** Varias están igual en esta lista, pero porque las piden
   C5, el mercado o la prueba del aislamiento.
 
-### Lo que quedó sin verificar y no se completó de memoria
-
-- **El référentiel HDS francés no se pudo leer.** Es donde estaría la exigencia francesa de
-  compartimentación entre clientes. Se pide al organismo certificador cuando se abra esa
-  conversación.
-- **El plazo de conservación de Ecuador** no se pudo confirmar en fuente oficial.
-- **El precio del complemento de Supabase para datos de salud estadounidenses** no está publicado.
-- **Los importes de sanción ajustados del año en curso** no se consultaron.
-- **Italia, Bélgica, Polonia, Dinamarca, Noruega y Finlandia** no se relevaron. El de Finlandia es
-  el que más importa: clasifica los sistemas en clase A o B con evaluación de conformidad por
-  organismos aprobados.
-- En Latinoamérica quedaron sin verificar los regímenes sancionatorios de casi todos los países y
-  varios plazos de respuesta a derechos.
-
 ### Lo que esta lista no hace
 
-**No construye interoperabilidad nacional.** Uruguay obliga a intercambiar por la plataforma HCEN,
-Colombia a interoperar la historia clínica electrónica, Perú a declarar al RENHICE, y México exige
-que el sistema de expediente electrónico esté certificado ante la Dirección General de Información
-en Salud antes de vender —y la NOM-024-SSA3-2012 numeral 1.2 pone esa obligación sobre el
-desarrollador, o sea CeltaTech—. Son cuatro obras propias, cada una con su plan, y ninguna es
-condición para las demás.
-
-**No reemplaza a un abogado de cada país.** Todo esto es relevamiento de fuentes públicas.
+**No reemplaza a un abogado.** Todo esto es relevamiento de fuentes públicas.
 
 ---
 

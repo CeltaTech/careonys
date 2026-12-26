@@ -12,7 +12,7 @@ afirmación se pueda verificar contra el producto.
 | Estado | Qué significa |
 |---|---|
 | **Cumple** | Está construido y se puede mostrar funcionando |
-| **En obra** | Está planificado en `docs/PLAN_HASTA_PRODUCCION.md` |
+| **En obra** | Está planificado en `docs/PLAN_HASTA_PRODUCCION.md` o, si es de otro país, en `docs/PLAN_DE_OTROS_PAISES.md` |
 | **No alcanza** | La norma no aplica al producto, y se dice por qué |
 
 Lo que no está en ninguno de los tres no se afirma.
@@ -75,7 +75,7 @@ Países Bajos y Portugal suman lo propio en su documento.
 
 1. **Consentimiento expreso para datos de salud** (Costa Rica art. 5, Panamá art. 8, Brasil art. 11,
    Argentina art. 8, Ecuador, Perú). **Cumple** la estructura; **en obra** los textos por país, en
-   `docs/PLAN_HASTA_PRODUCCION.md`.
+   `docs/PLAN_HASTA_PRODUCCION.md` el de Argentina y en `docs/PLAN_DE_OTROS_PAISES.md` los demás.
 2. **Acceso limitado a lo necesario.** La norma panameña no dice «mínimo privilegio»: el art. 8 del
    Decreto 285 se titula **principio de proporcionalidad**, y su párrafo final impone tres límites
    que se acumulan — **quién** accede (sólo quien lo necesita para su función), **cuánta**
@@ -98,7 +98,7 @@ Países Bajos y Portugal suman lo propio en su documento.
    queda a nombre de la cuenta automática de esa Prestadora. No se guarda una nota escrita que
    explique la corrección.
 5. **Plazo de conservación y anonimización al vencer** (Costa Rica Ley art. 6.1, Panamá Decreto
-   art. 7, Ecuador art. 31). **En obra**, en `docs/PLAN_HASTA_PRODUCCION.md`.
+   art. 7, Ecuador art. 31). **En obra**, en `docs/PLAN_DE_OTROS_PAISES.md`.
 
 **Transferencia internacional, y la pregunta previa que casi nadie hace.** Antes de preguntarse con
 qué instrumento se transfiere, hay que preguntarse **si esto es una transferencia**. Y la respuesta

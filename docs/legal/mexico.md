@@ -2,7 +2,8 @@
 
 ## Protección de datos e historia clínica
 
-Los estados —**Cumple**, **En obra** con su paso de `docs/PLAN_HASTA_PRODUCCION.md`, y **No
+Los estados —**Cumple**, **En obra** con su lugar en `docs/PLAN_DE_OTROS_PAISES.md` o en
+`docs/PLAN_HASTA_PRODUCCION.md`, y **No
 alcanza**— son los que define la introducción de `docs/CUMPLIMIENTO_NORMATIVO.md`. Cuando el
 texto compara con «los diez países», son los diez de Latinoamérica relevados en ese documento.
 
@@ -50,7 +51,7 @@ texto compara con «los diez países», son los diez de Latinoamérica relevados
   20). Los datos patrimoniales no son sensibles, pero también exigen consentimiento expreso (art. 7,
   párrafo quinto). La excepción sanitaria del art. 9 fracc. VI **no sirve como base de operación**:
   tiene dos candados que se acumulan —sólo mientras el titular esté impedido de consentir, y sólo
-  por persona sujeta a secreto—. **En obra** — paso 127.
+  por persona sujeta a secreto—. **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «México».
 
 ### Transferencia internacional
 

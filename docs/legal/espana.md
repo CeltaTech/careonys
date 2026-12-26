@@ -8,7 +8,7 @@ acá, a España le alcanza todo lo de `docs/legal/union_europea.md`. Los tres es
 ## Protección de datos e historia clínica
 
 - **LO 3/2018.** La disposición adicional decimoséptima remite a la legislación sanitaria para los
-  plazos de historia clínica. **En obra** — paso 127.
+  plazos de historia clínica. **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «España».
 - **El Esquema Nacional de Seguridad (RD 311/2022) no alcanza** a un producto vendido a clientes
   privados.
 

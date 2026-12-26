@@ -19,7 +19,8 @@ careonys/
 └── .github/workflows/ ← publicación, respaldo diario y verificaciones automáticas
 ```
 
-Las tareas que faltan están en `docs/PLAN_HASTA_PRODUCCION.md`.
+Las tareas que faltan están en `docs/PLAN_HASTA_PRODUCCION.md`, y las de los demás países, en
+`docs/PLAN_DE_OTROS_PAISES.md`.
 
 ## Cómo levantar el entorno de desarrollo
 

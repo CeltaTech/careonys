@@ -605,7 +605,7 @@ rota y cuándo se rotó por última vez. Sin ningún valor adentro, y no se le a
 ## Cumplimiento normativo
 
 Lo de cada país está en su documento, en `docs/legal/<país>.md`, con el artículo de cada norma y el
-estado del producto frente a ella; lo que no es de un país, en `docs/CUMPLIMIENTO_NORMATIVO.md`; lo que se va a construir, en `docs/PLAN_HASTA_PRODUCCION.md`. Acá no se
+estado del producto frente a ella; lo que no es de un país, en `docs/CUMPLIMIENTO_NORMATIVO.md`; lo que se va a construir, en `docs/PLAN_HASTA_PRODUCCION.md` y, para los demás países, en `docs/PLAN_DE_OTROS_PAISES.md`. Acá no se
 duplica ninguna de las tres cosas.
 
 Lo que no espera: Careonys trata datos de salud, así que lo alcanzan HIPAA en Estados Unidos, el

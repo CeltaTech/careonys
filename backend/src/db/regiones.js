@@ -1,7 +1,7 @@
 /* Las regiones: en qué base vive cada Prestadora.
    =====================================================
 
-   Ninguna parte del backend da por sentado que hay una sola base (docs/LEGAJO_PARA_EL_FUTURO.md,
+   Ninguna parte del backend da por sentado que hay una sola base (docs/PLAN_DE_OTROS_PAISES.md,
    «Más de una región»). Toda conexión nueva se arma con la región que corresponde, y la eligen las dos
    funciones de este archivo, que son el único lugar donde se decide:
 

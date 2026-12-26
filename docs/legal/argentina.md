@@ -225,7 +225,7 @@ Lo demás de Argentina:
 - **Resolución AAIP 47/2018.** Medidas de seguridad recomendadas y contenido del informe de
   incidente. No es obligatoria, pero es el estándar contra el que mide la autoridad. **Cumple** el
   registro de incidentes, con lo ocurrido, a quién alcanzó, las medidas y a quién se avisó. **En
-  obra** el cifrado y la custodia de claves — paso 13.
+  obra** el cifrado y la custodia de claves — `docs/PLAN_HASTA_PRODUCCION.md`, «Los pasos comenzados».
 - **Ley 26.529.** Historia clínica cronológica, foliada y completa, propiedad del paciente, con
   copia entregada dentro de las 48 horas y conservación de **diez años como mínimo**. La
   conservación **cumple**: el plazo está cargado y al vencer el sistema avisa, nunca borra solo. La
@@ -235,7 +235,7 @@ Lo demás de Argentina:
   dos relojes: el dato deja de ser necesario y se destruye, salvo el que una ley obliga a conservar.
   La consecuencia de producto es que la conservación se parametriza por tipo de dato, con el plazo
   más largo mandando, y nunca hay un borrado automático que alcance al registro clínico. La
-  historia clínica **cumple**; los demás datos, **en obra** — paso 127.
+  historia clínica **cumple**; los demás datos, **en obra** — `docs/PLAN_HASTA_PRODUCCION.md`, «Los pasos comenzados».
 - **Ley 27.553 y Decreto 98/2023 — teleasistencia.** El art. 4 del Anexo es el más exigente que
   tiene Argentina sobre un producto como éste: obliga a resguardar credenciales y accesos, a alojar
   los servidores en lugar seguro, a **detectar desviaciones de información**, a **cifrar audio y
@@ -253,7 +253,7 @@ Lo demás de Argentina:
   editar los datos del Paciente son permisos separados; **no construido** el tercero, que separa
   actualizar de modificar. ⚠️ Sin verificar si fue reglamentada.
 - **Registro de bases del art. 21.** Lo inscribe la Prestadora, es gratuito, y el producto le avisa.
-  **En obra** — paso 127.
+  **Cumple**.
 - **Sin plazo legal de notificación de brechas.** La Resolución AAIP 47/2018 sólo recomienda, y el
   plazo de 72 horas existe únicamente en un proyecto de ley. Argentina no tiene plazo cargado, y el
   incidente de una Prestadora argentina no muestra cuenta regresiva.
@@ -265,7 +265,7 @@ Lo demás de Argentina:
   ellos.
 
 **La regla de la empresa exige que antes de vender en un país ese país tenga su documento.** La
-materia de datos de salud de Argentina es esta sección. **En obra** — paso 127.
+materia de datos de salud de Argentina es esta sección. **Cumple**.
 
 ### Lo que comparte con los otros nueve países
 
@@ -273,7 +273,7 @@ De las cinco exigencias que los diez comparten, listadas en `docs/CUMPLIMIENTO_N
 Argentina figura en dos:
 
 - **Consentimiento expreso para datos de salud** (Ley 25.326 art. 8). **Cumple** la estructura;
-  **en obra** los textos por país — paso 127.
+  **en obra** los textos por país — `docs/PLAN_HASTA_PRODUCCION.md`, «Los pasos comenzados».
 - **Corrección por nota aclaratoria, nunca por sobreescritura.** El Decreto 1089/2012, anexo I, art. 15, pide escribir «ERROR» y hacer
   la aclaración en el espacio siguiente, sin tachar ni escribir sobre lo escrito. **Cumple** en no sobreescribir, en `indicaciones_medicacion`, `rangos_referencia_vitales`,
   `domicilios_temporales_paciente` e `informacion_de_salud_del_paciente`: cada corrección guarda la
@@ -284,19 +284,19 @@ Argentina figura en dos:
 
 - **El cifrado de audio y video ya no es una rareza argentina: son dos países.** El Decreto 98/2023
   argentino y el art. 10 del Decreto 127/024 uruguayo, que exige «sistema de cifrado actualizado» en
-  los servicios con transmisión de audio y video en simultáneo. **En obra** — paso 13.
+  los servicios con transmisión de audio y video en simultáneo. **En obra** — `docs/PLAN_HASTA_PRODUCCION.md`, «Los pasos comenzados».
 
 ### Transferencia internacional
 
 Argentina exige instrumento de transferencia aun para entregarle los datos al encargado, con las
-cláusulas del modelo de su autoridad, igual que Brasil y Perú. **En obra** — pasos 5 y 127. Estados
+cláusulas del modelo de su autoridad, igual que Brasil y Perú. **En obra** — `docs/PLAN_HASTA_PRODUCCION.md`, «Los cimientos». Estados
 Unidos no está en la lista argentina de países adecuados.
 
 ### Registro de bases ante la autoridad
 
 **Argentina inscribe en el registro del art. 21, gratuito, obligatorio y sin excepción por tamaño
 de empresa** —incluidas las cámaras de vigilancia, y alcanza también a responsables no
-establecidos en el país—. **En obra** — paso 127, como aviso por país. Nunca como bloqueo.
+establecidos en el país—. **Cumple**, como aviso por país. Nunca como bloqueo.
 
 Lo que esto le pide al producto es concreto: **cada Prestadora es la responsable y es quien
 inscribe**, CeltaTech es el encargado, y el producto tiene que poder entregarle a cada una lo que

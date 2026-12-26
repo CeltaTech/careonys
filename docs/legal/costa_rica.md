@@ -2,7 +2,8 @@
 
 ## Protección de datos e historia clínica
 
-Los estados —**Cumple**, **En obra** con su paso de `docs/PLAN_HASTA_PRODUCCION.md`, y **No
+Los estados —**Cumple**, **En obra** con su lugar en `docs/PLAN_DE_OTROS_PAISES.md` o en
+`docs/PLAN_HASTA_PRODUCCION.md`, y **No
 alcanza**— son los que define la introducción de `docs/CUMPLIMIENTO_NORMATIVO.md`. Cuando el
 texto compara con «los diez países», son los de Latinoamérica relevados en ese documento.
 
@@ -24,10 +25,10 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
 ### Lo que Costa Rica comparte con los demás países
 
 - **Consentimiento expreso para datos de salud** (art. 5). **Cumple** la estructura; **en obra**
-  los textos por país — paso 127.
+  los textos por país — `docs/PLAN_DE_OTROS_PAISES.md`, «Costa Rica».
 - **Registro de accesos con identidad y período de todas las personas que ingresaron** (reglamento
   art. 47). **Cumple**: cada lectura de información de salud queda anotada en `consultas_a_hce`, con quién, cuándo y qué Paciente.
-- **Plazo de conservación y anonimización al vencer** (Ley art. 6.1). **En obra** — paso 127.
+- **Plazo de conservación y anonimización al vencer** (Ley art. 6.1). **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Costa Rica».
 
 ### Las obligaciones particulares
 
@@ -64,12 +65,12 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   párrafo, fija la **única periodicidad obligatoria del régimen: con datos sensibles, las medidas
   se revisan al menos una vez al año.** La
   revisión la hace y la documenta la Prestadora; los documentos de CeltaTech están en
-  `docs/auditoria/`. El compromiso de secreto del personal técnico, **en obra** — paso 129.
+  `docs/auditoria/`. El compromiso de secreto del personal técnico, **en obra** — `docs/PLAN_HASTA_PRODUCCION.md`, «Los pasos comenzados».
 - **Costa Rica: el protocolo de actuación es obligatorio y se le entrega al encargado.** La Ley
   dice «podrán» (art. 12), pero el art. 32 del reglamento dice **deberán**, fija su contenido
   mínimo —incluido el inciso e, mantener un historial de los datos durante su tratamiento— y obliga
   a transmitírselo al encargado. Es el país donde la documentación que CeltaTech le entrega a cada
-  Prestadora deja de ser cortesía. **En obra** — paso 127.
+  Prestadora deja de ser cortesía. **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Costa Rica».
 - **Costa Rica: la base clínica de una Prestadora no se inscribe, y eso no exime de nada.** El art.
   21 de la Ley con el art. 2 del reglamento sólo obliga a inscribir la base «administrada con fines
   de distribución, difusión o comercialización»; el párrafo final del art. 44, agregado por el
@@ -79,7 +80,7 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
 - **Costa Rica: derecho al olvido a los diez años.** El art. 11 del reglamento, reformado en 2016,
   obliga a suprimir el dato a los diez años de terminado el objeto del tratamiento, salvo acuerdo de
   partes, relación continuada o interés público. Complementa el art. 6.1 de la Ley, que cuenta desde
-  cada hecho registrado. **En obra** — paso 127.
+  cada hecho registrado. **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Costa Rica».
 
 ### Transferencia internacional
 

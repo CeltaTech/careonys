@@ -11,11 +11,11 @@ la introducción de `docs/CUMPLIMIENTO_NORMATIVO.md`.
 
 | Artículo | Qué exige | Estado |
 |---|---|---|
-| **164.308(b)(1)** y **164.502(e)** | Contrato de business associate con cada proveedor que toque datos de salud, incluido el proveedor de nube | **En obra** — paso 5. Exige nivel de servicio con acuerdo firmado en el proveedor de base de datos |
+| **164.308(b)(1)** y **164.502(e)** | Contrato de business associate con cada proveedor que toque datos de salud, incluido el proveedor de nube | **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Estados Unidos». Exige nivel de servicio con acuerdo firmado en el proveedor de base de datos |
 | **164.312(a)(2)(i)** «Required» | Identificación única de cada persona que accede | **Cumple**: cada persona entra con su propio usuario. Es «Required»: una cuenta compartida es incumplimiento sin evaluación de riesgo que valga |
 | **164.312(a)(2)(ii)** «Required» | Procedimiento de acceso de emergencia | **Cumple**: acceso por un tiempo limitado, con motivo y constancia |
 | **164.312(a)(2)(iii)** | Cierre de sesión automático | **Cumple**: cierre por inactividad en el Panel y en las dos aplicaciones |
-| **164.312(a)(2)(iv)** y **164.312(e)(2)(ii)** | Cifrado en reposo y en tránsito, «Addressable» | **Cumple en tránsito** (TLS forzado). **En obra** el resto — paso 13 |
+| **164.312(a)(2)(iv)** y **164.312(e)(2)(ii)** | Cifrado en reposo y en tránsito, «Addressable» | **Cumple en tránsito** (TLS forzado). **En obra** el resto — `docs/PLAN_HASTA_PRODUCCION.md`, «Los pasos comenzados» |
 | **164.306(d)(3)** | Lo «Addressable» que no se implementa se documenta por escrito | **Cumple en parte** — `docs/auditoria/MEDIDAS_ADDRESSABLE.md`. Las medidas que dicen «Falta decidir» las decide CeltaTech |
 | **164.312(b)** | Registro que examine la actividad sobre los sistemas con datos de salud | **Cumple**: cada lectura de información de salud queda anotada en `consultas_a_hce`, con quién, cuándo y qué Paciente; las correcciones guardan su versión con su autor, y las acciones sensibles quedan en `registro_actividad` |
 | **164.308(a)(1)(ii)(D)** «Required» | **Revisar** periódicamente los registros, con constancia | **Cumple**: cada revisión deja constancia de quién la hizo, cuándo y sobre qué período |

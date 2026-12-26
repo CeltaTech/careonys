@@ -2,7 +2,8 @@
 
 ## Protección de datos e historia clínica
 
-Los estados —**Cumple**, **En obra** con su paso de `docs/PLAN_HASTA_PRODUCCION.md`, y **No
+Los estados —**Cumple**, **En obra** con su lugar en `docs/PLAN_DE_OTROS_PAISES.md` o en
+`docs/PLAN_HASTA_PRODUCCION.md`, y **No
 alcanza**— son los que define la introducción de `docs/CUMPLIMIENTO_NORMATIVO.md`. Cuando el
 texto compara con «los diez países», son los de Latinoamérica relevados en ese documento.
 
@@ -31,7 +32,7 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
 ### Lo que Panamá comparte con los demás países
 
 - **Consentimiento expreso para datos de salud** (art. 8). **Cumple** la estructura; **en obra**
-  los textos por país — paso 127.
+  los textos por país — `docs/PLAN_DE_OTROS_PAISES.md`, «Panamá».
 - **Acceso limitado a lo necesario.** La norma panameña no dice «mínimo privilegio»: el art. 8 del
   Decreto 285 se titula **principio de proporcionalidad**, y su párrafo final impone tres límites
   que se acumulan — **quién** accede (sólo quien lo necesita para su función), **cuánta**
@@ -43,7 +44,7 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   exige anotar la operación ni el registro tocado. Aun así conviene anotar la operación, porque el
   art. 38 obliga a documentar «los hechos y efectos» de toda violación y sin eso es imposible.
   **Cumple**: cada lectura de información de salud queda anotada en `consultas_a_hce`, con quién, cuándo y qué Paciente.
-- **Plazo de conservación y anonimización al vencer** (Decreto art. 7). **En obra** — paso 127, salvo la
+- **Plazo de conservación y anonimización al vencer** (Decreto art. 7). **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Panamá», salvo la
   historia clínica, que ya tiene su plazo.
 
 ### Las obligaciones particulares
@@ -57,7 +58,7 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   prueba: hay que poder mostrar **qué texto** se consintió, **en qué versión** y **en qué momento**.
   Una casilla marcada no lo satisface. Y el num. 7 de ese artículo, que exime en caso de urgencia
   médica, **no cubre la prestación programada**: un servicio de cuidados contratado no es una
-  urgencia. **En obra** — paso 127.
+  urgencia. **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Panamá».
 - **Panamá: ANTAI fiscaliza directamente al custodio.** El art. 59 del Decreto 285 somete a
   fiscalización tanto al responsable como al custodio de la base. CeltaTech no queda detrás de la
   Prestadora: responde por sí misma ante la autoridad.
@@ -76,7 +77,7 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   de fallecimiento, y sin ella la historia no vence.
 - **Panamá: subcontratar el alojamiento necesita autorización previa y escrita, con el proveedor
   nombrado.** El art. 49 del Decreto 285. Es la misma exigencia que el art. 15 bis chileno, y alcanza
-  al proveedor de nube de São Paulo. **En obra** — paso 5.
+  al proveedor de nube de São Paulo. **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Panamá».
 - **Panamá: las multas alcanzan directamente al custodio.** El art. 36 de la Ley 81 fija de 1.000 a
   10.000 balboas —a la par del dólar, sin indexación—, y los arts. 38 a 41 gradúan: son **muy graves**
   no observar las regulaciones sobre datos sensibles (art. 41 num. 2) y el almacenamiento o la
@@ -88,7 +89,7 @@ texto compara con «los diez países», son los de Latinoamérica relevados en e
   escrito con el proveedor de tecnología, exhibible; el art. 6, consentimiento informado firmado
   **dentro del expediente clínico**; y el art. 13, que toda actividad de telemedicina quede asentada
   en la historia clínica. Es el único de los diez países que legisla sobre revelar la inteligencia
-  artificial. **En obra** — paso 127.
+  artificial. **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Panamá».
 
 ### Transferencia internacional
 

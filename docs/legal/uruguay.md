@@ -38,7 +38,8 @@ que tener su documento (`celtatech/CLAUDE.md`, sección «El riesgo legal»).
 ## Protección de datos e historia clínica
 
 > Los estados —**Cumple**,
-> **En obra** con su paso de `docs/PLAN_HASTA_PRODUCCION.md`, y **No alcanza**— significan lo que
+> **En obra** con su lugar en `docs/PLAN_DE_OTROS_PAISES.md` o en
+> `docs/PLAN_HASTA_PRODUCCION.md`, y **No alcanza**— significan lo que
 > dice la introducción de `docs/CUMPLIMIENTO_NORMATIVO.md`. Lo que comparten los diez países
 > relevados se queda allá.
 
@@ -75,7 +76,7 @@ Uruguay figura en una:
   delegado se ven en la configuración de la empresa, porque la ley lo exige.
 - **El cifrado de audio y video ya no es una rareza argentina: son dos países.** El Decreto 98/2023
   argentino y el art. 10 del Decreto 127/024 uruguayo, que exige «sistema de cifrado actualizado» en
-  los servicios con transmisión de audio y video en simultáneo. **En obra** — paso 13.
+  los servicios con transmisión de audio y video en simultáneo. **En obra** — `docs/PLAN_HASTA_PRODUCCION.md`, «Los pasos comenzados».
 - **Uruguay: la historia clínica electrónica no se borra.** El art. 13 del Decreto 242/017: «La
   información no podrá ser alterada o eliminada sin que quede registrada la modificación», y la
   corrección agrega el dato nuevo «sin suprimir lo corregido». Los cinco años del Decreto 355/982
@@ -98,7 +99,7 @@ las mismas. Lo único que desaparece es un trámite.
 
 ### Registro de bases ante la autoridad
 
-Uruguay inscribe las bases dentro de los 90 días de iniciar actividad. **En obra** — paso 127, como
+Uruguay inscribe las bases dentro de los 90 días de iniciar actividad. **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Uruguay», como
 aviso por país. Nunca como bloqueo.
 
 ### Integración nacional obligatoria

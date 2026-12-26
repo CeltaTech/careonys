@@ -2,7 +2,8 @@
 
 ## Protección de datos e historia clínica
 
-Los estados —**Cumple**, **En obra** con su paso de `docs/PLAN_HASTA_PRODUCCION.md`, y **No
+Los estados —**Cumple**, **En obra** con su lugar en `docs/PLAN_DE_OTROS_PAISES.md` o en
+`docs/PLAN_HASTA_PRODUCCION.md`, y **No
 alcanza**— son los que define la introducción de `docs/CUMPLIMIENTO_NORMATIVO.md`.
 
 ### Las normas
@@ -23,7 +24,7 @@ alcanza**— son los que define la introducción de `docs/CUMPLIMIENTO_NORMATIVO
 ### Transferencia internacional
 
 **Colombia** incluye a Estados Unidos como adecuado por Circular Externa 005 de 2017, y dentro de
-la Comunidad Andina las transferencias se consideran adecuadas. **En obra** — pasos 5 y 127.
+la Comunidad Andina las transferencias se consideran adecuadas. **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Colombia».
 
 ### Delegado de protección de datos
 

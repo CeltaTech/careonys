@@ -38,7 +38,8 @@ que tener su documento (`celtatech/CLAUDE.md`, sección «El riesgo legal»).
 ## Protección de datos e historia clínica
 
 > Los estados —**Cumple**,
-> **En obra** con su paso de `docs/PLAN_HASTA_PRODUCCION.md`, y **No alcanza**— significan lo que
+> **En obra** con su lugar en `docs/PLAN_DE_OTROS_PAISES.md` o en
+> `docs/PLAN_HASTA_PRODUCCION.md`, y **No alcanza**— significan lo que
 > dice la introducción de `docs/CUMPLIMIENTO_NORMATIVO.md`. Lo que comparten los diez países
 > relevados se queda allá.
 
@@ -62,7 +63,7 @@ De las cinco exigencias que los diez comparten, listadas en `docs/CUMPLIMIENTO_N
 Brasil figura en dos:
 
 - **Consentimiento expreso para datos de salud** (LGPD art. 11). **Cumple** la estructura; **en
-  obra** los textos por país — paso 127.
+  obra** los textos por país — `docs/PLAN_DE_OTROS_PAISES.md`, «Brasil».
 - **Corrección por nota aclaratoria, nunca por sobreescritura.** **Cumple** en no sobreescribir, en `indicaciones_medicacion`, `rangos_referencia_vitales`,
   `domicilios_temporales_paciente` e `informacion_de_salud_del_paciente`: cada corrección guarda la
   versión anterior, con quién la hizo y cuándo, y nadie la edita ni la borra. No se guarda una nota
@@ -71,7 +72,7 @@ Brasil figura en dos:
 ### Las obligaciones particulares
 
 - **Brasil, art. 11 §4º de la LGPD.** Prohíbe compartir datos de salud con fines de ventaja
-  económica. Cierra cualquier monetización, incluso agregada. **Cumple** — paso 130.
+  económica. Cierra cualquier monetización, incluso agregada. **Cumple** — `docs/PLAN_HASTA_PRODUCCION.md`.
 - **Brasil, art. 42 §1º I de la LGPD.** Quien trata datos por cuenta de otro responde
   **solidariamente y queda equiparado al responsable** cuando incumple la ley o se aparta de las
   instrucciones recibidas. Un aislamiento que falle es exactamente ese supuesto, y abre el catálogo
@@ -82,7 +83,7 @@ Brasil figura en dos:
 ### Transferencia internacional
 
 Brasil exige instrumento de transferencia aun para entregarle los datos al encargado, con las
-cláusulas del modelo de su autoridad, igual que Argentina y Perú. **En obra** — pasos 5 y 127.
+cláusulas del modelo de su autoridad, igual que Argentina y Perú. **En obra** — `docs/PLAN_DE_OTROS_PAISES.md`, «Brasil».
 
 **Para Brasil, estar en São Paulo no es un problema: es la solución.** Un dato brasileño alojado en
 Brasil no es transferencia y no necesita instrumento alguno. Lo que sí hay que mirar es que las

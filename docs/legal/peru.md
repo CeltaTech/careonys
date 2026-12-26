@@ -2,7 +2,8 @@
 
 ## Protección de datos e historia clínica
 
-Los estados —**Cumple**, **En obra** con su paso de `docs/PLAN_HASTA_PRODUCCION.md`, y **No
+Los estados —**Cumple**, **En obra** con su lugar en `docs/PLAN_DE_OTROS_PAISES.md` o en
+`docs/PLAN_HASTA_PRODUCCION.md`, y **No
 alcanza**— son los que define la introducción de `docs/CUMPLIMIENTO_NORMATIVO.md`. Cuando el
 texto compara con «los diez países» o «los otros nueve», son los de Latinoamérica relevados en ese
 documento.
@@ -25,7 +26,7 @@ documento.
 ### Consentimiento expreso para datos de salud
 
 Perú está entre los países que exigen consentimiento expreso para datos de salud. **Cumple** la
-estructura; **en obra** los textos por país — paso 127.
+estructura; **en obra** los textos por país — `docs/PLAN_DE_OTROS_PAISES.md`, «Perú».
 
 ### Las obligaciones particulares
 
@@ -44,7 +45,7 @@ estructura; **en obra** los textos por país — paso 127.
   importación con quien la hizo. **En obra** la hora de fin de sesión y las exportaciones — paso
   125. El art. 51 agrega respaldos **semanales** con verificación de integridad: **cumple**, porque
   el respaldo es diario y cada archivo se compara con los datos antes y después de subirlo. El art.
-  52 exige cifrado en toda transferencia externa. **En obra** — paso 13.
+  52 exige cifrado en toda transferencia externa. **En obra** — `docs/PLAN_HASTA_PRODUCCION.md`, «Los pasos comenzados».
 - **Perú exige representante en el país a quien opera desde afuera.** Art. VII del Título Preliminar
   del DS 016-2024-JUS. Es obligación de CeltaTech, no del producto, y es societaria: hay que
   resolverla antes de vender ahí. Ninguno de los otros nueve países la tiene. **No alcanza** — no

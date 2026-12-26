@@ -339,200 +339,30 @@ sola Prestadora, sin versión y sin dónde queden guardados.
 
 ## El acto de armar un Servicio
 
-**Va acá porque es la columna del producto**, y porque media docena de pasos de más abajo lo dan por
-hecho sin que exista: a quién se le presenta una Asistente nueva, contra qué se asigna una guardia,
-quién responde por un Servicio y qué se le factura a quién son preguntas que no se pueden contestar
-mientras armar un Servicio no sea un acto con su pantalla. **Y va después de la mudanza** porque se
-sirve de las listas de opciones por Prestadora, que es lo que quedó construido allá.
-
-**Lo que pidió usted son cuatro cosas:** que un Servicio pueda tener duración indeterminada; que
-no quede un turno sin cubrir que nadie vea; que se pueda pausar, suspender, modificar y cancelar, en forma total o
-parcial; y que use las zonas que ya están cargadas.
-
-**Lo que ya funciona y no se rehace:** el turno de guardia recurrente sin fecha de fin, que se
-extiende solo
-(`extenderSeriesTurnoGuardiaAbiertas`, en `backend/src/utils/generacionSeriesTurnoGuardia.js`); el alta, la baja y la reactivación del Servicio; la
-asignación del Coordinador y la regla de que sin Coordinador no hay turnos de guardia; los seis
-mecanismos de aviso; y la estructura de zonas (`zonas_cobertura`, `lugares`, `zona_lugares`,
-`asistente_lugares`, `usuario_lugares`).
-
-**Lo que usted fijó sobre cómo se resuelve:** el cronograma de la Prestación se carga igual que un
-turno de guardia recurrente —días marcados, hora de inicio, hora de fin—, con más de un renglón
-cuando haga falta; la cuenta es directa, el cronograma menos lo que cubren los turnos de guardia
-recurrentes vigentes, y lo que sobra son los turnos sin cubrir, con su día y su horario; y la
-cuenta corre en tres momentos: al armar o cambiar un turno de guardia recurrente, al suspender o
-cancelar uno, y en el pasaje diario que ya los extiende.
-
-**Lo que se carga son cuatro niveles que no se mezclan:**
-
-| | Qué es | Ejemplo |
-|---|---|---|
-| **Servicio** | el acuerdo entero | cuidado domiciliario, por tiempo indeterminado |
-| **Prestación** | cada cosa del acuerdo, con su precio. Si se cubre con la presencia de un Asistente, lleva su cronograma de guardias —una franja acotada o las 24 horas los 7 días—, que se anota una sola vez | los cuidados: los 7 días, de 00:00 a 24:00. Aparte, la enfermería, de 8 a 14 los martes, y la kinesiología |
-| **Guardia** | cada uno de los días y horarios del cronograma de guardias | la guardia del lunes, la del martes, la del fin de semana |
-| **Turno de guardia** | la parte de una guardia que cubre una Asistente, hasta que le entrega las responsabilidades a quien la releva o al Cliente | tres turnos de ocho horas, tres personas |
-
-**La palabra «tramo» no se usa para los días y horarios de una Prestación**, porque en el producto ya
-nombra otra cosa: los renglones de premura con los que se le insiste al Coordinador y el período
-liquidado.
-
-**Contra qué choca este acto en el resto de la lista.** Son tres, y ninguno se ve leyendo los
-títulos:
-
-- **El aviso del turno sin cubrir no es pieza nueva: entra por el catálogo de avisos que ya existe**, con su
-  configuración por Prestadora. Las alertas tempranas las enciende o apaga cada Prestadora, una por
-  una (sección «El Paciente nunca queda solo»), y el aviso del turno sin cubrir no puede ser
-  de ésas: usted fijó que no puede haber un turno sin cubrir que nadie vea.
-- **La sugerencia de Asistentes ya mira el lugar, las tareas, la Especialidad, los antecedentes y
-  el valor acordado**, y aparece al asignar un turno de guardia.
-- **El nivel de complejidad describe al Paciente y no entra en la sugerencia.** Sigue la
-  Resolución 374/2002 del Ministerio de Salud: I independiente, II semidependiente, III
-  dependiente, y así se muestra. Al Asistente no le exige nada por sí solo: qué tipo de Asistente
-  hace cada cosa lo deciden las tareas del Servicio, porque un mismo Paciente puede tener cuidadora
-  todo el día y enfermería en una visita corta.
-- **Un coordinador de sólo lectura no puede ser el asignado.** Más abajo se pregunta cómo entra un
-  Pagador que sólo consulta, y una de las salidas propuestas es un Coordinador de sólo lectura.
-  Quien tiene el Servicio asignado arma el equipo: si esa salida se elige, tiene que decir que ese
-  rol nunca queda como responsable de un Servicio.
-
 **173.** **Quién modifica un turno asignado.** Si el turno lo asignó el Coordinador del Servicio,
 solo pueden modificarlo él, el administrador o quien el administrador delegue. Excepción: si el
-Coordinador no está disponible, quien lo esté supliendo. **La emergencia queda abierta:** ahí puede actuar cualquier Coordinador.
+Coordinador no está disponible, quien lo esté supliendo. **La emergencia queda abierta:** ahí puede
+actuar cualquier Coordinador. Faltan dos cosas:
 
-Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
+- Que el administrador pueda delegar en otra persona la modificación de los turnos. Esa delegación no
+  está entre los permisos que se asignan en el Panel.
+- Que en una emergencia pueda actuar cualquier Coordinador desde el comienzo. Hoy los demás
+  Coordinadores pueden recién cuando la alarma llega a todos, a los 45 minutos de fábrica.
 
-
-
-
+Un Coordinador de sólo lectura, si se elige esa salida para el Responsable de pagos que sólo
+consulta, nunca queda como responsable de un Servicio.
 
 ---
 
 ## El Paciente nunca queda solo
 
 **La regla:** el Paciente siempre tiene a alguien. La única excepción es que el Cliente lo haya
-indicado. Si el Asistente deja solo al Paciente, la Prestadora incumple su contrato.
+indicado. Si el Asistente deja solo al Paciente, la Prestadora incumple su contrato. No alcanza a
+Match: ahí el relevo y el abandono se resuelven entre las partes contratantes. Cómo se cubre un
+turno de guardia está en `docs/REFERENCIA_TECNICA.md`.
 
-**Va acá porque se apoya en dos cosas de más arriba:** los cimientos, porque todo lo que sigue
-escribe en la base con la credencial de la persona, y el acto de armar un Servicio, porque el
-turno cuelga del Servicio y el relevo es otro turno de la misma guardia. **No alcanza a Match:**
-ahí la Prestadora ni se entera, y el relevo y el abandono se resuelven entre las partes
-contratantes. Qué se delega en la aplicación del Contratante se evalúa en la mudanza de Match.
-
-**Lo decidido, y no se vuelve a discutir:**
-
-- **Un turno se cierra de cinco formas, y de ninguna otra:**
-  - el relevo escanea el código QR del saliente, con la ubicación: abre el turno que entra, fija la
-    hora de salida del saliente y cierra su turno si el Reporte está presentado;
-  - el saliente escanea el código QR del Cliente, de una persona autorizada o de otro Asistente
-    que cuida al mismo Paciente. El código registra que el Asistente salió, y con eso alcanza;
-  - el Coordinador lo autoriza desde el Panel, y registrar la autorización cierra el turno. La
-    hora de salida es la que él registra: el sistema le propone la fecha y la hora de ese momento
-    y él la cambia antes de registrar, porque pudo autorizar de palabra y registrarlo después. La
-    hora de salida no puede ser anterior a la entrada del turno, ni posterior al momento en que se
-    registra, ni posterior a la entrada del Asistente que toma el turno siguiente. Los
-    casos son dos: alguien recibió al Paciente y falló el teléfono o la ubicación, o el
-    Coordinador fue a cubrir en persona. En ese segundo caso se autoriza a sí mismo y queda
-    registrado que lo hizo; lo que eso cuesta lo ve la Prestadora;
-  - el Paciente queda solo: hace falta el permiso explícito del Coordinador cada vez que pasa, y
-    ese permiso cierra el turno. Lo carga sólo el Coordinador, en el registro de consentimientos,
-    con fecha de vencimiento;
-  - el cierre a mano desde el Panel, para los olvidos: motivo obligatorio de una lista, hora de
-    salida que pone el Coordinador —el sistema le sugiere la última confirmación del Asistente en
-    la casa— y registro de quién lo cerró y cuándo.
-- **Todo cierre desde el Panel lo hace el Coordinador o la administración, por uno de los motivos
-  de la lista, y pasa por un solo camino.** En el Panel no hay código QR.
-- **El código QR va siempre junto con la ubicación.** «Sin comprobar» queda para la entrada y sale
-  de la salida. La marca de cierre trabado, que nunca se usó, sale.
-- **La presencia durante la guardia.** La aplicación queda abierta todo el turno, y si se cierra
-  más tiempo del que fija la Prestadora, hay alarma. La ubicación se toma cada tantos minutos,
-  según la Prestadora, y se guarda sólo dentro o fuera y la hora; las coordenadas se borran al
-  cerrar el turno. **Viene encendida de fábrica**, y la Prestadora puede apagarla con una
-  advertencia breve.
-- **«Salida con el Paciente»**, con un motivo de la lista de la Prestadora: mientras dura no hay
-  alarma por estar fuera, al Cliente se le avisa al salir y al volver, y si se pasa del tiempo hay
-  alarma. Estar fuera sin avisar le manda una alarma al Coordinador.
-- **El sistema junta información y sugiere; decide el Coordinador**, y cada Prestadora ajusta todo
-  a su forma de trabajar.
-  - **Titular que avisa que se demora:** el GPS calcula cuánto le falta. Dentro del margen de
-    espera toma el turno con llegada tarde registrada. Fuera del margen se pregunta a los posibles suplentes;
-    si llega antes el titular, se cancela la búsqueda; si llega antes un suplente, la guardia pasa a
-    él y al titular se le avisa que no vaya.
-  - **Titular que no avisa:** si el GPS no lo muestra en camino a tiempo, el Coordinador recibe un
-    preaviso y pone en marcha el reemplazo. Si el titular aparece tarde, esté el suplente trabajando
-    o en camino, el Coordinador decide quién se queda. Si se queda el titular y el reemplazo iba en
-    camino, al reemplazo se le avisa que el turno se canceló y, si la Prestadora la enciende, cobra
-    una compensación en su resumen de pago, por un importe fijo o un porcentaje del turno. Si el
-    reemplazo ya estaba trabajando, su turno termina en ese momento y el titular sigue hasta el
-    final: a cada uno se le pagan sus horas y al Cliente se le cobra una sola guardia.
-  - **Las cuatro alertas tempranas** —aviso telefónico previo, aviso de demora del Asistente,
-    llegada tardía calculada y sin aviso ni salida— las enciende o apaga cada Prestadora, una por
-    una. Agregar una alerta nueva es programarla, y queda para todas.
-- **Si el relevo no llega**, el Asistente se queda y el tiempo de más cuenta como horas extra. Al
-  abrirse la alarma el sistema busca en todo el Padrón y le muestra al Coordinador en Guardias,
-  en la vista Continuidad, la lista ordenada, con lo que cada uno tiene a favor y en contra, sin escribirle a nadie. Los
-  pedidos a los posibles suplentes los dispara el Coordinador, marcando a quiénes. A cada uno se le
-  pregunta si está disponible y cuánto tarda, también al personal de emergencia: escribe su tiempo
-  y el GPS calcula otro, y el Coordinador los ve juntos, compara y elige. El turno se asigna
-  siempre a uno solo. El pedido se cierra como resuelto también cuando el Coordinador elige entre
-  el titular y el suplente, y a todos los que se les preguntó se les avisa que quedó resuelto, hayan
-  contestado o no.
-- **Una guardia cubierta nunca figura ausente**, tampoco la que cubrió el Coordinador en persona.
-- **Penalizar al titular y compensar al suplente** son dos opciones separadas que cada Prestadora usa
-  o no.
-- **La convocatoria automática** es un automatismo que cada Prestadora enciende o apaga, y viene
-  apagada. Si la enciende, elige cuándo arranca: **siempre**, junto con la alarma; o **sólo si el
-  Coordinador no actúa**, cuando vence el plazo que ella fija sin que él haya convocado a nadie ni
-  resuelto la alarma. Nunca le vuelve a preguntar a quien ya le preguntó el Coordinador.
-  - **De a uno:** espera a cada persona el plazo que fija la Prestadora; si dice que no o no
-    contesta, pasa al siguiente; si dice que sí, se detiene y le avisa al Coordinador, que decide,
-    y si él la descarta sigue. Si se termina la lista sin nadie, le avisa al Coordinador.
-  - **Todos juntos:** las respuestas llegan juntas a Guardias, en la vista Continuidad, y el
-    Coordinador elige.
-- **El orden de llamado** es una lista de grupos —personal de emergencia, franquero, los demás del
-  Padrón— que ordena la Prestadora. Adentro de cada grupo, el sistema ordena a las
-  personas por su Ponderación en el momento de la alarma.
-- **Las alarmas:** las de hoy por WhatsApp y correo —el mensaje de texto tiene el lugar hecho y
-  no sale, porque no tiene proveedor—, más el aviso al teléfono del
-  Coordinador y un sonido que persiste en el Panel, con insistencia que se acelera.
-- **El relevo confirma antes de ir**, con la anticipación que fija la Prestadora. Si no confirma,
-  el Coordinador recibe una alarma temprana.
-- **El Relevo de emergencia** se puede pedir en cualquier momento de la guardia, más de una vez,
-  y no la cierra: le hace sonar la alarma al Coordinador.
-- **Si el Asistente no vino o se fue**, se detecta por la ubicación fuera sin aviso, por la
-  aplicación cerrada, por el botón «Paciente sin Asistente» del Cliente o porque el relevo no
-  encontró a nadie —y entonces entra con el código QR del Cliente—. Queda como «Egreso sin
-  relevo» en el Panel y en el Legajo, y las consecuencias las decide la Prestadora.
-- **Al Cliente se le avisa siempre**, que no llegue a la casa y se encuentre al Paciente solo.
-  Primero el Coordinador tiene un plazo para resolverlo, y puede ir él mismo a cubrir. Cada
-  Prestadora fija dos plazos, uno para el que no vino y otro para el que se fue; los dos son
-  obligatorios, no traen valor de fábrica y pueden ser cero. Vencido el plazo, el aviso sale
-  siempre, y la Prestadora no lo puede apagar.
-- **Las horas, tres elecciones separadas por Prestadora**, cada una guardada con su fecha:
-  - qué se le paga al Asistente: las programadas, **las reales (de fábrica)**, o las programadas
-    con tolerancia;
-  - qué se le informa a la obra social: las programadas, **las cubiertas (de fábrica)**, o las
-    programadas con las no cubiertas aparte;
-  - qué se le cobra al Cliente: las programadas, **las cubiertas (de fábrica)**, o las programadas
-    con las no cubiertas aparte en la factura.
-
-  La primera opción de cada una lleva advertencia legal si el documento del país dice algo. Un
-  turno sin cerrar no se paga hasta que el Coordinador lo cierra con su hora de salida.
-- **El turno sin Reporte se factura igual.** La falta del reporte no es motivo para dejar
-  de facturarle el turno al Cliente, salvo que la Prestadora elija esperar el reporte; viene
-  elegido facturar. Si espera y el reporte llega después de emitida la factura del período, el
-  turno entra en la factura siguiente. Al Asistente se le insiste con un aviso al teléfono cada
-  tantas horas mientras el reporte falte, cada 2 de fábrica, entre 1 y 24 según la Prestadora; al
-  Cliente no le llega nada. Las horas se le liquidan al Asistente cuando presenta el reporte, y si
-  la liquidación del período ya se hizo, entran en la siguiente, una sola vez.
-- **Quedan afuera:** un código fijo en la casa, que el turno se lo lleve el primero que acepta, y
-  el cierre automático.
-
-**Las palabras nuevas ya están aprobadas** y entran al glosario: Paciente sin Asistente, Egreso sin
-relevo, Horas no cubiertas, Salida con el Paciente, Relevo de emergencia y Salida sin
-Reporte.
-
-**Cada pantalla nueva espera su sí para tocar la interfaz, y cada texto visible su aprobación,
-uno por uno.**
+**El mensaje de texto** como canal de las alarmas tiene el lugar hecho y no sale, porque no tiene
+proveedor.
 
 **174.** **La vuelta de una ausencia.** Francos: la vuelta es automática en la fecha, sin ningún
 mensaje. Vacaciones: el Asistente avisa desde su aplicación que vuelve y que está disponible para
@@ -573,9 +403,6 @@ contraseña para las tres, esa puerta daba también a las otras dos y esto no se
   este problema. Utilicemos la mas sencilla y eficiente»*.
 - **Nada de esto puede impedirle a nadie trabajar.** La habilitación es para que un número se vuelva
   llave, nunca para entrar.
-
-Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
-
 
 ---
 
@@ -864,16 +691,11 @@ prueba del escaneo del Asistente.
 Y queda además **una contraseña de prueba en texto plano dentro de la configuración de permisos de
 una copia de trabajo**, que no es un archivo del repositorio y por eso el barrido no la alcanzó.
 
-Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
-
 ---
 
 ## Marca y dominio por Prestadora
 
 **100.** Que la conversación quede guardada adentro del producto, según lo que se conteste sobre el botón de contacto de «Asistente Asignado», más arriba en esta misma lista. Hasta que el Panel no tenga un hilo de dos puntas, lo que se hablan el Cliente y el Asistente en prestación directa se va a WhatsApp y no queda adentro de ningún lado. El chat interno ya está construido entero —hilos, mensajes, tapado del contacto, pantallas en las dos aplicaciones, mensaje al celular y videollamada—, pero **sólo funciona donde la Prestadora pone Asistentes disponibles para que el Cliente elija**: exige un Cliente y un Asistente que se hayan encontrado ahí. En prestación directa no hay hilo, y hacia la Prestadora tampoco: el único canal con el Panel va en un solo sentido, del Panel al Asistente, y al Asistente le falta la pantalla para contestar; dónde guardar su respuesta ya existe.
-
-Los pasos ya comenzados de este tema están al principio, en la sección «Los pasos comenzados».
-
 
 ---
 

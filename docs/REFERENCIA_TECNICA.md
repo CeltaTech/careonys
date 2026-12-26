@@ -34,3 +34,120 @@ Contenido trasladado sin cambios desde la sección 5 del `CLAUDE.md` anterior.
 - **Suspensión de la Prestadora y freno de solo lectura:** `interno.esta_en_solo_lectura` decide si la Prestadora de la sesión está suspendida, y el disparador `zz_freno_de_solo_lectura` (función `interno.frenar_si_esta_en_solo_lectura`, sin SECURITY DEFINER) frena toda escritura de una sesión con persona en cada tabla de `public` con columna de Prestadora, salvo la lista libre única `interno.tablas_libres_del_solo_lectura` (entrar, salir, reconocer equipo, cambiar contraseña, levantar la suspensión); la base contesta CT423 y el backend lo traduce a 423 `prestadora_en_solo_lectura`. La lectura la decide `interno.estado_de_la_consulta_de_la_sesion` (y su RPC pública del mismo nombre): `activa`, `en_consulta` (dentro de los días de consulta, clave `careonys.dias_de_consulta`, 30 por defecto, contados desde el aviso de suspensión), `vencida`, `sin_prestadora` o `afuera`. Durante la suspensión sólo entran el Administrador y el soporte con permiso de acceso abierto; Coordinadores, Asistentes y Clientes quedan `afuera`: `interno.portero_de_la_suspension` (pgrst.db_pre_request del rol `authenticator`) corta su pedido y el backend contesta 403 `prestadora_suspendida`. La política restrictiva `zz_lectura_durante_la_suspension`, en las 231 tablas con columna de Prestadora y en la de Prestadoras, deja leer sólo lo que permite `interno.puede_leer_en_la_suspension`; pasados los días de consulta, sólo la fila de la propia cuenta y la de su Prestadora (11 tablas de la entrada la llevan con la fila propia). Las tres exportaciones (`exportar_para_facturar`, `exportar_registro_de_accesos_por_borrar`, `exportar_datos_de_la_persona`, más `exportar_solicitudes_de_derechos` y `modalidades_activas_de_la_sesion`) son RPC con dueño `exportacion`, rol sin login y sin bypassrls que la política restrictiva deja pasar; cada una comprueba adentro que llama el Administrador de esa Prestadora o el soporte con permiso abierto, y la lectura de la HCE deja su anotación. En el backend, `frenarPorLaSuspension` corre en los tres middlewares de rol (error o estado desconocido: 503) y `pasaPasadosLosDiasDeConsulta` es la lista cerrada de rutas que siguen con los días vencidos; cualquier otra contesta 423. Control en cada push: `scripts/verificar_freno_de_solo_lectura.mjs` falla si una tabla con columna de Prestadora no lleva el disparador o la política de lectura con su condición exacta. El portero, el freno y `interno.solicitud_de_derecho_la_escribe_la_base` leen el rol de `request.jwt.claims` con `current_setting` y no con `auth.jwt()`: corren con el rol de quien llama, y `trabajo_sin_persona` y `copia_de_respaldo` no tienen permiso sobre el esquema `auth`, así que usarlo ahí detiene todas las tareas automáticas y la copia de respaldo. `scripts/probar_aislamiento_en_la_base.mjs` corre el portero configurado y una escritura con freno con esas cuentas, y falla si la base las rechaza o si otra función a su alcance usa `auth`. Pruebas: `backend/src/middleware/__tests__/suspension.test.js`.
 - **Obligaciones que la ley pide sólo en algunos países:** cada una se enciende con un dato de la base, `exigido`, y no con código. Son dos: el delegado de protección de datos (`backend/src/utils/delegadoDeProteccionDeDatos.js`) y la autorización para guardar los datos fuera del país (`autorizacion_datos_en_el_exterior_por_pais`, con su `fuente`; `backend/src/utils/datosEnElExterior.js`). Un país sin fila no la exige. Donde no se exige, `GET /` contesta `{aplica:false}`, las demás rutas dan 404 y las pantallas no muestran nada. Para encenderla en un país alcanza con una migración que cambie `exigido` y anote la norma en `docs/legal/<país>.md`. La firman dos personas, cada una por lo suyo: el Contratante (`autorizaciones_datos_en_el_exterior`, `textos_autorizacion_datos_en_el_exterior`, `revisar_autorizacion_datos_en_el_exterior`) y el Asistente por sus propios datos (los mismos tres nombres terminados en `_del_asistente`). Las rutas son `/api/panel/datos-en-el-exterior`, `/api/panel/datos-en-el-exterior-del-asistente`, `/api/app-clientes/datos-en-el-exterior` y `/api/app-asistentes/datos-en-el-exterior`; con las de la autorización de signos vitales, se arman con las mismas piezas: `autorizacionDelPanel.js`, `autorizacionEnLaAplicacion.js`, `sujetoDeLaAutorizacion.js` y `archivoDeAutorizacion.js`. Las tres se revocan desde el Panel (`POST /autorizacion/:id/retirar`); la del Asistente, sólo el Administrador (`exigirAdminDePrestadora` y la función de la base), y él no la revoca desde su aplicación: la autorización queda en `retirada`, con `retirada_por` y `retirada_en`, conserva el documento firmado y se puede volver a pedir. El Contratante revoca las dos suyas desde su aplicación (`POST /revocar`, con `revocar_autorizacion_signos_vitales_del_titular` y `revocar_autorizacion_datos_en_el_exterior_del_titular`): sólo quien firma como titular, aunque la función esté apagada o el país ya no la exija. El mensaje `autorizacion_revocada` les llega al Coordinador y al Administrador (`backend/src/utils/avisoRevocacionDeAutorizacion.js`), y no se cierra ni se borra nada solo.
 - **Prestación directa apagada por CeltaTech:** `interno.estado_de_la_prestacion_directa(prestadora)` contesta `activa`, `en_consulta` o `vencida` según `prestadora_modalidades` (fila `directa`, `activa` y `desactivada_en`), con los mismos días de consulta de la suspensión (`interno.dias_de_consulta`, `interno.punto_del_plazo_de_consulta`). Al apagarla, `interno.guardar_funciones_contratadas` llama a `interno.cancelar_lo_programado_de_la_prestacion_directa`, que cancela las series activas, los turnos de guardia sin check-in en estado programada, pausada o suspendida, y levanta las pausas y suspensiones abiertas de esos turnos y series, y devuelve los conteos (`series_canceladas`, `turnos_guardia_cancelados`, `interrupciones_levantadas`) que se suman al detalle del renglón `funciones_contratadas_cambiadas` del registro de actividad. Las tres funciones de salud (`leer_`, `modificar_` y `agregar_informacion_de_salud`) llaman a `interno.salud_con_la_prestacion_directa_apagada(escribe, exporta)`: con la modalidad apagada nadie escribe; en consulta sólo leen el Administrador y el soporte; vencido el plazo sólo lee la exportación (`current_user = 'exportacion'`). Lo nuevo no nace: el disparador `sin_prestacion_directa_no_hay_turnos_guardia` (función `interno.sin_prestacion_directa_no_hay_turnos_guardia`, sin SECURITY DEFINER, que consulta `interno.la_prestacion_directa_esta_activa(prestadora_id)` por la Prestadora de la misma fila, así también vale para lo que se carga sin sesión) frena el alta o el paso a `directa` de series y turnos de guardia con 42501 `funcion_no_contratada`, porque el Panel los da de alta directo contra la base; las rutas del backend de esa modalidad ya piden `careonys.directa.habilitado` con `exigirFuncion`.
+
+### Cómo se cubre un turno de guardia
+
+- **La cuenta de los turnos sin cubrir** es el cronograma de la Prestación menos lo que cubren los
+  turnos de guardia recurrentes vigentes. Corre al armar, cambiar, suspender o cancelar un turno
+  recurrente y en el pasaje diario que extiende los que no tienen fecha de fin.
+- **El nivel de complejidad describe al Paciente y no entra en la sugerencia.** Sigue la
+  Resolución 374/2002 del Ministerio de Salud: I independiente, II semidependiente, III
+  dependiente, y así se muestra. Al Asistente no le exige nada por sí solo: qué tipo de Asistente
+  hace cada cosa lo deciden las tareas del Servicio, porque un mismo Paciente puede tener cuidadora
+  todo el día y enfermería en una visita corta.
+- **Un turno se cierra de cinco formas, y de ninguna otra:**
+  - el relevo escanea el código QR del saliente, con la ubicación: abre el turno que entra, fija la
+    hora de salida del saliente y cierra su turno si el Reporte está presentado;
+  - el saliente escanea el código QR del Cliente, de una persona autorizada o de otro Asistente
+    que cuida al mismo Paciente. El código registra que el Asistente salió, y con eso alcanza;
+  - el Coordinador lo autoriza desde el Panel, y registrar la autorización cierra el turno. La
+    hora de salida es la que él registra: el sistema le propone la fecha y la hora de ese momento
+    y él la cambia antes de registrar, porque pudo autorizar de palabra y registrarlo después. La
+    hora de salida no puede ser anterior a la entrada del turno, ni posterior al momento en que se
+    registra, ni posterior a la entrada del Asistente que toma el turno siguiente. Los
+    casos son dos: alguien recibió al Paciente y falló el teléfono o la ubicación, o el
+    Coordinador fue a cubrir en persona. En ese segundo caso se autoriza a sí mismo y queda
+    registrado que lo hizo; lo que eso cuesta lo ve la Prestadora;
+  - el Paciente queda solo: hace falta el permiso explícito del Coordinador cada vez que pasa, y
+    ese permiso cierra el turno. Lo carga sólo el Coordinador, en el registro de consentimientos,
+    con fecha de vencimiento;
+  - el cierre a mano desde el Panel, para los olvidos: motivo obligatorio de una lista, hora de
+    salida que pone el Coordinador —el sistema le sugiere la última confirmación del Asistente en
+    la casa— y registro de quién lo cerró y cuándo.
+- **Todo cierre desde el Panel lo hace el Coordinador o la administración, por uno de los motivos
+  de la lista, y pasa por un solo camino.** En el Panel no hay código QR.
+- **El código QR va siempre junto con la ubicación.** «Sin comprobar» queda para la entrada y sale
+  de la salida.
+- **La presencia durante la guardia.** La aplicación queda abierta todo el turno, y si se cierra
+  más tiempo del que fija la Prestadora, hay alarma. La ubicación se toma cada tantos minutos,
+  según la Prestadora, y se guarda sólo dentro o fuera y la hora; las coordenadas se borran al
+  cerrar el turno. **Viene encendida de fábrica**, y la Prestadora puede apagarla con una
+  advertencia breve.
+- **«Salida con el Paciente»**, con un motivo de la lista de la Prestadora: mientras dura no hay
+  alarma por estar fuera, al Cliente se le avisa al salir y al volver, y si se pasa del tiempo hay
+  alarma. Estar fuera sin avisar le manda una alarma al Coordinador.
+- **El sistema junta información y sugiere; decide el Coordinador**, y cada Prestadora ajusta todo
+  a su forma de trabajar.
+  - **Titular que avisa que se demora:** el GPS calcula cuánto le falta. Dentro del margen de
+    espera toma el turno con llegada tarde registrada. Fuera del margen se pregunta a los posibles suplentes;
+    si llega antes el titular, se cancela la búsqueda; si llega antes un suplente, la guardia pasa a
+    él y al titular se le avisa que no vaya.
+  - **Titular que no avisa:** si el GPS no lo muestra en camino a tiempo, el Coordinador recibe un
+    preaviso y pone en marcha el reemplazo. Si el titular aparece tarde, esté el suplente trabajando
+    o en camino, el Coordinador decide quién se queda. Si se queda el titular y el reemplazo iba en
+    camino, al reemplazo se le avisa que el turno se canceló y, si la Prestadora la enciende, cobra
+    una compensación en su resumen de pago, por un importe fijo o un porcentaje del turno. Si el
+    reemplazo ya estaba trabajando, su turno termina en ese momento y el titular sigue hasta el
+    final: a cada uno se le pagan sus horas y al Cliente se le cobra una sola guardia.
+  - **Las cuatro alertas tempranas** —aviso telefónico previo, aviso de demora del Asistente,
+    llegada tardía calculada y sin aviso ni salida— las enciende o apaga cada Prestadora, una por
+    una. Agregar una alerta nueva es programarla, y queda para todas.
+- **Si el relevo no llega**, el Asistente se queda y el tiempo de más cuenta como horas extra. Al
+  abrirse la alarma el sistema busca en todo el Padrón y le muestra al Coordinador en Guardias,
+  en la vista Continuidad, la lista ordenada, con lo que cada uno tiene a favor y en contra, sin escribirle a nadie. Los
+  pedidos a los posibles suplentes los dispara el Coordinador, marcando a quiénes. A cada uno se le
+  pregunta si está disponible y cuánto tarda, también al personal de emergencia: escribe su tiempo
+  y el GPS calcula otro, y el Coordinador los ve juntos, compara y elige. El turno se asigna
+  siempre a uno solo. El pedido se cierra como resuelto también cuando el Coordinador elige entre
+  el titular y el suplente, y a todos los que se les preguntó se les avisa que quedó resuelto, hayan
+  contestado o no.
+- **Una guardia cubierta nunca figura ausente**, tampoco la que cubrió el Coordinador en persona.
+- **Penalizar al titular y compensar al suplente** son dos opciones separadas que cada Prestadora usa
+  o no.
+- **La búsqueda de reemplazo automática** es un automatismo que cada Prestadora enciende o apaga, y viene
+  apagada. Si la enciende, elige cuándo arranca: **siempre**, junto con la alarma; o **sólo si el
+  Coordinador no actúa**, cuando vence el plazo que ella fija sin que él haya buscado a nadie ni
+  resuelto la alarma. Nunca le vuelve a preguntar a quien ya le preguntó el Coordinador.
+  - **De a uno:** espera a cada persona el plazo que fija la Prestadora; si dice que no o no
+    contesta, pasa al siguiente; si dice que sí, se detiene y le avisa al Coordinador, que decide,
+    y si él la descarta sigue. Si se termina la lista sin nadie, le avisa al Coordinador.
+  - **Todos juntos:** las respuestas llegan juntas a Guardias, en la vista Continuidad, y el
+    Coordinador elige.
+- **El orden de llamado** es una lista de grupos —personal de emergencia, franquero, los demás del
+  Padrón— que ordena la Prestadora. Adentro de cada grupo, el sistema ordena a las
+  personas por su Ponderación en el momento de la alarma.
+- **Las alarmas:** las de hoy por WhatsApp y correo —el mensaje de texto tiene el lugar hecho y
+  no sale, porque no tiene proveedor—, más el aviso al teléfono del
+  Coordinador y un sonido que persiste en el Panel, con insistencia que se acelera.
+- **El relevo confirma antes de ir**, con la anticipación que fija la Prestadora. Si no confirma,
+  el Coordinador recibe una alarma temprana.
+- **El Relevo de emergencia** se puede pedir en cualquier momento de la guardia, más de una vez,
+  y no la cierra: le hace sonar la alarma al Coordinador.
+- **Si el Asistente no vino o se fue**, se detecta por la ubicación fuera sin aviso, por la
+  aplicación cerrada, por el botón «Paciente sin Asistente» del Cliente o porque el relevo no
+  encontró a nadie —y entonces entra con el código QR del Cliente—. Queda como «Egreso sin
+  relevo» en el Panel y en el Legajo, y las consecuencias las decide la Prestadora.
+- **Al Cliente se le avisa siempre**, que no llegue a la casa y se encuentre al Paciente solo.
+  Primero el Coordinador tiene un plazo para resolverlo, y puede ir él mismo a cubrir. Cada
+  Prestadora fija dos plazos, uno para el que no vino y otro para el que se fue; los dos son
+  obligatorios, no traen valor de fábrica y pueden ser cero. Vencido el plazo, el aviso sale
+  siempre, y la Prestadora no lo puede apagar.
+- **Las horas, tres elecciones separadas por Prestadora**, cada una guardada con su fecha:
+  - qué se le paga al Asistente: las programadas, **las reales (de fábrica)**, o las programadas
+    con tolerancia;
+  - qué se le informa a la obra social: las programadas, **las cubiertas (de fábrica)**, o las
+    programadas con las no cubiertas aparte;
+  - qué se le cobra al Cliente: las programadas, **las cubiertas (de fábrica)**, o las programadas
+    con las no cubiertas aparte en la factura.
+
+  La primera opción de cada una lleva advertencia legal si el documento del país dice algo. Un
+  turno sin cerrar no se paga hasta que el Coordinador lo cierra con su hora de salida.
+- **El turno sin Reporte se factura igual.** La falta del reporte no es motivo para dejar
+  de facturarle el turno al Cliente, salvo que la Prestadora elija esperar el reporte; viene
+  elegido facturar. Si espera y el reporte llega después de emitida la factura del período, el
+  turno entra en la factura siguiente. Al Asistente se le insiste con un aviso al teléfono cada
+  tantas horas mientras el reporte falte, cada 2 de fábrica, entre 1 y 24 según la Prestadora; al
+  Cliente no le llega nada. Las horas se le liquidan al Asistente cuando presenta el reporte, y si
+  la liquidación del período ya se hizo, entran en la siguiente, una sola vez.
+- **Quedan afuera:** un código fijo en la casa, que el turno se lo lleve el primero que acepta, y
+  el cierre automático.

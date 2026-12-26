@@ -39,9 +39,10 @@ async function personaVisible(db, sujeto, personaId) {
  * @param autorizacion  tabla, categoría, funciones de la base y, si depende del país, `seExige`.
  * @param controles     lo que se exige además de ser del Panel. Ver lo ya firmado no lo pide: es
  *                      constancia de la Prestadora, y lo que ya guardó no se le esconde.
- * @param seRetira      si quien firmó puede retirar la autorización que ya dio.
+ * @param seRetira      si la autorización que ya se dio se puede revocar.
+ * @param controlesDelRetiro  lo que se exige, además, a quien la revoca.
  */
-export function rutasDeLaAutorizacionDelPanel(autorizacion, { controles = [], seRetira = false } = {}) {
+export function rutasDeLaAutorizacionDelPanel(autorizacion, { controles = [], seRetira = false, controlesDelRetiro = [] } = {}) {
   const router = Router();
   const sujeto = sujetoDe(autorizacion);
 
@@ -192,9 +193,9 @@ export function rutasDeLaAutorizacionDelPanel(autorizacion, { controles = [], se
     revisar(req, res, 'rechazada', typeof req.body?.motivo === 'string' ? req.body.motivo : null)
   );
 
-  // Quien la firmó pidió retirarla: deja de regir y se puede volver a pedir.
+  // Se revoca: deja de regir y se puede volver a pedir.
   if (seRetira) {
-    router.post('/autorizacion/:id/retirar', ...soloPanel, ...controles, (req, res) => revisar(req, res, 'retirada'));
+    router.post('/autorizacion/:id/retirar', ...soloPanel, ...controles, ...controlesDelRetiro, (req, res) => revisar(req, res, 'retirada'));
   }
 
   return router;

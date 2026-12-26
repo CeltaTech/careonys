@@ -359,6 +359,16 @@ describe('en el Legajo del Asistente', () => {
     assert.equal(llamada.cuerpo.p_estado, 'retirada');
   });
 
+  it('el Coordinador no la revoca', async () => {
+    dondeSeExige();
+    respuestas.set('GET /rest/v1/usuarios', [{ rol: 'coordinador', prestadora_id: PRESTADORA, desactivada_en: null }]);
+
+    const { estado } = await pedir('POST', `/panel-asistente/autorizacion/${AUTORIZACION}/retirar`, {});
+
+    assert.equal(estado, 403);
+    assert.equal(rpc('revisar_autorizacion_datos_en_el_exterior_del_asistente').length, 0);
+  });
+
   for (const [caso, preparar] of DONDE_NO_SE_EXIGE) {
     it(`no aparece ni se guarda nada si ${caso}`, async () => {
       preparar();

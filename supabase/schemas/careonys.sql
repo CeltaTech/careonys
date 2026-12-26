@@ -17382,8 +17382,12 @@ BEGIN
     RAISE EXCEPTION 'falta_el_motivo' USING ERRCODE = '22023';
   END IF;
 
-  -- El retiro alcanza sólo a la autorización vigente y conserva quién la había aprobado y cuándo.
+  -- La revoca sólo el Administrador. Alcanza a la autorización vigente y conserva quién la había
+  -- aprobado y cuándo.
   IF p_estado = 'retirada' THEN
+    IF interno.es_admin_prestadora() IS NOT TRUE THEN
+      RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+    END IF;
     UPDATE autorizaciones_datos_en_el_exterior_del_asistente a
        SET estado = 'retirada', retirada_por = v_quien, retirada_en = now()
      WHERE a.id = p_autorizacion

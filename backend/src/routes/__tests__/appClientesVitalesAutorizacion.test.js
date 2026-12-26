@@ -594,6 +594,60 @@ describe('lo firmado', () => {
   });
 });
 
+describe('revocar', () => {
+  const REVOCAR = 'revocar_autorizacion_signos_vitales_del_titular';
+  const RUTA_REVOCAR = `POST /rest/v1/rpc/${REVOCAR}`;
+
+  it('el titular revoca, y la base recibe quién y de qué Paciente con el trabajo de la Prestadora', async () => {
+    respuestas.set(RUTA_REVOCAR, () => true);
+
+    const { estado, cuerpo } = await pedir('POST', `/${PACIENTE}/revocar`, {});
+
+    assert.equal(estado, 200);
+    assert.deepEqual(cuerpo, { ok: true });
+    const pedidos = rpc(REVOCAR);
+    assert.equal(pedidos.length, 1);
+    assert.deepEqual(pedidos[0].cuerpo, { p_usuario: USUARIO, p_paciente: PACIENTE });
+    esElTrabajoDeLaPrestadora(pedidos[0].autorizacion, 'la revocación salió con otra credencial');
+  });
+
+  it('si ya no hay ninguna que revocar, lo dice y no responde que salió bien', async () => {
+    respuestas.set(RUTA_REVOCAR, () => false);
+
+    const { estado, cuerpo } = await pedir('POST', `/${PACIENTE}/revocar`, {});
+
+    assert.notEqual(estado, 200);
+    assert.equal(cuerpo.motivo, 'ya_resuelta');
+  });
+
+  it('una persona autorizada no revoca por el titular', async () => {
+    sesionDelCliente({ titular: false, accesos: CON_LA_FICHA });
+    respuestas.set(RUTA_REVOCAR, () => true);
+
+    const { estado, cuerpo } = await pedir('POST', `/${PACIENTE}/revocar`, {});
+
+    assert.equal(estado, 403);
+    assert.equal(cuerpo.motivo, 'sin_acceso');
+    assert.equal(rpc(REVOCAR).length, 0);
+  });
+
+  it('un Paciente de otro Cliente no existe para quien pide', async () => {
+    respuestas.set(RUTA_REVOCAR, () => true);
+
+    const { estado } = await pedir('POST', `/${PACIENTE_DE_OTRO}/revocar`, {});
+
+    assert.equal(estado, 404);
+    assert.equal(rpc(REVOCAR).length, 0);
+  });
+
+  it('se puede revocar aunque la función ya no esté contratada', async () => {
+    funcionesEncendidas = {};
+    respuestas.set(RUTA_REVOCAR, () => true);
+
+    assert.equal((await pedir('POST', `/${PACIENTE}/revocar`, {})).estado, 200);
+  });
+});
+
 describe('los signos vitales son una función contratada', () => {
   it('sin la función, ver, pedir el documento, firmar y subir dan 403 y no se toca la base', async () => {
     funcionesEncendidas = {};

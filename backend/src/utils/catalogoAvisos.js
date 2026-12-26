@@ -68,6 +68,7 @@
 //   baja_servicio_con_deuda        → utils/avisoBajaConDeuda.js, pedido por routes/panelCuentas.js
 //                                    (aviso en el Panel + WhatsApp y mensaje de texto, sin correo)
 //   veto_de_decision               → utils/avisoVetoDeDecision.js, pedido por routes/panelDecisiones.js
+//   autorizacion_revocada          → utils/avisoRevocacionDeAutorizacion.js, pedido por routes/autorizacionEnLaAplicacion.js
 //                                    (aviso en el Panel + correo y WhatsApp al Coordinador)
 //   presencia_en_el_turno_guardia  → utils/presenciaDelTurnoGuardia.js (notificarCoordinador + push al
 //                                    teléfono del Coordinador)
@@ -280,6 +281,13 @@ export const CATALOGO_MENSAJES = [
     // de contacto de la Prestadora: es una respuesta a él.
     evento: 'veto_de_decision',
     descripcion: 'La administración vetó una decisión del Coordinador',
+    admite_whatsapp: true,
+    admite_cliente: false,
+  },
+  {
+    // Le llega a la empresa y a cada Coordinador de los Servicios vigentes de ese Cliente.
+    evento: 'autorizacion_revocada',
+    descripcion: 'Un Cliente revocó una autorización',
     admite_whatsapp: true,
     admite_cliente: false,
   },

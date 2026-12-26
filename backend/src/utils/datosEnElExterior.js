@@ -32,6 +32,8 @@ export const AUTORIZACION_DATOS_EN_EL_EXTERIOR = {
   registrar: 'registrar_autorizacion_datos_en_el_exterior_del_titular',
   cerrar: 'cerrar_autorizacion_datos_en_el_exterior_con_documento_firmado',
   revisar: 'revisar_autorizacion_datos_en_el_exterior',
+  revocar: 'revocar_autorizacion_datos_en_el_exterior_del_titular',
+  textoDeLaRevocacion: 'datos_en_el_exterior',
   seExige: seExigeAutorizarDatosEnElExterior,
 };
 

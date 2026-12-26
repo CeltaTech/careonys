@@ -209,7 +209,7 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Dónde está** | aplicación de los Clientes → Paciente; aplicación de los Asistentes → Perfil; Panel → Ficha del Cliente, Legajo del Asistente y Configuración. |
 | **Qué estaba haciendo** | miraba los datos del Paciente, o el Asistente los suyos. |
 | **Qué pasó** | nada: muestra si la autorización está firmada. |
-| **Qué puede hacer después** | el Contratante o el Asistente, firmarla; la empresa, ver el documento o revocar la autorización. |
+| **Qué puede hacer después** | el Contratante o el Asistente, firmarla; el Contratante, revocarla; la empresa, ver el documento o revocar la autorización. |
 | **Cómo se muestra** | título de tarjeta. |
 
 ### 222. Revocar la autorización para guardar los datos fuera del país
@@ -224,3 +224,42 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Qué pasó** | se pide confirmación antes de revocarla. |
 | **Qué puede hacer después** | confirmar o cancelar. |
 | **Cómo se muestra** | botón y ventana de confirmación. |
+
+### 223. El Contratante revoca la autorización al Asistente
+
+| | |
+|---|---|
+| **Texto actual** | Pregunta: «¿Revocar la autorización al Asistente?» Texto: «Algunos Asistentes no podrán registrar los signos vitales. Ninguno verá la obra social ni el número de afiliado.» Botones: «Conservar la autorización» y «Revocar». Al terminar: «Autorización revocada». |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | el Contratante. |
+| **Dónde está** | aplicación de los Clientes → Paciente → Autorización al Asistente. |
+| **Qué estaba haciendo** | tocó «Revocar» en una autorización firmada. |
+| **Qué pasó** | se pide confirmación antes de revocarla. |
+| **Qué puede hacer después** | conservarla o revocarla; si la revocó, volver a firmarla en el mismo lugar. |
+| **Cómo se muestra** | pregunta en la misma tarjeta. |
+
+### 224. El Contratante revoca la autorización para guardar los datos fuera del país
+
+| | |
+|---|---|
+| **Texto actual** | Pregunta: «¿Revocar la autorización para guardar los datos fuera del país?» Botones: «Conservar la autorización» y «Revocar». Al terminar: «Autorización revocada». |
+| **¿Aparece hoy?** | sólo en Costa Rica y Panamá. |
+| **Quién lo lee** | el Contratante. |
+| **Dónde está** | aplicación de los Clientes → Paciente. |
+| **Qué estaba haciendo** | tocó «Revocar» en una autorización firmada. |
+| **Qué pasó** | se pide confirmación antes de revocarla. |
+| **Qué puede hacer después** | conservarla o revocarla; si la revocó, volver a firmarla en el mismo lugar. |
+| **Cómo se muestra** | pregunta en la misma tarjeta. |
+
+### 225. Mensaje a la empresa: el Contratante revocó una autorización
+
+| | |
+|---|---|
+| **Texto actual** | «Ana Gómez revocó la autorización al Asistente para el cuidado de Luis Gómez. Si fue un error, puede volver a firmarla en su aplicación.» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | el Coordinador del Paciente y el Administrador. |
+| **Dónde está** | mensaje del sistema. |
+| **Qué estaba haciendo** | nada: el mensaje llega solo. |
+| **Qué pasó** | el Contratante revocó la autorización en su aplicación. |
+| **Qué puede hacer después** | comunicarse con el Contratante. |
+| **Cómo se muestra** | mensaje del sistema. |

@@ -153,6 +153,7 @@ export const api = {
     pedido(`/vitales-autorizacion/${pacienteId}/firmar`, { method: 'POST', body: JSON.stringify(datos) }),
   subirSignosVitales: (pacienteId, idioma, formData) =>
     pedido(`/vitales-autorizacion/${pacienteId}/documento?idioma=${encodeURIComponent(idioma)}`, { method: 'POST', body: formData }),
+  revocarSignosVitales: (pacienteId) => pedido(`/vitales-autorizacion/${pacienteId}/revocar`, { method: 'POST' }),
   verAutorizacionSignosVitales: (id) => pedido(`/vitales-autorizacion/autorizacion/${id}`),
   // La autorización para guardar los datos fuera del país. Contesta `aplica: false` donde la ley no la exige.
   autorizacionDatosEnElExterior: (pacienteId) => pedido(`/datos-en-el-exterior/${pacienteId}`),
@@ -162,6 +163,7 @@ export const api = {
     pedido(`/datos-en-el-exterior/${pacienteId}/firmar`, { method: 'POST', body: JSON.stringify(datos) }),
   subirDatosEnElExterior: (pacienteId, idioma, formData) =>
     pedido(`/datos-en-el-exterior/${pacienteId}/documento?idioma=${encodeURIComponent(idioma)}`, { method: 'POST', body: formData }),
+  revocarDatosEnElExterior: (pacienteId) => pedido(`/datos-en-el-exterior/${pacienteId}/revocar`, { method: 'POST' }),
   verAutorizacionDatosEnElExterior: (id) => pedido(`/datos-en-el-exterior/autorizacion/${id}`),
   apoderado: (funcion, idioma) => pedido(`/apoderado/${funcion}?idioma=${encodeURIComponent(idioma)}`),
   nombrarApoderado: (funcion, formData) => pedido(`/apoderado/${funcion}`, { method: 'POST', body: formData }),

@@ -6,6 +6,7 @@ import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { sujetoDe } from '../utils/sujetoDeLaAutorizacion.js';
 import { normalizarIdioma } from '../i18n/idiomas.js';
 import { comprobarFirma } from './llaveDelDispositivo.js';
+import { avisarLaRevocacion } from '../utils/avisoRevocacionDeAutorizacion.js';
 
 // Una autorización vista desde la aplicación de quien la firma: el Cliente sobre su Paciente, o el
 // Asistente sobre sus propios datos. La contraparte del Panel está en `autorizacionDelPanel.js`.
@@ -162,6 +163,34 @@ export function rutasDeLaAutorizacionEnLaAplicacion(autorizacion, aplicacion, { 
       }
     }
   );
+
+  // Quien firmó puede revocar siempre: no depende de lo que se exija para firmar.
+  if (autorizacion.revocar) {
+    router.post(`${base}/revocar`, ...puedeFirmar, async (req, res) => {
+      const db = clienteDelPedido(req);
+      try {
+        const persona = await aplicacion.persona(db, req);
+        const revocada = await enLaPrestadora(persona.prestadora_id, `revocar ${autorizacion.nombre}`, async (trabajo) => {
+          const { data, error } = await trabajo.rpc(autorizacion.revocar, {
+            p_usuario: quien(req).id,
+            [sujeto.parametro]: persona.id,
+          });
+          if (error) throw conMotivoDeLaBase(error);
+          return data === true;
+        });
+        if (!revocada) throw new ErrorConMotivo('ya_resuelta');
+        await avisarLaRevocacion({
+          prestadoraId: persona.prestadora_id,
+          pacienteId: persona.id,
+          usuarioId: quien(req).id,
+          autorizacion: autorizacion.textoDeLaRevocacion,
+        });
+        res.json({ ok: true });
+      } catch (err) {
+        responderError(res, err);
+      }
+    });
+  }
 
   // Lo firmado: el enlace temporal al documento, o el texto si se firmó en la aplicación.
   router.get('/autorizacion/:id', ...puedeVer, async (req, res) => {

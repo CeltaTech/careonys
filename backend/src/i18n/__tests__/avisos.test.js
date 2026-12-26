@@ -118,6 +118,7 @@ const DATOS = {
     ],
   },
   veto_de_decision: { fecha: '2026-10-07', servicio: 'Cuidado nocturno', motivo: 'El horario es el pactado' },
+  autorizacion_revocada: { autorizacion: 'signos_vitales', cliente: 'Ana Gómez', paciente: 'Luis Gómez' },
   incidente_turno_guardia_sin_cubrir: {
     fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'],
     yaEmpezo: false, horas: 12, veces: 2,

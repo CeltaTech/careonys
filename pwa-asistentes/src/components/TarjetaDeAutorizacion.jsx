@@ -28,10 +28,14 @@ import {
  * `textos` trae los rótulos de los botones. `pie` dibuja lo que va al final de la tarjeta mientras
  * quien mira puede firmar, y recibe con qué volver a cargarla.
  *
+ * Con `llamadas.revocar`, quien la firmó puede revocarla acá. `revocacion` trae el título de la
+ * pregunta y, si lo lleva, el texto; la opción destacada es la de conservar la autorización.
+ *
  * `llamadas` es fija: se arma afuera del componente que la pasa, una sola vez.
  */
 export default function TarjetaDeAutorizacion({
-  personaId = null, llamadas, nombre, idTitulo, titulo, textos, pie = null, dependeDelPais = false,
+  personaId = null, llamadas, nombre, idTitulo, titulo, textos, revocacion = null, pie = null,
+  dependeDelPais = false,
 }) {
   const { t, locale } = useLocale();
   const [datos, setDatos] = useState(null);
@@ -41,6 +45,8 @@ export default function TarjetaDeAutorizacion({
   const [guardaLlaves, setGuardaLlaves] = useState(false);
   const [paraFirmar, setParaFirmar] = useState(null);
   const [firmado, setFirmado] = useState(null);
+  const [preguntando, setPreguntando] = useState(false);
+  const [revocada, setRevocada] = useState(false);
   const elegirArchivo = useRef(null);
 
   const cargar = useCallback(async () => {
@@ -48,6 +54,8 @@ export default function TarjetaDeAutorizacion({
     setError('');
     setParaFirmar(null);
     setFirmado(null);
+    setPreguntando(false);
+    setRevocada(false);
     try {
       setDatos(await llamadas.consultar(personaId));
       setEstado('listo');
@@ -109,6 +117,13 @@ export default function TarjetaDeAutorizacion({
     if (hecho) cargar();
   }
 
+  async function revocar() {
+    const hecho = await ejecutar(() => llamadas.revocar(personaId), 'revocar la autorización');
+    if (!hecho) return;
+    await cargar();
+    setRevocada(true);
+  }
+
   async function subir(e) {
     const archivo = e.target.files?.[0];
     e.target.value = '';
@@ -121,6 +136,8 @@ export default function TarjetaDeAutorizacion({
 
   const autorizacion = datos?.autorizacion;
   const puedeFirmar = datos?.puedeFirmar && !autorizacion;
+  const puedeRevocar = Boolean(llamadas.revocar && revocacion && datos?.puedeFirmar)
+    && autorizacion?.estado === 'aceptada';
   const firmaEnLaAplicacion = puedeFirmar && !datos?.hayApoderado;
 
   if (dependeDelPais && datos?.aplica !== true) return null;
@@ -142,10 +159,32 @@ export default function TarjetaDeAutorizacion({
           {firmado?.texto && <div className="texto-a-aceptar">{firmado.texto}</div>}
           {paraFirmar && <div className="texto-a-aceptar">{paraFirmar.texto}</div>}
 
+          {revocada && <div className="alert alert-info" role="status">{textos.revocada}</div>}
+
+          {preguntando && puedeRevocar && (
+            <div className="alert alert-info" role="group" aria-labelledby={`${idTitulo}-revocar`}>
+              <strong id={`${idTitulo}-revocar`}>{revocacion.titulo}</strong>
+              {revocacion.texto && <p>{revocacion.texto}</p>}
+              <div className="pwa-acciones">
+                <button type="button" className="btn btn-primary" onClick={() => setPreguntando(false)} disabled={ocupado}>
+                  {textos.conservar}
+                </button>
+                <button type="button" className="btn" onClick={revocar} disabled={ocupado}>
+                  {textos.revocar}
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="pwa-acciones">
             {autorizacion && !firmado && (
               <button type="button" className="btn" onClick={ver} disabled={ocupado}>
                 {textos.ver}
+              </button>
+            )}
+            {puedeRevocar && !preguntando && (
+              <button type="button" className="btn" onClick={() => setPreguntando(true)} disabled={ocupado}>
+                {textos.revocar}
               </button>
             )}
             {firmaEnLaAplicacion && paraFirmar && (

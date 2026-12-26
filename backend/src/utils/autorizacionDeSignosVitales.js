@@ -10,4 +10,6 @@ export const AUTORIZACION_DE_SIGNOS_VITALES = {
   registrar: 'registrar_autorizacion_signos_vitales_del_titular',
   cerrar: 'cerrar_autorizacion_signos_vitales_con_documento_firmado',
   revisar: 'revisar_autorizacion_signos_vitales',
+  revocar: 'revocar_autorizacion_signos_vitales_del_titular',
+  textoDeLaRevocacion: 'signos_vitales',
 };

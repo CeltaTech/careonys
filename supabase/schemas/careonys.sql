@@ -16808,10 +16808,64 @@ END;
 $$;
 
 
+CREATE OR REPLACE FUNCTION "public"."revocar_autorizacion_signos_vitales_del_titular"("p_usuario" "uuid", "p_paciente" "uuid") RETURNS boolean
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+DECLARE
+  v_prestadora uuid := interno.prestadora_actual();
+BEGIN
+  IF auth.jwt() ->> 'role' IS DISTINCT FROM 'trabajo_sin_persona' OR v_prestadora IS NULL THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pacientes pa JOIN clientes c ON c.id = pa.cliente_id
+     WHERE pa.id = p_paciente AND pa.prestadora_id = v_prestadora AND c.usuario_id = p_usuario
+  ) THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  UPDATE autorizaciones_monitoreo_paciente
+     SET estado = 'retirada', retirada_por = p_usuario, retirada_en = now()
+   WHERE paciente_id = p_paciente AND prestadora_id = v_prestadora AND estado = 'aceptada';
+  RETURN FOUND;
+END;
+$$;
+
+
+CREATE OR REPLACE FUNCTION "public"."revocar_autorizacion_datos_en_el_exterior_del_titular"("p_usuario" "uuid", "p_paciente" "uuid") RETURNS boolean
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+DECLARE
+  v_prestadora uuid := interno.prestadora_actual();
+BEGIN
+  IF auth.jwt() ->> 'role' IS DISTINCT FROM 'trabajo_sin_persona' OR v_prestadora IS NULL THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pacientes pa JOIN clientes c ON c.id = pa.cliente_id
+     WHERE pa.id = p_paciente AND pa.prestadora_id = v_prestadora AND c.usuario_id = p_usuario
+  ) THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
+  END IF;
+  UPDATE autorizaciones_datos_en_el_exterior
+     SET estado = 'retirada', retirada_por = p_usuario, retirada_en = now()
+   WHERE paciente_id = p_paciente AND prestadora_id = v_prestadora AND estado = 'aceptada';
+  RETURN FOUND;
+END;
+$$;
+
+
 ALTER FUNCTION "public"."registrar_autorizacion_signos_vitales_del_titular"("p_usuario" "uuid", "p_paciente" "uuid", "p_idioma" "text", "p_verificador" "text", "p_archivo" "text") OWNER TO "postgres";
 
 
 ALTER FUNCTION "public"."registrar_autorizacion_datos_en_el_exterior_del_titular"("p_usuario" "uuid", "p_paciente" "uuid", "p_idioma" "text", "p_verificador" "text", "p_archivo" "text") OWNER TO "postgres";
+
+
+ALTER FUNCTION "public"."revocar_autorizacion_signos_vitales_del_titular"("p_usuario" "uuid", "p_paciente" "uuid") OWNER TO "postgres";
+
+
+ALTER FUNCTION "public"."revocar_autorizacion_datos_en_el_exterior_del_titular"("p_usuario" "uuid", "p_paciente" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."registrar_hospitalizacion"("p_paciente" "uuid", "p_institucion" "text", "p_motivo" "text", "p_fecha_inicio" "date", "p_domicilio" "jsonb", "p_forma" "text" DEFAULT NULL::"text") RETURNS "uuid"
@@ -43076,6 +43130,12 @@ GRANT ALL ON FUNCTION "public"."registrar_autorizacion_signos_vitales_del_titula
 REVOKE ALL ON FUNCTION "public"."registrar_autorizacion_datos_en_el_exterior_del_titular"("p_usuario" "uuid", "p_paciente" "uuid", "p_idioma" "text", "p_verificador" "text", "p_archivo" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."registrar_autorizacion_datos_en_el_exterior_del_titular"("p_usuario" "uuid", "p_paciente" "uuid", "p_idioma" "text", "p_verificador" "text", "p_archivo" "text") TO "service_role";
 GRANT ALL ON FUNCTION "public"."registrar_autorizacion_datos_en_el_exterior_del_titular"("p_usuario" "uuid", "p_paciente" "uuid", "p_idioma" "text", "p_verificador" "text", "p_archivo" "text") TO "trabajo_sin_persona";
+REVOKE ALL ON FUNCTION "public"."revocar_autorizacion_signos_vitales_del_titular"("p_usuario" "uuid", "p_paciente" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."revocar_autorizacion_signos_vitales_del_titular"("p_usuario" "uuid", "p_paciente" "uuid") TO "service_role";
+GRANT ALL ON FUNCTION "public"."revocar_autorizacion_signos_vitales_del_titular"("p_usuario" "uuid", "p_paciente" "uuid") TO "trabajo_sin_persona";
+REVOKE ALL ON FUNCTION "public"."revocar_autorizacion_datos_en_el_exterior_del_titular"("p_usuario" "uuid", "p_paciente" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."revocar_autorizacion_datos_en_el_exterior_del_titular"("p_usuario" "uuid", "p_paciente" "uuid") TO "service_role";
+GRANT ALL ON FUNCTION "public"."revocar_autorizacion_datos_en_el_exterior_del_titular"("p_usuario" "uuid", "p_paciente" "uuid") TO "trabajo_sin_persona";
 
 
 

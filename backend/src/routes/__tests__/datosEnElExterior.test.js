@@ -271,6 +271,33 @@ describe('en la aplicación del Cliente', () => {
     assert.equal(cuerpo.puedeFirmar, false);
   });
 
+  it('donde la ley la exige, el Contratante la revoca', async () => {
+    dondeSeExige();
+    const ruta = 'POST /rest/v1/rpc/revocar_autorizacion_datos_en_el_exterior_del_titular';
+    respuestas.set(ruta, true);
+
+    const { estado, cuerpo } = await pedir('POST', `/cliente/${PACIENTE}/revocar`, {});
+
+    assert.equal(estado, 200);
+    assert.deepEqual(cuerpo, { ok: true });
+    assert.equal(llamadasA(ruta).length, 1);
+    assert.deepEqual(llamadasA(ruta)[0].cuerpo, { p_usuario: USUARIO, p_paciente: PACIENTE });
+  });
+
+  it('una persona autorizada no la revoca por el Contratante', async () => {
+    dondeSeExige();
+    respuestas.set('GET /rest/v1/clientes', []);
+    respuestas.set('GET /rest/v1/personas_autorizadas', [{ cliente_id: CLIENTE }]);
+    respuestas.set('GET /rest/v1/permisos_personas_autorizadas', [
+      { clave: 'persona_autorizada_ficha_del_paciente', permitido: true },
+    ]);
+    const ruta = 'POST /rest/v1/rpc/revocar_autorizacion_datos_en_el_exterior_del_titular';
+    respuestas.set(ruta, true);
+
+    assert.equal((await pedir('POST', `/cliente/${PACIENTE}/revocar`, {})).estado, 403);
+    assert.equal(llamadasA(ruta).length, 0);
+  });
+
   for (const [caso, preparar] of DONDE_NO_SE_EXIGE) {
     it(`no aparece ni se guarda nada si ${caso}`, async () => {
       preparar();

@@ -9,6 +9,7 @@ const LLAMADAS = {
   documento: api.documentoSignosVitales,
   firmar: api.firmarSignosVitales,
   subir: api.subirSignosVitales,
+  revocar: api.revocarSignosVitales,
 };
 
 /** La autorización para que un Asistente le tome los signos vitales al Paciente. */
@@ -22,6 +23,7 @@ export default function TarjetaSignosVitales({ pacienteId }) {
       idTitulo="tarjeta-signos-vitales"
       titulo={t.vitales_autorizacion.titulo}
       textos={t.vitales_autorizacion}
+      revocacion={{ titulo: t.vitales_autorizacion.revocar_titulo, texto: t.vitales_autorizacion.revocar_texto }}
       pie={(cargar) => <ApoderadoDelCliente funcion="signos_vitales" embebido onCambio={cargar} />}
     />
   );

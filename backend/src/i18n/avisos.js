@@ -516,6 +516,17 @@ const ARMADORES = {
     texto: t('veto_de_decision.texto', { fecha: d.fecha, servicio: d.servicio, motivo: d.motivo }),
   }),
 
+  // Un Cliente revocó desde su aplicación una autorización que había firmado.
+  autorizacion_revocada: (t, d) => ({
+    asunto: t('autorizacion_revocada.asunto'),
+    texto: t(
+      d.autorizacion === 'signos_vitales'
+        ? 'autorizacion_revocada.texto_signos_vitales'
+        : 'autorizacion_revocada.texto_datos_en_el_exterior',
+      { cliente: d.cliente, paciente: d.paciente },
+    ),
+  }),
+
   incidente_turno_guardia_sin_cubrir: (t, d) => ({
     asunto: t(d.yaEmpezo
       ? 'incidente_turno_guardia_sin_cubrir.asunto_ya_empezo'

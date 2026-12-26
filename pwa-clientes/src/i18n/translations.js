@@ -717,9 +717,15 @@ export const T = {
       ver: 'Ver',
       firmar: 'Firmar',
       subir_documento: 'Subir documento',
+      revocar: 'Revocar',
+      conservar: 'Conservar la autorización',
+      revocada: 'Autorización revocada',
+      revocar_titulo: '¿Revocar la autorización al Asistente?',
+      revocar_texto: 'Algunos Asistentes no podrán registrar los signos vitales. Ninguno verá la obra social ni el número de afiliado.',
     },
     datos_exterior_autorizacion: {
       titulo: 'Autorización para guardar los datos fuera del país',
+      revocar_titulo: '¿Revocar la autorización para guardar los datos fuera del país?',
     },
     // La autorización de acceso que firma el titular. Ni un texto de acá dice que algo esté
     // trabado: hasta la firma sigue rigiendo lo anterior.
@@ -1442,9 +1448,15 @@ export const T = {
       ver: 'View',
       firmar: 'Sign',
       subir_documento: 'Upload document',
+      revocar: 'Revoke',
+      conservar: 'Keep the authorization',
+      revocada: 'Authorization revoked',
+      revocar_titulo: 'Revoke the authorization for the Assistant?',
+      revocar_texto: 'Some Assistants will not be able to record vital signs. None will see the health insurance or the member number.',
     },
     datos_exterior_autorizacion: {
       titulo: 'Authorization to store data outside the country',
+      revocar_titulo: 'Revoke the authorization to store data outside the country?',
     },
     instruccion: {
       titulo: 'Access authorization',
@@ -2163,9 +2175,15 @@ export const T = {
       ver: 'Ver',
       firmar: 'Assinar',
       subir_documento: 'Enviar documento',
+      revocar: 'Revogar',
+      conservar: 'Manter a autorização',
+      revocada: 'Autorização revogada',
+      revocar_titulo: 'Revogar a autorização ao Assistente?',
+      revocar_texto: 'Alguns Assistentes não poderão registrar os sinais vitais. Nenhum verá o plano de saúde nem o número de beneficiário.',
     },
     datos_exterior_autorizacion: {
       titulo: 'Autorização para armazenar os dados fora do país',
+      revocar_titulo: 'Revogar a autorização para armazenar os dados fora do país?',
     },
     instruccion: {
       titulo: 'Autorização de acesso',

@@ -21148,7 +21148,7 @@ CREATE TABLE IF NOT EXISTS "public"."configuracion_escalada_coordinador" (
     "alerta_sin_confirmacion_activa" boolean DEFAULT true NOT NULL,
     "sonido_de_alarma_activo" boolean DEFAULT true NOT NULL,
     "cualquier_coordinador_en_emergencia" boolean DEFAULT true NOT NULL,
-    "minutos_cualquier_coordinador_en_emergencia" integer DEFAULT 45 NOT NULL,
+    "minutos_cualquier_coordinador_en_emergencia" integer DEFAULT 15 NOT NULL,
     CONSTRAINT "configuracion_escalada_coord_convocatoria_minutos_por_per_check" CHECK (("convocatoria_minutos_por_persona" > 0)),
     CONSTRAINT "configuracion_escalada_coord_minutos_aviso_cliente_no_vin_check" CHECK ((("minutos_aviso_cliente_no_vino" >= 0) AND ("minutos_aviso_cliente_no_vino" <= 1440))),
     CONSTRAINT "configuracion_escalada_coord_minutos_aviso_cliente_se_fue_check" CHECK ((("minutos_aviso_cliente_se_fue" >= 0) AND ("minutos_aviso_cliente_se_fue" <= 1440))),

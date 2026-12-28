@@ -402,6 +402,9 @@ export const T = {
       reportada: 'Aviso recibido a las {hora}.',
       sin_conexion: 'Sin conexión. Avise por otro medio.',
       llamar_a_la_prestadora: 'Llamar a {{prestadora}}',
+      llamar_salud: 'Llamar a emergencias médicas',
+      llamar_bomberos: 'Llamar a bomberos',
+      llamar_policia: 'Llamar a la policía',
     },
     // El rato de más: terminó el turno de guardia y el relevo no llegó. Los pasos de la búsqueda se cuentan
     // sin ningún nombre, a propósito: lo que se contesta acá es «¿me están dejando sola?», y para
@@ -1188,6 +1191,9 @@ export const T = {
       reportada: 'Notice received at {hora}.',
       sin_conexion: 'No connection. Report it by another means.',
       llamar_a_la_prestadora: 'Call {{prestadora}}',
+      llamar_salud: 'Call emergency medical services',
+      llamar_bomberos: 'Call the fire department',
+      llamar_policia: 'Call the police',
     },
     extension: {
       titulo: 'Relief has not arrived yet',
@@ -1937,6 +1943,9 @@ export const T = {
       reportada: 'Aviso recebido às {hora}.',
       sin_conexion: 'Sem conexão. Avise por outro meio.',
       llamar_a_la_prestadora: 'Ligar para {{prestadora}}',
+      llamar_salud: 'Ligar para a emergência médica',
+      llamar_bomberos: 'Ligar para os bombeiros',
+      llamar_policia: 'Ligar para a polícia',
     },
     extension: {
       titulo: 'Rendição ainda não chegou',

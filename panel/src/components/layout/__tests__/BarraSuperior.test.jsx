@@ -93,9 +93,9 @@ describe('los contadores de la barra', () => {
 
 describe('el desplegable de alarmas', () => {
   const enPie = [
-    { tipo: 'incidente_turno_guardia_sin_cubrir', id: 's-1', desde: haceMinutos(5), turno: 't-1', seToma: true },
+    { tipo: 'incidente_turno_guardia_sin_cubrir', id: 's-1', desde: haceMinutos(5), turno: 't-1', seToma: true, situacion: { clave: 'turno_proximo_sin_asistente' } },
     { tipo: 'persona_en_la_puerta', id: 'p-1', desde: haceMinutos(2), seToma: false, pedido: { id: 'p-1', asistente: 'Asistente Inventada' } },
-    { tipo: 'incidente_relevo', id: 'r-1', desde: haceMinutos(20), turno: 't-2', seToma: true },
+    { tipo: 'incidente_relevo', id: 'r-1', desde: haceMinutos(20), turno: 't-2', seToma: true, situacion: { clave: 'relevo_que_no_llego' } },
     { tipo: 'emergencia_turno_guardia', id: 'm-1', desde: haceMinutos(1), turno: 't-3', seToma: true },
   ];
   const tomas = {
@@ -162,6 +162,9 @@ describe('los textos que arma la barra', () => {
   });
 
   it('el historial nombra la alarma y a quién se avisó', () => {
+    expect(textoDelHistorial({ tipo: 'egreso_sin_relevo', escalon: 'administracion' }, T['es-AR']).alarma).toBe(
+      tb.tipo_egreso_sin_relevo,
+    );
     expect(textoDelHistorial({ tipo: 'incidente_relevo', escalon: 'administracion' }, T['es-AR'])).toEqual({
       alarma: tb.tipo_incidente_relevo,
       escalon: tb.escalon_administracion,

@@ -30,6 +30,7 @@ import { necesitaNotificar, sinCorreoAlInsistir } from './insistencia.js';
 import { intervaloDeEmergencia } from './umbralesPremura.js';
 import { tomadasAhora } from './tomasDeAlarma.js';
 import { TIPOS_DE_ALARMA } from './alarmasTomadas.js';
+import { situacionDe, situacionesDeLaPrestadora, SITUACIONES } from './situacionesDeAlarma.js';
 import { anotarEgresoSinRelevo, ORIGENES_DEL_EGRESO } from './egresoSinRelevo.js';
 import { anotarElAviso, avisarAlTelefono, datosDeLosTurnosGuardia, unaPorUna } from './revisarNotificacionesCoordinador.js';
 
@@ -239,16 +240,17 @@ async function revisarCon(db, prestadoraId, ahora) {
 
   if (abiertasAhora.length === 0 && paraInsistir.length === 0) return;
 
-  const [idioma, zona, { data: escalada }] = await Promise.all([
+  const [idioma, zona, { data: escalada }, situaciones] = await Promise.all([
     idiomaDeLaPrestadora(db, prestadoraId),
     zonaDeLaPrestadora(db, prestadoraId),
     db.from('configuracion_escalada_coordinador')
       .select('minutos_insistencia_emergencia, umbrales_premura')
       .eq('prestadora_id', prestadoraId)
       .maybeSingle(),
+    situacionesDeLaPrestadora(prestadoraId),
   ]);
   const datos = await datosDeLosTurnosGuardia(prestadoraId, [...abiertasAhora, ...paraInsistir].map((a) => a.turno_guardia_id), zona);
-  const contexto = { prestadoraId, idioma, datos, minutosDe, config: prestadora, escalada, ahora };
+  const contexto = { prestadoraId, idioma, datos, minutosDe, config: prestadora, escalada, situaciones, ahora };
 
   await unaPorUna(abiertasAhora, 'alarma de presencia', (alarma) => alarmaNueva(alarma, contexto));
   await unaPorUna(paraInsistir, 'salida con el Paciente excedida', (alarma) => insistir(alarma, contexto));
@@ -299,7 +301,8 @@ async function alarmaNueva(alarma, contexto) {
 }
 
 async function insistir(alarma, contexto) {
-  const intervalo = intervaloDeEmergencia(contexto.escalada, minutosDesde(alarma.abierta_at, contexto.ahora));
+  const intervalo = situacionDe(contexto.situaciones, { clave: SITUACIONES.ASISTENTE_FUERA })?.minutos_entre_avisos
+    ?? intervaloDeEmergencia(contexto.escalada, minutosDesde(alarma.abierta_at, contexto.ahora));
   if (!necesitaNotificar({ ultimaNotificacionAt: alarma.ultima_notificacion_at, intervaloMinutos: intervalo, ahora: contexto.ahora })) return;
   await avisar(alarma, contexto);
 }

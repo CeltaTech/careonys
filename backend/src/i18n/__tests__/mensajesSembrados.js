@@ -48,6 +48,7 @@ const MIGRACIONES_POSTERIORES = [
   '20270601004800_viaticos_al_cubrir_un_turno_de_guardia.sql',
   '20270601006600_el_titular_que_llega_tarde.sql',
   '20270601009400_el_cliente_revoca_sus_autorizaciones.sql',
+  '20270602000100_emergencias_y_urgencias_de_cada_prestadora.sql',
 ];
 
 const SIEMBRA = /\('([^']+)',\s*'(\{.*?\})'::jsonb(?:,\s*(true|false),\s*(true|false))?\)/g;

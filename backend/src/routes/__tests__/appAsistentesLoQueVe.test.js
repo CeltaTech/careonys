@@ -32,6 +32,8 @@ const LEGAJO = 'bbbbbbbb-bbbb-bbbb-bbbb-b0000000000b';
 
 /** Qué contesta la base a cada `MÉTODO /ruta`. Lo que no se preparó contesta vacío. */
 const respuestas = new Map();
+/** Lo que se prepara para que la base conteste un error. */
+const FALLA = Symbol('falla');
 /** Todo lo que el backend le pidió a la base, con la dirección entera y la credencial. */
 let llamadas = [];
 
@@ -45,6 +47,11 @@ const baseFalsa = createServer((req, res) => {
 
     const preparada = respuestas.get(clave);
     const valor = typeof preparada === 'function' ? preparada({ url: req.url }) : preparada ?? [];
+    if (preparada === FALLA) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ message: 'la base no contesta' }));
+      return;
+    }
     const unoSolo = (req.headers.accept || '').includes('vnd.pgrst.object+json');
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(unoSolo && Array.isArray(valor) ? valor[0] ?? null : valor));
@@ -59,6 +66,7 @@ prepararCredencialDePrueba();
 const { default: express } = await import('express');
 await import('express-async-errors');
 const { appAsistentesRouter } = await import('../appAsistentes.js');
+const { sembrarMensajesDelSistema } = await import('../../i18n/mensajesDelSistema.js');
 
 const app = express();
 app.use(express.json());
@@ -243,6 +251,48 @@ describe('GET /perfil — la zona horaria de la Prestadora', () => {
     assert.ok(lectura, 'no leyó la zona de la Prestadora');
     assert.equal(lectura.credencial, SESION, 'la zona se leyó con otra credencial');
     assert.ok(lectura.url.includes(`id=eq.${PRESTADORA}`), 'no acotó la lectura a su Prestadora');
+  });
+});
+
+describe('GET /perfil — lo que hace falta para avisar una emergencia', () => {
+  const FABRICA = { id: 's-1', clave: 'incendio', nombre: null, pide_detalle: false, servicio_de_emergencia: 'bomberos' };
+  const PROPIA = { id: 's-2', clave: null, nombre: 'Corte de luz', pide_detalle: true, servicio_de_emergencia: null };
+
+  beforeEach(() => {
+    respuestas.set('GET /rest/v1/prestadoras', () => [{ pais: 'BR', zona_horaria: 'America/Sao_Paulo' }]);
+    respuestas.set('GET /rest/v1/configuracion_prestadora', () => [{ telefono_emergencias: '+55 11 5555 0911' }]);
+    respuestas.set('GET /rest/v1/telefonos_de_emergencia', () => [
+      { jurisdiccion: 'BR', clase: 'salud', telefono: '192' },
+      { jurisdiccion: 'BR', clase: 'bomberos', telefono: '193' },
+    ]);
+    respuestas.set('GET /rest/v1/situaciones_de_alarma', () => [FABRICA, PROPIA]);
+  });
+
+  it('lleva el teléfono de la Prestadora, los tres servicios y las situaciones en su orden', async () => {
+    sembrarMensajesDelSistema([
+      { clave: 'situacion_de_alarma.incendio', i18n: { 'es-AR': 'Incendio', en: 'Fire', 'pt-BR': 'Incêndio' } },
+    ]);
+    const { estado, cuerpo } = await pedir('/perfil');
+    assert.equal(estado, 200);
+    assert.deepEqual(cuerpo.emergencias, {
+      telefono: '+55 11 5555 0911',
+      telefonos: { salud: '192', bomberos: '193', policia: null },
+      situaciones: [
+        { ...FABRICA, nombre: 'Incêndio', i18n: { 'es-AR': 'Incendio', en: 'Fire', 'pt-BR': 'Incêndio' } },
+        { ...PROPIA, i18n: null },
+      ],
+    });
+    const lectura = llamadas.find((l) => l.clave === 'GET /rest/v1/situaciones_de_alarma');
+    assert.equal(lectura.credencial, SESION, 'las situaciones se leyeron con otra credencial');
+    assert.ok(lectura.url.includes('order=orden.asc,created_at.asc'), lectura.url);
+  });
+
+  it('si las situaciones no se pueden leer, el perfil sale igual con la lista vacía', async () => {
+    respuestas.set('GET /rest/v1/situaciones_de_alarma', FALLA);
+    const { estado, cuerpo } = await pedir('/perfil');
+    assert.equal(estado, 200);
+    assert.deepEqual(cuerpo.emergencias.situaciones, []);
+    assert.equal(cuerpo.emergencias.telefono, '+55 11 5555 0911');
   });
 });
 

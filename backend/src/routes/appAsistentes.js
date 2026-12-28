@@ -21,6 +21,7 @@ import { llegoAlDomicilio } from '../utils/toleranciaCheckin.js';
 import { marcaDeLaPrestadora } from '../utils/marcaPrestadora.js';
 import { cierrePorInactividadDelPedido } from '../utils/cierrePorInactividadDelPedido.js';
 import { telefonoParaEmergencias } from '../utils/contactoDeLaPrestadora.js';
+import { telefonosDeEmergencia } from '../utils/respuestaAutomaticaWhatsapp.js';
 import { visibilidadDelPedido, exigeVisible } from '../utils/visibilidadPrestadora.js';
 import { columnasSegunVisibilidad } from '../utils/catalogoVisibilidad.js';
 import { tipoConSusTareas } from '../utils/tareasDelTipo.js';
@@ -64,6 +65,8 @@ import { contactosParaElAsistente } from '../utils/contactosDeEmergencia.js';
 import { hoyEnLaPrestadora, zonaDeLaPrestadora } from '../utils/relojDeLaPrestadora.js';
 import { respuestaValida, minutosPorGps } from '../utils/respuestaAlRelevo.js';
 import { mensajeDelSistema } from '../i18n/avisos.js';
+import { frase } from '../i18n/mensajesDelSistema.js';
+import { IDIOMAS_SOPORTADOS } from '../i18n/idiomas.js';
 import { empujar, ASUNTOS } from '../avisosEnVivo/canal.js';
 import { idiomaDeLaPrestadora } from '../i18n/idiomaDeLaPrestadora.js';
 import { cuentasDeLasFilas } from '../utils/cuentaDeLaFila.js';
@@ -337,6 +340,52 @@ async function reportesDelTurnoGuardia(db, turnoGuardiaId) {
   return data ?? [];
 }
 
+// Los teléfonos de emergencias médicas, bomberos y policía. Si no se pueden leer, el perfil sale
+// igual sin ellos.
+async function losTelefonosDeEmergencia(prestadoraId) {
+  try {
+    return await telefonosDeEmergencia(prestadoraId);
+  } catch (e) {
+    console.error('Error leyendo los teléfonos de emergencia para el perfil del Asistente:', e.message);
+    return { salud: null, bomberos: null, policia: null };
+  }
+}
+
+// Las situaciones entre las que el Asistente elige al avisar una emergencia, en el orden de la
+// Prestadora y con la sesión de él. La de fábrica lleva su nombre también en los tres idiomas: la
+// lista queda guardada en el teléfono, y ahí la persona puede cambiar el idioma sin tener señal.
+// Si no se puede leer, el perfil sale igual con la lista vacía y queda el texto libre.
+async function situacionesParaElegir(db, prestadoraId) {
+  try {
+    const { data, error } = await db
+      .from('situaciones_de_alarma')
+      .select('id, clave, nombre, pide_detalle, servicio_de_emergencia')
+      .eq('prestadora_id', prestadoraId)
+      .eq('activo', true)
+      .eq('la_elige_el_asistente', true)
+      .order('orden', { ascending: true })
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    if (!data?.length) return [];
+
+    const idioma = await idiomaDeLaPrestadora(db, prestadoraId);
+    return data.map(({ id, clave, nombre, pide_detalle, servicio_de_emergencia }) => {
+      const enIdioma = (cual) => frase(`situacion_de_alarma.${clave}`, cual, {}, prestadoraId);
+      return {
+        id,
+        clave,
+        nombre: nombre ?? enIdioma(idioma),
+        i18n: nombre ? null : Object.fromEntries(IDIOMAS_SOPORTADOS.map((cual) => [cual, enIdioma(cual)])),
+        pide_detalle,
+        servicio_de_emergencia,
+      };
+    });
+  } catch (e) {
+    console.error('Error leyendo las situaciones de emergencia para el perfil del Asistente:', e.message);
+    return [];
+  }
+}
+
 // ============================================================================
 // Mi Perfil
 // ============================================================================
@@ -410,7 +459,14 @@ appAsistentesRouter.get('/perfil', requiereRolAsistente, async (req, res) => {
   // El teléfono para emergencias viaja con el perfil para que el teléfono lo tenga guardado antes
   // de necesitarlo: el botón que lo usa aparece cuando una emergencia no salió, y ahí puede no
   // haber internet para pedirlo.
-  const emergencias = { telefono: await telefonoParaEmergencias(req.usuarioAsistente.prestadoraId) };
+  // Con él viajan, por el mismo motivo, los teléfonos de los servicios de emergencia y las
+  // situaciones entre las que elige al avisar una emergencia.
+  const [telefono, telefonos, situaciones] = await Promise.all([
+    telefonoParaEmergencias(req.usuarioAsistente.prestadoraId),
+    losTelefonosDeEmergencia(req.usuarioAsistente.prestadoraId),
+    situacionesParaElegir(db, req.usuarioAsistente.prestadoraId),
+  ]);
+  const emergencias = { telefono, telefonos, situaciones };
 
   // Las opciones entre las que elige en qué horarios suele estar disponible: las del producto y
   // las que agregó su Prestadora. Viajan con el perfil porque se muestran en la misma pantalla.
@@ -1286,12 +1342,36 @@ appAsistentesRouter.post('/turnos-guardia/:id/aviso-demora', requiereRolAsistent
   res.json({ ok: true, avisoAt: detectadoAt, motivo });
 });
 
+// La situación que eligió el Asistente, si la puede elegir. Nula si ya no está o no se pudo leer.
+async function situacionElegida(db, prestadoraId, id) {
+  if (!ES_UN_UUID.test(id)) return null;
+  const { data, error } = await db
+    .from('situaciones_de_alarma')
+    .select('id, pide_detalle')
+    .eq('id', id)
+    .eq('prestadora_id', prestadoraId)
+    .eq('activo', true)
+    .eq('la_elige_el_asistente', true)
+    .maybeSingle();
+  if (error) console.error('Error leyendo la situación de una emergencia en guardia:', error.message);
+  return error ? null : data;
+}
+
+const ES_UN_UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const textoDelPedido = (valor) => (typeof valor === 'string' ? valor.trim() : '');
+
 /* El botón de emergencia del Turno de guardia Activo.
    --------------------------------------------------------------------------
-   Es lo que se aprieta cuando pasa algo que no admite esperar al cierre del turno de guardia. No tiene
-   lista de tipos para elegir: se escribe qué está pasando y se manda. Quien está en el medio de
-   una emergencia no tiene que buscar su caso en un desplegable, y clasificarlas es una decisión
-   de negocio de la Prestadora que no se inventa acá.
+   Es lo que se aprieta cuando pasa algo que no admite esperar al cierre del turno de guardia. El
+   Asistente elige qué pasa en la lista que armó su Prestadora. Escribir el detalle hace falta sólo
+   si esa situación lo pide, o si no eligió ninguna: un teléfono con la versión anterior, o una
+   Prestadora sin situaciones para elegir.
+
+   UNA EMERGENCIA NUNCA SE PIERDE PORQUE LA LISTA CAMBIÓ. El aviso puede esperar señal un rato
+   largo, y mientras tanto la Prestadora puede quitar esa situación o hacer que pida detalle. Si la
+   situación ya no está, o no se pudo leer, se guarda igual sin ella, y el detalle lleva el nombre
+   que el Asistente eligió, que viaja con el aviso. Si ahora pide detalle y en la lista del teléfono
+   no lo pedía (`sin_pedir_detalle`), entra sin detalle.
 
    LO QUE ESCRIBIÓ NO SALE HACIA AFUERA. El aviso inmediato dice que hay una emergencia, de qué
    turno de guardia y de cuándo; el texto se lee entrando al Panel (`celtatech/CLAUDE.md` §6).
@@ -1299,8 +1379,9 @@ appAsistentesRouter.post('/turnos-guardia/:id/aviso-demora', requiereRolAsistent
    Y NO SE PUEDE APAGAR. El evento está en el catálogo con `se_puede_apagar: false`: la Prestadora
    elige por qué canal sale y a qué dirección, nunca si sale. */
 appAsistentesRouter.post('/turnos-guardia/:id/emergencia', requiereRolAsistente, exigirFuncion(claveDeFuncion('directa.habilitado')), async (req, res) => {
-  const detalle = typeof req.body?.detalle === 'string' ? req.body.detalle.trim() : '';
-  if (!detalle) {
+  const detalle = textoDelPedido(req.body?.detalle);
+  const situacionPedida = textoDelPedido(req.body?.situacion_id);
+  if (!detalle && !situacionPedida) {
     return responderError(res, new ErrorConMotivo('faltan_datos', 'emergencia sin detalle'));
   }
 
@@ -1347,7 +1428,12 @@ appAsistentesRouter.post('/turnos-guardia/:id/emergencia', requiereRolAsistente,
     return res.json({ ok: true, yaRegistrado: true, reportadoAt: yaEstaba.reportado_at });
   }
 
-  const { data: emergencia, error } = await db
+  const situacion = situacionPedida ? await situacionElegida(db, turno_guardia.prestadora_id, situacionPedida) : null;
+  if (situacion?.pide_detalle && !detalle && req.body?.sin_pedir_detalle !== true) {
+    return responderError(res, new ErrorConMotivo('faltan_datos', 'emergencia sin el detalle que pide su situación'));
+  }
+
+  const guardar = (situacionId, texto) => db
     .from('emergencias_turno_guardia')
     .insert({
       prestadora_id: turno_guardia.prestadora_id,
@@ -1355,12 +1441,34 @@ appAsistentesRouter.post('/turnos-guardia/:id/emergencia', requiereRolAsistente,
       reportado_por: req.usuarioAsistente.id,
       reportado_at: reportadoAt,
       cliente_uuid: clienteUuid,
+      situacion_id: situacionId,
       // Un tope, para que un teléfono con un problema no escriba un texto sin fin. Se recorta y se
       // guarda igual: un aviso de emergencia no se pierde porque alguien escribió de más.
-      detalle: detalle.slice(0, 2000),
+      detalle: texto ? texto.slice(0, 2000) : null,
     })
     .select('id')
     .maybeSingle();
+
+  // Sin la situación, el detalle dice cuál había elegido. Un teléfono que no mandó el nombre deja
+  // el título del mensaje del sistema, porque la base no guarda una emergencia sin nada escrito.
+  const guardarSinLaSituacion = async () => {
+    const elegida = textoDelPedido(req.body?.situacion_nombre).slice(0, 200);
+    const texto = [elegida, detalle].filter(Boolean).join(': ');
+    if (texto) return guardar(null, texto);
+    const idioma = await idiomaDeLaPrestadora(db, turno_guardia.prestadora_id);
+    return guardar(null, mensajeDelSistema('emergencia_en_turno_guardia', idioma, {
+      fecha: turno_guardia.fecha,
+      horaInicio: turno_guardia.hora_inicio,
+    }).asunto);
+  };
+
+  let { data: emergencia, error } = situacionPedida && !situacion
+    ? await guardarSinLaSituacion()
+    : await guardar(situacion?.id ?? null, detalle);
+  // La borraron entre la lectura de arriba y esta escritura.
+  if (situacion && error?.code === '23503') {
+    ({ data: emergencia, error } = await guardarSinLaSituacion());
+  }
 
   if (error) {
     return responderError(res, error);

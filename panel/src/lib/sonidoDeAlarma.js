@@ -26,9 +26,10 @@
 
 import { TIPOS_DE_ALARMA } from './alarmasTomadas';
 import { desdeCuandoEstaEnPie, esperaLaDecision } from './decisionDelRelevo';
+import { SITUACIONES } from './situacionesDeAlarma';
 
-/** El Egreso sin relevo suena, pero no se toma: no es una de las alarmas tomables. */
-export const EGRESO_SIN_RELEVO = 'egreso_sin_relevo';
+/** El Egreso sin relevo suena, pero en el Panel no se toma: se atiende. */
+export const EGRESO_SIN_RELEVO = TIPOS_DE_ALARMA.EGRESO_SIN_RELEVO;
 
 /** El origen del Egreso sin relevo que no suena: el relevo entró y ya hay alguien en el domicilio. */
 export const ORIGEN_QUE_NO_SUENA = 'relevo_sin_nadie';
@@ -89,7 +90,7 @@ export function tiemposDelSonido(fila) {
  *   `reportado_at`, `detectado_at`, `abierta_at` o `pedidoEn`). Las emergencias entran todas las
  *   que siguen sin atender, pero suenan sólo las del relevo de emergencia. De los Egresos sin
  *   relevo entran todos menos los que anotó el relevo al entrar.
- * @returns {{ tipo: string, id: string, desde: string, turno?: string, suena: boolean, seToma: boolean, pedido?: object, esperaLaDecision?: boolean }[]}
+ * @returns {{ tipo: string, id: string, desde: string, turno?: string, suena: boolean, seToma: boolean, situacion?: { id?: string, clave: string|null }, pedido?: object, esperaLaDecision?: boolean }[]}
  */
 export function alarmasEnPie({ incidentesRelevo = [], sinCubrir = [], emergencias = [], egresosSinRelevo = [], presencia = [], pedidos = [] }) {
   const alarma = (tipo, fila, desde, turno, extra = {}) => ({
@@ -105,14 +106,22 @@ export function alarmasEnPie({ incidentesRelevo = [], sinCubrir = [], emergencia
     ...incidentesRelevo.map((f) =>
       alarma(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, f, desdeCuandoEstaEnPie(f), f.turno_guardia_entrante_id ?? f.turno_guardia_saliente_id, {
         esperaLaDecision: esperaLaDecision(f),
+        situacion: { clave: f.turno_guardia_saliente_id ? SITUACIONES.RELEVO_QUE_NO_LLEGO : SITUACIONES.PACIENTE_SIN_ASISTENTE },
       })),
-    ...sinCubrir.map((f) => alarma(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, f, f.abierto_at, f.turno_guardia_id)),
+    ...sinCubrir.map((f) => alarma(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, f, f.abierto_at, f.turno_guardia_id, {
+      situacion: { clave: SITUACIONES.TURNO_PROXIMO },
+    })),
     ...emergencias.map((f) =>
-      alarma(TIPOS_DE_ALARMA.EMERGENCIA, f, f.reportado_at, f.turno_guardia_id, { suena: f.relevo_de_emergencia === true })),
+      alarma(TIPOS_DE_ALARMA.EMERGENCIA, f, f.reportado_at, f.turno_guardia_id, {
+        suena: f.relevo_de_emergencia === true,
+        situacion: { id: f.situacion_id, clave: f.relevo_de_emergencia ? SITUACIONES.RELEVO_DE_EMERGENCIA : null },
+      })),
     ...presencia.filter((f) => !f.resuelta_at).map((f) => alarma(ALARMA_DE_PRESENCIA, f, f.abierta_at, f.turno_guardia_id)),
     ...egresosSinRelevo
       .filter((f) => !f.atendido_at && f.origen !== ORIGEN_QUE_NO_SUENA)
-      .map((f) => alarma(EGRESO_SIN_RELEVO, f, f.detectado_at, f.turno_guardia_id)),
+      .map((f) => alarma(EGRESO_SIN_RELEVO, f, f.detectado_at, f.turno_guardia_id, {
+        situacion: { clave: f.origen === 'boton_del_cliente' ? SITUACIONES.PACIENTE_SIN_ASISTENTE : SITUACIONES.ASISTENTE_FUERA },
+      })),
     ...pedidos.map((p) => alarma(PERSONA_EN_LA_PUERTA, p, p.pedidoEn, p.turnoGuardiaId, { pedido: p })),
   ];
   return todas.filter((a) => a.id);

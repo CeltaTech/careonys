@@ -8,9 +8,11 @@
 
    Qué clases de alarma tienen escalada lo decide el backend, y acá se repite tal cual:
      * el relevo que no llegó pasa al respaldo (si la Prestadora eligió uno) y después a todos;
-     * el turno sin cubrir y la emergencia pasan a todos;
-     * el egreso sin relevo, la alarma de presencia y el Asistente en la puerta no escalan: muestran
-       cuánto hace que empezaron, sin color de plazo.
+     * el turno sin cubrir, la emergencia y el egreso sin relevo pasan a todos;
+     * a los cuántos minutos pasan a todos, o si no pasan, lo dice la situación de la alarma en las
+       listas de emergencias y urgencias de la Prestadora (`minutosDeLosDemasCoordinadores`);
+     * la alarma de presencia y el Asistente en la puerta no escalan: muestran cuánto hace que
+       empezaron, sin color de plazo.
 
    UNA ALARMA TOMADA no escala mientras dure la toma. Su plazo es el fin de la toma: a esa hora
    vuelve a sonar para todos.
@@ -22,6 +24,7 @@
    VIVE ACÁ, EN lib/, porque es una regla que se prueba sola, sin abrir un navegador. */
 
 import { TIPOS_DE_ALARMA, REGLA_DE_LA_TOMA, hastaCuandoDura } from './alarmasTomadas';
+import { minutosDeLosDemasCoordinadores } from './situacionesDeAlarma';
 
 const MS_POR_MINUTO = 60 * 1000;
 
@@ -40,6 +43,8 @@ export const COLUMNAS_DE_LA_ESCALADA = [
   'coordinador_backup_id',
   'minutos_antes_backup',
   'minutos_antes_todos_los_coordinadores',
+  'cualquier_coordinador_en_emergencia',
+  'minutos_cualquier_coordinador_en_emergencia',
 ];
 
 const enMinutos = (valor) => {
@@ -54,18 +59,23 @@ export function escaladaDeLaFila(fila) {
   return {
     respaldo: fila.coordinador_backup_id ? enMinutos(fila.minutos_antes_backup) : null,
     todos: enMinutos(fila.minutos_antes_todos_los_coordinadores),
+    emergencia: fila.cualquier_coordinador_en_emergencia === true ? enMinutos(fila.minutos_cualquier_coordinador_en_emergencia) : null,
   };
 }
 
+const PASAN_A_TODOS = new Set([
+  TIPOS_DE_ALARMA.INCIDENTE_RELEVO,
+  TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR,
+  TIPOS_DE_ALARMA.EMERGENCIA,
+  TIPOS_DE_ALARMA.EGRESO_SIN_RELEVO,
+]);
+
 /** El primer minuto en que esta clase de alarma deja de ser sólo de quien coordina. Sin escalada, `null`. */
-export function minutoDelPrimerEscalon(tipo, escalada) {
-  if (!escalada) return null;
-  const minutos = [];
-  if (tipo === TIPOS_DE_ALARMA.INCIDENTE_RELEVO) minutos.push(escalada.respaldo, escalada.todos);
-  else if (tipo === TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR || tipo === TIPOS_DE_ALARMA.EMERGENCIA) {
-    minutos.push(escalada.todos);
-  }
-  const validos = minutos.filter((m) => m !== null);
+export function minutoDelPrimerEscalon({ tipo, situacion }, escalada, situaciones = null) {
+  if (!escalada || !PASAN_A_TODOS.has(tipo)) return null;
+  const minutos = [minutosDeLosDemasCoordinadores(escalada, situaciones, situacion)];
+  if (tipo === TIPOS_DE_ALARMA.INCIDENTE_RELEVO) minutos.push(escalada.respaldo);
+  const validos = minutos.filter((m) => m !== null && m !== undefined);
   return validos.length ? Math.min(...validos) : null;
 }
 
@@ -80,13 +90,13 @@ function tonoDelPlazo(inicio, limite, ahora) {
 /**
  * El plazo de una alarma en pie.
  *
- * @param {{ tipo: string, desde: string }} alarma
- * @param {{ escalada?: object|null, toma?: object|null, ahora?: Date, regla?: object }} contexto
+ * @param {{ tipo: string, desde: string, situacion?: object }} alarma
+ * @param {{ escalada?: object|null, situaciones?: object[]|null, toma?: object|null, ahora?: Date, regla?: object }} contexto
  * @returns {{ tono: string, limite: Date|null, minutos: number, motivo: 'toma'|'escalada'|null }}
  *   `minutos` es lo que falta para el límite; pasado el límite, o sin límite, lo que ya transcurrió
  *   (desde el límite, o desde que empezó la alarma).
  */
-export function plazoDeLaAlarma(alarma, { escalada = null, toma = null, ahora = new Date(), regla = REGLA_DE_LA_TOMA } = {}) {
+export function plazoDeLaAlarma(alarma, { escalada = null, situaciones = null, toma = null, ahora = new Date(), regla = REGLA_DE_LA_TOMA } = {}) {
   const inicio = new Date(alarma.desde).getTime();
   const reloj = ahora.getTime();
   const minutosEntre = (a, b) => Math.max(0, Math.floor((b - a) / MS_POR_MINUTO));
@@ -103,7 +113,7 @@ export function plazoDeLaAlarma(alarma, { escalada = null, toma = null, ahora = 
     };
   }
 
-  const minuto = minutoDelPrimerEscalon(alarma.tipo, escalada);
+  const minuto = minutoDelPrimerEscalon(alarma, escalada, situaciones);
   if (minuto === null || !Number.isFinite(inicio)) {
     return { tono: TONOS.NEUTRO, limite: null, minutos: Number.isFinite(inicio) ? minutosEntre(inicio, reloj) : 0, motivo: null };
   }

@@ -61,6 +61,8 @@ export const MOTIVO_ENVIO_FALLIDO = 'envio_fallido';
 export const MOTIVO_PIDIO_UNA_PERSONA = 'pidio_una_persona';
 export const MOTIVO_LA_ATIENDE_UNA_PERSONA = 'la_atiende_una_persona';
 
+const CLASES_DE_TELEFONO = ['salud', 'bomberos', 'policia'];
+
 /**
  * El texto en condiciones de compararse con una palabra de la lista.
  *
@@ -118,7 +120,8 @@ export async function terminosDeSaludYEmergencia(prestadoraId) {
 }
 
 /**
- * A qué número se avisa una emergencia médica que llega por WhatsApp.
+ * A qué número se avisa una emergencia. Sin decir la clase es el de emergencias médicas, que es el
+ * de las que llegan por WhatsApp.
  *
  * Primero se busca la provincia (`jurisdiccionDeLaEmergencia.js`): la del domicilio del Paciente
  * de quien escribe, o la de la Prestadora si todas sus zonas están en una sola. Si esa provincia
@@ -132,9 +135,27 @@ export async function terminosDeSaludYEmergencia(prestadoraId) {
  * número**: llamar a donde no corresponde es peor que no llamar.
  *
  * @param telefonoDeQuienEscribe  el número del que llegó el mensaje. Sin él, no se busca Paciente.
+ * @param clase                   `salud`, `bomberos` o `policia`
  */
-export async function telefonoDeEmergencia(prestadoraId, { telefonoDeQuienEscribe = null } = {}) {
-  if (!prestadoraId) return null;
+export async function telefonoDeEmergencia(prestadoraId, { telefonoDeQuienEscribe = null, clase = 'salud' } = {}) {
+  const telefonos = await telefonosPorClase(prestadoraId, [clase], telefonoDeQuienEscribe);
+  return telefonos[clase];
+}
+
+/**
+ * Los tres números de una vez —emergencias médicas, bomberos y policía—, con la misma regla de
+ * `telefonoDeEmergencia` para cada uno y buscando la provincia una sola vez.
+ *
+ * @returns `{ salud, bomberos, policia }`, cada uno el número o `null`. Los tres `null` sin Prestadora.
+ */
+export async function telefonosDeEmergencia(prestadoraId, { telefonoDeQuienEscribe = null } = {}) {
+  return telefonosPorClase(prestadoraId, CLASES_DE_TELEFONO, telefonoDeQuienEscribe);
+}
+
+/** El número de cada clase pedida, o `null` en la que no tiene o no se pudo leer. */
+async function telefonosPorClase(prestadoraId, clases, telefonoDeQuienEscribe) {
+  const ninguno = Object.fromEntries(clases.map((clase) => [clase, null]));
+  if (!prestadoraId) return ninguno;
 
   return enLaPrestadora(prestadoraId, 'teléfono de emergencias', async (db) => {
     const { data: prestadora, error: errorPrestadora } = await db
@@ -142,7 +163,7 @@ export async function telefonoDeEmergencia(prestadoraId, { telefonoDeQuienEscrib
       .select('pais, zona_horaria')
       .eq('id', prestadoraId)
       .maybeSingle();
-    if (errorPrestadora || !prestadora?.pais) return null;
+    if (errorPrestadora || !prestadora?.pais) return ninguno;
     const pais = String(prestadora.pais).trim().toUpperCase();
 
     const provincia = await provinciaDeLaEmergencia(db, {
@@ -153,17 +174,20 @@ export async function telefonoDeEmergencia(prestadoraId, { telefonoDeQuienEscrib
     // Una provincia de otro país no corresponde a esta Prestadora: se descarta.
     const jurisdicciones = provincia && provincia.startsWith(`${pais}-`) ? [provincia, pais] : [pais];
 
-    const consulta = db.from('telefonos_de_emergencia').select('jurisdiccion, telefono').eq('activo', true);
+    const consulta = db
+      .from('telefonos_de_emergencia')
+      .select('jurisdiccion, clase, telefono')
+      .eq('activo', true)
+      .in('clase', clases);
     const { data, error } = await (jurisdicciones.length === 1
       ? consulta.eq('jurisdiccion', pais)
       : consulta.in('jurisdiccion', jurisdicciones));
-    if (error || !Array.isArray(data)) return null;
+    if (error || !Array.isArray(data)) return ninguno;
 
-    for (const jurisdiccion of jurisdicciones) {
-      const fila = data.find((f) => f.jurisdiccion === jurisdiccion && f.telefono);
-      if (fila) return fila.telefono;
-    }
-    return null;
+    const numeroDe = (clase) => jurisdicciones
+      .map((jurisdiccion) => data.find((f) => f.clase === clase && f.jurisdiccion === jurisdiccion && f.telefono))
+      .find(Boolean)?.telefono ?? null;
+    return Object.fromEntries(clases.map((clase) => [clase, numeroDe(clase)]));
   });
 }
 

@@ -23,7 +23,7 @@ import {
 import { Button } from '../../components/ui/Button';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
-import { BotonInterruptor, Interruptor } from './Interruptor';
+import { Interruptor } from './Interruptor';
 import '../../styles/molde-paginas.css';
 import './configuracion.css';
 
@@ -34,8 +34,7 @@ import './configuracion.css';
    `lib/configuracionDelRelevo.js`: esta pantalla los recorre y no dibuja ninguno a mano.
 
    Los casilleros arrancan con lo guardado y, si no hay nada guardado, vacíos. Cada dato se guarda
-   solo, como en Datos generales: una lista, un interruptor, una opción o el orden de llamado, en el
-   momento; un número, al salir del casillero. Al servidor viaja sólo el dato que cambió, y un
+   solo, como en Datos generales: una lista, una opción o el orden de llamado, en el momento; un número, al salir del casillero. Al servidor viaja sólo el dato que cambió, y un
    número vaciado viaja vacío. Un dato mal cargado no viaja: el error aparece al pie de su campo y
    se va en cuanto el dato se corrige. Si está completa lo decide el servidor.
 
@@ -43,13 +42,15 @@ import './configuracion.css';
    controles de `Interruptor.jsx`, por la ruta de las alertas tempranas. Con el sonido encendido,
    sus tres tiempos son obligatorios.
 
-   `onGuardado` avisa a la página, que vuelve a leer la escalada y la guía de primeros pasos. */
+   `onGuardado` avisa a la página, que vuelve a leer la escalada y la guía de primeros pasos.
+   `vuelta` cambia cuando otra sección cambió algo de lo que se lee acá: se vuelve a leer sin mostrar
+   «cargando». */
 
 // Los campos de la convocatoria automática. Sin el relevo automático comprado no se dibujan ni se
 // revisan; lo guardado en ellos queda como estaba.
-const CAMPOS_DEL_RELEVO_AUTOMATICO = ['fase_automatica_activa', 'convocatoria_arranque', 'minutos_antes_fase_automatica'];
+const CAMPOS_DEL_RELEVO_AUTOMATICO = ['convocatoria_arranque', 'minutos_antes_fase_automatica'];
 
-export function ConfiguracionDelRelevo({ onGuardado }) {
+export function ConfiguracionDelRelevo({ onGuardado, vuelta = 0 }) {
   const { t } = useLocale();
   const { tieneFuncion, estado: estadoFunciones } = useFunciones();
   const conRelevoAutomatico = tieneFuncion('directa.relevo_automatico');
@@ -66,9 +67,11 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
   // Lo último que quedó guardado: contra esto se decide qué cambió.
   const relevoGuardado = useRef(null);
 
-  const recargar = useCallback(async () => {
-    setEstado('cargando');
-    setErrorDeCarga(null);
+  const cargar = useCallback(async (silencioso) => {
+    if (!silencioso) {
+      setEstado('cargando');
+      setErrorDeCarga(null);
+    }
     try {
       const [respuestaRelevo, respuestaAlertas] = await Promise.all([
         llamarApi('/relevo'),
@@ -86,14 +89,24 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
       setAlertas(alertasGuardadas);
       setEstado('listo');
     } catch (err) {
+      if (silencioso) {
+        setError(mensajeDeError(err, t));
+        return;
+      }
       setErrorDeCarga(mensajeDeError(err, t));
       setEstado('error');
     }
   }, [t]);
 
+  const recargar = useCallback(() => cargar(false), [cargar]);
+
   useEffect(() => {
     recargar();
   }, [recargar]);
+
+  useEffect(() => {
+    if (vuelta) cargar(true);
+  }, [vuelta, cargar]);
 
   const textoDelProblema = (problema, campo) => {
     if (problema === 'minutos') return con(t.configuracion.relevo_minutos_invalidos, bordesDeMinutos(campo));
@@ -231,21 +244,6 @@ export function ConfiguracionDelRelevo({ onGuardado }) {
             onKeyDown={salirConEnter}
           />
         </span>,
-        problema,
-      );
-    }
-
-    if (campo.tipo === 'interruptor') {
-      return renglon(
-        campo.clave,
-        etiqueta,
-        false,
-        <BotonInterruptor
-          {...accesibilidad}
-          valor={valor === true}
-          apagado={guardando}
-          alTocar={() => set(campo.clave, !(valor === true))}
-        />,
         problema,
       );
     }

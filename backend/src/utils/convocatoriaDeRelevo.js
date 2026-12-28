@@ -20,6 +20,7 @@ import { tomaVigente, TIPOS_DE_ALARMA } from './alarmasTomadas.js';
 import { reglaDeLaToma } from './tomasDeAlarma.js';
 import { esAdminOSuperior } from './roles.js';
 import { quienPuedeResolverElRelevo, RESOLVER_EL_RELEVO } from './quienResuelveElRelevo.js';
+import { algunaBusquedaArrancaSola, configDeLaBusqueda, leerSituaciones } from './situacionesDeAlarma.js';
 
 /*
  * La convocatoria de relevos cuando el relevo no llega.
@@ -62,7 +63,7 @@ export const GRUPO_DEL_ROL = { emergencia: 'emergencia', franquero: 'franquero',
 const VUELTAS_MAXIMAS = 25;
 
 const COLUMNAS_DEL_TURNO = 'id, prestadora_id, asistente_id, paciente_id, servicio_id, serie_id, estado, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, canal_modalidad';
-const COLUMNAS_DEL_INCIDENTE = 'id, prestadora_id, turno_guardia_entrante_id, iniciado_at, resuelto_at, convocatoria_sin_nadie_at';
+const COLUMNAS_DEL_INCIDENTE = 'id, prestadora_id, turno_guardia_entrante_id, turno_guardia_saliente_id, iniciado_at, resuelto_at, convocatoria_sin_nadie_at';
 const COLUMNAS_DE_LA_CONSULTA = 'id, incidente_id, asistente_id, rol, origen, lugar_en_la_lista, consultado_at, respuesta, minutos_que_indica, minutos_por_gps, respondido_at, plazo_vence_at, descartada_at, avisado_del_cierre_at';
 const COLUMNAS_DE_LA_CONFIGURACION = 'fase_automatica_activa, minutos_antes_fase_automatica, convocatoria_modo, convocatoria_minutos_por_persona, convocatoria_arranque, orden_de_llamado';
 
@@ -645,11 +646,11 @@ export async function avisarCierre(prestadoraId, incidenteId, { excepto = [] } =
  */
 export async function avanzarConvocatoria(prestadoraId, incidenteId, { ahora = () => new Date() } = {}) {
   return enLaPrestadora(prestadoraId, TRABAJO, async (db) => {
-    const config = await configuracionDe(db, prestadoraId);
-    if (!config?.fase_automatica_activa) return 'nada';
-
     let incidente = await incidenteDe(db, prestadoraId, incidenteId);
     if (!incidente || incidente.resuelto_at) return 'nada';
+
+    const config = configDeLaBusqueda(await configuracionDe(db, prestadoraId), await leerSituaciones(db, prestadoraId), incidente);
+    if (!config?.fase_automatica_activa) return 'nada';
 
     const { data: turno, error: errorTurno } = await db
       .from('turnos_guardia')
@@ -706,7 +707,7 @@ export async function avanzarConvocatoria(prestadoraId, incidenteId, { ahora = (
 export async function revisarConvocatoriasDeRelevo(prestadoraId) {
   const abiertos = await enLaPrestadora(prestadoraId, TRABAJO, async (db) => {
     const config = await configuracionDe(db, prestadoraId);
-    if (!config?.fase_automatica_activa) return [];
+    if (!algunaBusquedaArrancaSola(config, await leerSituaciones(db, prestadoraId))) return [];
     const { data, error } = await db
       .from('incidentes_relevo')
       .select('id')
@@ -731,8 +732,6 @@ export async function revisarConvocatoriasDeRelevo(prestadoraId) {
 export async function alContestar({ prestadoraId, consultaId, incidenteId, respuesta }) {
   if (respuesta === 'disponible') {
     await enLaPrestadora(prestadoraId, TRABAJO, async (db) => {
-      const config = await configuracionDe(db, prestadoraId);
-      if (!config?.fase_automatica_activa) return;
       const { data: consulta, error } = await db
         .from('consultas_de_relevo')
         .select('id, asistente_id, minutos_que_indica, incidente_id')
@@ -742,6 +741,8 @@ export async function alContestar({ prestadoraId, consultaId, incidenteId, respu
       if (error) throw error;
       const incidente = await incidenteDe(db, prestadoraId, incidenteId);
       if (!consulta || !incidente || incidente.resuelto_at) return;
+      const config = configDeLaBusqueda(await configuracionDe(db, prestadoraId), await leerSituaciones(db, prestadoraId), incidente);
+      if (!config?.fase_automatica_activa) return;
       const [{ data: turno, error: errorTurno }, { data: asistente, error: errorAsistente }] = await Promise.all([
         db.from('turnos_guardia').select(COLUMNAS_DEL_TURNO).eq('prestadora_id', prestadoraId).eq('id', incidente.turno_guardia_entrante_id).maybeSingle(),
         db.from('asistentes').select('nombre').eq('prestadora_id', prestadoraId).eq('id', consulta.asistente_id).maybeSingle(),
@@ -855,10 +856,12 @@ export async function verDelIncidente(req, incidenteId) {
 
   try {
     return await enLaPrestadora(prestadoraId, TRABAJO, async (dbP) => {
-      const [config, consultas] = await Promise.all([
+      const [general, situaciones, consultas] = await Promise.all([
         configuracionDe(dbP, prestadoraId),
+        leerSituaciones(dbP, prestadoraId),
         consultasDe(dbP, prestadoraId, incidente.id),
       ]);
+      const config = configDeLaBusqueda(general, situaciones, incidente);
       const lista = await listaDelRelevo(dbP, prestadoraId, turno, { config, incidente, dbSesion: db });
 
       // Quien fue consultado y hoy no está en la lista —dejó el Padrón, es el titular— igual se

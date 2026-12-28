@@ -50,24 +50,31 @@ async function conNombres(emergencias, db) {
   const pacienteIds = [...new Set((turnos_guardia ?? []).map((g) => g.paciente_id).filter(Boolean))];
 
   // Lo que está pendiente de conformidad la base no lo muestra, y entonces sale sin nombre.
-  const [{ data: asistentes }, { data: pacientes }] = await Promise.all([
+  const situacionIds = [...new Set(emergencias.map((e) => e.situacion_id).filter(Boolean))];
+  const [{ data: asistentes }, { data: pacientes }, { data: situaciones }] = await Promise.all([
     asistenteIds.length
       ? db.from('asistentes').select('id, nombre').in('id', asistenteIds)
       : Promise.resolve({ data: [] }),
     pacienteIds.length
       ? db.from('pacientes').select(`id, cliente_id, ${FICHA_NOMBRE}`).in('id', pacienteIds)
       : Promise.resolve({ data: [] }),
+    situacionIds.length
+      ? db.from('situaciones_de_alarma').select('id, clave, nombre').in('id', situacionIds)
+      : Promise.resolve({ data: [] }),
   ]);
 
   const nombreAsistente = new Map((asistentes ?? []).map((a) => [a.id, a.nombre]));
+  const situacionDeCada = new Map((situaciones ?? []).map(({ id, clave, nombre }) => [id, { clave, nombre }]));
   const nombrePaciente = new Map(conSusFichas(pacientes).map((p) => [p.id, p.nombre]));
   const clienteDelPaciente = new Map((pacientes ?? []).map((p) => [p.id, p.cliente_id]));
   const contratantes = await contratantesDeLosClientes(db, [...new Set(clienteDelPaciente.values())].filter(Boolean));
 
-  return emergencias.map((emergencia) => {
+  return emergencias.map(({ situacion_id: situacionId, ...emergencia }) => {
     const turno_guardia = porTurnoGuardia.get(emergencia.turno_guardia_id) ?? null;
     return {
       ...emergencia,
+      // Qué eligió el Asistente. Sin situación, la emergencia se lee por su detalle.
+      situacion: situacionDeCada.get(situacionId) ?? null,
       turno_guardia: turno_guardia && {
         fecha: turno_guardia.fecha,
         hora_inicio: turno_guardia.hora_inicio,
@@ -123,7 +130,7 @@ panelEmergenciasRouter.get('/', requiereRolPanel, exigirOrganizacionActiva, asyn
   const db = clienteDelPedido(req);
   let consulta = db
     .from('emergencias_turno_guardia')
-    .select('id, turno_guardia_id, reportado_por, reportado_at, detalle, atendida_at, atendida_por, atendida_nota')
+    .select('id, turno_guardia_id, reportado_por, reportado_at, detalle, situacion_id, atendida_at, atendida_por, atendida_nota')
     .order('reportado_at', { ascending: false })
     .limit(200);
 

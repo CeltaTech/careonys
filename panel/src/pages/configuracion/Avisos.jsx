@@ -23,6 +23,7 @@ import { REGLA_QUE_SE_PUEDE_TOCAR } from '../../lib/alarmasTomadas';
 import { MINUTOS_REPETIR_EMERGENCIA } from '../../lib/minutosRepetirEmergencia';
 import { Casillero, Desplegable, errorConTexto, Interruptor, Paso, textoDelError } from './Interruptor';
 import { ConfiguracionDelRelevo } from './ConfiguracionDelRelevo';
+import { EmergenciasYUrgencias } from './EmergenciasYUrgencias';
 import '../../styles/molde-paginas.css';
 import './configuracion.css';
 
@@ -1288,24 +1289,16 @@ const minutosDeTodosLosCoordinadoresValidos = (valor) => {
 const enNumeroOApagado = (valor) =>
   valor === null || valor === undefined || valor === '' ? null : Number(valor);
 
-/* Lo que se acaba de configurar, dicho en orden.
-
-   La insistencia y el aviso a la administración van siempre desde el inicio. Los demás escalones
-   no se ordenan eligiendo un orden: se ordenan solos, según el minuto que lleve cada uno. Así
-   quien lo configura carga números sueltos y no ve lo que armó: esto se lo muestra, y se
-   recalcula mientras escribe. */
+/* Los pasos de la escalada que son iguales para todas las situaciones, dichos en orden: la
+   insistencia y el aviso a la administración, siempre desde el inicio, y el Coordinador de
+   respaldo a su minuto. Cuándo se les avisa a los demás Coordinadores y si la búsqueda de reemplazo
+   arranca sola se decide en cada situación, en Emergencias y urgencias, y se ve ahí. */
 function EscaladaEnOrden({ form }) {
   const { t } = useLocale();
-  // Sin el relevo automático comprado, la convocatoria automática no es un paso de la escalada.
-  const { tieneFuncion } = useFunciones();
 
   const pasos = ordenDeLaEscalada({
     coordinadorBackupId: form.coordinador_backup_id,
     minutosAntesBackup: form.minutos_antes_backup,
-    faseAutomaticaActiva: tieneFuncion('directa.relevo_automatico') && form.fase_automatica_activa,
-    // La convocatoria automática que arranca junto con la alarma va desde el inicio.
-    minutosAntesFaseAutomatica: form.convocatoria_arranque === 'siempre' ? 0 : form.minutos_antes_fase_automatica,
-    minutosAntesTodosLosCoordinadores: form.minutos_antes_todos_los_coordinadores,
   });
 
   const cuando = (minuto) => {
@@ -1333,8 +1326,9 @@ function TabWhatsappEscaladaCoordinador() {
   const { t } = useLocale();
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
-  // Lo que se está escribiendo y todavía no se guardó: el orden de la escalada lo muestra en vivo.
-  const [enEscritura, setEnEscritura] = useState({});
+  // Cada sección lee lo suyo. Cuando una cambia un dato que otra muestra, la otra vuelve a leer.
+  const [vueltaDelRelevo, setVueltaDelRelevo] = useState(0);
+  const [vueltaDeLasSituaciones, setVueltaDeLasSituaciones] = useState(0);
   const { registro: form, poner, guardarCampo } = useRegistroAlTocar(async (escalada) => {
     // Se ordenan antes de mandarlos: el backend lee la lista de arriba hacia abajo y se queda con
     // el primer tramo que le sirve, así que un tramo fuera de orden no se alcanza nunca. Y el
@@ -1361,7 +1355,6 @@ function TabWhatsappEscaladaCoordinador() {
     try {
       const { escalada } = await llamarApi('/escalada-coordinador');
       poner(escalada);
-      setEnEscritura({});
       setEstado('listo');
     } catch (err) {
       setError(mensajeDeError(err, t));
@@ -1373,7 +1366,11 @@ function TabWhatsappEscaladaCoordinador() {
     recargar();
   }, [recargar]);
 
-  const escribiendo = (campo) => (valor) => setEnEscritura((e) => ({ ...e, [campo]: valor }));
+  // Los valores generales rigen en toda situación que no tiene el suyo, y ahí se muestran.
+  async function guardarGeneral(cambios) {
+    await guardarCampo(cambios);
+    setVueltaDeLasSituaciones((n) => n + 1);
+  }
 
   async function guardarMinutosGracia(texto) {
     // Nada se manda con una espera imposible: sin ella el mensaje de turno de guardia sin cerrar
@@ -1393,15 +1390,18 @@ function TabWhatsappEscaladaCoordinador() {
         MINUTOS_QUE_SE_PUEDEN_TOCAR.minutos_antes_todos_los_coordinadores,
       ));
     }
-    await guardarCampo({ minutos_antes_todos_los_coordinadores: texto });
+    await guardarGeneral({ minutos_antes_todos_los_coordinadores: texto });
   }
 
   return (
     <>
-      {/* El Coordinador de respaldo, los minutos antes de avisarle y la convocatoria automática se
-          configuran en el relevo. La
+      {/* El Coordinador de respaldo y los minutos antes de avisarle se configuran en el relevo. La
           escalada los sigue mostrando en su resumen, así que se vuelve a leer al guardarlos. */}
-      <ConfiguracionDelRelevo onGuardado={recargar} />
+      <ConfiguracionDelRelevo onGuardado={recargar} vuelta={vueltaDelRelevo} />
+      <EmergenciasYUrgencias
+        vuelta={vueltaDeLasSituaciones}
+        alCambiarLaBusqueda={() => setVueltaDelRelevo((n) => n + 1)}
+      />
       <section className="config-tarjeta config-ancho">
         <h2>{t.configuracion.whatsapp_escalada_titulo}</h2>
         <EstadoLista estado={estado} error={error} vacio={false} recargar={recargar}>
@@ -1413,7 +1413,7 @@ function TabWhatsappEscaladaCoordinador() {
                 valor={form.minutos_insistencia_emergencia}
                 minimo={MINUTOS_REPETIR_EMERGENCIA.minimo}
                 maximo={MINUTOS_REPETIR_EMERGENCIA.maximo}
-                guardar={(valor) => guardarCampo({ minutos_insistencia_emergencia: valor })}
+                guardar={(valor) => guardarGeneral({ minutos_insistencia_emergencia: valor })}
               />
               <Casillero
                 etiqueta={t.configuracion.whatsapp_escalada_minutos_todos_los_coordinadores}
@@ -1421,7 +1421,6 @@ function TabWhatsappEscaladaCoordinador() {
                 min={MINUTOS_QUE_SE_PUEDEN_TOCAR.minutos_antes_todos_los_coordinadores.minimo}
                 max={MINUTOS_QUE_SE_PUEDEN_TOCAR.minutos_antes_todos_los_coordinadores.maximo}
                 valor={form.minutos_antes_todos_los_coordinadores}
-                alEscribir={escribiendo('minutos_antes_todos_los_coordinadores')}
                 guardar={guardarMinutosTodosLosCoordinadores}
               />
               <Casillero
@@ -1447,7 +1446,7 @@ function TabWhatsappEscaladaCoordinador() {
                 tramos={form.umbrales_premura ?? []}
                 guardar={(tramos) => guardarCampo({ umbrales_premura: tramos })}
               />
-              <EscaladaEnOrden form={{ ...form, ...enEscritura }} />
+              <EscaladaEnOrden form={form} />
             </>
           )}
         </EstadoLista>

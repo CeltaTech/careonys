@@ -237,9 +237,8 @@ export const CATALOGO_MENSAJES = [
     evento: 'emergencia_en_turno_guardia',
     descripcion: 'El Asistente avisó una emergencia desde un turno de guardia en curso',
     admite_whatsapp: true,
-    // No le llega al Cliente por esta puerta. Que haya pasado algo en la casa de su Paciente es
-    // exactamente lo que un Cliente quiere saber, pero quién se lo dice y con qué palabras es una
-    // decisión de la Prestadora, no una consecuencia automática de que alguien apretó un botón.
+    // No se elige acá si le llega al Cliente: lo decide la Prestadora en cada situación de sus listas
+    // de emergencias y urgencias (`utils/situacionesDeAlarma.js`), sola o disparada por una persona.
     admite_cliente: false,
     // No se puede apagar, por lo mismo que el código de las personas autorizadas: hay una persona esperando del
     // otro lado. La configuración elige por qué canal sale y a qué dirección, nunca si sale.

@@ -15,7 +15,10 @@ import { FormField } from '../components/ui/FormField';
 import { mensajeDeError } from '../lib/errores';
 import { useModalAccesible } from '../hooks/useModalAccesible';
 import { useAlarmasTomadas } from '../hooks/useAlarmasTomadas';
+import { useAccionesDeAlarma } from '../hooks/useAccionesDeAlarma';
+import { useNombresDeSituaciones } from '../hooks/useNombresDeSituaciones';
 import { LaTomoYo } from '../components/continuidad/LaTomoYo';
+import { AccionesDeAlarma } from '../components/continuidad/AccionesDeAlarma';
 import { useEmergenciasSinAtender } from '../context/EmergenciasSinAtenderContext';
 import { TIPOS_DE_ALARMA } from '../lib/alarmasTomadas';
 import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
@@ -46,6 +49,9 @@ export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
   const [soloSinAtender, setSoloSinAtender] = useState(true);
   const [seleccionada, setSeleccionada] = useState(null);
   const tomas = useAlarmasTomadas();
+  const acciones = useAccionesDeAlarma();
+  const recargarAcciones = acciones.recargar;
+  const { nombreDe } = useNombresDeSituaciones(emergencias.map((e) => e.situacion));
   const { recargar: recargarSinAtender } = useEmergenciasSinAtender();
   const [parametros, setParametros] = useSearchParams();
   const senalada = parametros.get('alarma');
@@ -79,6 +85,8 @@ export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
   const recargar = useCallback(async () => {
     setEstado('cargando');
     setError(null);
+    // Aparte de la lista: si falla, las emergencias se ven igual.
+    recargarAcciones();
     try {
       const { emergencias: filas } = await llamarApiEmergencias(
         soloSinAtender ? '/?estado=sin_atender' : '/',
@@ -89,7 +97,7 @@ export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
       setError(mensajeDeError(err, t));
       setEstado('error');
     }
-  }, [t, soloSinAtender]);
+  }, [t, soloSinAtender, recargarAcciones]);
 
   useEffect(() => {
     recargar();
@@ -132,6 +140,7 @@ export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
           <thead>
             <tr>
               <th>{t.emergencias.col_momento}</th>
+              <th>{t.alarmas.emergencia}</th>
               <th>{t.emergencias.col_turno_guardia}</th>
               <th>{t.emergencias.col_asistente}</th>
               <th>{t.emergencias.col_estado}</th>
@@ -145,6 +154,7 @@ export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
                   <b>{fechaVisible(diaDelMomento(emergencia.reportado_at), locale)}</b>
                   <div className="panel-mini">{horaDelMomento(emergencia.reportado_at, locale)}</div>
                 </td>
+                <td>{nombreDe(emergencia.situacion)}</td>
                 <td>
                   {emergencia.turno_guardia
                     ? `${fechaVisible(emergencia.turno_guardia.fecha, locale)} ${horaCorta(emergencia.turno_guardia.hora_inicio)}`
@@ -161,7 +171,15 @@ export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
                 <td>
                   <div className="seguimiento-celda-acciones">
                     {!emergencia.atendida_at && (
-                      <LaTomoYo tipo={TIPOS_DE_ALARMA.EMERGENCIA} referenciaId={emergencia.id} {...tomas} />
+                      <>
+                        <AccionesDeAlarma
+                          tipo={TIPOS_DE_ALARMA.EMERGENCIA}
+                          referenciaId={emergencia.id}
+                          acciones={acciones}
+                          laTieneOtraPersona={tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.EMERGENCIA, emergencia.id)}
+                        />
+                        <LaTomoYo tipo={TIPOS_DE_ALARMA.EMERGENCIA} referenciaId={emergencia.id} {...tomas} />
+                      </>
                     )}
                   </div>
                 </td>
@@ -175,6 +193,8 @@ export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
       {seleccionada && (
         <DetalleDeEmergencia
           emergencia={seleccionada}
+          situacion={seleccionada.situacion && nombreDe(seleccionada.situacion)}
+          acciones={acciones}
           laTieneOtraPersona={tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.EMERGENCIA, seleccionada.id)}
           onClose={() => setSeleccionada(null)}
           onAtendida={() => {
@@ -192,7 +212,7 @@ export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
 /* El detalle, que es lo único que no viajó por ningún mensaje, y la forma de marcarla atendida.
    La nota es opcional: obligarla haría que quien está resolviendo algo urgente tenga que
    escribir antes de poder seguir. */
-function DetalleDeEmergencia({ emergencia, laTieneOtraPersona, onClose, onAtendida }) {
+function DetalleDeEmergencia({ emergencia, situacion, acciones, laTieneOtraPersona, onClose, onAtendida }) {
   const modal = useModalAccesible(onClose);
   const { t, locale } = useLocale();
   const [nota, setNota] = useState('');
@@ -221,6 +241,8 @@ function DetalleDeEmergencia({ emergencia, laTieneOtraPersona, onClose, onAtendi
 
         {error && <Alert variant="error">{error}</Alert>}
 
+        {situacion && <p><b>{situacion}</b></p>}
+
         <p className="panel-explicacion">
           {fechaVisible(diaDelMomento(emergencia.reportado_at), locale)}{' '}
           {horaDelMomento(emergencia.reportado_at, locale)}
@@ -228,7 +250,7 @@ function DetalleDeEmergencia({ emergencia, laTieneOtraPersona, onClose, onAtendi
           {emergencia.turno_guardia?.paciente ? ` — ${emergencia.turno_guardia.paciente}` : ''}
         </p>
 
-        <p style={{ whiteSpace: 'pre-wrap' }}>{emergencia.detalle}</p>
+        {emergencia.detalle && <p style={{ whiteSpace: 'pre-wrap' }}>{emergencia.detalle}</p>}
 
         {/* A quién llama Coordinación: el Contratante, con cada teléfono listo para marcar. Si
             quien mira no tiene permiso para ver Personas, el Backend no lo manda y no se muestra. */}
@@ -244,6 +266,17 @@ function DetalleDeEmergencia({ emergencia, laTieneOtraPersona, onClose, onAtendi
                   </span>
                 ))}
           </p>
+        )}
+
+        {!emergencia.atendida_at && (
+          <div className="seguimiento-celda-acciones">
+            <AccionesDeAlarma
+              tipo={TIPOS_DE_ALARMA.EMERGENCIA}
+              referenciaId={emergencia.id}
+              acciones={acciones}
+              laTieneOtraPersona={laTieneOtraPersona}
+            />
+          </div>
         )}
 
         {emergencia.atendida_at ? (

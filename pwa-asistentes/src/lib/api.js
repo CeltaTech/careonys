@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient';
 import { errorDeLaRespuesta } from './errores';
+import { anotarEmergencias } from './emergenciasGuardadas';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -60,8 +61,19 @@ function conElActo(datos) {
   };
 }
 
+/**
+ * El perfil. Lo que trae para avisar una emergencia queda guardado en el teléfono, a nombre de quien
+ * tiene la sesión: hace falta justo cuando puede no haber señal.
+ */
+async function perfil() {
+  const { data } = await supabase.auth.getSession();
+  const datos = await pedido('/perfil');
+  anotarEmergencias(datos.emergencias, data.session?.user?.id);
+  return datos;
+}
+
 export const api = {
-  perfil: () => pedido('/perfil'),
+  perfil,
   // La constancia de que la sesión se cierra, a mano o por inactividad. Va antes del cierre.
   finDeSesion: (causa) => pedido('/cuenta-segura/fin-de-sesion', { method: 'POST', body: JSON.stringify({ causa }) }),
   // La seguridad de la propia cuenta: el teléfono con que se verifica la identidad y la salida de

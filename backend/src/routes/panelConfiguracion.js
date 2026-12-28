@@ -3127,7 +3127,7 @@ panelConfiguracionRouter.get('/escalada-coordinador', async (req, res) => {
 panelConfiguracionRouter.patch('/escalada-coordinador', async (req, res) => {
   const {
     coordinador_backup_id, minutos_antes_backup, umbrales_premura,
-    fase_automatica_activa, minutos_antes_fase_automatica,
+    minutos_antes_fase_automatica,
     minutos_gracia_cierre_turno_guardia, horas_antes_aviso_grave_sin_cerrar,
     minutos_antes_todos_los_coordinadores,
   } = req.body;
@@ -3199,7 +3199,8 @@ panelConfiguracionRouter.patch('/escalada-coordinador', async (req, res) => {
       coordinador_backup_id,
       minutos_antes_backup,
       umbrales_premura,
-      fase_automatica_activa,
+      // Si la búsqueda de reemplazo arranca sola lo decide cada situación
+      // (`panelSituacionesDeAlarma.js`), y por eso no se guarda acá.
       minutos_antes_fase_automatica,
       // Sin valor no se pisa nada: el campo que no viene se omite, así que la fila que ya
       // existe conserva lo que la Prestadora había configurado y la que se crea toma el
@@ -3251,7 +3252,6 @@ const VALIDADOR_DEL_CAMPO = {
   orden_de_llamado: (v) => Array.isArray(v) && v.length > 0
     && v.every((g) => GRUPOS_DEL_ORDEN_DE_LLAMADO.includes(g)) && new Set(v).size === v.length,
   convocatoria_minutos_por_persona: esMinutoValido,
-  fase_automatica_activa: (v) => typeof v === 'boolean',
   convocatoria_arranque: (v) => ARRANQUES_DE_CONVOCATORIA.includes(v),
   minutos_antes_fase_automatica: esMinutoValido,
   minutos_confirmacion_previa: esConfirmacionPreviaValida,

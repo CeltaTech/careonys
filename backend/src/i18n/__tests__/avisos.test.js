@@ -73,6 +73,8 @@ const DATOS = {
     fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'], origen: 'boton_del_cliente',
   },
   egreso_sin_relevo_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00' },
+  emergencia_en_turno_guardia_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00' },
+  relevo_de_emergencia_cliente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00' },
   paciente_sin_asistente: { fecha: '2026-10-07', horaInicio: '08:00', horaFin: '16:00', pacientes: ['Elena'] },
   cambio_de_asistente: {
     asistenteNuevo: 'Rita Solano', asistenteAnterior: 'Marcos Peña',

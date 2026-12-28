@@ -341,13 +341,10 @@ sola Prestadora, sin versión y sin dónde queden guardados.
 
 **173.** **Quién modifica un turno asignado.** Si el turno lo asignó el Coordinador del Servicio,
 solo pueden modificarlo él, el administrador o quien el administrador delegue. Excepción: si el
-Coordinador no está disponible, quien lo esté supliendo. **La emergencia queda abierta:** ahí puede
-actuar cualquier Coordinador. Faltan dos cosas:
-
-- Que el administrador pueda delegar en otra persona la modificación de los turnos. Esa delegación no
-  está entre los permisos que se asignan en el Panel.
-- Que en una emergencia pueda actuar cualquier Coordinador desde el comienzo. Hoy los demás
-  Coordinadores pueden recién cuando la alarma llega a todos, a los 45 minutos de fábrica.
+Coordinador no está disponible, quien lo esté supliendo. En una emergencia, si puede actuar cualquier
+Coordinador y después de cuántos minutos lo elige cada Prestadora. Falta que el
+administrador pueda delegar en otra persona la modificación de los turnos: esa delegación no está
+entre los permisos que se asignan en el Panel.
 
 Un Coordinador de sólo lectura, si se elige esa salida para el Responsable de pagos que sólo
 consulta, nunca queda como responsable de un Servicio.
@@ -621,21 +618,6 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 - **El mapa del Cliente durante la guardia y el botón «Ver al Asistente en el mapa».** Hoy el mapa existe sólo durante el viaje, desde «Salgo ahora» hasta la entrada (`pwa-clientes/src/pages/PacienteDetalle.jsx:163-181`), y no hay botón. Seguir al Asistente adentro del domicilio es otra cosa que seguirlo en el camino.
 
 **145.** Construirlo según lo contestado.
-
-**78. Usted** — La lista de emergencias de cada Prestadora. Decidido por el Desarrollador, textual: *«cada prestadora podra armar su lista de emergencias dentro de la configuracion propia. Desde Careonys podemos proponer algunas, por ejemplo "Emergencia Medica", etc y un plan de accion sugerido y hasta acciones preconfiguradas que se pueden accionar automaticamente o no ante determinada emergencia. todo ello configurable por la prestadora»*. Queda así:
-
-- Cada Prestadora arma su lista de emergencias en su configuración: agrega, cambia y quita.
-- Careonys trae una lista de fábrica como propuesta, y cada emergencia de esa lista con un plan de acción sugerido.
-- Cada emergencia puede llevar acciones preparadas de antemano. Para cada acción, la Prestadora elige si se ejecuta sola o la dispara una persona.
-- **El Asistente elige la emergencia de la lista al apretar el botón.** La lista trae además la opción «Otras», donde escribe qué está pasando cuando no figura. Textual: *«El Asistente, cuando dispara la emergencia ademas de la lista con las opciones tendra la opcion de "otras" donde puede escribir la naturaleza de la emergencia no listada»*.
-
-Falta que usted conteste dos cosas:
-
-- **Qué emergencias y qué plan de acción trae la lista de fábrica.** Los textos los aprueba usted, uno por uno.
-- **Qué acciones se pueden preparar**: avisar al Cliente, llamar al servicio de emergencias médicas, mandar a otro Asistente, u otras.
-
-Y algo que hoy está mal pensado y se corrige acá: **a qué número se llama.** `telefonos_de_emergencia` guarda un número por lugar, provincia o país, y la respuesta automática de WhatsApp busca primero el de la provincia del Paciente (`backend/src/utils/respuestaAutomaticaWhatsapp.js:120-130`). Pero no distingue la clase de emergencia —salud, policía, bomberos—, como señaló el Desarrollador con `https://www.argentina.gob.ar/tema/emergencias`. Se corrige con la lista de emergencias, cuando se decida qué número corresponde a cada una.
-
 
 **80.** El Panel se instala también en el teléfono, sin dejar de ser lo que es. En la computadora sigue igual. En el teléfono se instala desde el navegador y abre primero lo urgente del día —quién no llegó, qué guardia quedó sin cubrir, a quién mandar de reemplazo—, sin perder el resto. Es el mismo programa, con la misma dirección, la misma cuenta y los mismos permisos: no es una tercera aplicación. En el iPhone los avisos llegan sólo con el Panel instalado en la pantalla de inicio, igual que en las dos aplicaciones. Las alarmas del relevo que no llega se apoyan en estos avisos: sección «El Paciente nunca queda solo». Los avisos con el Panel cerrado ya llegan y la entrada ya muestra primero lo pendiente; falta que se pueda instalar.
 

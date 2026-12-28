@@ -11,6 +11,9 @@ import { avisarCierre } from './convocatoriaDeRelevo.js';
 import { intervaloParaPremura, intervaloDeEmergencia } from './umbralesPremura.js';
 import { reglaDeLaToma, tomadasAhora } from './tomasDeAlarma.js';
 import { TIPOS_DE_ALARMA } from './alarmasTomadas.js';
+import {
+  ACCIONES, SITUACIONES, claveDelEgreso, claveDelIncidente, leTocaSola, numerosDeLaAlarma, situacionesDeLaPrestadora,
+} from './situacionesDeAlarma.js';
 import { horasEntre } from './horasDeTurnoGuardia.js';
 import { mensajeDelSistema } from '../i18n/avisos.js';
 import { idiomaDeLaPrestadora } from '../i18n/idiomaDeLaPrestadora.js';
@@ -53,7 +56,7 @@ async function revisionAparte(clase, config, revisar) {
 export async function revisarEmergenciasSinTomar() {
   await recorrerLasConfiguraciones(async (config, ahora, idioma, reglaDeLasTomas) => {
     await revisionAparte('emergencias', config, () => revisarEmergencias(config, ahora, idioma, reglaDeLasTomas));
-    await revisionAparte('egresos sin relevo', config, () => revisarEgresos(config, ahora, idioma));
+    await revisionAparte('egresos sin relevo', config, () => revisarEgresos(config, ahora, idioma, reglaDeLasTomas));
   });
 }
 
@@ -96,7 +99,10 @@ async function recorrerLasConfiguraciones(revisar) {
     // Cuánto dura hacerse cargo de una alarma también se pregunta una vez por Prestadora: es el
     // mismo número para todas las clases de alarma que siguen.
     const reglaDeLasTomas = await reglaDeLaToma(config.prestadora_id);
-    await revisar({ ...config, zona }, ahora, idioma, reglaDeLasTomas);
+    // Las emergencias y urgencias de la Prestadora, con sus acciones y sus tiempos. Sin poder leerlas
+    // rigen los valores generales: ver `situacionesDeAlarma.js`.
+    const situaciones = await situacionesDeLaPrestadora(config.prestadora_id);
+    await revisar({ ...config, zona, situaciones }, ahora, idioma, reglaDeLasTomas);
   }
 }
 
@@ -475,7 +481,7 @@ export async function avisarAlTelefono({ prestadoraId, usuarioId, asunto, texto 
 }
 
 async function revisarAlertas(config, ahora, idioma, reglaDeLasTomas) {
-  const { prestadora_id: prestadoraId, umbrales_premura: umbrales, minutos_antes_backup: minutosAntesBackup, coordinador_backup_id: backupId } = config;
+  const { prestadora_id: prestadoraId, minutos_antes_backup: minutosAntesBackup, coordinador_backup_id: backupId } = config;
 
   const { data: alertas, error } = await supabase
     .from('alertas_tempranas_turno_guardia')
@@ -508,7 +514,8 @@ async function revisarAlertas(config, ahora, idioma, reglaDeLasTomas) {
     if (tomadas.has(alerta.id)) return;
     const turno_guardia = turnos_guardia.get(alerta.turno_guardia_id) ?? TURNO_GUARDIA_QUE_NO_SE_PUDO_LEER;
     const minutosPremura = (ahora.getTime() - new Date(alerta.detectado_at).getTime()) / 60_000;
-    const intervalo = intervaloParaPremura(umbrales, minutosPremura);
+    const numeros = numerosDeLaAlarma(config, { clave: SITUACIONES.POSIBLE_AUSENCIA });
+    const intervalo = numeros.intervalo(minutosPremura);
 
     await pasos('la insistencia', async () => {
       if (
@@ -568,7 +575,7 @@ async function revisarAlertas(config, ahora, idioma, reglaDeLasTomas) {
       tipo: TIPOS_DE_ALARMA.ALERTA_TEMPRANA,
       referenciaId: alerta.id,
       minutosPremura,
-      config,
+      config: numeros.escalada,
       idioma,
       ahora,
       yaSalieron: escalonesQueSalieron,
@@ -580,9 +587,10 @@ async function revisarAlertas(config, ahora, idioma, reglaDeLasTomas) {
   });
 }
 
-// La emergencia que nadie atendió insiste a su propio ritmo, más corto que el de las demás alarmas,
-// y sube por la misma escalera que ellas: insiste a quien
-// coordina y, si nadie la toma, sube a todos los Coordinadores y después a la administración. El
+// La emergencia que nadie atendió insiste al ritmo de su situación, y sin uno propio, al de las
+// emergencias. Sube por la misma escalera que las demás alarmas: insiste a quien coordina, la
+// administración la recibe en el momento, y a todos los Coordinadores les llega cuando lo decidió la
+// Prestadora. El
 // mensaje es el mismo que salió cuando el Asistente la avisó, y dice de qué turno de guardia se trata y nada
 // más: lo que escribió el Asistente se lee en el Panel.
 async function revisarEmergencias(config, ahora, idioma, reglaDeLasTomas) {
@@ -590,7 +598,7 @@ async function revisarEmergencias(config, ahora, idioma, reglaDeLasTomas) {
 
   const { data: emergencias, error } = await supabase
     .from('emergencias_turno_guardia')
-    .select('id, turno_guardia_id, reportado_at, ultima_notificacion_at, veces_notificado, relevo_de_emergencia')
+    .select('id, turno_guardia_id, reportado_at, ultima_notificacion_at, veces_notificado, relevo_de_emergencia, situacion_id')
     .eq('prestadora_id', prestadoraId)
     .is('atendida_at', null);
 
@@ -613,11 +621,12 @@ async function revisarEmergencias(config, ahora, idioma, reglaDeLasTomas) {
     tipo: TIPOS_DE_ALARMA.EMERGENCIA,
   });
 
+  const clientesAvisados = await clientesYaAvisados(prestadoraId, TIPOS_DE_ALARMA.EMERGENCIA);
+
   const turnos_guardia = await datosDeLosTurnosGuardia(prestadoraId, emergencias.map((e) => e.turno_guardia_id), config.zona);
 
   await unaPorUna(emergencias, 'emergencia', async (emergencia) => {
     const pasos = pasosDeLaAlarma('emergencia', emergencia.id);
-    if (tomadas.has(emergencia.id)) return;
     const turno_guardia = turnos_guardia.get(emergencia.turno_guardia_id) ?? TURNO_GUARDIA_QUE_NO_SE_PUDO_LEER;
     // El Relevo de emergencia viaja por la misma alarma, con su propio aviso.
     const evento = emergencia.relevo_de_emergencia ? 'relevo_de_emergencia' : 'emergencia_en_turno_guardia';
@@ -627,8 +636,25 @@ async function revisarEmergencias(config, ahora, idioma, reglaDeLasTomas) {
       horaFin: turno_guardia.horaFin,
     });
     const minutosPremura = (ahora.getTime() - new Date(emergencia.reportado_at).getTime()) / 60_000;
-    // Con su propio ritmo, no con los tramos de las demás alarmas: ver `intervaloDeEmergencia`.
-    const intervalo = intervaloDeEmergencia(config, minutosPremura);
+    const numeros = numerosDeLaAlarma(config, {
+      id: emergencia.situacion_id,
+      clave: emergencia.relevo_de_emergencia ? SITUACIONES.RELEVO_DE_EMERGENCIA : null,
+    });
+
+    // El aviso al Cliente sale aunque alguien haya tomado la alarma: tomarla no es resolverla.
+    if (!clientesAvisados.has(emergencia.id) && leTocaSola(numeros.situacion, ACCIONES.CLIENTE, minutosPremura)) {
+      await pasos('el aviso al Cliente', () => avisarAlClientePorLaAlarma({
+        tipo: TIPOS_DE_ALARMA.EMERGENCIA,
+        referenciaId: emergencia.id,
+        prestadoraId,
+        turnoGuardiaId: emergencia.turno_guardia_id,
+        evento,
+        textos: mensajeDelSistema(`${evento}_cliente`, idioma, turno_guardia),
+      }));
+    }
+
+    if (tomadas.has(emergencia.id)) return;
+    const intervalo = numeros.intervalo(minutosPremura);
 
     await pasos('la insistencia', async () => {
       if (
@@ -653,7 +679,7 @@ async function revisarEmergencias(config, ahora, idioma, reglaDeLasTomas) {
       tipo: TIPOS_DE_ALARMA.EMERGENCIA,
       referenciaId: emergencia.id,
       minutosPremura,
-      config,
+      config: numeros.escalada,
       idioma,
       ahora,
       yaSalieron: escalonesQueSalieron,
@@ -665,14 +691,13 @@ async function revisarEmergencias(config, ahora, idioma, reglaDeLasTomas) {
 async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
   const {
     prestadora_id: prestadoraId,
-    umbrales_premura: umbrales,
     minutos_antes_backup: minutosAntesBackup,
     coordinador_backup_id: backupId,
   } = config;
 
   const { data: incidentes, error } = await supabase
     .from('incidentes_relevo')
-    .select('id, turno_guardia_entrante_id, nivel_actual, iniciado_at, ultima_notificacion_at, veces_notificado, backup_notificado_at, cliente_avisado_at, resuelto_at, titular_llego_at, titular_decision')
+    .select('id, turno_guardia_entrante_id, turno_guardia_saliente_id, nivel_actual, iniciado_at, ultima_notificacion_at, veces_notificado, backup_notificado_at, cliente_avisado_at, resuelto_at, titular_llego_at, titular_decision')
     .eq('prestadora_id', prestadoraId)
     // Las abiertas, y las que se resolvieron con un reemplazo pero el titular llegó después y quien
     // coordina todavía no decidió cuál de los dos se queda: ésas esperan a una persona igual que una
@@ -743,7 +768,8 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
     // La que espera la decisión cuenta desde que llegó el titular, no desde que se abrió el pedido.
     const desdeCuando = esperaLaDecision ? incidente.titular_llego_at : incidente.iniciado_at;
     const minutosPremura = (ahora.getTime() - new Date(desdeCuando).getTime()) / 60_000;
-    const intervalo = intervaloParaPremura(umbrales, minutosPremura);
+    const numeros = numerosDeLaAlarma(config, { clave: claveDelIncidente(incidente) });
+    const intervalo = numeros.intervalo(minutosPremura);
 
     await pasos('la insistencia', async () => {
       if (
@@ -784,7 +810,7 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
       tipo: TIPOS_DE_ALARMA.INCIDENTE_RELEVO,
       referenciaId: incidente.id,
       minutosPremura,
-      config,
+      config: numeros.escalada,
       idioma,
       ahora,
       yaSalieron: escalonesQueSalieron,
@@ -840,10 +866,11 @@ async function avisarAlClienteSiVencioElPlazo({ tabla, prestadoraId, alarma, tur
 }
 
 // El Asistente que se fue sin que llegara el relevo insiste al Coordinador al ritmo de las
-// emergencias, hasta que alguien lo atiende en el Panel, y al vencer su plazo le avisa al
-// Cliente. El que anotó el relevo al entrar con el código del Cliente no insiste ni avisa al
+// emergencias, o al que la Prestadora le puso a esa situación, hasta que alguien lo atiende en el
+// Panel. Sube a los demás Coordinadores y a la administración como cualquier alarma, y al vencer su
+// plazo le avisa al Cliente. El que anotó el relevo al entrar con el código del Cliente no insiste ni avisa al
 // Cliente: el relevo ya está en el domicilio, y el Coordinador recibió su aviso al anotarse.
-async function revisarEgresos(config, ahora, idioma) {
+async function revisarEgresos(config, ahora, idioma, reglaDeLasTomas) {
   const { prestadora_id: prestadoraId } = config;
 
   const { data: egresos, error } = await supabase
@@ -859,26 +886,47 @@ async function revisarEgresos(config, ahora, idioma) {
   }
   if (!egresos?.length) return;
 
+  // Ver el comentario de los turnos de guardia sin cerrar.
+  const tomadas = await tomadasAhora({
+    prestadoraId,
+    tipo: TIPOS_DE_ALARMA.EGRESO_SIN_RELEVO,
+    ahora,
+    regla: reglaDeLasTomas,
+  });
+
+  const escalonesQueSalieron = await escalonesYaAvisados({
+    prestadoraId,
+    tipo: TIPOS_DE_ALARMA.EGRESO_SIN_RELEVO,
+  });
+
   const turnos_guardia = await datosDeLosTurnosGuardia(prestadoraId, egresos.map((e) => e.turno_guardia_id), config.zona);
 
   await unaPorUna(egresos, 'egreso sin relevo', async (egreso) => {
     const pasos = pasosDeLaAlarma('egreso sin relevo', egreso.id);
     const turno_guardia = turnos_guardia.get(egreso.turno_guardia_id) ?? TURNO_GUARDIA_QUE_NO_SE_PUDO_LEER;
 
+    const minutosPremura = (ahora.getTime() - new Date(egreso.detectado_at).getTime()) / 60_000;
+    const numeros = numerosDeLaAlarma(config, { clave: claveDelEgreso(egreso.origen) });
+
+    // Sale al vencer el plazo, o antes si la Prestadora dejó esa acción para que se haga sola. Es un
+    // solo aviso: los dos caminos se anotan en la misma columna.
     await pasos('el aviso al Cliente', () => avisarAlClienteSiVencioElPlazo({
       tabla: 'egresos_sin_relevo',
       prestadoraId,
       alarma: egreso,
       turnoGuardiaId: egreso.turno_guardia_id,
       desde: new Date(egreso.detectado_at),
-      minutos: config.minutos_aviso_cliente_se_fue,
+      minutos: leTocaSola(numeros.situacion, ACCIONES.CLIENTE, minutosPremura) ? 0 : config.minutos_aviso_cliente_se_fue,
       ahora,
       evento: 'egreso_sin_relevo',
       textos: mensajeDelSistema('egreso_sin_relevo_cliente', idioma, turno_guardia),
     }));
 
-    const minutosPremura = (ahora.getTime() - new Date(egreso.detectado_at).getTime()) / 60_000;
-    const intervalo = intervaloDeEmergencia(config, minutosPremura);
+    if (tomadas.has(egreso.id)) return;
+    // Sin un número propio insiste al ritmo de las emergencias también cuando es una urgencia: el
+    // Paciente puede estar solo.
+    const intervalo = numeros.situacion?.minutos_entre_avisos ?? intervaloDeEmergencia(config, minutosPremura);
+    const mensaje = mensajeDelSistema('egreso_sin_relevo', idioma, { ...turno_guardia, origen: egreso.origen });
     await pasos('la insistencia', async () => {
       if (
         necesitaNotificar({ ultimaNotificacionAt: egreso.ultima_notificacion_at, intervaloMinutos: intervalo, ahora })
@@ -891,12 +939,58 @@ async function revisarEgresos(config, ahora, idioma) {
           cambios: { ultima_notificacion_at: ahora.toISOString(), veces_notificado: (egreso.veces_notificado ?? 0) + 1 },
         })
       ) {
-        const mensaje = mensajeDelSistema('egreso_sin_relevo', idioma, { ...turno_guardia, origen: egreso.origen });
         await notificarCoordinador({ evento: 'egreso_sin_relevo', prestadoraId, ...mensaje, sinCorreo: sinCorreoAlInsistir(egreso.veces_notificado) });
         await avisarAlTelefono({ prestadoraId, usuarioId: turno_guardia.coordinadorId, ...mensaje });
       }
     });
+
+    // Ver el comentario de los turnos de guardia sin cerrar.
+    await pasos('la escalada', () => escalarSiCorresponde({
+      prestadoraId,
+      tipo: TIPOS_DE_ALARMA.EGRESO_SIN_RELEVO,
+      referenciaId: egreso.id,
+      minutosPremura,
+      config: numeros.escalada,
+      idioma,
+      ahora,
+      yaSalieron: escalonesQueSalieron,
+      texto: mensaje.texto,
+    }));
   });
+}
+
+// De qué alarmas de esta clase ya se le avisó al Cliente. Sin poder leerlo se devuelve vacío: el
+// registro es único por alarma y por acción, así que el aviso igual no sale dos veces.
+async function clientesYaAvisados(prestadoraId, tipo) {
+  const { data, error } = await supabase
+    .from('acciones_de_alarma_ejecutadas')
+    .select('referencia_id')
+    .eq('prestadora_id', prestadoraId)
+    .eq('tipo', tipo)
+    .eq('accion', ACCIONES.CLIENTE);
+  if (error) {
+    console.error(`Error leyendo a qué Clientes se les avisó (prestadora ${prestadoraId}):`, error.message);
+    return new Set();
+  }
+  return new Set((data ?? []).map((fila) => fila.referencia_id));
+}
+
+/**
+ * El aviso al Cliente de una alarma, una sola vez por alarma. Lo usan la vuelta, cuando la Prestadora
+ * dejó la acción para que se haga sola, y Continuidad, cuando la dispara una persona. Se anota antes
+ * de mandarlo, por la misma razón que los demás avisos (`anotarElAviso`).
+ *
+ * @returns {Promise<boolean>} si salió ahora; falso cuando ya había salido.
+ */
+export async function avisarAlClientePorLaAlarma({ tipo, referenciaId, prestadoraId, turnoGuardiaId, evento, textos, ejecutadaPor = null }) {
+  const clienteIds = await clientesDelTurnoGuardia(prestadoraId, turnoGuardiaId);
+  const { error } = await supabase
+    .from('acciones_de_alarma_ejecutadas')
+    .insert({ prestadora_id: prestadoraId, tipo, referencia_id: referenciaId, accion: ACCIONES.CLIENTE, ejecutada_por: ejecutadaPor });
+  if (error?.code === '23505') return false;
+  if (error) throw new Error(error.message);
+  await avisarAlCliente({ evento, prestadoraId, turnoGuardiaId, textos, clienteIds });
+  return true;
 }
 
 // "Ausente sin relevo previo" es una alerta crítica: a diferencia del respaldo de mensajes de
@@ -918,7 +1012,7 @@ async function notificarClienteSiCorresponde({ evento, prestadoraId, turnoGuardi
 // Un turno puede cubrir a más de un Paciente, y cada uno tiene su propio Cliente esperando.
 // Se avisa a todos: el Cliente del segundo Paciente se quedó igual de sin cuidado que el del
 // primero, y no enterarse es exactamente lo que este mensaje existe para evitar.
-async function clientesDelTurnoGuardia(prestadoraId, turnoGuardiaId) {
+export async function clientesDelTurnoGuardia(prestadoraId, turnoGuardiaId) {
   const { data: turno_guardia, error } = await supabase
     .from('turnos_guardia')
     .select('id, paciente_id')

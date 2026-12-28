@@ -926,6 +926,18 @@ const ARMADORES = {
     }),
   }),
 
+  // Al Cliente, cuando el Asistente avisa una emergencia o pide un Relevo de emergencia. No dice qué
+  // pasó: el detalle es información sensible y se lee en el Panel.
+  emergencia_en_turno_guardia_cliente: (t, d) => ({
+    titulo: t('emergencia_en_turno_guardia_cliente.titulo'),
+    cuerpo: t('emergencia_en_turno_guardia_cliente.cuerpo', { fecha: d.fecha, horaInicio: d.horaInicio, horaFin: d.horaFin }),
+  }),
+
+  relevo_de_emergencia_cliente: (t, d) => ({
+    titulo: t('relevo_de_emergencia_cliente.titulo'),
+    cuerpo: t('relevo_de_emergencia_cliente.cuerpo', { fecha: d.fecha, horaInicio: d.horaInicio, horaFin: d.horaFin }),
+  }),
+
   // Al Coordinador, desde la vuelta de la presencia de `utils/presenciaDelTurnoGuardia.js`: cuál es
   // el turno de guardia y qué pasó.
   presencia_aplicacion_cerrada: (t, d) => ({

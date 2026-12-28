@@ -25,12 +25,14 @@ import { useModalAccesible } from '../hooks/useModalAccesible';
 import { TurnosGuardiaSinCubrirAbiertos } from '../components/continuidad/TurnosGuardiaSinCubrirAbiertos';
 import { ConsentimientosVigentes } from '../components/continuidad/ConsentimientosVigentes';
 import { LaTomoYo } from '../components/continuidad/LaTomoYo';
+import { AccionesDeAlarma } from '../components/continuidad/AccionesDeAlarma';
 import { RelevoDelIncidente } from '../components/continuidad/RelevoDelIncidente';
 import { DecisionDelRelevo } from '../components/continuidad/DecisionDelRelevo';
 import { FILTRO_DE_LAS_ALARMAS_EN_PIE, esperaLaDecision } from '../lib/decisionDelRelevo';
 import { EgresosSinRelevo } from '../components/continuidad/EgresosSinRelevo';
 import { AlarmasDePresencia } from '../components/continuidad/AlarmasDePresencia';
 import { useAlarmasTomadas } from '../hooks/useAlarmasTomadas';
+import { useAccionesDeAlarma } from '../hooks/useAccionesDeAlarma';
 import { TIPOS_DE_ALARMA } from '../lib/alarmasTomadas';
 import { quienPuedeResolverElRelevo, RESOLVER_EL_RELEVO } from '../lib/quienResuelveElRelevo';
 import { ORIGENES, puedeCargarPacienteSolo } from '../lib/pacienteSolo';
@@ -134,6 +136,8 @@ export function Continuidad({ incrustada = false }) {
   const [actualizandoId, setActualizandoId] = useState(null);
   const [serviciosQueCoordino, setServiciosQueCoordino] = useState([]);
   const tomas = useAlarmasTomadas();
+  const acciones = useAccionesDeAlarma();
+  const recargarAcciones = acciones.recargar;
   const [latido, setLatido] = useState(0);
   const enVueloRef = useRef(false);
 
@@ -141,6 +145,8 @@ export function Continuidad({ incrustada = false }) {
     if (!prestadoraId) return;
     if (enVueloRef.current) return;
     enVueloRef.current = true;
+    // Aparte de las listas: si falla, las alarmas se ven igual.
+    recargarAcciones();
     if (!silencioso) {
       setEstado('cargando');
       setError(null);
@@ -283,7 +289,7 @@ export function Continuidad({ incrustada = false }) {
     } finally {
       enVueloRef.current = false;
     }
-  }, [prestadoraId, t]);
+  }, [prestadoraId, t, recargarAcciones]);
 
   // Lo llama también el botón de «Reintentar», que pasa el evento: cualquier cosa que no sea
   // `true` es una carga a la vista.
@@ -417,6 +423,12 @@ export function Continuidad({ incrustada = false }) {
               <span className="panel-mini">{haceCuanto(i.iniciado_at, t)}</span>
             </div>
             <div className="seguimiento-acciones">
+              <AccionesDeAlarma
+                tipo={TIPOS_DE_ALARMA.INCIDENTE_RELEVO}
+                referenciaId={i.id}
+                acciones={acciones}
+                laTieneOtraPersona={tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, i.id)}
+              />
               <LaTomoYo tipo={TIPOS_DE_ALARMA.INCIDENTE_RELEVO} referenciaId={i.id} {...tomas} />
             </div>
           </div>
@@ -492,6 +504,12 @@ export function Continuidad({ incrustada = false }) {
               {a.motivo && <span className="panel-mini">{t.continuidad.col_motivo}: {t.continuidad[`motivo_demora_${a.motivo}`] || a.motivo}</span>}
             </div>
             <div className="seguimiento-acciones">
+              <AccionesDeAlarma
+                tipo={TIPOS_DE_ALARMA.ALERTA_TEMPRANA}
+                referenciaId={a.id}
+                acciones={acciones}
+                laTieneOtraPersona={tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.ALERTA_TEMPRANA, a.id)}
+              />
               <LaTomoYo tipo={TIPOS_DE_ALARMA.ALERTA_TEMPRANA} referenciaId={a.id} {...tomas} />
             </div>
           </div>
@@ -529,11 +547,11 @@ export function Continuidad({ incrustada = false }) {
       {/* Trae y recarga sus propios datos: no comparte ninguno con lo de arriba —mira los turnos
           sin nadie asignado, no las ausencias de quien sí lo estaba— y meterlo en la misma
           recarga ataría dos listas que no se enteran una de la otra. */}
-      <TurnosGuardiaSinCubrirAbiertos />
+      <TurnosGuardiaSinCubrirAbiertos acciones={acciones} />
 
       {/* El Asistente que se fue sin que llegara el relevo. Trae sus propios datos, igual que la
           lista de arriba. */}
-      <EgresosSinRelevo />
+      <EgresosSinRelevo acciones={acciones} />
 
       {/* La aplicación cerrada, el Asistente fuera sin aviso o la Salida con el Paciente excedida.
           Trae sus propios datos, igual que la lista de arriba. */}

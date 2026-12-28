@@ -19,17 +19,17 @@ export function ListaDeAlarmas({ ahora, onAtender, onCerrar }) {
   const { t, locale } = useLocale();
   const tb = t.barra_superior;
   const { usuario } = useAuth();
-  const { enPie, estado, escalada, tomaDe, tomas, recargar } = useAlarmasQueSuenan();
+  const { enPie, estado, escalada, situaciones, tomaDe, tomas, recargar } = useAlarmasQueSuenan();
 
   const alarmas = useMemo(
     () =>
       ordenarPorPlazo(
         enPie.map((alarma) => {
           const toma = alarma.seToma ? tomaDe(alarma.tipo, alarma.id, ahora) : null;
-          return { ...alarma, toma, plazo: plazoDeLaAlarma(alarma, { escalada, toma, ahora, regla: tomas.regla }) };
+          return { ...alarma, toma, plazo: plazoDeLaAlarma(alarma, { escalada, situaciones, toma, ahora, regla: tomas.regla }) };
         }),
       ),
-    [enPie, tomaDe, escalada, ahora, tomas.regla],
+    [enPie, tomaDe, escalada, situaciones, ahora, tomas.regla],
   );
 
   const vacio = (

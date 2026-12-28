@@ -51,18 +51,18 @@ describe('el formulario con que arranca', () => {
   it('sin nada guardado, los casilleros arrancan vacíos y no se inventa ningún valor', () => {
     const form = formularioInicial({});
     for (const campo of CAMPOS_DEL_RELEVO) {
-      if (campo.tipo === 'interruptor') expect(form[campo.clave], campo.clave).toBe(false);
-      else if (campo.tipo === 'orden') expect(form[campo.clave], campo.clave).toEqual([]);
+      if (campo.tipo === 'orden') expect(form[campo.clave], campo.clave).toEqual([]);
       else expect(form[campo.clave], campo.clave).toBeNull();
     }
     expect(form.sonido_de_alarma_activo).toBe(false);
     expect(formularioInicial(null).minutos_confirmacion_previa).toBeNull();
   });
 
-  it('descarta los grupos que no existen y deja el interruptor en sí o no', () => {
+  it('descarta los grupos que no existen y lee si la búsqueda arranca sola', () => {
     const form = formularioInicial({ orden_de_llamado: ['padron', 'inventado'], fase_automatica_activa: null });
     expect(form.orden_de_llamado).toEqual(['padron']);
     expect(form.fase_automatica_activa).toBe(false);
+    expect(formularioInicial({ fase_automatica_activa: true }).fase_automatica_activa).toBe(true);
   });
 });
 
@@ -169,7 +169,6 @@ describe('lo que se manda al guardar', () => {
     expect(valorQueSeGuarda(campo('convocatoria_minutos_por_persona'), '12')).toBe(12);
     expect(valorQueSeGuarda(campo('minutos_aviso_cliente_se_fue'), 0)).toBe(0);
     expect(valorQueSeGuarda(campo('minutos_antes_backup'), '')).toBeNull();
-    expect(valorQueSeGuarda(campo('fase_automatica_activa'), null)).toBe(false);
     expect(valorQueSeGuarda(campo('coordinador_backup_id'), '')).toBeNull();
   });
 
@@ -211,8 +210,16 @@ describe('lo que se manda al guardar', () => {
     const guardado = completo({ convocatoria_modo: 'todos_juntos', convocatoria_minutos_por_persona: null });
     const form = { ...guardado, convocatoria_minutos_por_persona: 12 };
     expect(cambiosParaGuardar(form, guardado).cambios).toEqual({});
-    const sinAutomatico = (c) => c.clave !== 'fase_automatica_activa';
-    expect(cambiosParaGuardar({ ...guardado, fase_automatica_activa: true }, guardado, { seMuestra: sinAutomatico }).cambios).toEqual({});
+    const encendida = { ...guardado, fase_automatica_activa: true, convocatoria_arranque: 'siempre' };
+    const sinAutomatico = (c) => c.clave !== 'convocatoria_arranque';
+    expect(cambiosParaGuardar(encendida, guardado, { seMuestra: sinAutomatico }).cambios).toEqual({});
+  });
+
+  it('si la búsqueda arranca sola no se manda nunca desde acá', () => {
+    const guardado = completo();
+    const encendida = { ...guardado, fase_automatica_activa: true, convocatoria_arranque: 'siempre' };
+    expect(cambiosParaGuardar(encendida, guardado).cambios).toEqual({ convocatoria_arranque: 'siempre' });
+    expect(CAMPOS_DEL_RELEVO.map((c) => c.clave)).not.toContain('fase_automatica_activa');
   });
 });
 

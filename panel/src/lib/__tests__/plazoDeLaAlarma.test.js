@@ -6,6 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
+  COLUMNAS_DE_LA_ESCALADA,
   TONOS,
   escaladaDeLaFila,
   minutoDelPrimerEscalon,
@@ -17,19 +18,34 @@ import { EGRESO_SIN_RELEVO, PERSONA_EN_LA_PUERTA } from '../sonidoDeAlarma.js';
 
 const AHORA = new Date('2026-12-01T15:00:00Z');
 const haceMinutos = (m) => new Date(AHORA.getTime() - m * 60000).toISOString();
-const ESCALADA = { respaldo: 15, todos: 45 };
+const ESCALADA = { respaldo: 15, todos: 45, emergencia: 20 };
 
 describe('la escalada sale de la configuración', () => {
   it('sin Coordinador de respaldo elegido, el respaldo no cuenta', () => {
     expect(
       escaladaDeLaFila({ coordinador_backup_id: null, minutos_antes_backup: 15, minutos_antes_todos_los_coordinadores: 45 }),
-    ).toEqual({ respaldo: null, todos: 45 });
+    ).toEqual({ respaldo: null, todos: 45, emergencia: null });
   });
 
   it('con respaldo elegido, cuenta', () => {
     expect(
       escaladaDeLaFila({ coordinador_backup_id: 'c-1', minutos_antes_backup: 15, minutos_antes_todos_los_coordinadores: 45 }),
-    ).toEqual({ respaldo: 15, todos: 45 });
+    ).toEqual({ respaldo: 15, todos: 45, emergencia: null });
+  });
+
+  it('cualquier Coordinador en una emergencia cuenta sólo si está en sí, también a los cero minutos', () => {
+    const fila = (activo, minutos) => escaladaDeLaFila({
+      cualquier_coordinador_en_emergencia: activo,
+      minutos_cualquier_coordinador_en_emergencia: minutos,
+    }).emergencia;
+    expect(fila(true, 20)).toBe(20);
+    expect(fila(true, 0)).toBe(0);
+    expect(fila(false, 20)).toBeNull();
+  });
+
+  it('se piden las columnas de las que sale cada minuto', () => {
+    expect(COLUMNAS_DE_LA_ESCALADA).toContain('cualquier_coordinador_en_emergencia');
+    expect(COLUMNAS_DE_LA_ESCALADA).toContain('minutos_cualquier_coordinador_en_emergencia');
   });
 
   it('sin fila no hay escalada', () => {
@@ -37,12 +53,30 @@ describe('la escalada sale de la configuración', () => {
   });
 
   it('el primer escalón depende de la clase de alarma', () => {
-    expect(minutoDelPrimerEscalon(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, ESCALADA)).toBe(15);
-    expect(minutoDelPrimerEscalon(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, { respaldo: null, todos: 45 })).toBe(45);
-    expect(minutoDelPrimerEscalon(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, ESCALADA)).toBe(45);
-    expect(minutoDelPrimerEscalon(TIPOS_DE_ALARMA.EMERGENCIA, ESCALADA)).toBe(45);
-    expect(minutoDelPrimerEscalon(EGRESO_SIN_RELEVO, ESCALADA)).toBeNull();
-    expect(minutoDelPrimerEscalon(PERSONA_EN_LA_PUERTA, ESCALADA)).toBeNull();
+    const minuto = (tipo, clave, escalada = ESCALADA) => minutoDelPrimerEscalon({ tipo, situacion: { clave } }, escalada);
+    expect(minuto(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, 'relevo_que_no_llego')).toBe(15);
+    expect(minuto(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, 'relevo_que_no_llego', { respaldo: null, todos: 45 })).toBe(45);
+    expect(minuto(TIPOS_DE_ALARMA.INCIDENTE_RELEVO, 'paciente_sin_asistente', { ...ESCALADA, respaldo: null })).toBe(20);
+    expect(minuto(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, 'turno_proximo_sin_asistente')).toBe(45);
+    expect(minuto(TIPOS_DE_ALARMA.EMERGENCIA, null)).toBe(20);
+    expect(minuto(EGRESO_SIN_RELEVO, 'paciente_sin_asistente')).toBe(20);
+    expect(minuto(EGRESO_SIN_RELEVO, 'asistente_fuera_del_domicilio')).toBe(45);
+    expect(minuto(TIPOS_DE_ALARMA.EMERGENCIA, null, { ...ESCALADA, emergencia: null })).toBeNull();
+    expect(minuto(PERSONA_EN_LA_PUERTA, null)).toBeNull();
+  });
+
+  it('manda lo que la Prestadora puso en la situación de esa alarma', () => {
+    const alarma = { tipo: TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, situacion: { clave: 'turno_proximo_sin_asistente' } };
+    const minuto = (cambios) => minutoDelPrimerEscalon(alarma, ESCALADA, [
+      { id: 's-1', clave: 'turno_proximo_sin_asistente', clase: 'urgencia', activo: true, acciones: [], ...cambios },
+    ]);
+    const demas = (modo, minutos) => ({ acciones: [{ accion: 'avisar_a_los_demas_coordinadores', modo, minutos }] });
+    expect(minuto(demas('sola', 5))).toBe(5);
+    expect(minuto(demas('sola', null))).toBe(45);
+    expect(minuto(demas('persona', null))).toBeNull();
+    expect(minuto({})).toBeNull();
+    expect(minuto({ ...demas('sola', 5), activo: false })).toBe(45);
+    expect(minuto({ clase: 'emergencia' })).toBe(20);
   });
 });
 
@@ -65,7 +99,7 @@ describe('el color del plazo', () => {
   });
 
   it('sin escalada no hay color: dice cuánto hace que empezó', () => {
-    const plazo = plazoDeLaAlarma({ tipo: EGRESO_SIN_RELEVO, desde: haceMinutos(7) }, { escalada: ESCALADA, ahora: AHORA });
+    const plazo = plazoDeLaAlarma({ tipo: TIPOS_DE_ALARMA.ALARMA_DE_PRESENCIA, desde: haceMinutos(7) }, { escalada: ESCALADA, ahora: AHORA });
     expect(plazo).toEqual({ tono: TONOS.NEUTRO, limite: null, minutos: 7, motivo: null });
   });
 

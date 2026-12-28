@@ -312,6 +312,9 @@ BEGIN
   ELSIF p_tipo = 'turno_guardia_sin_cerrar' THEN
     SELECT coalesce(array_agg(x.id), '{}') INTO v_abiertas FROM turnos_guardia x
      WHERE x.id = ANY (v_llegaron) AND x.estado = 'activa';
+  ELSIF p_tipo = 'egreso_sin_relevo' THEN
+    SELECT coalesce(array_agg(x.id), '{}') INTO v_abiertas
+    FROM egresos_sin_relevo x WHERE x.id = ANY (v_llegaron) AND x.atendido_at IS NULL;
   ELSE
     v_abiertas := '{}';
   END IF;
@@ -6389,6 +6392,7 @@ DECLARE
     WHEN 'incidente_turno_guardia_sin_cubrir' THEN 'incidentes_turno_guardia_sin_cubrir'
     WHEN 'emergencia_turno_guardia' THEN 'emergencias_turno_guardia'
     WHEN 'turno_guardia_sin_cerrar' THEN 'turnos_guardia'
+    WHEN 'egreso_sin_relevo' THEN 'egresos_sin_relevo'
   END;
   v_antes text := coalesce(current_setting('careonys.lectura_de_salud', true), '');
   v_la_ve boolean;
@@ -6436,6 +6440,10 @@ BEGIN
     v_tipo := 'emergencia_turno_guardia';
     v_resuelve := OLD.atendida_at IS NULL AND NEW.atendida_at IS NOT NULL;
     v_actor := coalesce(v_actor, NEW.atendida_por);
+  ELSIF TG_TABLE_NAME = 'egresos_sin_relevo' THEN
+    v_tipo := 'egreso_sin_relevo';
+    v_resuelve := OLD.atendido_at IS NULL AND NEW.atendido_at IS NOT NULL;
+    v_actor := coalesce(v_actor, NEW.atendido_por);
   ELSIF TG_TABLE_NAME = 'turnos_guardia' THEN
     v_tipo := 'turno_guardia_sin_cerrar';
     v_resuelve := OLD.estado = 'activa' AND NEW.estado IS DISTINCT FROM 'activa';
@@ -9854,7 +9862,7 @@ BEGIN
     RETURN '{}';
   END IF;
   FOREACH v_tipo IN ARRAY ARRAY['alerta_temprana_turno_guardia', 'incidente_relevo', 'turno_guardia_sin_cerrar',
-                                'incidente_turno_guardia_sin_cubrir', 'emergencia_turno_guardia'] LOOP
+                                'incidente_turno_guardia_sin_cubrir', 'emergencia_turno_guardia', 'egreso_sin_relevo'] LOOP
     v_referencias := CASE WHEN p_solo_las_tomadas THEN interno.alarmas_que_tengo_tomadas(v_tipo)
                           ELSE interno.alarmas_a_la_vista_del_coordinador(v_tipo) END;
     IF cardinality(v_referencias) > 0 THEN
@@ -9909,6 +9917,8 @@ BEGIN
     RETURN QUERY SELECT x.turno_guardia_id FROM incidentes_turno_guardia_sin_cubrir x WHERE x.id = ANY (p_referencias);
   ELSIF p_tipo = 'emergencia_turno_guardia' THEN
     RETURN QUERY SELECT x.turno_guardia_id FROM emergencias_turno_guardia x WHERE x.id = ANY (p_referencias);
+  ELSIF p_tipo = 'egreso_sin_relevo' THEN
+    RETURN QUERY SELECT x.turno_guardia_id FROM egresos_sin_relevo x WHERE x.id = ANY (p_referencias);
   ELSIF p_tipo = 'turno_guardia_sin_cerrar' THEN
     RETURN QUERY SELECT unnest(p_referencias);
   END IF;
@@ -17878,6 +17888,7 @@ BEGIN
   -- Y los motivos con los que se resuelve una postulación o una Guardia. La lista la arma
   -- `sembrar_motivos_resolucion`, que sigue siendo el punto único: acá se la llama, no se la copia.
   PERFORM sembrar_motivos_resolucion(p_prestadora_id);
+  PERFORM sembrar_situaciones_de_alarma(p_prestadora_id);
 END;
 $_$;
 
@@ -17974,6 +17985,59 @@ ALTER FUNCTION "public"."sembrar_motivos_resolucion"("p_prestadora_id" "uuid") O
 
 
 COMMENT ON FUNCTION "public"."sembrar_motivos_resolucion"("p_prestadora_id" "uuid") IS 'Carga los motivos de resolucion que trae el producto para una Prestadora. No pisa ninguno: lo que ella ya edito queda como esta.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."sembrar_situaciones_de_alarma"("p_prestadora_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_reemplazo text;
+BEGIN
+  SELECT CASE WHEN c.fase_automatica_activa THEN 'sola' ELSE 'persona' END INTO v_reemplazo
+  FROM configuracion_escalada_coordinador c WHERE c.prestadora_id = p_prestadora_id;
+
+  WITH nuevas AS (
+    INSERT INTO situaciones_de_alarma
+      (prestadora_id, clave, clase, la_elige_el_asistente, pide_detalle, servicio_de_emergencia, orden)
+    VALUES
+      (p_prestadora_id, 'emergencia_medica', 'emergencia', true, false, 'salud', 10),
+      (p_prestadora_id, 'incendio', 'emergencia', true, false, 'bomberos', 20),
+      (p_prestadora_id, 'hecho_policial', 'emergencia', true, false, 'policia', 30),
+      (p_prestadora_id, 'otras', 'emergencia', true, true, NULL, 40),
+      (p_prestadora_id, 'relevo_de_emergencia', 'emergencia', false, false, NULL, 50),
+      (p_prestadora_id, 'paciente_sin_asistente', 'emergencia', false, false, NULL, 60),
+      (p_prestadora_id, 'posible_ausencia', 'urgencia', false, false, NULL, 10),
+      (p_prestadora_id, 'relevo_que_no_llego', 'urgencia', false, false, NULL, 20),
+      (p_prestadora_id, 'turno_proximo_sin_asistente', 'urgencia', false, false, NULL, 30),
+      (p_prestadora_id, 'asistente_fuera_del_domicilio', 'urgencia', false, false, NULL, 40)
+    ON CONFLICT DO NOTHING
+    RETURNING id, clave
+  )
+  INSERT INTO acciones_de_situacion (prestadora_id, situacion_id, accion, modo)
+  SELECT p_prestadora_id, n.id, a.accion, a.modo
+  FROM nuevas n
+  JOIN (VALUES
+    ('emergencia_medica', 'avisar_al_cliente', 'persona'),
+    ('incendio', 'avisar_al_cliente', 'persona'),
+    ('hecho_policial', 'avisar_al_cliente', 'persona'),
+    ('otras', 'avisar_al_cliente', 'persona'),
+    ('relevo_de_emergencia', 'avisar_al_cliente', 'persona'),
+    ('paciente_sin_asistente', 'buscar_reemplazo', coalesce(v_reemplazo, 'persona')),
+    ('posible_ausencia', 'avisar_a_los_demas_coordinadores', 'sola'),
+    ('relevo_que_no_llego', 'avisar_a_los_demas_coordinadores', 'sola'),
+    ('relevo_que_no_llego', 'buscar_reemplazo', coalesce(v_reemplazo, 'persona')),
+    ('turno_proximo_sin_asistente', 'avisar_a_los_demas_coordinadores', 'sola'),
+    ('asistente_fuera_del_domicilio', 'avisar_a_los_demas_coordinadores', 'sola'),
+    ('asistente_fuera_del_domicilio', 'avisar_al_cliente', 'persona')
+  ) AS a (clave, accion, modo) ON a.clave = n.clave
+  ON CONFLICT DO NOTHING;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."sembrar_situaciones_de_alarma"("p_prestadora_id" "uuid") OWNER TO "postgres";
 
 
 
@@ -19516,6 +19580,42 @@ COMMENT ON COLUMN "public"."accesos_intermediacion"."saldo_contactos" IS 'Cuánt
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."acciones_de_alarma_ejecutadas" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "tipo" "text" NOT NULL,
+    "referencia_id" "uuid" NOT NULL,
+    "accion" "text" NOT NULL,
+    "ejecutada_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "ejecutada_por" "uuid",
+    CONSTRAINT "acciones_de_alarma_ejecutadas_accion_conocida" CHECK (("accion" = ANY (ARRAY['avisar_a_los_demas_coordinadores'::"text", 'avisar_al_cliente'::"text", 'buscar_reemplazo'::"text"]))),
+    CONSTRAINT "acciones_de_alarma_ejecutadas_tipo_conocido" CHECK (("tipo" = ANY (ARRAY['alerta_temprana_turno_guardia'::"text", 'incidente_relevo'::"text", 'incidente_turno_guardia_sin_cubrir'::"text", 'emergencia_turno_guardia'::"text", 'egreso_sin_relevo'::"text"])))
+);
+
+
+ALTER TABLE "public"."acciones_de_alarma_ejecutadas" OWNER TO "postgres";
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."acciones_de_situacion" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "situacion_id" "uuid" NOT NULL,
+    "accion" "text" NOT NULL,
+    "modo" "text" NOT NULL,
+    "minutos" integer,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "acciones_de_situacion_accion_conocida" CHECK (("accion" = ANY (ARRAY['avisar_a_los_demas_coordinadores'::"text", 'avisar_al_cliente'::"text", 'buscar_reemplazo'::"text"]))),
+    CONSTRAINT "acciones_de_situacion_minutos" CHECK ((("minutos" >= 0) AND ("minutos" <= 1440))),
+    CONSTRAINT "acciones_de_situacion_modo_conocido" CHECK (("modo" = ANY (ARRAY['sola'::"text", 'persona'::"text"])))
+);
+
+
+ALTER TABLE "public"."acciones_de_situacion" OWNER TO "postgres";
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."aclaraciones_reporte" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "prestadora_id" "uuid" NOT NULL,
@@ -19587,7 +19687,7 @@ CREATE TABLE IF NOT EXISTS "public"."alarmas_tomadas" (
     "vence_at" timestamp with time zone NOT NULL,
     "soltada_at" timestamp with time zone,
     "nota" "text",
-    CONSTRAINT "alarmas_tomadas_tipo_conocido" CHECK (("tipo" = ANY (ARRAY['alerta_temprana_turno_guardia'::"text", 'incidente_relevo'::"text", 'turno_guardia_sin_cerrar'::"text", 'incidente_turno_guardia_sin_cubrir'::"text", 'emergencia_turno_guardia'::"text", 'alarma_de_presencia'::"text"]))),
+    CONSTRAINT "alarmas_tomadas_tipo_conocido" CHECK (("tipo" = ANY (ARRAY['alerta_temprana_turno_guardia'::"text", 'incidente_relevo'::"text", 'turno_guardia_sin_cerrar'::"text", 'incidente_turno_guardia_sin_cubrir'::"text", 'emergencia_turno_guardia'::"text", 'alarma_de_presencia'::"text", 'egreso_sin_relevo'::"text"]))),
     CONSTRAINT "alarmas_tomadas_vence_despues_de_tomarse" CHECK (("vence_at" > "tomada_at"))
 );
 
@@ -21047,6 +21147,8 @@ CREATE TABLE IF NOT EXISTS "public"."configuracion_escalada_coordinador" (
     "minutos_confirmacion_previa" integer,
     "alerta_sin_confirmacion_activa" boolean DEFAULT true NOT NULL,
     "sonido_de_alarma_activo" boolean DEFAULT true NOT NULL,
+    "cualquier_coordinador_en_emergencia" boolean DEFAULT true NOT NULL,
+    "minutos_cualquier_coordinador_en_emergencia" integer DEFAULT 45 NOT NULL,
     CONSTRAINT "configuracion_escalada_coord_convocatoria_minutos_por_per_check" CHECK (("convocatoria_minutos_por_persona" > 0)),
     CONSTRAINT "configuracion_escalada_coord_minutos_aviso_cliente_no_vin_check" CHECK ((("minutos_aviso_cliente_no_vino" >= 0) AND ("minutos_aviso_cliente_no_vino" <= 1440))),
     CONSTRAINT "configuracion_escalada_coord_minutos_aviso_cliente_se_fue_check" CHECK ((("minutos_aviso_cliente_se_fue" >= 0) AND ("minutos_aviso_cliente_se_fue" <= 1440))),
@@ -21058,6 +21160,7 @@ CREATE TABLE IF NOT EXISTS "public"."configuracion_escalada_coordinador" (
     CONSTRAINT "configuracion_escalada_coordinador_minutos_confirmacion_previa_" CHECK ((("minutos_confirmacion_previa" >= 15) AND ("minutos_confirmacion_previa" <= 1440))),
     CONSTRAINT "configuracion_escalada_coordinador_orden_de_llamado_check" CHECK ((("orden_de_llamado" <@ ARRAY['emergencia'::"text", 'franquero'::"text", 'padron'::"text"]) AND ("cardinality"("orden_de_llamado") > 0))),
     CONSTRAINT "horas_antes_aviso_grave_sin_cerrar_razonable" CHECK ((("horas_antes_aviso_grave_sin_cerrar" > 0) AND ("horas_antes_aviso_grave_sin_cerrar" <= 72))),
+    CONSTRAINT "minutos_cualquier_coordinador_en_emergencia_rango" CHECK ((("minutos_cualquier_coordinador_en_emergencia" >= 0) AND ("minutos_cualquier_coordinador_en_emergencia" <= 1440))),
     CONSTRAINT "minutos_gracia_cierre_turno_guardia_razonable" CHECK ((("minutos_gracia_cierre_turno_guardia" > 0) AND ("minutos_gracia_cierre_turno_guardia" <= 1440))),
     CONSTRAINT "minutos_insistencia_emergencia_razonable" CHECK ((("minutos_insistencia_emergencia" >= 1) AND ("minutos_insistencia_emergencia" <= 10))),
     CONSTRAINT "sonido_de_alarma_no_se_calma" CHECK (("segundos_entre_sonidos_mas_rapido" <= "segundos_entre_sonidos_al_principio"))
@@ -22290,8 +22393,9 @@ CREATE TABLE IF NOT EXISTS "public"."emergencias_turno_guardia" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "cliente_uuid" "uuid",
     "relevo_de_emergencia" boolean DEFAULT false NOT NULL,
+    "situacion_id" "uuid",
     CONSTRAINT "emergencias_turno_guardia_detalle_check" CHECK (("length"("btrim"("detalle")) > 0)),
-    CONSTRAINT "emergencias_turno_guardia_detalle_salvo_en_el_relevo" CHECK (("relevo_de_emergencia" OR ("detalle" IS NOT NULL)))
+    CONSTRAINT "emergencias_turno_guardia_detalle_o_situacion" CHECK (("relevo_de_emergencia" OR ("detalle" IS NOT NULL) OR ("situacion_id" IS NOT NULL)))
 );
 
 
@@ -22451,7 +22555,7 @@ CREATE TABLE IF NOT EXISTS "public"."escalones_de_alarma_avisados" (
     "avisado_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "destinatarios" integer DEFAULT 0 NOT NULL,
     CONSTRAINT "escalones_de_alarma_avisados_escalon_conocido" CHECK (("escalon" = ANY (ARRAY['coordinador_respaldo'::"text", 'todos_los_coordinadores'::"text", 'administracion'::"text"]))),
-    CONSTRAINT "escalones_de_alarma_avisados_tipo_conocido" CHECK (("tipo" = ANY (ARRAY['alerta_temprana_turno_guardia'::"text", 'incidente_relevo'::"text", 'turno_guardia_sin_cerrar'::"text", 'incidente_turno_guardia_sin_cubrir'::"text", 'emergencia_turno_guardia'::"text"])))
+    CONSTRAINT "escalones_de_alarma_avisados_tipo_conocido" CHECK (("tipo" = ANY (ARRAY['alerta_temprana_turno_guardia'::"text", 'incidente_relevo'::"text", 'turno_guardia_sin_cerrar'::"text", 'incidente_turno_guardia_sin_cubrir'::"text", 'emergencia_turno_guardia'::"text", 'egreso_sin_relevo'::"text"])))
 );
 
 
@@ -25562,6 +25666,32 @@ COMMENT ON COLUMN "public"."servicios"."vigente_hasta" IS 'Último día del per�
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."situaciones_de_alarma" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "clave" "text",
+    "nombre" "text",
+    "clase" "text" NOT NULL,
+    "la_elige_el_asistente" boolean DEFAULT false NOT NULL,
+    "pide_detalle" boolean DEFAULT false NOT NULL,
+    "servicio_de_emergencia" "text",
+    "minutos_entre_avisos" integer,
+    "activo" boolean DEFAULT true NOT NULL,
+    "orden" integer DEFAULT 100 NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "situaciones_de_alarma_clase_conocida" CHECK (("clase" = ANY (ARRAY['emergencia'::"text", 'urgencia'::"text"]))),
+    CONSTRAINT "situaciones_de_alarma_minutos_entre_avisos" CHECK ((("minutos_entre_avisos" >= 1) AND ("minutos_entre_avisos" <= 1440))),
+    CONSTRAINT "situaciones_de_alarma_nombre_segun_nivel" CHECK (((("clave" IS NOT NULL) AND ("nombre" IS NULL)) OR (("clave" IS NULL) AND ("nombre" IS NOT NULL) AND ("btrim"("nombre") <> ''::"text")))),
+    CONSTRAINT "situaciones_de_alarma_propia_la_elige_el_asistente" CHECK ((("clave" IS NOT NULL) OR "la_elige_el_asistente")),
+    CONSTRAINT "situaciones_de_alarma_servicio_conocido" CHECK (("servicio_de_emergencia" = ANY (ARRAY['salud'::"text", 'bomberos'::"text", 'policia'::"text"])))
+);
+
+
+ALTER TABLE "public"."situaciones_de_alarma" OWNER TO "postgres";
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."solicitudes_de_derechos" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "prestadora_id" "uuid" NOT NULL,
@@ -25654,8 +25784,10 @@ CREATE TABLE IF NOT EXISTS "public"."telefonos_de_emergencia" (
     "activo" boolean DEFAULT true NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "clase" "text" DEFAULT 'salud'::"text" NOT NULL,
     CONSTRAINT "el_telefono_de_emergencia_no_viene_vacio" CHECK (("btrim"("telefono") <> ''::"text")),
-    CONSTRAINT "la_jurisdiccion_no_viene_vacia" CHECK (("btrim"("jurisdiccion") <> ''::"text"))
+    CONSTRAINT "la_jurisdiccion_no_viene_vacia" CHECK (("btrim"("jurisdiccion") <> ''::"text")),
+    CONSTRAINT "telefonos_de_emergencia_clase_conocida" CHECK (("clase" = ANY (ARRAY['salud'::"text", 'bomberos'::"text", 'policia'::"text"])))
 );
 
 
@@ -26578,6 +26710,26 @@ ALTER TABLE ONLY "public"."accesos_intermediacion"
 
 ALTER TABLE ONLY "public"."accesos_intermediacion"
     ADD CONSTRAINT "accesos_intermediacion_un_acceso_por_asistente" UNIQUE ("cliente_id", "paciente_id", "asistente_id");
+
+
+
+ALTER TABLE ONLY "public"."acciones_de_alarma_ejecutadas"
+    ADD CONSTRAINT "acciones_de_alarma_ejecutadas_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."acciones_de_alarma_ejecutadas"
+    ADD CONSTRAINT "acciones_de_alarma_ejecutadas_una_vez" UNIQUE ("tipo", "referencia_id", "accion");
+
+
+
+ALTER TABLE ONLY "public"."acciones_de_situacion"
+    ADD CONSTRAINT "acciones_de_situacion_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."acciones_de_situacion"
+    ADD CONSTRAINT "acciones_de_situacion_una_por_accion" UNIQUE ("situacion_id", "accion");
 
 
 
@@ -28212,6 +28364,21 @@ ALTER TABLE ONLY "public"."servicios"
 
 
 
+ALTER TABLE ONLY "public"."situaciones_de_alarma"
+    ADD CONSTRAINT "situaciones_de_alarma_id_y_prestadora" UNIQUE ("id", "prestadora_id");
+
+
+
+ALTER TABLE ONLY "public"."situaciones_de_alarma"
+    ADD CONSTRAINT "situaciones_de_alarma_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."situaciones_de_alarma"
+    ADD CONSTRAINT "situaciones_de_alarma_una_por_clave" UNIQUE ("prestadora_id", "clave");
+
+
+
 ALTER TABLE ONLY "public"."solicitudes_de_derechos"
     ADD CONSTRAINT "solicitudes_de_derechos_pkey" PRIMARY KEY ("id");
 
@@ -28541,6 +28708,14 @@ CREATE UNIQUE INDEX "accesos_intermediacion_id_y_prestadora" ON "public"."acceso
 
 
 
+CREATE INDEX "acciones_de_alarma_ejecutadas_por_prestadora" ON "public"."acciones_de_alarma_ejecutadas" USING "btree" ("prestadora_id");
+
+
+
+CREATE INDEX "acciones_de_situacion_por_prestadora" ON "public"."acciones_de_situacion" USING "btree" ("prestadora_id");
+
+
+
 CREATE INDEX "aclaraciones_reporte_prestadora_idx" ON "public"."aclaraciones_reporte" USING "btree" ("prestadora_id");
 
 
@@ -28862,6 +29037,10 @@ CREATE INDEX "el_mensaje_de_texto_se_busca_por_prestadora" ON "public"."configur
 
 
 CREATE INDEX "elecciones_de_horas_por_prestadora" ON "public"."elecciones_de_horas" USING "btree" ("prestadora_id", "que_se_elige", "rige_desde" DESC);
+
+
+
+CREATE INDEX "emergencias_turno_guardia_por_situacion" ON "public"."emergencias_turno_guardia" USING "btree" ("situacion_id");
 
 
 
@@ -30102,7 +30281,7 @@ CREATE UNIQUE INDEX "un_mensaje_propio_por_clave_y_prestadora" ON "public"."mens
 
 
 
-CREATE UNIQUE INDEX "un_telefono_de_emergencia_por_jurisdiccion" ON "public"."telefonos_de_emergencia" USING "btree" ("jurisdiccion") WHERE "activo";
+CREATE UNIQUE INDEX "un_telefono_de_emergencia_por_jurisdiccion" ON "public"."telefonos_de_emergencia" USING "btree" ("jurisdiccion", "clase") WHERE "activo";
 
 
 
@@ -30515,6 +30694,10 @@ CREATE OR REPLACE TRIGGER "la_alarma_la_resuelve_quien_la_tomo" BEFORE UPDATE ON
 
 
 
+CREATE OR REPLACE TRIGGER "la_alarma_la_resuelve_quien_la_tomo" BEFORE UPDATE ON "public"."egresos_sin_relevo" FOR EACH ROW EXECUTE FUNCTION "interno"."la_alarma_la_resuelve_quien_la_tomo"();
+
+
+
 CREATE OR REPLACE TRIGGER "la_alarma_la_resuelve_quien_la_tomo" BEFORE UPDATE ON "public"."emergencias_turno_guardia" FOR EACH ROW EXECUTE FUNCTION "interno"."la_alarma_la_resuelve_quien_la_tomo"();
 
 
@@ -30805,6 +30988,10 @@ CREATE OR REPLACE TRIGGER "trg_anotar_cambio_de_la_restriccion_de_hce" AFTER INS
 
 
 
+CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."acciones_de_situacion" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."alarmas_de_presencia" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
 
 
@@ -31061,6 +31248,10 @@ CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDAT
 
 
 CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."servicios" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."situaciones_de_alarma" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
 
 
 
@@ -31543,6 +31734,21 @@ ALTER TABLE ONLY "public"."accesos_intermediacion"
 
 ALTER TABLE ONLY "public"."accesos_intermediacion"
     ADD CONSTRAINT "accesos_intermediacion_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id");
+
+
+
+ALTER TABLE ONLY "public"."acciones_de_alarma_ejecutadas"
+    ADD CONSTRAINT "acciones_de_alarma_ejecutadas_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."acciones_de_situacion"
+    ADD CONSTRAINT "acciones_de_situacion_de_su_situacion" FOREIGN KEY ("situacion_id", "prestadora_id") REFERENCES "public"."situaciones_de_alarma"("id", "prestadora_id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."acciones_de_situacion"
+    ADD CONSTRAINT "acciones_de_situacion_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
 
 
 
@@ -32914,6 +33120,11 @@ ALTER TABLE ONLY "public"."emergencias_turno_guardia"
 
 
 ALTER TABLE ONLY "public"."emergencias_turno_guardia"
+    ADD CONSTRAINT "emergencias_turno_guardia_situacion" FOREIGN KEY ("situacion_id", "prestadora_id") REFERENCES "public"."situaciones_de_alarma"("id", "prestadora_id");
+
+
+
+ALTER TABLE ONLY "public"."emergencias_turno_guardia"
     ADD CONSTRAINT "emergencias_turno_guardia_turno_guardia_fkey" FOREIGN KEY ("turno_guardia_id", "prestadora_id") REFERENCES "public"."turnos_guardia"("id", "prestadora_id") ON DELETE CASCADE;
 
 
@@ -34266,6 +34477,11 @@ ALTER TABLE ONLY "public"."servicios"
 
 
 
+ALTER TABLE ONLY "public"."situaciones_de_alarma"
+    ADD CONSTRAINT "situaciones_de_alarma_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."solicitudes_de_derechos"
     ADD CONSTRAINT "solicitudes_de_derechos_cargada_por_fkey" FOREIGN KEY ("cargada_por") REFERENCES "public"."usuarios"("id");
 
@@ -34887,6 +35103,14 @@ CREATE POLICY "accesos_de_emergencia_los_ve_quien_abrio_y_la_administracion" ON 
 ALTER TABLE "public"."accesos_intermediacion" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."acciones_de_alarma_ejecutadas" ENABLE ROW LEVEL SECURITY;
+
+
+
+ALTER TABLE "public"."acciones_de_situacion" ENABLE ROW LEVEL SECURITY;
+
+
+
 ALTER TABLE "public"."aclaraciones_reporte" ENABLE ROW LEVEL SECURITY;
 
 
@@ -35085,6 +35309,10 @@ CREATE POLICY "admin_prestadora_elige_las_visibles" ON "public"."calificaciones_
 
 
 
+CREATE POLICY "admin_prestadora_gestiona_acciones_de_situacion" ON "public"."acciones_de_situacion" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
+
+
+
 CREATE POLICY "admin_prestadora_gestiona_campos_propios" ON "public"."formulario_campos" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_admin_prestadora"())) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_admin_prestadora"()));
 
 
@@ -35174,6 +35402,10 @@ CREATE POLICY "admin_prestadora_gestiona_rangos_vitales" ON "public"."rangos_ref
 
 
 CREATE POLICY "admin_prestadora_gestiona_secciones_propias" ON "public"."formulario_secciones" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_admin_prestadora"())) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_admin_prestadora"()));
+
+
+
+CREATE POLICY "admin_prestadora_gestiona_situaciones_de_alarma" ON "public"."situaciones_de_alarma" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
 
 
 
@@ -35469,6 +35701,10 @@ CREATE POLICY "asistente_lee_rangos_de_sus_pacientes" ON "public"."rangos_refere
 CREATE POLICY "asistente_lee_reportes_de_su_turno_guardia" ON "public"."reportes" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."turnos_guardia" "g"
   WHERE (("g"."id" = "reportes"."turno_guardia_id") AND ("g"."asistente_id" = "interno"."asistente_de_la_sesion"()))))));
+
+
+
+CREATE POLICY "asistente_lee_situaciones_de_alarma" ON "public"."situaciones_de_alarma" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_asistente"() AND "activo" AND "la_elige_el_asistente"));
 
 
 
@@ -36279,7 +36515,7 @@ CREATE POLICY "coordinador_atiende_alarmas_de_presencia" ON "public"."alarmas_de
 
 
 
-CREATE POLICY "coordinador_atiende_egresos_sin_relevo" ON "public"."egresos_sin_relevo" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND ("atendido_at" IS NULL) AND "interno"."coordinador_ve_el_turno_guardia"("turno_guardia_id"))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND ("atendido_at" IS NOT NULL) AND ("atendido_por" = "auth"."uid"())));
+CREATE POLICY "coordinador_atiende_egresos_sin_relevo" ON "public"."egresos_sin_relevo" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND ("atendido_at" IS NULL) AND ("interno"."coordinador_ve_el_turno_guardia"("turno_guardia_id") OR ("id" = ANY (( SELECT "interno"."alarmas_que_tengo_tomadas"('egreso_sin_relevo'::"text") AS "alarmas_que_tengo_tomadas")::"uuid"[]))))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND ("atendido_at" IS NOT NULL) AND ("atendido_por" = "auth"."uid"())));
 
 
 
@@ -36410,6 +36646,10 @@ CREATE POLICY "coordinador_gestiona_verificaciones_de_su_zona" ON "public"."veri
 
 
 CREATE POLICY "coordinador_inserta_notificaciones_cierre_servicio" ON "public"."notificaciones_cierre_servicio" FOR INSERT TO "authenticated" WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("cerrado_por" = "auth"."uid"()) AND "interno"."coordinador_ve_al_paciente"("paciente_id")));
+
+
+
+CREATE POLICY "coordinador_lee_acciones_de_situacion" ON "public"."acciones_de_situacion" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"()));
 
 
 
@@ -36615,6 +36855,10 @@ CREATE POLICY coordinador_lee_su_prestadora ON public.prestadoras
 
 
 
+CREATE POLICY "coordinador_lee_situaciones_de_alarma" ON "public"."situaciones_de_alarma" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"()));
+
+
+
 CREATE POLICY "coordinador_lee_tipos_documento" ON "public"."tipos_documento_asistente" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND (EXISTS ( SELECT 1
    FROM "public"."usuarios" "u"
   WHERE (("u"."id" = "auth"."uid"()) AND ("u"."rol" = 'coordinador'::"text"))))));
@@ -36666,6 +36910,10 @@ CREATE POLICY "coordinador_ve_el_turno_guardia_de_una_alarma_que_llego_a_todos" 
 
 
 CREATE POLICY "coordinador_ve_la_alarma_que_llego_a_todos" ON "public"."alertas_tempranas_turno_guardia" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("id" = ANY (( SELECT "interno"."alarmas_a_la_vista_del_coordinador"('alerta_temprana_turno_guardia'::"text") AS "alarmas_a_la_vista_del_coordinador")::"uuid"[]))));
+
+
+
+CREATE POLICY "coordinador_ve_la_alarma_que_llego_a_todos" ON "public"."egresos_sin_relevo" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("id" = ANY (( SELECT "interno"."alarmas_a_la_vista_del_coordinador"('egreso_sin_relevo'::"text") AS "alarmas_a_la_vista_del_coordinador")::"uuid"[]))));
 
 
 
@@ -37810,6 +38058,10 @@ CREATE POLICY "panel_gestiona_zonas_cobertura" ON "public"."zonas_cobertura" TO 
 
 
 
+CREATE POLICY "panel_lee_acciones_de_alarma_ejecutadas" ON "public"."acciones_de_alarma_ejecutadas" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_personal_de_la_prestadora"()));
+
+
+
 CREATE POLICY "panel_lee_advertencias_legales" ON "public"."advertencias_legales" FOR SELECT USING ("interno"."es_personal_de_la_prestadora"());
 
 
@@ -38340,6 +38592,10 @@ ALTER TABLE "public"."series_turnos_guardia_pacientes" ENABLE ROW LEVEL SECURITY
 ALTER TABLE "public"."servicios" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."situaciones_de_alarma" ENABLE ROW LEVEL SECURITY;
+
+
+
 ALTER TABLE "public"."solicitudes_de_derechos" ENABLE ROW LEVEL SECURITY;
 
 
@@ -38720,6 +38976,10 @@ CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."configuracio
 
 
 CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."accesos_intermediacion" TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"())) WITH CHECK (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
+
+CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."acciones_de_alarma_ejecutadas" TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"())) WITH CHECK (("prestadora_id" = "interno"."prestadora_actual"()));
 
 
 
@@ -39229,6 +39489,10 @@ CREATE POLICY "trabajo_sin_persona_importa_en_esta_prestadora" ON "public"."impo
 
 
 
+CREATE POLICY "trabajo_sin_persona_lee_acciones_de_situacion" ON "public"."acciones_de_situacion" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
+
 CREATE POLICY "trabajo_sin_persona_lee_advertencias_legales" ON "public"."advertencias_legales" FOR SELECT TO "trabajo_sin_persona" USING (("interno"."prestadora_actual"() IS NOT NULL));
 
 
@@ -39296,6 +39560,10 @@ CREATE POLICY "trabajo_sin_persona_lee_rangos_vitales" ON "public"."rangos_refer
 
 
 CREATE POLICY "trabajo_sin_persona_lee_si_pide_la_firma" ON "public"."configuracion_medicacion" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
+
+CREATE POLICY "trabajo_sin_persona_lee_situaciones_de_alarma" ON "public"."situaciones_de_alarma" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
 
 
 
@@ -43311,6 +43579,11 @@ GRANT ALL ON FUNCTION "public"."sembrar_motivos_resolucion"("p_prestadora_id" "u
 
 
 
+REVOKE ALL ON FUNCTION "public"."sembrar_situaciones_de_alarma"("p_prestadora_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."sembrar_situaciones_de_alarma"("p_prestadora_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."servicios_que_coordino"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."servicios_que_coordino"() TO "service_role";
 GRANT ALL ON FUNCTION "public"."servicios_que_coordino"() TO "authenticated";
@@ -43586,6 +43859,18 @@ GRANT SELECT ON TABLE "public"."accesos_de_emergencia" TO "authenticated";
 GRANT SELECT,MAINTAIN ON TABLE "public"."accesos_intermediacion" TO "authenticated";
 GRANT ALL ON TABLE "public"."accesos_intermediacion" TO "service_role";
 GRANT SELECT,UPDATE ON TABLE "public"."accesos_intermediacion" TO "trabajo_sin_persona";
+
+
+
+GRANT ALL ON TABLE "public"."acciones_de_alarma_ejecutadas" TO "service_role";
+GRANT SELECT ON TABLE "public"."acciones_de_alarma_ejecutadas" TO "authenticated";
+GRANT SELECT,INSERT ON TABLE "public"."acciones_de_alarma_ejecutadas" TO "trabajo_sin_persona";
+
+
+
+GRANT ALL ON TABLE "public"."acciones_de_situacion" TO "service_role";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."acciones_de_situacion" TO "authenticated";
+GRANT SELECT ON TABLE "public"."acciones_de_situacion" TO "trabajo_sin_persona";
 
 
 
@@ -46926,6 +47211,12 @@ GRANT INSERT("vigente_hasta") ON TABLE "public"."servicios" TO "trabajo_sin_pers
 
 
 
+GRANT ALL ON TABLE "public"."situaciones_de_alarma" TO "service_role";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."situaciones_de_alarma" TO "authenticated";
+GRANT SELECT ON TABLE "public"."situaciones_de_alarma" TO "trabajo_sin_persona";
+
+
+
 GRANT ALL ON TABLE "public"."solicitudes_de_derechos" TO "service_role";
 GRANT SELECT ON TABLE "public"."solicitudes_de_derechos" TO "authenticated";
 
@@ -48589,6 +48880,10 @@ CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."accesos_de_emergen
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."accesos_intermediacion" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
+CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."acciones_de_alarma_ejecutadas" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
+
+CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."acciones_de_situacion" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
+
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."aclaraciones_reporte" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."alarmas_de_presencia" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
@@ -48987,6 +49282,8 @@ CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."series_turnos_guar
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."servicios" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
+CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."situaciones_de_alarma" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
+
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."solicitudes_de_derechos" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."tareas_del_servicio" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
@@ -49082,6 +49379,8 @@ RESET SESSION AUTHORIZATION;
 -- necesita que todas las tablas ya existan.
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."accesos_de_emergencia" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."accesos_intermediacion" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
+CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."acciones_de_alarma_ejecutadas" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
+CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."acciones_de_situacion" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."aclaraciones_reporte" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."alarmas_de_presencia" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."alarmas_tomadas" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
@@ -49263,6 +49562,7 @@ CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR 
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."series_turnos_guardia_pacientes" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."series_turnos_guardia" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."servicios" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
+CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."situaciones_de_alarma" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."solicitudes_de_derechos" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."tareas_del_servicio" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."tareas_que_alcanza_la_prohibicion" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();

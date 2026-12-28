@@ -4,7 +4,10 @@ import { claseDelRenglon, idDelRenglon, useAlarmaSenalada } from '../../hooks/us
 import { useAuth } from '../../context/AuthContext';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { EstadoLista } from '../layout/EstadoLista';
+import { AccionesDeAlarma } from './AccionesDeAlarma';
 import { Alert } from '../ui/Alert';
+import { TIPOS_DE_ALARMA } from '../../lib/alarmasTomadas';
+import { ACCIONES } from '../../lib/situacionesDeAlarma';
 import { fechaYHoraDelMomento, horaDelMomento } from '../../lib/horarios';
 import { fechaYHorarioDelTurno } from '../../lib/fechaYHorarioDelTurno';
 import { textoDePacientes } from '../../lib/pacientesDeTurnoGuardia';
@@ -22,7 +25,7 @@ import '../../pages/seguimientoDeTurnosGuardia.css';
    Trae y recarga sus propios datos, como la lista de turnos sin cubrir: no comparte ninguno con
    las otras listas de la página. */
 
-export function EgresosSinRelevo() {
+export function EgresosSinRelevo({ acciones }) {
   const { t, locale } = useLocale();
   const { usuario } = useAuth();
   const prestadoraId = usePrestadoraActual();
@@ -103,6 +106,15 @@ export function EgresosSinRelevo() {
                   {te.egresos_cliente_avisado}: {horaDelMomento(f.cliente_avisado_at, locale) || '—'}
                 </span>
               )}
+            </div>
+            <div className="seguimiento-acciones">
+              {/* La hora del aviso al Cliente ya está en el renglón: no se repite que salió. */}
+              <AccionesDeAlarma
+                tipo={TIPOS_DE_ALARMA.EGRESO_SIN_RELEVO}
+                referenciaId={f.id}
+                acciones={acciones}
+                yaDicha={f.cliente_avisado_at ? ACCIONES.CLIENTE : null}
+              />
             </div>
           </div>
         ))}

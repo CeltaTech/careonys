@@ -25,6 +25,7 @@ import { useFinalesTurnoGuardiaSinCubrir } from '../../hooks/useFinalesTurnoGuar
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { useAlarmasTomadas } from '../../hooks/useAlarmasTomadas';
 import { LaTomoYo } from './LaTomoYo';
+import { AccionesDeAlarma } from './AccionesDeAlarma';
 import { TIPOS_DE_ALARMA } from '../../lib/alarmasTomadas';
 import { ORIGENES } from '../../lib/pacienteSolo';
 import { LoQuePasoEnLaCasa } from './LoQuePasoEnLaCasa';
@@ -56,7 +57,7 @@ import { AsignarTurnoGuardiaModal } from '../turnos_guardia/AsignarTurnoGuardiaM
 
 const TABLA = 'incidentes_turno_guardia_sin_cubrir';
 
-export function TurnosGuardiaSinCubrirAbiertos() {
+export function TurnosGuardiaSinCubrirAbiertos({ acciones }) {
   const { t, locale } = useLocale();
   const [abiertos, setAbiertos] = useState([]);
   const [estado, setEstado] = useState('cargando');
@@ -190,6 +191,12 @@ export function TurnosGuardiaSinCubrirAbiertos() {
               {i.turno_guardia && !tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, i.id) && (
                 <Button variant="secondary" onClick={() => { setCerrando(i); tomas.tomarAlActuar(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, i.id); }} disabled={tomas.trabajando === i.id}>{t.continuidad.turnos_guardia_vacios_cerrar}</Button>
               )}
+              <AccionesDeAlarma
+                tipo={TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR}
+                referenciaId={i.id}
+                acciones={acciones}
+                laTieneOtraPersona={tomas.laTieneOtraPersona(TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR, i.id)}
+              />
               {/* Asignarlo o cerrarlo toma la alarma: mientras tanto el recordatorio no le llega a
                   los demás, y el renglón dice quién lo está atendiendo. */}
               <LaTomoYo tipo={TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR} referenciaId={i.id} {...tomas} />

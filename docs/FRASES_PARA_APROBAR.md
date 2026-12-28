@@ -302,3 +302,211 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Qué pasó** | otra persona cubrió el turno o se cerró la búsqueda. |
 | **Qué puede hacer después** | nada. |
 | **Cómo se muestra** | mensaje del sistema. |
+
+### 229. Título y listas de emergencias y urgencias
+
+| | |
+|---|---|
+| **Texto actual** | «Emergencias y urgencias» · «Emergencias» · «Urgencias» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración de la Prestadora. |
+| **Dónde está** | Panel → Configuración → Mensajes, sección «Emergencias y urgencias». |
+| **Qué estaba haciendo** | mirar o cambiar sus listas. |
+| **Qué pasó** | nada: son títulos. |
+| **Qué puede hacer después** | elegir una situación. |
+| **Cómo se muestra** | títulos. |
+
+### 230. Nombres de las emergencias de fábrica
+
+| | |
+|---|---|
+| **Texto actual** | «Emergencia médica» · «Incendio» · «Hecho policial» · «Otras» · «Relevo de emergencia» · «Paciente sin Asistente» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración, el Coordinador y, las cuatro primeras, el Asistente. |
+| **Dónde está** | Panel → Configuración → Mensajes, sección «Emergencias y urgencias». Y el botón de emergencia de la aplicación del Asistente. |
+| **Qué estaba haciendo** | avisar una emergencia o configurarla. |
+| **Qué pasó** | nada: son los nombres. |
+| **Qué puede hacer después** | elegir una. |
+| **Cómo se muestra** | título y botón. |
+
+### 231. Nombres de las urgencias de fábrica
+
+| | |
+|---|---|
+| **Texto actual** | «Posible ausencia» · «Relevo que no llegó» · «Turno de guardia próximo sin Asistente» · «Asistente fuera del domicilio» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración y el Coordinador. |
+| **Dónde está** | Panel → Configuración → Mensajes, sección «Emergencias y urgencias». |
+| **Qué estaba haciendo** | mirar o cambiar sus listas. |
+| **Qué pasó** | nada: son los nombres. |
+| **Qué puede hacer después** | configurar cada una. |
+| **Cómo se muestra** | título. |
+
+### 232. Cualquier Coordinador en una emergencia
+
+| | |
+|---|---|
+| **Texto actual** | «Avisar a cualquier Coordinador en una emergencia» · «Minutos de espera» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración de la Prestadora. |
+| **Dónde está** | Panel → Configuración → Mensajes, sección «Emergencias y urgencias». |
+| **Qué estaba haciendo** | decidir quién puede actuar en una emergencia. |
+| **Qué pasó** | nada. |
+| **Qué puede hacer después** | elegir sí o no y los minutos. |
+| **Cómo se muestra** | interruptor y casillero. |
+
+### 233. Agregar y pasar situaciones de lista
+
+| | |
+|---|---|
+| **Texto actual** | «Agregar emergencia» · «Agregar urgencia» · «Pasar a emergencias» · «Pasar a urgencias» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración de la Prestadora. |
+| **Dónde está** | Panel → Configuración → Mensajes, sección «Emergencias y urgencias». |
+| **Qué estaba haciendo** | armar sus listas. |
+| **Qué pasó** | nada. |
+| **Qué puede hacer después** | elegir el botón. |
+| **Cómo se muestra** | botones. |
+
+### 234. Datos de cada situación
+
+| | |
+|---|---|
+| **Texto actual** | «Nombre» · «Llamar a» · «Nadie» · «Emergencias médicas» · «Bomberos» · «Policía» · «Repetir aviso cada» · «General» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración de la Prestadora. |
+| **Dónde está** | Panel → Configuración → Mensajes, sección «Emergencias y urgencias». |
+| **Qué estaba haciendo** | configurar una situación. |
+| **Qué pasó** | nada. |
+| **Qué puede hacer después** | completar o elegir. |
+| **Cómo se muestra** | etiquetas de los casilleros y opciones. |
+
+### 235. Cómo se hace cada acción
+
+| | |
+|---|---|
+| **Texto actual** | «Avisar al Cliente» · «Avisar a los demás Coordinadores» · «Buscar reemplazo», cada una con «No» · «Automático» · «Manual» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración de la Prestadora. |
+| **Dónde está** | Panel → Configuración → Mensajes, sección «Emergencias y urgencias». |
+| **Qué estaba haciendo** | decidir qué pasa en cada situación. |
+| **Qué pasó** | nada. |
+| **Qué puede hacer después** | elegir una opción. |
+| **Cómo se muestra** | listas desplegables. |
+
+### 236. Borrar una situación propia
+
+| | |
+|---|---|
+| **Texto actual** | «¿Borrar "{nombre}"?» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración de la Prestadora. |
+| **Dónde está** | Panel → Configuración → Mensajes, sección «Emergencias y urgencias». |
+| **Qué estaba haciendo** | eligió Borrar. |
+| **Qué pasó** | la situación deja de existir. |
+| **Qué puede hacer después** | «Cancelar» o «Borrar». |
+| **Cómo se muestra** | ventana emergente. |
+
+### 237. Situación ya usada
+
+| | |
+|---|---|
+| **Texto actual** | «La situación ya se usó en una emergencia. Quedó desactivada.» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración de la Prestadora. |
+| **Dónde está** | Panel → Configuración → Mensajes, sección «Emergencias y urgencias». |
+| **Qué estaba haciendo** | eligió Borrar. |
+| **Qué pasó** | la situación figura en una emergencia guardada, y se desactivó en lugar de borrarse. |
+| **Qué puede hacer después** | nada. |
+| **Cómo se muestra** | mensaje emergente. |
+
+### 238. Acciones de una alarma
+
+| | |
+|---|---|
+| **Texto actual** | «Avisar al Cliente» · «Avisar a los demás Coordinadores». Hechas: «Cliente avisado» · «Coordinadores avisados» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración y el Coordinador. |
+| **Dónde está** | Panel → Guardias → Continuidad, y en Emergencias. |
+| **Qué estaba haciendo** | atender una alarma. |
+| **Qué pasó** | la alarma está abierta. |
+| **Qué puede hacer después** | elegir la acción. |
+| **Cómo se muestra** | botones y etiqueta de estado. |
+
+### 239. Llamar por teléfono desde una alarma
+
+| | |
+|---|---|
+| **Texto actual** | «Llamar a emergencias médicas al {telefono}» · «Llamar a los bomberos al {telefono}» · «Llamar a la policía al {telefono}» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración y el Coordinador. |
+| **Dónde está** | Panel → Guardias → Continuidad, y en Emergencias. |
+| **Qué estaba haciendo** | atender una alarma. |
+| **Qué pasó** | la situación tiene un servicio para llamar. |
+| **Qué puede hacer después** | llamar. |
+| **Cómo se muestra** | enlace. |
+
+### 240. Alarma que atiende otra persona
+
+| | |
+|---|---|
+| **Texto actual** | «Otra persona está atendiendo esta alarma.» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración y el Coordinador. |
+| **Dónde está** | Panel → Guardias → Continuidad, y en Emergencias. |
+| **Qué estaba haciendo** | eligió una acción. |
+| **Qué pasó** | otra persona tomó la alarma. |
+| **Qué puede hacer después** | nada mientras la atienda. |
+| **Cómo se muestra** | alerta de error. |
+
+### 241. Historial de avisos: Egreso sin relevo
+
+| | |
+|---|---|
+| **Texto actual** | «Egreso sin relevo» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración y el Coordinador. |
+| **Dónde está** | Panel → historial de la barra superior. |
+| **Qué estaba haciendo** | mirar los avisos anteriores. |
+| **Qué pasó** | salió un aviso por un Egreso sin relevo. |
+| **Qué puede hacer después** | nada. |
+| **Cómo se muestra** | renglón del historial. |
+
+### 242. Llamar después de avisar una emergencia
+
+| | |
+|---|---|
+| **Texto actual** | «Llamar a emergencias médicas» · «Llamar a bomberos» · «Llamar a la policía» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | el Asistente. |
+| **Dónde está** | aplicación del Asistente → turno de guardia en curso → emergencia. |
+| **Qué estaba haciendo** | avisó una emergencia. |
+| **Qué pasó** | el aviso salió, quedó en espera de señal o no se pudo enviar. |
+| **Qué puede hacer después** | llamar. |
+| **Cómo se muestra** | botón. |
+
+### 243. Mensaje al Cliente: emergencia en el turno de guardia
+
+| | |
+|---|---|
+| **Texto actual** | «Emergencia en el turno de guardia» · «En el turno de guardia del {{fecha}}, de {{horaInicio}} a {{horaFin}}, el Asistente avisó una emergencia. Comuníquese con su Coordinador.» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | el Cliente. |
+| **Dónde está** | mensaje del sistema. |
+| **Qué estaba haciendo** | nada: el mensaje llega solo. |
+| **Qué pasó** | el Asistente avisó una emergencia y la Prestadora eligió avisarle al Cliente. |
+| **Qué puede hacer después** | comunicarse con el Coordinador. |
+| **Cómo se muestra** | mensaje del sistema. |
+
+### 244. Mensaje al Cliente: el Asistente no puede continuar
+
+| | |
+|---|---|
+| **Texto actual** | «Relevo de emergencia» · «En el turno de guardia del {{fecha}}, de {{horaInicio}} a {{horaFin}}, el Asistente avisó que no puede continuar. Comuníquese con su Coordinador.» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | el Cliente. |
+| **Dónde está** | mensaje del sistema. |
+| **Qué estaba haciendo** | nada: el mensaje llega solo. |
+| **Qué pasó** | el Asistente pidió un Relevo de emergencia y la Prestadora eligió avisarle al Cliente. |
+| **Qué puede hacer después** | comunicarse con el Coordinador. |
+| **Cómo se muestra** | mensaje del sistema. |

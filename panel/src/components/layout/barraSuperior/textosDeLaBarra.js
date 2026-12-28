@@ -1,5 +1,5 @@
 import { TIPOS_DE_ALARMA } from '../../../lib/alarmasTomadas';
-import { EGRESO_SIN_RELEVO, PERSONA_EN_LA_PUERTA } from '../../../lib/sonidoDeAlarma';
+import { PERSONA_EN_LA_PUERTA } from '../../../lib/sonidoDeAlarma';
 import { TONOS } from '../../../lib/plazoDeLaAlarma';
 import { con } from '../../../lib/textos';
 
@@ -10,7 +10,7 @@ const CLAVE_DEL_NOMBRE = {
   [TIPOS_DE_ALARMA.INCIDENTE_RELEVO]: ['alarmas', 'incidente_relevo'],
   [TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR]: ['alarmas', 'turno_guardia_sin_cubrir'],
   [TIPOS_DE_ALARMA.EMERGENCIA]: ['alarmas', 'emergencia'],
-  [EGRESO_SIN_RELEVO]: ['alarmas', 'egreso_sin_relevo'],
+  [TIPOS_DE_ALARMA.EGRESO_SIN_RELEVO]: ['alarmas', 'egreso_sin_relevo'],
   [TIPOS_DE_ALARMA.ALARMA_DE_PRESENCIA]: ['alarmas', 'alarma_de_presencia'],
   [PERSONA_EN_LA_PUERTA]: ['barra_superior', 'persona_en_la_puerta'],
 };
@@ -29,6 +29,7 @@ const CLAVE_DEL_TIPO_EN_EL_HISTORIAL = {
   [TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR]: 'tipo_incidente_turno_guardia_sin_cubrir',
   [TIPOS_DE_ALARMA.EMERGENCIA]: 'tipo_emergencia_turno_guardia',
   [TIPOS_DE_ALARMA.ALARMA_DE_PRESENCIA]: 'tipo_alarma_de_presencia',
+  [TIPOS_DE_ALARMA.EGRESO_SIN_RELEVO]: 'tipo_egreso_sin_relevo',
 };
 
 /** El renglón del historial: qué alarma fue y a quién se avisó. */

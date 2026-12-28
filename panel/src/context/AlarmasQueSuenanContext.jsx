@@ -24,7 +24,8 @@ import { FILTRO_DE_LAS_ALARMAS_EN_PIE } from '../lib/decisionDelRelevo';
 
    LOS TIEMPOS DEL SONIDO Y DE LA ESCALADA son los de la configuración de la Prestadora, que se
    pregunta en la misma vuelta. Mientras no llegaron, quedan en nulo. Los de la escalada sirven para
-   la cuenta regresiva de cada alarma: cuánto falta para que el aviso suba al siguiente escalón.
+   la cuenta regresiva de cada alarma: cuánto falta para que el aviso suba al siguiente escalón. Las situaciones de las listas de
+   emergencias y urgencias vienen en la misma vuelta, porque cada una puede tener su minuto.
 
    EL INTERRUPTOR DEL SONIDO viene en la misma fila. Apagado, el Panel no suena, pero la lista no
    cambia: el contador del menú y los renglones de alarmas se siguen viendo igual. Sin fila, rige
@@ -48,6 +49,7 @@ export function AlarmasQueSuenanProvider({ children }) {
   const [abiertas, setAbiertas] = useState(NINGUNA);
   const [tiempos, setTiempos] = useState(null);
   const [escalada, setEscalada] = useState(null);
+  const [situaciones, setSituaciones] = useState(null);
   // Cambiarlo obliga a volver a preguntar en el momento, por ejemplo después de tomar una alarma.
   const [vuelta, setVuelta] = useState(0);
   const recargar = useCallback(() => setVuelta((v) => v + 1), []);
@@ -66,6 +68,7 @@ export function AlarmasQueSuenanProvider({ children }) {
       setAbiertas(NINGUNA);
       setTiempos(null);
       setEscalada(null);
+      setSituaciones(null);
       return undefined;
     }
     let vigente = true;
@@ -74,16 +77,18 @@ export function AlarmasQueSuenanProvider({ children }) {
     // anterior no valen para ésta.
     setTiempos(null);
     setEscalada(null);
+    setSituaciones(null);
     async function preguntar() {
       if (enVuelo) return;
       enVuelo = true;
       try {
-        const [relevo, sinCubrir, egresos, presencia, configuracion] = await Promise.all([
+        const [relevo, sinCubrir, egresos, presencia, configuracion, listas] = await Promise.all([
           supabase.from('incidentes_relevo').select('id, iniciado_at, turno_guardia_entrante_id, turno_guardia_saliente_id, titular_llego_at, titular_decision').eq('prestadora_id', prestadoraId).or(FILTRO_DE_LAS_ALARMAS_EN_PIE),
           supabase.from('incidentes_turno_guardia_sin_cubrir').select('id, abierto_at, turno_guardia_id').eq('prestadora_id', prestadoraId).is('resuelto_at', null),
           supabase.from('egresos_sin_relevo').select('id, detectado_at, origen, turno_guardia_id').eq('prestadora_id', prestadoraId).is('atendido_at', null),
           supabase.from('alarmas_de_presencia').select('id, abierta_at, turno_guardia_id').eq('prestadora_id', prestadoraId).is('resuelta_at', null),
           supabase.from('configuracion_escalada_coordinador').select([...COLUMNAS_DE_LOS_TIEMPOS, ...COLUMNAS_DE_LA_ESCALADA, 'sonido_de_alarma_activo'].join(', ')).eq('prestadora_id', prestadoraId).maybeSingle(),
+          supabase.from('situaciones_de_alarma').select('id, clave, clase, activo, acciones:acciones_de_situacion(accion, modo, minutos)').eq('prestadora_id', prestadoraId),
         ]);
         recargarTomas();
         if (!vigente) return;
@@ -96,6 +101,7 @@ export function AlarmasQueSuenanProvider({ children }) {
         const traidos = configuracion.error ? null : tiemposDelSonido(configuracion.data);
         if (traidos) setTiempos(traidos);
         if (!configuracion.error) setEscalada(escaladaDeLaFila(configuracion.data));
+        if (!listas.error) setSituaciones(listas.data);
         if (!configuracion.error) setSonidoActivo(configuracion.data?.sonido_de_alarma_activo !== false);
         const fallo = [relevo, sinCubrir, egresos, presencia].some((r) => r.error);
         setEstado((anterior) => (fallo ? (anterior === 'cargando' ? 'error' : anterior) : 'listo'));
@@ -131,8 +137,8 @@ export function AlarmasQueSuenanProvider({ children }) {
   const enPie = useMemo(() => alarmasEnPie(todas), [todas]);
 
   const valor = useMemo(
-    () => ({ suenan, enPie, estado, tiempos, escalada, sonidoActivo, ahora, tomaDe, tomas, recargar }),
-    [suenan, enPie, estado, tiempos, escalada, sonidoActivo, ahora, tomaDe, tomas, recargar],
+    () => ({ suenan, enPie, estado, tiempos, escalada, situaciones, sonidoActivo, ahora, tomaDe, tomas, recargar }),
+    [suenan, enPie, estado, tiempos, escalada, situaciones, sonidoActivo, ahora, tomaDe, tomas, recargar],
   );
   return <AlarmasQueSuenanContext.Provider value={valor}>{children}</AlarmasQueSuenanContext.Provider>;
 }
@@ -140,7 +146,7 @@ export function AlarmasQueSuenanProvider({ children }) {
 /**
  * @returns {{ suenan: { tipo: string, id: string, desde: string, turno?: string }[], enPie: object[],
  *   estado: 'cargando'|'error'|'listo', tiempos: object|null,
- *   escalada: object|null, sonidoActivo: boolean, ahora: Date, tomaDe: (tipo: string, id: string, ahora?: Date) => object|null,
+ *   escalada: object|null, situaciones: object[]|null, sonidoActivo: boolean, ahora: Date, tomaDe: (tipo: string, id: string, ahora?: Date) => object|null,
  *   tomas: ReturnType<typeof useAlarmasTomadas>, recargar: () => void }}
  */
 export function useAlarmasQueSuenan() {

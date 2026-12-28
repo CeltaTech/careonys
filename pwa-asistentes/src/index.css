@@ -324,6 +324,12 @@ p {
   color: var(--texto-boton);
 }
 
+/* La situación elegida que pide detalle, mientras se escribe. */
+.emergencia-situacion[aria-pressed='true'] {
+  border-color: var(--verde);
+  background: var(--ok-fondo);
+}
+
 .btn-primary,
 .btn-exito {
   background: var(--verde);

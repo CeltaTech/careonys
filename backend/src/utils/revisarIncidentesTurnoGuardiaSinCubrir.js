@@ -15,6 +15,7 @@ import {
 import { diaEnLaZona } from './relojDeLaPrestadora.js';
 import { reglaDeLaToma, tomadasAhora } from './tomasDeAlarma.js';
 import { TIPOS_DE_ALARMA } from './alarmasTomadas.js';
+import { situacionesDeLaPrestadora, numerosDeLaAlarma, SITUACIONES } from './situacionesDeAlarma.js';
 import { escalonesYaAvisados, escalarSiCorresponde, minutosDesde, URL_DE_CONTINUIDAD } from './avisosDeEscalon.js';
 import { enviarPushUsuarioPanel } from './push.js';
 import { FICHA_NOMBRE } from './fichaDelPaciente.js';
@@ -187,6 +188,10 @@ async function revisarPrestadora({ prestadoraId, desde, hasta, ahora, zona }) {
   // configurado. A quién le llega cada escalón está en `avisosDeEscalon.js`. Dos consultas por
   // vuelta, no dos por incidente.
   const configEscalada = await configuracionDeLaEscalada(prestadoraId);
+  const numeros = numerosDeLaAlarma(
+    { ...configEscalada, situaciones: await situacionesDeLaPrestadora(prestadoraId) },
+    { clave: SITUACIONES.TURNO_PROXIMO },
+  );
   const escalonesQueSalieron = await escalonesYaAvisados({
     prestadoraId,
     tipo: TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR,
@@ -218,7 +223,7 @@ async function revisarPrestadora({ prestadoraId, desde, hasta, ahora, zona }) {
       tipo: TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR,
       referenciaId: incidente.id,
       minutosPremura: minutosDesde(incidente.abierto_at, ahora),
-      config: configEscalada,
+      config: numeros.escalada,
       idioma,
       // El cuerpo se arma sólo si hay un escalón para mandar: la mayoría de las vueltas no escala
       // nada, y armarlo cuesta una consulta por los Pacientes del turno.
@@ -241,7 +246,7 @@ async function revisarPrestadora({ prestadoraId, desde, hasta, ahora, zona }) {
     if (
       !necesitaNotificar({
         ultimaNotificacionAt: incidente.ultimo_recordatorio_at,
-        intervaloMinutos: regla.horas_entre_recordatorios * 60,
+        intervaloMinutos: numeros.situacion?.minutos_entre_avisos ?? regla.horas_entre_recordatorios * 60,
         ahora,
       })
     ) {
@@ -299,7 +304,7 @@ async function cerrarLosQueYaNoCorresponden({ abiertos, turnoGuardiaPorId, prest
 async function configuracionDeLaEscalada(prestadoraId) {
   const { data, error } = await supabase
     .from('configuracion_escalada_coordinador')
-    .select('minutos_antes_todos_los_coordinadores')
+    .select('minutos_antes_todos_los_coordinadores, cualquier_coordinador_en_emergencia, minutos_cualquier_coordinador_en_emergencia')
     .eq('prestadora_id', prestadoraId)
     .maybeSingle();
 
@@ -337,7 +342,7 @@ async function abrirIncidente({ turno_guardia, prestadoraId }) {
  * Vive aparte porque lo piden dos: el recordatorio, que se lo manda a quien coordina, y el
  * escalón, que le manda lo mismo a más gente. El escalón no cuenta otra cosa.
  */
-async function armarElRecordatorio({ turno_guardia, prestadoraId, idioma, horas, veces, ahora, zona }) {
+export async function armarElRecordatorio({ turno_guardia, prestadoraId, idioma, horas, veces, ahora, zona }) {
   let pacientes = [];
   try {
     pacientes = (await pacientesDeTurnosGuardia(supabase, prestadoraId, [turno_guardia], `id, ${FICHA_NOMBRE}`)).get(turno_guardia.id) ?? [];

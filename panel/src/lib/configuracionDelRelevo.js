@@ -58,7 +58,7 @@ const SONIDO_MAS_RAPIDO = 'segundos_entre_sonidos_mas_rapido';
 /**
  * Los campos, en el orden en que se muestran.
  *   tipo: 'coordinador' (desplegable de Coordinadores), 'opciones' (botones de opción),
- *         'minutos', 'segundos', 'orden' (lista que se ordena) o 'interruptor'.
+ *         'minutos', 'segundos' u 'orden' (lista que se ordena).
  *   visible(form) y obligatorio(form): sin función, siempre visible y no obligatorio.
  */
 export const CAMPOS_DEL_RELEVO = [
@@ -95,11 +95,7 @@ export const CAMPOS_DEL_RELEVO = [
     etiqueta: (t) => t.configuracion.relevo_orden,
     obligatorio: siempre,
   },
-  {
-    clave: 'fase_automatica_activa',
-    tipo: 'interruptor',
-    etiqueta: (t) => t.configuracion.relevo_automatica,
-  },
+  // Los dos datos de la búsqueda que arranca sola se ven cuando alguna situación la tiene así.
   {
     clave: 'convocatoria_arranque',
     tipo: 'opciones',
@@ -184,7 +180,9 @@ export const esObligatorio = (campo, form) => esVisible(campo, form) && (campo.o
  */
 export function formularioInicial(relevo) {
   const form = Object.fromEntries(CLAVES_DEL_RELEVO.map((clave) => [clave, relevo?.[clave] ?? null]));
-  form.fase_automatica_activa = form.fase_automatica_activa === true;
+  // Si la búsqueda de reemplazo arranca sola se decide en cada situación, en Emergencias y urgencias.
+  // Acá sólo se lee, para saber qué campos mostrar: no es un campo y no se manda.
+  form.fase_automatica_activa = relevo?.fase_automatica_activa === true;
   form.orden_de_llamado = Array.isArray(form.orden_de_llamado)
     ? form.orden_de_llamado.filter((g) => GRUPOS_DE_LLAMADO.includes(g))
     : [];
@@ -219,7 +217,6 @@ export function problemasDelRelevo(form) {
       if (esObligatorio(campo, form) && (!Array.isArray(valor) || valor.length === 0)) problemas[campo.clave] = 'orden_vacio';
       continue;
     }
-    if (campo.tipo === 'interruptor') continue;
     const vacio = valor === null || valor === undefined || valor === '';
     if (vacio) {
       if (esObligatorio(campo, form)) problemas[campo.clave] = 'falta';
@@ -242,7 +239,6 @@ export function valorQueSeGuarda(campo, valor) {
   const vacio = valor === null || valor === undefined || valor === '';
   if (campo.tipo === 'minutos' || campo.tipo === 'segundos') return vacio ? null : Number(valor);
   if (campo.tipo === 'orden') return Array.isArray(valor) ? [...valor] : [];
-  if (campo.tipo === 'interruptor') return valor === true;
   return vacio ? null : valor;
 }
 

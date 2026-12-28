@@ -44,6 +44,12 @@ const TURNO_GUARDIA_DE_OTRO_ASISTENTE = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 const PACIENTE = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
 const EMERGENCIA = '11111111-1111-4111-8111-111111111111';
 
+const SITUACION = '22222222-2222-4222-8222-222222222222';
+const SITUACION_CON_DETALLE = '33333333-3333-4333-8333-333333333333';
+const SITUACION_QUITADA = '44444444-4444-4444-8444-444444444444';
+const SITUACION_BORRADA = '55555555-5555-4555-8555-555555555555';
+const SITUACION_AJENA = '66666666-6666-4666-8666-666666666666';
+
 const DETALLE = 'El Paciente se cayó en el baño y no puede levantarse. Llamé al 107.';
 
 /** Qué contesta la base a cada `MÉTODO /ruta`. Cada prueba prepara lo suyo. */
@@ -138,6 +144,8 @@ const enElPanel = (ruta, metodo = 'GET', cuerpo) => pedir(metodo, `/api/panel/em
 let rolDelUsuario = 'asistente';
 /** Los turnos de guardia que hay en la base falsa, de tres dueños distintos. */
 let turnosGuardiaEnLaBase;
+/** Las situaciones de las dos Prestadoras. */
+let situacionesEnLaBase;
 /** Las emergencias ya anotadas. */
 let emergenciasEnLaBase;
 
@@ -227,6 +235,14 @@ beforeEach(() => {
     turnoGuardiaDePrueba({ id: TURNO_GUARDIA_DE_OTRO_ASISTENTE, asistente_id: OTRO_ASISTENTE }),
   ];
   emergenciasEnLaBase = [emergenciaDePrueba()];
+  const situacion = { prestadora_id: PRESTADORA, activo: true, la_elige_el_asistente: true, pide_detalle: false };
+  situacionesEnLaBase = [
+    { ...situacion, id: SITUACION },
+    { ...situacion, id: SITUACION_CON_DETALLE, pide_detalle: true },
+    { ...situacion, id: SITUACION_QUITADA, activo: false },
+    { ...situacion, id: SITUACION_AJENA, prestadora_id: OTRA_PRESTADORA },
+  ];
+  respuestas.set('GET /rest/v1/situaciones_de_alarma', ({ url }) => filasQuePasanLosFiltros(url, situacionesEnLaBase));
 
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', funcionesEncendidas);
@@ -362,6 +378,80 @@ describe('avisar una emergencia desde la guardia', () => {
     const { estado } = await desdeElTelefono(TURNO_GUARDIA_DE_OTRO_ASISTENTE, { detalle: DETALLE });
     assert.equal(estado, 404);
     assert.equal(emergenciasAnotadas().length, 0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// La situación que eligió el Asistente
+// ---------------------------------------------------------------------------
+
+describe('la emergencia con su situación', () => {
+  it('elegida una que no pide detalle, se guarda con ella y sin texto', async () => {
+    const { estado } = await desdeElTelefono(TURNO_GUARDIA, { situacion_id: SITUACION, detalle: '' });
+    assert.equal(estado, 200);
+    assert.equal(emergenciasAnotadas()[0].situacion_id, SITUACION);
+    assert.equal(emergenciasAnotadas()[0].detalle, null);
+    const lectura = llamadas.find((l) => l.clave === 'GET /rest/v1/situaciones_de_alarma');
+    assert.equal(lectura.credencial, credencialEnviada, 'la situación se lee con la sesión del Asistente');
+  });
+
+  it('la que pide detalle no entra sin él, y entra con él', async () => {
+    const sin = await desdeElTelefono(TURNO_GUARDIA, { situacion_id: SITUACION_CON_DETALLE });
+    assert.equal(sin.estado, 400);
+    assert.equal(sin.cuerpo.motivo, 'faltan_datos');
+    assert.equal(emergenciasAnotadas().length, 0);
+
+    const con = await desdeElTelefono(TURNO_GUARDIA, { situacion_id: SITUACION_CON_DETALLE, detalle: DETALLE });
+    assert.equal(con.estado, 200);
+    assert.equal(emergenciasAnotadas()[0].situacion_id, SITUACION_CON_DETALLE);
+    assert.equal(emergenciasAnotadas()[0].detalle, DETALLE);
+  });
+
+  it('si empezó a pedir detalle después de que el teléfono guardó la lista, entra igual', async () => {
+    const { estado } = await desdeElTelefono(TURNO_GUARDIA, { situacion_id: SITUACION_CON_DETALLE, sin_pedir_detalle: true });
+    assert.equal(estado, 200);
+    assert.equal(emergenciasAnotadas()[0].situacion_id, SITUACION_CON_DETALLE);
+  });
+
+  it('quitada, borrada, ajena o mal escrita: se guarda sin situación y con el nombre que eligió', async () => {
+    for (const id of [SITUACION_QUITADA, SITUACION_BORRADA, SITUACION_AJENA, 'no-es-un-identificador']) {
+      llamadas = [];
+      const { estado } = await desdeElTelefono(TURNO_GUARDIA, { situacion_id: id, situacion_nombre: 'Corte de luz' });
+      assert.equal(estado, 200, id);
+      assert.equal(emergenciasAnotadas()[0].situacion_id, null, id);
+      assert.equal(emergenciasAnotadas()[0].detalle, 'Corte de luz', id);
+    }
+  });
+
+  it('sin la situación, el nombre no pisa lo que escribió', async () => {
+    await desdeElTelefono(TURNO_GUARDIA, { situacion_id: SITUACION_QUITADA, situacion_nombre: 'Otras', detalle: DETALLE });
+    assert.equal(emergenciasAnotadas()[0].detalle, `Otras: ${DETALLE}`);
+  });
+
+  it('sin la situación y sin nombre ni texto, el detalle igual no queda vacío', async () => {
+    const { estado } = await desdeElTelefono(TURNO_GUARDIA, { situacion_id: SITUACION_BORRADA });
+    assert.equal(estado, 200);
+    assert.ok(emergenciasAnotadas()[0].detalle?.trim());
+  });
+
+  it('si la situación no se puede leer, la emergencia se guarda igual', async () => {
+    respuestas.delete('GET /rest/v1/situaciones_de_alarma');
+    const { estado } = await desdeElTelefono(TURNO_GUARDIA, { situacion_id: SITUACION, situacion_nombre: 'Incendio' });
+    assert.equal(estado, 200);
+    assert.equal(emergenciasAnotadas()[0].detalle, 'Incendio');
+  });
+
+  it('si la borran justo antes de guardar, se guarda sin ella', async () => {
+    respuestas.set('POST /rest/v1/emergencias_turno_guardia', ({ cuerpo }) => {
+      const fila = Array.isArray(cuerpo) ? cuerpo[0] : cuerpo;
+      return fila.situacion_id
+        ? { __estado: 409, __cuerpo: { code: '23503', message: 'la situación ya no existe' } }
+        : [{ id: EMERGENCIA }];
+    });
+    const { estado } = await desdeElTelefono(TURNO_GUARDIA, { situacion_id: SITUACION, situacion_nombre: 'Incendio' });
+    assert.equal(estado, 200);
+    assert.equal(emergenciasAnotadas().at(-1).situacion_id, null);
+    assert.equal(emergenciasAnotadas().at(-1).detalle, 'Incendio');
   });
 });
 

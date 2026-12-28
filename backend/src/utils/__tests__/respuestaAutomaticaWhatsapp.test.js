@@ -65,6 +65,8 @@ prepararCredencialDePrueba();
 const {
   resolverRespuestaAutomatica,
   avisarAlServicioDeEmergencias,
+  telefonoDeEmergencia,
+  telefonosDeEmergencia,
   registrarRespuestaAutomatica,
   textoComparable,
   laConversacionSigueConUnaPersona,
@@ -466,7 +468,7 @@ describe('la emergencia', () => {
   });
 
   it('el número sale de la jurisdicción configurada de la Prestadora', async () => {
-    respuestas.set('GET /rest/v1/telefonos_de_emergencia', () => [{ jurisdiccion: 'AR', telefono: '911' }]);
+    respuestas.set('GET /rest/v1/telefonos_de_emergencia', () => [{ jurisdiccion: 'AR', clase: 'salud', telefono: '911' }]);
 
     const derivacion = await avisarAlServicioDeEmergencias({ prestadoraId: PRESTADORA });
 
@@ -557,7 +559,7 @@ describe('con qué credencial', () => {
   });
 
   it('el teléfono de emergencias y el registro, también', async () => {
-    respuestas.set('GET /rest/v1/telefonos_de_emergencia', () => [{ jurisdiccion: 'AR', telefono: '911' }]);
+    respuestas.set('GET /rest/v1/telefonos_de_emergencia', () => [{ jurisdiccion: 'AR', clase: 'salud', telefono: '911' }]);
 
     await avisarAlServicioDeEmergencias({ prestadoraId: PRESTADORA });
     await registrarRespuestaAutomatica({
@@ -604,16 +606,20 @@ describe('el número de emergencias de la provincia', () => {
 
   /** Los números cargados: el del país y los de algunas provincias. Córdoba no tiene. */
   const telefonosCargados = [
-    { jurisdiccion: 'AR', telefono: '911' },
-    { jurisdiccion: 'AR-C', telefono: '107' },
-    { jurisdiccion: 'AR-S', telefono: '107' },
+    { jurisdiccion: 'AR', clase: 'bomberos', telefono: '100' },
+    { jurisdiccion: 'AR', clase: 'policia', telefono: '999' },
+    { jurisdiccion: 'AR', clase: 'salud', telefono: '911' },
+    { jurisdiccion: 'AR-C', clase: 'policia', telefono: '102' },
+    { jurisdiccion: 'AR-C', clase: 'salud', telefono: '107' },
+    { jurisdiccion: 'AR-S', clase: 'salud', telefono: '107' },
   ];
 
   /** Los que pidió la consulta, como los filtraría la base. */
   function telefonosPedidos({ url }) {
     const filtro = new URL(url, 'http://interno').searchParams.get('jurisdiccion') ?? '';
     const pedidas = filtro.startsWith('eq.') ? [filtro.slice(3)] : filtro.replace(/^in\.\(|\)$/g, '').split(',');
-    return telefonosCargados.filter((t) => pedidas.includes(t.jurisdiccion));
+    const clases = (new URL(url, 'http://interno').searchParams.get('clase') ?? '').replace(/^in\.\(|\)$/g, '').split(',');
+    return telefonosCargados.filter((t) => pedidas.includes(t.jurisdiccion) && clases.includes(t.clase));
   }
 
   /** Qué jurisdicciones pidió la consulta de teléfonos, en el orden en que las pidió. */
@@ -762,6 +768,29 @@ describe('el número de emergencias de la provincia', () => {
 
     assert.equal(derivacion.telefono, null);
     assert.equal(derivacion.motivo, MOTIVO_SIN_TELEFONO_DE_EMERGENCIA);
+  });
+
+  it('sin decir la clase es el de salud, y se puede pedir otra', async () => {
+    assert.equal(await telefonoDeEmergencia(PRESTADORA), '911');
+    assert.equal(await telefonoDeEmergencia(PRESTADORA, { clase: 'bomberos' }), '100');
+    assert.equal(await telefonoDeEmergencia(PRESTADORA, { clase: 'policia' }), '999');
+  });
+
+  it('los tres de una vez: cada uno de la provincia o, si no tiene, del país, con una sola búsqueda', async () => {
+    laPrestadoraCubre([LUGAR_CIUDAD]);
+
+    assert.deepEqual(await telefonosDeEmergencia(PRESTADORA), { salud: '107', bomberos: '100', policia: '102' });
+
+    for (const clave of ['GET /rest/v1/zonas_cobertura', 'GET /rest/v1/telefonos_de_emergencia']) {
+      assert.equal(llamadas.filter((l) => l.clave === clave).length, 1, clave);
+    }
+  });
+
+  it('los tres nulos sin Prestadora, y si la base no los contesta', async () => {
+    const ninguno = { salud: null, bomberos: null, policia: null };
+    assert.deepEqual(await telefonosDeEmergencia(null), ninguno);
+    respuestas.delete('GET /rest/v1/telefonos_de_emergencia');
+    assert.deepEqual(await telefonosDeEmergencia(PRESTADORA), ninguno);
   });
 
   it('todo se lee adentro de la Prestadora, con el rol del trabajo sin persona', async () => {

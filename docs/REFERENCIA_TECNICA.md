@@ -104,8 +104,26 @@ Contenido trasladado sin cambios desde la sección 5 del `CLAUDE.md` anterior.
 - **Una guardia cubierta nunca figura ausente**, tampoco la que cubrió el Coordinador en persona.
 - **Penalizar al titular y compensar al suplente** son dos opciones separadas que cada Prestadora usa
   o no.
-- **La búsqueda de reemplazo automática** es un automatismo que cada Prestadora enciende o apaga, y viene
-  apagada. Si la enciende, elige cuándo arranca: **siempre**, junto con la alarma; o **sólo si el
+- **Emergencias y urgencias.** Cada Prestadora tiene dos listas (`situaciones_de_alarma`) que nacen
+  cargadas y que sólo cambia la administración, en Configuración › Mensajes
+  (`backend/src/routes/panelSituacionesDeAlarma.js`). `backend/src/utils/situacionesDeAlarma.js` es el
+  único lugar donde una alarma abierta se convierte en su situación y de ahí en sus tiempos.
+  - Las de fábrica tienen `clave` y no se borran: se desactivan. **Una situación desactivada, o una
+    lista que no se pudo leer, nunca calla la alarma:** rigen los valores generales de la escalada.
+  - Cada situación tiene sus acciones (`acciones_de_situacion`): avisar a los demás Coordinadores,
+    avisar al Cliente y buscar reemplazo, cada una sola o disparada por una persona. Las que
+    esperan a una persona se disparan en Continuidad (`backend/src/routes/panelAccionesDeAlarma.js`),
+    igual que la llamada a emergencias médicas, bomberos o policía. El aviso al Cliente queda anotado
+    en `acciones_de_alarma_ejecutadas` antes de salir, y sale una sola vez.
+  - En una emergencia, si puede actuar cualquier Coordinador y desde qué minuto es una sola opción
+    para todas. En una urgencia es la acción de cada situación.
+  - El aviso a la administración es fijo, en el momento.
+  - El turno sin cerrar no está en las listas y conserva su alarma.
+  - Los permisos y las listas con las que nace una Prestadora se comprueban contra la base local con
+    `node scripts/probar_emergencias_y_urgencias.mjs`.
+- **La búsqueda de reemplazo automática** se enciende o se apaga en cada situación que la admite, y viene
+  apagada. `fase_automatica_activa` dice sólo si hay alguna encendida, y lo escribe la ruta de las
+  situaciones. Si está encendida, la Prestadora elige cuándo arranca: **siempre**, junto con la alarma; o **sólo si el
   Coordinador no actúa**, cuando vence el plazo que ella fija sin que él haya buscado a nadie ni
   resuelto la alarma. Nunca le vuelve a preguntar a quien ya le preguntó el Coordinador.
   - **De a uno:** espera a cada persona el plazo que fija la Prestadora; si dice que no o no
@@ -121,6 +139,8 @@ Contenido trasladado sin cambios desde la sección 5 del `CLAUDE.md` anterior.
   Coordinador y un sonido que persiste en el Panel, con insistencia que se acelera.
 - **El relevo confirma antes de ir**, con la anticipación que fija la Prestadora. Si no confirma,
   el Coordinador recibe una alarma temprana.
+- **La emergencia:** el Asistente elige qué pasa de la lista de su Prestadora, que viaja con su perfil y
+  queda guardada en el teléfono. Escribe el detalle sólo en las situaciones que lo piden.
 - **El Relevo de emergencia** se puede pedir en cualquier momento de la guardia, más de una vez,
   y no la cierra: le hace sonar la alarma al Coordinador.
 - **Si el Asistente no vino o se fue**, se detecta por la ubicación fuera sin aviso, por la

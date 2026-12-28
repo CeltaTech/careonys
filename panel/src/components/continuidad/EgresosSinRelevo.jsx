@@ -5,7 +5,8 @@ import { useAuth } from '../../context/AuthContext';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { EstadoLista } from '../layout/EstadoLista';
 import { Alert } from '../ui/Alert';
-import { diaDelMomento, horaDelMomento } from '../../lib/horarios';
+import { fechaYHoraDelMomento, horaDelMomento } from '../../lib/horarios';
+import { fechaYHorarioDelTurno } from '../../lib/fechaYHorarioDelTurno';
 import { textoDePacientes } from '../../lib/pacientesDeTurnoGuardia';
 import { mensajeDeError } from '../../lib/errores';
 import { atenderEgresoSinRelevo, cargarEgresosSinAtender } from '../../lib/egresosSinRelevo';
@@ -22,7 +23,7 @@ import '../../pages/seguimientoDeTurnosGuardia.css';
    las otras listas de la página. */
 
 export function EgresosSinRelevo() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { usuario } = useAuth();
   const prestadoraId = usePrestadoraActual();
   const [filas, setFilas] = useState([]);
@@ -85,21 +86,21 @@ export function EgresosSinRelevo() {
           >
             <div>
               <b>
-                {f.turno_guardia ? `${f.turno_guardia.fecha} · ${f.turno_guardia.hora_inicio} – ${f.turno_guardia.hora_fin}` : '—'}
+                {fechaYHorarioDelTurno(f.turno_guardia, locale)}
               </b>
               <span className="panel-mini">
                 {te.col_paciente}: {textoDePacientes(f.pacientes_nombres, t.turnos_guardia.pacientes_y_mas)}
               </span>
               <span className="panel-mini">{te.egresos_col_asistente}: {f.asistente_nombre || '—'}</span>
               <div className="panel-turno-guardia-alerta">
-                {te.egresos_desde}: {diaDelMomento(f.detectado_at) || '—'} {horaDelMomento(f.detectado_at) || ''}
+                {te.egresos_desde}: {fechaYHoraDelMomento(f.detectado_at, locale) || '—'}
               </div>
               <span className="panel-mini">
                 {te.egresos_col_origen}: {te[`egresos_origen_${f.origen}`] ?? te.egresos_origen_desconocido}
               </span>
               {f.cliente_avisado_at && (
                 <span className="panel-mini">
-                  {te.egresos_cliente_avisado}: {horaDelMomento(f.cliente_avisado_at) || '—'}
+                  {te.egresos_cliente_avisado}: {horaDelMomento(f.cliente_avisado_at, locale) || '—'}
                 </span>
               )}
             </div>

@@ -74,7 +74,11 @@ async function enviarPush(prestadoraId, columna, id, { titulo, cuerpo, url }) {
     .eq('prestadora_id', prestadoraId)
     .eq(columna, id));
 
-  if (error || !suscripciones?.length) return false;
+  if (error) {
+    console.error(`Error leyendo las suscripciones de avisos al celular (prestadora ${prestadoraId}):`, error.message);
+    return false;
+  }
+  if (!suscripciones?.length) return false;
 
   const payload = JSON.stringify({
     ...(await comoSeVeEnElCelular(prestadoraId, titulo, cuerpo)),
@@ -94,11 +98,14 @@ async function enviarPush(prestadoraId, columna, id, { titulo, cuerpo, url }) {
         return true;
       } catch (err) {
         if (err.statusCode === 404 || err.statusCode === 410) {
-          await enLaPrestadora(prestadoraId, 'borrar una suscripción vencida', (db) => db
+          const { error: errorAlBorrar } = await enLaPrestadora(prestadoraId, 'borrar una suscripción vencida', (db) => db
             .from('push_subscriptions')
             .delete()
             .eq('prestadora_id', prestadoraId)
             .eq('id', suscripcion.id));
+          if (errorAlBorrar) {
+            console.error(`Error borrando la suscripción vencida ${suscripcion.id}:`, errorAlBorrar.message);
+          }
         } else {
           console.error(`Error enviando push a suscripción ${suscripcion.id}:`, err.message);
         }

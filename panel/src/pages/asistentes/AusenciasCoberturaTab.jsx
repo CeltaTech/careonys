@@ -553,29 +553,6 @@ export function AusenciasCoberturaTab({ asistente }) {
                 )}
                 {a.observaciones && <span className="panel-mini">{a.observaciones}</span>}
 
-                {/* Cuántos turnos dejó descubiertos. Las ausencias cargadas antes de que esto se
-                    escribiera tienen la columna vacía, y ahí no se dice nada: cero y «no se sabe» no
-                    son lo mismo, y escribir cero haría creer que no hay nada que cubrir. */}
-                {afectadas !== null && (
-                  <span className="panel-mini">
-                    {afectadas.length === 0
-                      ? t.asistentes.ausencias.sin_turnos_guardia_afectados
-                      : afectadas.length === 1
-                        ? t.asistentes.ausencias.turnos_guardia_afectados_uno
-                        : con(t.asistentes.ausencias.turnos_guardia_afectados, { n: afectadas.length })}
-                    {afectadas.length > 0 && (
-                      <>
-                        {' — '}
-                        {sinCubrir.length === 0
-                          ? t.asistentes.ausencias.todas_cubiertas
-                          : sinCubrir.length === 1
-                            ? t.asistentes.ausencias.turnos_guardia_sin_cubrir_uno
-                            : con(t.asistentes.ausencias.turnos_guardia_sin_cubrir, { n: sinCubrir.length })}
-                      </>
-                    )}
-                  </span>
-                )}
-
                 {/* Pasada la fecha prevista sin vuelta registrada, la cobertura sigue y el sistema
                     pregunta hasta que alguien la anote. */}
                 {!a.fecha_vuelta_real && a.fecha_fin < hoyISO() && (
@@ -698,8 +675,9 @@ export function AusenciasCoberturaTab({ asistente }) {
                         <ElegirAsistente
                           idsHuecos={sinCubrir ?? sinCubrirAveriguados[a.id] ?? []}
                           serieId={coberturaForm[a.id]?.serie_id || null}
+                          exigeLugar={false}
                           excluir={[asistente.id]}
-                          label={t.asistentes.ausencias.asignar_sustituto}
+                          label={a.tipo === 'otra_licencia' ? t.asistentes.ausencias.asignar_suplente : t.asistentes.ausencias.asignar_reemplazo}
                           name={`sustituto-${a.id}`}
                           value={coberturaForm[a.id]?.asistente_sustituto_id || ''}
                           onChange={(id) => setCoberturaForm((prev) => ({ ...prev, [a.id]: { ...prev[a.id], asistente_sustituto_id: id } }))}

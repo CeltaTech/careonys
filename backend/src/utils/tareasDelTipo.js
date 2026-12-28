@@ -26,7 +26,7 @@ function listasVacias() {
 export async function tipoDelAsistente(tipoAsistenteId, prestadoraId) {
   if (!tipoAsistenteId || !prestadoraId) return null;
 
-  const { data } = await enLaPrestadora(prestadoraId, 'leer el tipo del Asistente', (db) =>
+  const { data, error } = await enLaPrestadora(prestadoraId, 'leer el tipo del Asistente', (db) =>
     db
       .from('tipos_asistente')
       .select('id, clave, nombre, prestadora_id')
@@ -34,15 +34,17 @@ export async function tipoDelAsistente(tipoAsistenteId, prestadoraId) {
       .or(`prestadora_id.is.null,prestadora_id.eq.${prestadoraId}`)
       .maybeSingle(),
   );
+  if (error) throw error;
 
   return data || null;
 }
 
 /** El país de la Prestadora, que decide qué tareas del producto le tocan. */
 async function paisDeLaPrestadora(prestadoraId) {
-  const { data } = await enLaPrestadora(prestadoraId, 'leer el país de la Prestadora', (db) =>
+  const { data, error } = await enLaPrestadora(prestadoraId, 'leer el país de la Prestadora', (db) =>
     db.from('prestadoras').select('pais').eq('id', prestadoraId).maybeSingle(),
   );
+  if (error) throw error;
   return data?.pais || null;
 }
 
@@ -54,7 +56,7 @@ export async function tareasDelTipo(tipoAsistenteId, prestadoraId) {
   // Sin país conocido no hay tareas del producto que mostrar: quedan sólo las propias.
   const pais = await paisDeLaPrestadora(prestadoraId);
 
-  const { data: filas } = await enLaPrestadora(prestadoraId, 'leer las tareas del tipo de Asistente', (db) =>
+  const { data: filas, error } = await enLaPrestadora(prestadoraId, 'leer las tareas del tipo de Asistente', (db) =>
     db
       .from('tareas_tipo_asistente')
       .select('id, prestadora_id, clase, clave, texto, descripcion, orden')
@@ -62,6 +64,7 @@ export async function tareasDelTipo(tipoAsistenteId, prestadoraId) {
       .or(`prestadora_id.eq.${prestadoraId}${pais ? `,and(prestadora_id.is.null,pais.eq.${pais})` : ''}`)
       .order('orden', { ascending: true }),
   );
+  if (error) throw error;
 
   for (const fila of filas || []) {
     if (tareas[fila.clase]) tareas[fila.clase].push(fila);

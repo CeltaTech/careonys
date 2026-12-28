@@ -53,6 +53,10 @@ let eligioYa;
 let funciones;
 let decision;
 let falloDeLaDecision;
+let textoDelRechazo;
+let modalidadDelTurno;
+let documentosFaltantes;
+let fallanLosDocumentos;
 
 function leerCredencial(autorizacion) {
   try {
@@ -111,6 +115,7 @@ const baseFalsa = createServer((req, res) => {
       return responder(200, filtrar(url, [{
         id: TURNO_GUARDIA, prestadora_id: PRESTADORA, asistente_id: TITULAR, paciente_id: null, servicio_id: SERVICIO,
         estado: estadoDelTurno, checkin_at: null, fecha: '2026-09-15', hora_inicio: '22:00', hora_fin: '06:00',
+        dias_hasta_el_fin: 1, canal_modalidad: modalidadDelTurno,
       }]));
     }
     if (clave === 'GET /rest/v1/alarmas_tomadas') return responder(200, tomas);
@@ -125,15 +130,19 @@ const baseFalsa = createServer((req, res) => {
       const filas = filtrar(url, consultas).filter((c) => url.searchParams.get('respuesta') !== 'eq.disponible' || c.respuesta === 'disponible');
       return responder(200, filas.map((c) => ({ id: c.id, asistente_id: c.asistente_id })));
     }
+    if (clave === 'POST /rest/v1/rpc/documentos_que_bloquean_a_los_asistentes') {
+      if (fallanLosDocumentos) return responder(400, { message: TEXTO_CRUDO });
+      return responder(200, documentosFaltantes);
+    }
     if (clave === 'GET /rest/v1/asistentes') {
       return responder(200, [
-        { id: RELEVO, prestadora_id: PRESTADORA, nombre: 'Relevo Inventado', estado: 'activo', cuenta_desactivada: false },
+        { id: RELEVO, prestadora_id: PRESTADORA, nombre: 'Relevo Inventado', estado: 'activo', cuenta_desactivada: false, canales: ['directa'] },
         { id: TITULAR, prestadora_id: PRESTADORA, nombre: 'Titular Inventado', estado: 'activo', cuenta_desactivada: false },
       ]);
     }
     // La elección hace en la base lo que haría la función: sólo con quien dijo que sí y sin descartar.
     if (clave === 'POST /rest/v1/rpc/elegir_el_relevo') {
-      if (fallaLaReasignacion) return responder(400, { message: TEXTO_CRUDO });
+      if (fallaLaReasignacion) return responder(400, { message: textoDelRechazo });
       if (!cuerpo.p_mantener_titular) {
         const dijoQueSi = consultas.some((c) => c.asistente_id === cuerpo.p_asistente
           && c.respuesta === 'disponible' && c.descartada_at === null);
@@ -181,6 +190,10 @@ beforeEach(() => {
   rolDeQuienLlama = 'admin_prestadora';
   coordinaElServicio = false;
   fallaLaReasignacion = false;
+  textoDelRechazo = TEXTO_CRUDO;
+  modalidadDelTurno = null;
+  documentosFaltantes = [];
+  fallanLosDocumentos = false;
   estadoDelTurno = 'ausente';
   fallanLosAvisos = false;
   eligioYa = false;
@@ -400,6 +413,19 @@ describe('elegir a quién queda el turno de guardia', () => {
     assert.equal(escriturasSueltas().length, 0);
   });
 
+  for (const [texto, motivo] of [
+    ['modalidad_bloquea:intermediacion:', 'modalidad_bloquea'],
+    ['tarea_prohibida_bloquea:', 'tarea_prohibida_bloquea'],
+  ]) {
+    it(`el rechazo de la base por ${motivo} llega con su motivo`, async () => {
+      fallaLaReasignacion = true;
+      textoDelRechazo = texto;
+      const { estado, cuerpo } = await pedir('POST', `/${INCIDENTE}/elegir`, { asistenteId: RELEVO });
+      assert.equal(estado, 409);
+      assert.equal(cuerpo.motivo, motivo);
+    });
+  }
+
   it('al titular: el pedido se cierra con el titular en la misma operación, sin reasignar', async () => {
     const { estado } = await pedir('POST', `/${INCIDENTE}/elegir`, { titular: true });
     assert.equal(estado, 200);
@@ -407,6 +433,46 @@ describe('elegir a quién queda el turno de guardia', () => {
     const [eleccion] = elecciones();
     assert.equal(eleccion.cuerpo.p_mantener_titular, true);
     assert.equal(escriturasSueltas().length, 0);
+  });
+});
+
+describe('a quien la base no dejaría elegir', () => {
+  beforeEach(() => {
+    consultas = [];
+  });
+
+  it('la lista dice quién está bloqueado', async () => {
+    modalidadDelTurno = 'intermediacion';
+    const { cuerpo } = await pedir('GET', `/${INCIDENTE}`);
+    const relevo = cuerpo.candidatos.find((c) => c.asistenteId === RELEVO);
+    assert.equal(relevo.bloqueado, true);
+    assert.equal(relevo.desaconsejado, false);
+  });
+
+  it('por la modalidad: no se lo consulta y se dice por qué', async () => {
+    modalidadDelTurno = 'intermediacion';
+    const { estado, cuerpo } = await pedir('POST', `/${INCIDENTE}/convocar`, { asistenteIds: [RELEVO] });
+    assert.equal(estado, 409);
+    assert.equal(cuerpo.motivo, 'modalidad_bloquea');
+    assert.deepEqual(cuerpo.motivos.map((m) => m.asistenteId), [RELEVO]);
+    assert.ok(cuerpo.motivos[0].enContra.length > 0);
+    assert.equal(tocadas('POST /rest/v1/consultas_de_relevo').length, 0);
+  });
+
+  it('por los documentos: no se lo consulta y se nombran', async () => {
+    documentosFaltantes = [{ asistente_id: RELEVO, documentos: ['Constancia Inventada'] }];
+    const { estado, cuerpo } = await pedir('POST', `/${INCIDENTE}/convocar`, { asistenteIds: [RELEVO] });
+    assert.ok(estado >= 400 && estado < 500);
+    assert.equal(cuerpo.motivo, 'documentos_bloquean');
+    assert.deepEqual(cuerpo.documentos, ['Constancia Inventada']);
+    assert.equal(tocadas('POST /rest/v1/consultas_de_relevo').length, 0);
+  });
+
+  it('si los documentos no se pueden leer, no se consulta a nadie', async () => {
+    fallanLosDocumentos = true;
+    const { estado } = await pedir('POST', `/${INCIDENTE}/convocar`, { asistenteIds: [RELEVO] });
+    assert.ok(estado >= 500);
+    assert.equal(tocadas('POST /rest/v1/consultas_de_relevo').length, 0);
   });
 });
 

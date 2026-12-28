@@ -38,16 +38,27 @@ import { diasDeLaGuardiaMasLarga } from './guardiaMasLarga.js';
  * `turno_guardia` tiene que traer al menos `id`, `fecha`, `hora_inicio` y `paciente_id` (esta última
  * es la red de seguridad de `idsDePacientesDeTurnoGuardia`).
  *
- * Devuelve `{ ok: true }`, o `{ ok: false, motivo }` con un texto para registrar. No levanta
- * excepciones: los dos caminos que la usan quieren seguir andando aunque un turno de guardia falle.
+ * Sólo cambia un turno que sigue programado, sin llegada y a nombre del mismo Asistente que leyó
+ * quien llama: si en el medio llegó o el turno pasó a otro, no se toca nada y no se abre pedido.
+ *
+ * Devuelve `{ ok: true }`, o `{ ok: false, motivo }` con un texto para registrar, con
+ * `yaNoCorresponde: true` cuando el turno cambió en el medio. No levanta excepciones: los dos
+ * caminos que la usan quieren seguir andando aunque un turno de guardia falle.
  */
 export async function marcarAusenteYCrearIncidente({ db, turno_guardia, prestadoraId }) {
-  const { error: errorUpdate } = await db
+  let cambio = db
     .from('turnos_guardia')
     .update({ estado: 'ausente' })
     .eq('prestadora_id', prestadoraId)
-    .eq('id', turno_guardia.id);
+    .eq('id', turno_guardia.id)
+    .eq('estado', 'programada')
+    .is('checkin_at', null);
+  if (turno_guardia.asistente_id) cambio = cambio.eq('asistente_id', turno_guardia.asistente_id);
+  const { data: marcados, error: errorUpdate } = await cambio.select('id');
   if (errorUpdate) return { ok: false, motivo: errorUpdate.message };
+  if ((marcados ?? []).length === 0) {
+    return { ok: false, yaNoCorresponde: true, motivo: 'El turno de guardia ya no está programado o ya tiene llegada' };
+  }
 
   // Si el titular ya había avisado que se demoraba, o el sistema ya había abierto el pedido por
   // no verlo en camino, la búsqueda de relevo ya está corriendo: se sigue con ese mismo pedido y
@@ -69,13 +80,15 @@ export async function marcarAusenteYCrearIncidente({ db, turno_guardia, prestado
  *
  * Con `unaSolaVez`, tampoco se abre si el turno ya tuvo un pedido, aunque esté resuelto. Es el
  * caso de la demora: si el Coordinador ya decidió quedarse con el titular, que el titular siga
- * demorado no tiene que volver a abrir la búsqueda cada vez que el sistema revisa.
+ * demorado no tiene que volver a abrir la búsqueda cada vez que el sistema revisa. Con
+ * `desdeLaReasignacion`, el momento en que el turno pasó a un reemplazo, cuentan sólo los pedidos
+ * resueltos después: el que lo eligió a él no es una decisión sobre su demora.
  *
  * Devuelve `{ ok: true, incidenteId, abierto }` —`abierto` dice si se abrió ahora—, `{ ok: true,
  * incidenteId: null, abierto: false }` si no correspondía abrirlo, o `{ ok: false, motivo }`. No
  * levanta excepciones.
  */
-export async function abrirPedidoDeRelevo({ db, turno_guardia, prestadoraId, unaSolaVez = false }) {
+export async function abrirPedidoDeRelevo({ db, turno_guardia, prestadoraId, unaSolaVez = false, desdeLaReasignacion = null }) {
   const { data: previos, error: errorPrevios } = await db
     .from('incidentes_relevo')
     .select('id, resuelto_at, titular_llego_at, titular_decision')
@@ -87,7 +100,9 @@ export async function abrirPedidoDeRelevo({ db, turno_guardia, prestadoraId, una
   // coordina todavía no decidió cuál de los dos se queda.
   const abiertoYa = (previos ?? []).find((p) => !p.resuelto_at || (p.titular_llego_at && !p.titular_decision));
   if (abiertoYa) return { ok: true, incidenteId: abiertoYa.id, abierto: false };
-  if (unaSolaVez && (previos ?? []).length > 0) return { ok: true, incidenteId: null, abierto: false };
+  const yaDecididos = (previos ?? []).filter((p) =>
+    !desdeLaReasignacion || Date.parse(p.resuelto_at) > desdeLaReasignacion.getTime());
+  if (unaSolaVez && yaDecididos.length > 0) return { ok: true, incidenteId: null, abierto: false };
 
   const saliente = await buscarTurnoGuardiaSaliente({ db, turno_guardia, prestadoraId });
 

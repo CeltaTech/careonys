@@ -34,6 +34,8 @@ const CUENTAS = [
 
 /** Todo lo que el backend le pidió a la base, con la dirección entera: los filtros van ahí. */
 let llamadas = [];
+/** Si la base rechaza todo lo que se le pide. */
+let falla = false;
 
 /** Lo que dice adentro una credencial, o `null` si no se puede leer. */
 function leerCredencial(autorizacion) {
@@ -55,6 +57,11 @@ const baseFalsa = createServer((req, res) => {
     const id = url.searchParams.get('id') ?? '';
     const ids = id.startsWith('eq.') ? [id.slice(3)] : id.replace(/^in\.\(|\)$/g, '').split(',').map((x) => x.replace(/"/g, ''));
     const filas = CUENTAS.filter((cuenta) => cuenta.prestadora_id === prestadora && ids.includes(cuenta.id));
+    if (falla) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ message: 'la base no contestó' }));
+      return;
+    }
     const unoSolo = (req.headers.accept || '').includes('vnd.pgrst.object+json');
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(unoSolo ? (filas[0] ?? null) : filas));
@@ -75,6 +82,7 @@ after(() => {
 
 beforeEach(() => {
   llamadas = [];
+  falla = false;
 });
 
 /** Cada lectura fue con la credencial del trabajo de la Prestadora, y filtrada por ella. */
@@ -97,6 +105,18 @@ describe('el correo de una persona', () => {
 
     assert.deepEqual(correos, ['otra@ejemplo.test', 'una@ejemplo.test']);
     todasDentroDeLaPrestadora();
+  });
+
+  it('si la base no contesta, no dice que la persona no tiene correo', async () => {
+    falla = true;
+    await assert.rejects(correoDe({ prestadoraId: PRESTADORA, usuarioId: 'persona-1' }), /la base no contestó/);
+  });
+
+  it('si no se pueden leer los de varias personas, queda registrado', async (t) => {
+    falla = true;
+    const registro = t.mock.method(console, 'error', () => {});
+    assert.deepEqual(await correosDe({ prestadoraId: PRESTADORA, usuarioIds: ['persona-1'] }), []);
+    assert.ok(registro.mock.calls.some((c) => c.arguments.join(' ').includes('la base no contestó')));
   });
 
   it('sin Prestadora no lee nada', async () => {

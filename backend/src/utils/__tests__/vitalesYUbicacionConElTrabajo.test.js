@@ -6,14 +6,14 @@
  *
  * QUÉ SE PRUEBA ACÁ Y QUÉ NO. Que la base le deje ver al trabajo sólo lo de su Prestadora lo
  * deciden sus políticas, y eso no se prueba sin base. Lo que se prueba es que el backend pregunte
- * con la credencial del trabajo y de la Prestadora correcta, y que cuando no puede saber algo
- * conteste que no:
+ * con la credencial del trabajo y de la Prestadora correcta, y qué contesta cuando no puede saber
+ * algo:
  *
  *   1. QUE LA PREGUNTA SALGA CON LA LLAVE MAESTRA. Es lo que se viene a corregir.
  *   2. QUE SALGA CON LA CREDENCIAL DE OTRA PRESTADORA. El consentimiento dado en una no habilita
  *      a ubicar en otra.
  *   3. QUE SIN PRESTADORA SE UBIQUE IGUAL. Es un control de privacidad: falla cerrado.
- *   4. QUE UNA FALLA MUESTRE LOS SIGNOS VITALES. Sin autorización comprobada no hay sección.
+ *   4. QUE UNA FALLA PASE POR «NO TOMA SIGNOS VITALES». Se perderían sin aviso los ya cargados.
  *
  * Los datos son inventados.
  */
@@ -140,6 +140,16 @@ describe('los signos vitales del Asistente', () => {
     assert.equal(vitales.habilitados, true);
     assert.ok(vitales.signos.includes('glucemia'));
     assert.ok(!llamadas.some((l) => l.clave.includes('autorizaciones_monitoreo_paciente')), 'no pregunta por la autorización');
+  });
+
+  it('si la autorización no se puede leer, el error se lanza', async () => {
+    respuestas.set('GET /rest/v1/autorizaciones_monitoreo_paciente', { __estado: 400 });
+    await assert.rejects(vitalesDelAsistente(PACIENTE, PRESTADORA, CUIDADORA));
+  });
+
+  it('si los rangos no se pueden leer, el error se lanza', async () => {
+    respuestas.set('GET /rest/v1/rangos_referencia_vitales', { __estado: 400 });
+    await assert.rejects(vitalesDelAsistente(PACIENTE, PRESTADORA, ENFERMERA));
   });
 
   it('sin Prestadora no hay sección, y ni siquiera le pregunta a la base', async () => {

@@ -437,7 +437,7 @@ describe('la extensión que viaja con el turno', () => {
       'tipos_asistente',
       'tipo_asistente_tareas',
       'tareas_catalogo',
-      'configuracion_visibilidad_asistente',
+      'configuracion_visibilidad_app',
       'incidentes_relevo',
       'incidentes_turno_guardia_sin_cubrir',
       'escalones_de_alarma_avisados',

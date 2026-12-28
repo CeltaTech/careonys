@@ -24,6 +24,8 @@ const COBERTURA = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 
 const respuestas = new Map();
 let llamadas = [];
+/** Cuál de los pedidos rechaza la base, o `null`. */
+let falla = null;
 
 /**
  * La Prestadora certificada, y su zona horaria cuando se la piden sola: esa consulta espera una
@@ -57,6 +59,11 @@ const baseFalsa = createServer((req, res) => {
       cuerpo: crudo ? JSON.parse(crudo) : null,
       credencial: leerCredencial(req.headers.authorization ?? ''),
     });
+    if (falla?.(llamadas.at(-1))) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ message: 'la base no contestó' }));
+      return;
+    }
     const preparada = respuestas.get(clave);
     const valor = typeof preparada === 'function' ? preparada(direccion.searchParams) : (preparada ?? []);
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -70,12 +77,13 @@ prepararCredencialDePrueba();
 
 const { conexionDe } = await import('../../__tests__/adentroDeUnaPrestadora.js');
 const supabase = conexionDe();
-const { hastaDondeCubrir, devolverAlTitular, extenderCoberturasDeAusencia } = await import('../coberturaDeAusencia.js');
+const { aplicarReemplazoAceptado, hastaDondeCubrir,devolverAlTitular, extenderCoberturasDeAusencia } = await import('../coberturaDeAusencia.js');
 
 after(() => baseFalsa.close());
 
 beforeEach(() => {
   respuestas.clear();
+  falla = null;
   llamadas = [];
 });
 
@@ -124,6 +132,30 @@ describe('devolver al titular', () => {
     const borradas = llamadas.filter((l) => l.clave === 'DELETE /rest/v1/turnos_guardia_cobertura');
     assert.equal(borradas.length, 1);
     assert.equal(borradas[0].filtros.get('id'), 'eq.f-2');
+  });
+});
+
+describe('el reemplazo aceptado', () => {
+  it('si no se puede anotar el aviso, los turnos de guardia quedan cubiertos y la falla se registra', async (t) => {
+    const registro = t.mock.method(console, 'error', () => {});
+    respuestas.set('GET /rest/v1/coberturas_de_ausencia', [
+      {
+        id: COBERTURA,
+        prestadora_id: PRESTADORA,
+        serie_id: 'serie-1',
+        asistente_sustituto_id: 'sustituto-1',
+        ausencias: { id: 'ausencia-1', asistente_id: TITULAR, fecha_inicio: '2026-10-10', fecha_fin: '2026-10-12', fecha_vuelta_real: null },
+      },
+    ]);
+    respuestas.set('GET /rest/v1/turnos_guardia', [{ id: 'g-1', prestadora_id: PRESTADORA, asistente_id: TITULAR, fecha: '2026-10-11' }]);
+    falla = ({ clave, cuerpo }) => clave === 'PATCH /rest/v1/turnos_guardia' && 'push_asignacion_enviado_at' in cuerpo;
+
+    const resultado = await aplicarReemplazoAceptado({
+      db: supabase, prestadoraId: PRESTADORA, ausenciaId: 'ausencia-1', sustitutoId: 'sustituto-1', hoy: '2026-10-10',
+    });
+
+    assert.deepEqual(resultado, { cubiertas: ['g-1'], titularId: TITULAR });
+    assert.ok(registro.mock.calls.some((c) => c.arguments.join(' ').includes('la base no contestó')));
   });
 });
 

@@ -183,6 +183,7 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
       hora_fin: horaFin,
       dias_hasta_el_fin: Number(diasHastaElFin) || 0,
       paciente_ids: pacienteIds,
+      es_serie: esSerie,
     }];
   }, [esSerie, vigenteDesde, fecha, horaInicio, horaFin, diasHastaElFin, pacienteIds]);
   const pacientePorId = useMemo(() => new Map(pacientes.map((p) => [p.id, p])), [pacientes]);

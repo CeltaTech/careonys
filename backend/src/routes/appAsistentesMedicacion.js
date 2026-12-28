@@ -58,23 +58,25 @@ async function ordenesDelAsistente(req) {
 // mismo que la lista.
 async function recetasDe(prestadoraId, ids) {
   if (!ids.length) return new Map();
-  const { data } = await enLaPrestadora(prestadoraId, 'recetas que ve el Asistente', (trabajo) => trabajo
+  const { data, error } = await enLaPrestadora(prestadoraId, 'recetas que ve el Asistente', (trabajo) => trabajo
     .from('indicaciones_medicacion')
     .select('id, prescripcion_archivo_url')
     .in('id', ids)
     .not('prescripcion_archivo_url', 'is', null));
+  if (error) throw error;
   return new Map((data || []).map((r) => [r.id, r.prescripcion_archivo_url]));
 }
 
 appAsistentesMedicacionRouter.get('/:pacienteId', requiereRolAsistente, exigeVisible('asistente_medicacion_del_paciente'), async (req, res) => {
   let ordenes;
+  let recetas;
   try {
     ordenes = await ordenesDelAsistente(req);
+    if (!ordenes) return res.status(404).json({ error: 'Paciente no encontrado' });
+    recetas = await recetasDe(req.usuarioAsistente.prestadoraId, ordenes.map((o) => o.id));
   } catch (error) {
     return responderError(res, error);
   }
-  if (!ordenes) return res.status(404).json({ error: 'Paciente no encontrado' });
-  const recetas = await recetasDe(req.usuarioAsistente.prestadoraId, ordenes.map((o) => o.id));
 
   // Antes de entregar las ordenes queda anotado quien las vio. Si no se puede anotar, no se
   // entregan (docs/PLAN_HASTA_PRODUCCION.md, paso 9).
@@ -95,15 +97,15 @@ appAsistentesMedicacionRouter.get('/:pacienteId', requiereRolAsistente, exigeVis
 // preparado al abrir el turno de guardia se vence antes de que lo usen. Lo pide la credencial del
 // Asistente, y el depósito sólo se lo da si atiende a ese Paciente.
 appAsistentesMedicacionRouter.get('/:pacienteId/receta/:indicacionId', requiereRolAsistente, exigeVisible('asistente_medicacion_del_paciente'), async (req, res) => {
-  let ordenes;
+  let ruta;
   try {
-    ordenes = await ordenesDelAsistente(req);
+    const ordenes = await ordenesDelAsistente(req);
+    const orden = ordenes?.find((o) => o.id === req.params.indicacionId);
+    if (!orden) return res.status(404).json({ error: 'Receta no encontrada' });
+    ruta = (await recetasDe(req.usuarioAsistente.prestadoraId, [orden.id])).get(orden.id);
   } catch (error) {
     return responderError(res, error);
   }
-  const orden = ordenes?.find((o) => o.id === req.params.indicacionId);
-  if (!orden) return res.status(404).json({ error: 'Receta no encontrada' });
-  const ruta = (await recetasDe(req.usuarioAsistente.prestadoraId, [orden.id])).get(orden.id);
   if (!ruta) return res.status(404).json({ error: 'Receta no encontrada' });
   const { data, error } = await clienteDelPedido(req).storage.from('prescripciones-medicacion').createSignedUrl(ruta, 60);
   if (error || !data?.signedUrl) return responderError(res, error || new Error('sin enlace'));

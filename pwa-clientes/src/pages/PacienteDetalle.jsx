@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useLocale } from '../i18n/LocaleContext';
 import { traducirValor } from '../i18n/valores';
 import { horaDelMomento } from '../lib/horarios';
+import { diaEnPalabras } from '../lib/fechaEnPalabras';
 import { useSeVe } from '../context/PerfilContext';
 import { usePersonasAutorizadas } from '../context/PersonasAutorizadasContext';
 import { pantallaPermitida } from '../lib/interruptorDeCadaPantalla';
@@ -130,7 +131,7 @@ export default function PacienteDetalle() {
             <div className="pwa-card-dato">
               {t.paciente.asistente_asignado}: {asistente?.nombre || t.paciente.sin_asistente}
               <div className="mini mini-abajo">
-                {turno_guardia.fecha} · {turno_guardia.hora_inicio?.slice(0, 5)} - {turno_guardia.hora_fin?.slice(0, 5)}
+                {diaEnPalabras(turno_guardia.fecha, locale)} · {turno_guardia.hora_inicio?.slice(0, 5)} - {turno_guardia.hora_fin?.slice(0, 5)}
               </div>
               {turnoGuardiaActivo && !turnoGuardiaActivo.checkin_at && <div className="mini mini-abajo">{t.paciente.checkin_pendiente}</div>}
               {enCamino && <div className="mini mini-abajo">{t.paciente.en_camino}</div>}

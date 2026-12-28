@@ -524,17 +524,23 @@ export async function activarVerificacionAltaAsistente(db, asistenteId, prestado
 // el lote importado, y buscan de qué cuenta cuelga: son dos números distintos desde que ese
 // renglón dejó de ser la cuenta.
 export async function revertirAsistenteImportado(db, asistenteId, prestadoraId) {
-  const cuentaId = await cuentaDeLaFila('asistentes', asistenteId, prestadoraId, {
-    trabajo: TRABAJO_DE_LA_IMPORTACION,
-  });
-  return deshacerAlta(db, cuentaId, { prestadoraId, filas: filasDeUnAsistente(asistenteId) });
+  return revertirImportada(db, 'asistentes', asistenteId, prestadoraId, filasDeUnAsistente(asistenteId));
 }
 
 export async function revertirClienteImportada(db, clienteId, prestadoraId) {
-  const cuentaId = await cuentaDeLaFila('clientes', clienteId, prestadoraId, {
-    trabajo: TRABAJO_DE_LA_IMPORTACION,
-  });
-  return deshacerAlta(db, cuentaId, { prestadoraId, filas: filasDeUnaCliente(clienteId) });
+  return revertirImportada(db, 'clientes', clienteId, prestadoraId, filasDeUnaCliente(clienteId));
+}
+
+// Sin saber de qué cuenta cuelga no se borra nada: quedaría una cuenta suelta sin su renglón.
+async function revertirImportada(db, tabla, filaId, prestadoraId, filas) {
+  let cuentaId;
+  try {
+    cuentaId = await cuentaDeLaFila(tabla, filaId, prestadoraId, { trabajo: TRABAJO_DE_LA_IMPORTACION });
+  } catch (error) {
+    console.error(`Importación, no se pudo leer la cuenta de ${tabla} ${filaId}:`, error.message);
+    return false;
+  }
+  return deshacerAlta(db, cuentaId, { prestadoraId, filas });
 }
 
 // Suma una persona autorizada a un Cliente ya existente: crea su cuenta con
@@ -578,13 +584,14 @@ export async function agregarPersonaAutorizada({
 
   // La misma persona no se anota dos veces en el mismo Cliente. La base lo exige igual con su
   // índice único; esto es para contestar con el motivo y no con el error crudo.
-  const { data: yaEsta } = await db
+  const { data: yaEsta, error: errorYaEsta } = await db
     .from('personas_autorizadas')
     .select('usuario_id')
     .eq('prestadora_id', prestadoraId)
     .eq('cliente_id', clienteId)
     .eq('persona_id', persona.id)
     .maybeSingle();
+  if (errorYaEsta) throw new Error(errorYaEsta.message);
   if (yaEsta) throw new ErrorConMotivo('ya_es_persona_autorizada', 'Ya está anotada en este Cliente');
 
   let miembroId;
@@ -625,14 +632,17 @@ export async function revocarPersonaAutorizada(db, usuarioId, { prestadoraId, cl
     .select('cliente_id')
     .eq('prestadora_id', prestadoraId)
     .eq('usuario_id', usuarioId)
-    .single();
+    .maybeSingle();
+  if (errorMiembro) throw new Error(errorMiembro.message);
   // Si ya no figura entre las personas autorizadas de este Cliente, no queda nada que quitar: se
   // termina sin tocar nada y sin avisar, porque lo que se pedía ya está hecho. Una persona de otro
   // Cliente cae acá también, y tampoco se la toca.
-  if (errorMiembro || !miembro || miembro.cliente_id !== clienteId) return false;
+  if (!miembro || miembro.cliente_id !== clienteId) return false;
 
-  await db.from('permisos_personas_autorizadas').delete().eq('prestadora_id', prestadoraId).eq('usuario_id', usuarioId);
-  await db.from('personas_autorizadas').delete().eq('prestadora_id', prestadoraId).eq('usuario_id', usuarioId);
+  for (const tabla of ['permisos_personas_autorizadas', 'personas_autorizadas']) {
+    const { error } = await db.from(tabla).delete().eq('prestadora_id', prestadoraId).eq('usuario_id', usuarioId);
+    if (error) throw new Error(error.message);
+  }
   await desactivarCuenta(usuarioId, { prestadoraId, motivo });
   return true;
 }
@@ -1211,7 +1221,7 @@ async function clienteQueYaEstaba(db, { prestadoraId, contratanteId, pacientePer
 
 // Un teléfono más en los datos de la persona, salvo que ya lo tenga escrito igual.
 async function sumarTelefono(db, { prestadoraId, personaId, telefono }) {
-  const { data: yaEsta } = await db
+  const { data: yaEsta, error: errorYaEsta } = await db
     .from('telefonos_de_la_persona')
     .select('id')
     .eq('prestadora_id', prestadoraId)
@@ -1219,6 +1229,7 @@ async function sumarTelefono(db, { prestadoraId, personaId, telefono }) {
     .eq('telefono', telefono)
     .limit(1)
     .maybeSingle();
+  if (errorYaEsta) throw new Error(errorYaEsta.message);
   if (yaEsta) return;
   const { error } = await db
     .from('telefonos_de_la_persona')

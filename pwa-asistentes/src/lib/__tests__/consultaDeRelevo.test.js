@@ -11,7 +11,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { T } from '../../i18n/translations.js';
 import {
-  buscarLaConsulta,
   cuerpoDeLaRespuesta,
   estadoDeLaConsulta,
   estadoTrasElRechazo,
@@ -28,8 +27,7 @@ const rutas = readFileSync(new URL('../../App.jsx', import.meta.url), 'utf8');
 const CLAVES = [
   'titulo', 'pregunta', 'pregunta_sin_zona', 'puedo', 'no_puedo', 'minutos', 'enviar', 'enviando',
   'falta_minutos', 'minutos_invalidos', 'resuelta', 'cerrada', 'contestada', 'contestada_puede',
-  'contestada_puede_sin_minutos', 'contestada_no_puede', 'inicio_titulo', 'inicio_una',
-  'inicio_varias', 'ver_consulta',
+  'contestada_puede_sin_minutos', 'contestada_no_puede', 'inicio_titulo', 'ver_consulta',
 ];
 
 for (const idioma of Object.keys(T)) {
@@ -68,6 +66,7 @@ test('el cuerpo: si puede lleva minutos y el punto; si no puede, sólo la respue
 test('el estado de la consulta', () => {
   assert.equal(estadoDeLaConsulta(null), 'vacia');
   assert.equal(estadoDeLaConsulta(undefined), 'vacia');
+  assert.equal(estadoDeLaConsulta({}), 'vacia');
   assert.equal(estadoDeLaConsulta({ id: 'c1', fecha: '2030-03-05' }), 'pendiente');
   assert.equal(estadoDeLaConsulta({ id: 'c1', respuesta: 'disponible', minutos: 10 }), 'contestada');
   assert.equal(estadoDeLaConsulta({ id: 'c1', cerrada: true }), 'cerrada');
@@ -75,12 +74,13 @@ test('el estado de la consulta', () => {
   assert.equal(estadoDeLaConsulta({ id: 'c1', descartada_at: '2030-03-05T10:00:00Z' }), 'cerrada');
 });
 
-test('buscar la consulta por su identificador, en la lista de abiertas', () => {
-  const lista = [{ id: 'a' }, { id: 'b' }];
-  assert.deepEqual(buscarLaConsulta(lista, 'b'), { id: 'b' });
-  assert.equal(buscarLaConsulta(lista, 'z'), null);
-  assert.equal(buscarLaConsulta(null, 'a'), null);
-  assert.equal(buscarLaConsulta(lista, ''), null);
+test('la pantalla pide esa consulta y no la lista de abiertas, donde la contestada no está', () => {
+  assert.match(pantalla, /\.consultaDeRelevo\(consultaId\)/);
+  assert.doesNotMatch(pantalla, /consultasDeRelevo\(/);
+});
+
+test('Inicio no vacía las consultas cuando no se pudieron volver a leer', () => {
+  assert.doesNotMatch(inicio, /setConsultas\(\[\]\)/);
 });
 
 test('un rechazo conocido cambia el estado; cualquier otro es un error', () => {

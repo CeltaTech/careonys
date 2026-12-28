@@ -133,18 +133,9 @@ export function pacientesDeTurnoGuardia(turno_guardia, mapa) {
   return turno_guardia?.paciente_id ? [turno_guardia.paciente_id] : [];
 }
 
-/**
- * Los ids de los Pacientes de un turno de guardia que ya viene enriquecida.
- *
- * Es la versión de `pacientesDeTurnoGuardia` para cuando la pantalla ya pasó por `conPacientes` y
- * no tiene el Map a mano — el caso de un turno de guardia que viaja de una pantalla a otra. Si por lo
- * que sea llega sin enriquecer, se cae al Paciente de la columna vieja, la misma red de
- * seguridad de siempre.
- */
-export function idsDePacientes(turno_guardia) {
-  if (turno_guardia?.paciente_ids?.length) return turno_guardia.paciente_ids;
-  return turno_guardia?.paciente_id ? [turno_guardia.paciente_id] : [];
-}
+// Los ids de los Pacientes de un turno de guardia que ya pasó por `conPacientes`, sin el Map. Vive
+// aparte porque se copia al backend, y este archivo consulta la base del Panel.
+export { idsDePacientes } from './idsDePacientes.js';
 
 /** ¿Este turno cubre a más de una persona? */
 export function atiendeAVarios(turno_guardia, mapa) {

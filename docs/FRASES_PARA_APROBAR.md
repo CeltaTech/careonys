@@ -99,7 +99,7 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 
 | | |
 |---|---|
-| **Texto actual** | «El Coordinador cubrió el turno en persona» (botón y motivo de cierre) y «Cubierta por el Coordinador» (estado del turno de guardia). |
+| **Texto actual** | «El Coordinador cubrió el turno en persona» (botón y motivo de cierre) y «Cubierto por el Coordinador» (estado del turno de guardia). |
 | **¿Aparece hoy?** | sí |
 | **Quién lo lee** | el Coordinador y la administración. |
 | **Dónde está** | Panel → Continuidad, ventana «Resolver»; y la lista de turnos de guardia, en la columna del estado. |
@@ -125,7 +125,7 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 
 | | |
 |---|---|
-| **Texto actual** | «Faltas» (título del bloque), con los motivos «Salida sin Reporte» y «Cubierta por el Coordinador». |
+| **Texto actual** | «Faltas» (título del bloque), con los motivos «Salida sin Reporte» y «Cubierto por el Coordinador». |
 | **¿Aparece hoy?** | sí, cuando el Asistente tiene alguna falta. |
 | **Quién lo lee** | el Coordinador y la administración. |
 | **Dónde está** | Panel → Padrón de Asistentes → Legajo, solapa de turnos de guardia. |
@@ -262,4 +262,43 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Qué estaba haciendo** | nada: el mensaje llega solo. |
 | **Qué pasó** | el Contratante revocó la autorización en su aplicación. |
 | **Qué puede hacer después** | comunicarse con el Contratante. |
+| **Cómo se muestra** | mensaje del sistema. |
+
+### 226. Pedido de un Asistente para registrar su llegada o su salida
+
+| | |
+|---|---|
+| **Texto actual** | «Solicitud de ingreso», al llegar, y «Solicitud de egreso», al salir. |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | quien coordina. |
+| **Dónde está** | Panel: barra superior, tareas pendientes, turnos de guardia y ventana del pedido. |
+| **Qué estaba haciendo** | trabajando en el Panel. |
+| **Qué pasó** | el Asistente pidió autorización para registrar su llegada o su salida. |
+| **Qué puede hacer después** | abrir el pedido y resolverlo. |
+| **Cómo se muestra** | título y etiqueta. |
+
+### 227. Quién cubre una ausencia
+
+| | |
+|---|---|
+| **Texto actual** | «Suplente», en una licencia; «Reemplazo», en una enfermedad, un accidente o una ausencia no justificada. |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | quien coordina. |
+| **Dónde está** | Panel, ausencias de los Asistentes. |
+| **Qué estaba haciendo** | cubriendo los turnos de guardia de quien falta. |
+| **Qué pasó** | nada: es el nombre del casillero. |
+| **Qué puede hacer después** | elegir al Asistente que cubre. |
+| **Cómo se muestra** | etiqueta del casillero. |
+
+### 228. Mensaje al Asistente: el turno ya no necesita suplente
+
+| | |
+|---|---|
+| **Texto actual** | «El turno de guardia por el que se le consultó ya no necesita suplente.» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | el Asistente al que se le consultó. |
+| **Dónde está** | mensaje del sistema. |
+| **Qué estaba haciendo** | nada: el mensaje llega solo. |
+| **Qué pasó** | otra persona cubrió el turno o se cerró la búsqueda. |
+| **Qué puede hacer después** | nada. |
 | **Cómo se muestra** | mensaje del sistema. |

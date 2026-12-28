@@ -125,7 +125,7 @@ export async function conPacientes(db, prestadoraId, turnos_guardia, campos = CA
  * Asistente que cubre a dos personas en la misma casa vería los datos de una sola.
  */
 export async function asistenteAtiendeAlPaciente(db, pacienteId, usuarioAsistente) {
-  const { data } = await db
+  const { data, error } = await db
     .from('turno_guardia_pacientes')
     .select('turno_guardia_id, turnos_guardia!inner(asistente_id, prestadora_id)')
     .eq('prestadora_id', usuarioAsistente.prestadoraId)
@@ -134,6 +134,8 @@ export async function asistenteAtiendeAlPaciente(db, pacienteId, usuarioAsistent
     .eq('turnos_guardia.prestadora_id', usuarioAsistente.prestadoraId)
     .limit(1)
     .maybeSingle();
+  // Lanza si no se pudo leer: responder que no lo atiende sería falso.
+  if (error) throw new Error(error.message);
   return !!data;
 }
 

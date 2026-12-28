@@ -82,7 +82,7 @@ export async function equipoDeUnServicio({ servicioId, prestadoraId, regla = nul
     equipo.coordinadores.map(async (c) => ({
       ...c,
       nombre: nombres.get(c.usuario_id) ?? null,
-      email: await correoDe({ prestadoraId, usuarioId: c.usuario_id }),
+      email: await correoDeQuienCoordina({ prestadoraId, usuarioId: c.usuario_id }),
     }))
   );
 
@@ -180,6 +180,16 @@ async function asistentesDelEquipo(ids, prestadoraId) {
   }
   for (const fila of data ?? []) porId.set(fila.id, fila);
   return porId;
+}
+
+/** El correo de quien coordina. Si no se puede leer, el aviso igual le sale al teléfono. */
+async function correoDeQuienCoordina({ prestadoraId, usuarioId }) {
+  try {
+    return await correoDe({ prestadoraId, usuarioId });
+  } catch (e) {
+    console.error(`Error leyendo el correo de quien coordina (${usuarioId}):`, e.message);
+    return null;
+  }
 }
 
 /** Cómo se llama cada persona que coordina el equipo. */

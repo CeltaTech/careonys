@@ -473,6 +473,7 @@ describe('aviso de demora — el acto de la persona, anotado como suyo', () => {
         turno_guardia_id: TURNO_GUARDIA,
         prestadora_id: PRESTADORA,
         fuente: FUENTE_AVISO_DEMORA_ASISTENTE,
+        reportado_por: USUARIO,
         motivo: 'transito',
         detectado_at: antes,
         resuelto_at: null,
@@ -487,6 +488,34 @@ describe('aviso de demora — el acto de la persona, anotado como suyo', () => {
     assert.equal(alertasAnotadas().length, 0);
   });
 
+  it('el aviso abierto del titular no tapa el de quien lo reemplaza', async () => {
+    alertasEnLaBase = [
+      {
+        id: ALERTA,
+        turno_guardia_id: TURNO_GUARDIA,
+        prestadora_id: PRESTADORA,
+        fuente: FUENTE_AVISO_DEMORA_ASISTENTE,
+        reportado_por: '99999999-9999-4999-8999-999999999999',
+        motivo: 'transito',
+        detectado_at: haceUnRato(30),
+        resuelto_at: null,
+      },
+    ];
+
+    const { estado, cuerpo } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/aviso-demora`, { motivo: 'salud' });
+    assert.equal(estado, 200);
+    assert.equal(cuerpo.yaRegistrado, undefined);
+    assert.equal(alertasAnotadas().length, 1);
+    assert.equal(alertasAnotadas()[0].motivo, 'salud');
+  });
+
+  it('si no se puede leer si ya hay un aviso abierto, se contesta la falla y no se anota otro', async () => {
+    respuestas.set('GET /rest/v1/alertas_tempranas_turno_guardia', undefined);
+    const { estado } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/aviso-demora`, { motivo: 'salud' });
+    assert.equal(estado, 500);
+    assert.equal(alertasAnotadas().length, 0);
+  });
+
   it('una alerta que el Coordinador ya resolvió no tapa un aviso nuevo', async () => {
     alertasEnLaBase = [
       {
@@ -494,6 +523,7 @@ describe('aviso de demora — el acto de la persona, anotado como suyo', () => {
         turno_guardia_id: TURNO_GUARDIA,
         prestadora_id: PRESTADORA,
         fuente: FUENTE_AVISO_DEMORA_ASISTENTE,
+        reportado_por: USUARIO,
         motivo: 'transito',
         detectado_at: haceUnRato(90),
         resuelto_at: haceUnRato(80),

@@ -149,5 +149,31 @@ Contenido trasladado sin cambios desde la sección 5 del `CLAUDE.md` anterior.
   tantas horas mientras el reporte falte, cada 2 de fábrica, entre 1 y 24 según la Prestadora; al
   Cliente no le llega nada. Las horas se le liquidan al Asistente cuando presenta el reporte, y si
   la liquidación del período ya se hizo, entran en la siguiente, una sola vez.
+- **Quién aparece como candidato** (`candidatos.js`, `convocatoriaDeRelevo.js`):
+  - no ocupan a un Asistente sus turnos en estado `cancelada`, `ausente` o
+    `cubierta_por_el_coordinador`;
+  - la lista aplica la misma regla de documentos y de Lugar que la asignación;
+  - quien tiene documentos que bloquean aparece «con advertencia» al asignar un turno suelto; un
+    turno recurrente no admite esa excepción, y en un reemplazo no se lo puede consultar ni elegir.
+- **La consulta de reemplazo la contesta el Asistente con su propia sesión**, una sola vez, y sólo
+  mientras no esté descartado y el pedido siga abierto (`interno.pedido_de_reemplazo_abierto`). El
+  trabajo automático sigue después con la convocatoria: relee el pedido en cada vuelta y no le
+  pregunta a nadie por uno resuelto. Cada consulta se marca antes de avisar que el pedido se cerró,
+  y así nadie recibe ese aviso dos veces.
+- **La ausencia automática** (`ausenciaAutomatica.js`) espera al reemplazo elegido desde que el
+  turno pasó a él, más los minutos que indicó al contestar. El aviso de demora del titular anterior
+  no le cuenta.
+- **La extensión** (`estadoDeLaExtension.js`): si el turno que sigue es del mismo Asistente, no hay
+  relevo asignado.
+- **«Paciente sin Asistente»** (`pacienteSinAsistente.js`): si el turno cambió en ese instante, no
+  se marca ausente a nadie, y la alarma sale igual.
+- **El caso de un turno sin cubrir se cierra solo** cuando el turno ya tiene Asistente o se canceló
+  (`revisarIncidentesTurnoGuardiaSinCubrir.js`). Un cierre hecho a mano no lo cambia la revisión
+  automática, y cerrar un turno resuelve sólo el pedido de reemplazo de ese turno.
+- **El trabajo automático cierra el pedido de reemplazo** cuando el turno ya terminó. El disparador
+  `interno.el_relevo_se_resuelve_como_paso` no anota a la cuenta
+  automática en `resuelto_por_usuario`: queda la persona que mandó cerrarlo, o nadie.
+- **El equipo del Servicio** (`equipo_servicio`) se guarda con `upsert`, y por eso sus dos índices
+  únicos no llevan condición `WHERE`: con ella, Postgres rechaza el guardado (`42P10`).
 - **Quedan afuera:** un código fijo en la casa, que el turno se lo lleve el primero que acepta, y
-  el cierre automático.
+  que un turno de guardia se cierre solo.

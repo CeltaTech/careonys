@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { con } from '../../lib/textos';
 import { textoDelMotivo } from '../../lib/textoDelMotivo';
@@ -10,6 +10,7 @@ import { useSugerenciasDeAsistentes } from '../../hooks/useSugerenciasDeAsistent
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { Button } from '../../components/ui/Button';
 import { TurnoGuardiaAcciones } from './TurnoGuardiaAcciones';
+import { aQuienesNoSugerir } from '../../lib/asignadoDelTurno';
 import { ESTADO_EN_CURSO } from '../../lib/turnoGuardiaSinCerrar';
 import { cargarHistorialDelTurnoGuardia } from './historialDelTurnoGuardia';
 import { asignacionVigenteFueraDeLaSugerencia, fueraDeLaSugerencia } from './semanaDeGuardias';
@@ -52,7 +53,17 @@ export function PanelDelTurnoGuardia({
   }, [onClose]);
 
   const idsHuecos = useMemo(() => [turno_guardia.id], [turno_guardia.id]);
-  const excluir = useMemo(() => (turno_guardia.asistente_id ? [turno_guardia.asistente_id] : []), [turno_guardia.asistente_id]);
+  const { asistente_id, pendiente_asistente_id } = turno_guardia;
+  const excluir = useMemo(
+    () => aQuienesNoSugerir({ asistente_id, pendiente_asistente_id }),
+    [asistente_id, pendiente_asistente_id],
+  );
+
+  // Con la ventana angosta el panel queda debajo de la semana: al abrir un turno se lo trae a la vista.
+  const raiz = useRef(null);
+  useEffect(() => {
+    raiz.current?.scrollIntoView({ block: 'nearest' });
+  }, [turno_guardia.id, vez]);
   const sugerencias = useSugerenciasDeAsistentes({
     idsHuecos,
     servicioId: turno_guardia.servicio_id ?? null,
@@ -143,7 +154,7 @@ export function PanelDelTurnoGuardia({
   );
 
   return (
-    <aside className="guardias-panel" aria-labelledby="guardias-panel-titulo">
+    <aside ref={raiz} className="guardias-panel" aria-labelledby="guardias-panel-titulo">
       <div className="guardias-panel-cabecera">
         <h2 id="guardias-panel-titulo">{t.turnos_guardia.detalle.titulo}</h2>
         <button type="button" className="guardias-panel-cerrar" onClick={onClose} aria-label={tv.cerrar_panel}>

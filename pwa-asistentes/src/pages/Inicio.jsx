@@ -44,8 +44,8 @@ export default function Inicio() {
       .finally(() => setPidiendoTurnosGuardia(false));
   }, [t]);
 
-  // Las consultas de relevo sin responder. Es un aviso: aparece sólo si hay alguna, y si la lista
-  // no se pudo leer no ocupa lugar, porque el aviso al teléfono ya la lleva a cada consulta.
+  // Las consultas de relevo sin responder. Es un aviso: aparece sólo si hay alguna. Si la lista no
+  // se pudo volver a leer queda la que ya estaba: sin señal, una consulta abierta sigue a la vista.
   const [consultas, setConsultas] = useState([]);
   const pedirConsultas = useCallback(() => {
     return api
@@ -53,7 +53,6 @@ export default function Inicio() {
       .then(({ consultas: data }) => setConsultas(data ?? []))
       .catch((e) => {
         mensajeDeError(e, t, 'cargar consultas de relevo');
-        setConsultas([]);
       });
   }, [t]);
 
@@ -123,7 +122,7 @@ export default function Inicio() {
         )}
         {siguiente && (
           <>
-            <div className="pwa-card-dato">{cuandoEsElTurnoGuardia(siguiente, t, hoyISO())}</div>
+            <div className="pwa-card-dato">{cuandoEsElTurnoGuardia(siguiente, t, hoyISO(), locale)}</div>
             <div className="mini mini-abajo">{nombresDeLaTarjeta(siguiente, t)}</div>
             <Link to={`/turnos-guardia/${siguiente.id}`} className="btn btn-primary btn-full pwa-card-pie">
               {enCurso ? t.inicio.abrir_turno_guardia : t.inicio.registrar_inicio}
@@ -135,11 +134,6 @@ export default function Inicio() {
       {consultas.length > 0 && (
         <section className="pwa-card">
           <h2>{t.consulta_relevo.inicio_titulo}</h2>
-          <div className="mini">
-            {consultas.length === 1
-              ? t.consulta_relevo.inicio_una
-              : con(t.consulta_relevo.inicio_varias, { cantidad: consultas.length })}
-          </div>
           {consultas.map((consulta) => (
             <div key={consulta.id} className="pwa-card-pie">
               <div className="tarjeta-detalle">{fraseDeLaConsulta(consulta, t, locale)}</div>

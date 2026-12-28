@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 import { con } from '../../lib/textos';
+import { textoDelMotivoDelPedido } from '../../lib/textoDelMotivoDelPedido';
 import { claseBadgeTono, TONO } from '../../lib/tonos';
 import { GRUPO, TIPO_DE_PENDIENTE } from '../../lib/pendientesDeLaPersona';
 import { EstadoLista } from '../../components/layout/EstadoLista';
@@ -23,14 +24,17 @@ function TextoDelTipo({ elemento, tx }) {
   if (elemento.tipo === TIPO_DE_PENDIENTE.DOCUMENTO_DE_CLIENTE) {
     return con(tx.tipo_documento_de_cliente, { n: elemento.cantidad ?? 0 });
   }
+  if (elemento.tipo === TIPO_DE_PENDIENTE.PEDIDO && elemento.esSalida) return tx.tipo_pedido_salida;
   return tx[`tipo_${elemento.tipo}`] ?? elemento.tipo;
 }
 
-function Tarea({ elemento, hoy, tono, tx }) {
+function Tarea({ elemento, hoy, tono, t }) {
+  const tx = t.inicio;
+  const detalle = elemento.detalle ?? textoDelMotivoDelPedido(elemento.motivo, t);
   return (
     <Link className="inicio-tarea" to={elemento.a} state={elemento.estado}>
       <div className="inicio-tarea-titulo">{elemento.titulo || <TextoDelTipo elemento={elemento} tx={tx} />}</div>
-      {elemento.detalle && <div className="inicio-tarea-detalle">{elemento.detalle}</div>}
+      {detalle && <div className="inicio-tarea-detalle">{detalle}</div>}
       <div className="inicio-tarea-pie">
         <span className={claseBadgeTono(tono)}>
           <TextoDelTipo elemento={elemento} tx={tx} />
@@ -73,7 +77,7 @@ export function Pendientes({ estado, error, recargar, grupos, hoy }) {
               </div>
               <div className="inicio-tareas">
                 {grupo.elementos.map((e) => (
-                  <Tarea key={e.clave} elemento={e} hoy={hoy} tono={TONO_DEL_GRUPO[grupo.id]} tx={tx} />
+                  <Tarea key={e.clave} elemento={e} hoy={hoy} tono={TONO_DEL_GRUPO[grupo.id]} t={t} />
                 ))}
               </div>
             </div>

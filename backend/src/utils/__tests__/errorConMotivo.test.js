@@ -126,6 +126,16 @@ describe('responderError', () => {
     assert.equal(capturado.cuerpo.minutos, 7);
   });
 
+  for (const motivo of ['modalidad_bloquea', 'tarea_prohibida_bloquea']) {
+    it(`«${motivo}» es un impedimento de la asignación y no una falla del sistema`, () => {
+      const { res, capturado } = respuestaFalsa();
+      sinRuido(() => responderError(res, new ErrorConMotivo(motivo)));
+
+      assert.equal(capturado.estado, 409);
+      assert.equal(capturado.cuerpo.motivo, motivo);
+    });
+  }
+
   it('sin motivo contesta un código y nunca una frase', () => {
     const { res, capturado } = respuestaFalsa();
     sinRuido(() => responderError(res, new Error('cualquier cosa'), 400));

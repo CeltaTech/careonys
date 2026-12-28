@@ -105,7 +105,9 @@ export async function avisarPacienteSinAsistente({ prestadoraId, pacienteId, aho
 
     if (quePaso === QUE_PASO.NO_VINO) {
       const marcado = await marcarAusenteYCrearIncidente({ db, turno_guardia, prestadoraId });
-      if (!marcado.ok) throw new Error(marcado.motivo);
+      // Si el turno cambió en ese instante —llegó el Asistente, o ya es de otro—, no se lo marca
+      // ausente, pero la alarma sale igual: el Cliente dijo que el Paciente está solo.
+      if (!marcado.ok && !marcado.yaNoCorresponde) throw new Error(marcado.motivo);
     }
 
     const idioma = await idiomaDeLaPrestadora(db, prestadoraId);

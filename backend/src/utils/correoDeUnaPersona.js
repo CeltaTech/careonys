@@ -16,7 +16,8 @@ import { enLaPrestadora } from '../db/connection.js';
 // enterarse igual.
 
 /**
- * El correo de una persona, o nulo si no tiene cuenta o la cuenta no tiene correo.
+ * El correo de una persona, o nulo si no tiene cuenta o la cuenta no tiene correo. Si la base no
+ * contesta, lanza: no haberlo podido leer no es no tenerlo.
  *
  * LA ORGANIZACIÓN SE NOMBRA Y NO SE SUPONE. Se lee con la credencial del trabajo de esa
  * Prestadora, que la base acota a ella, y la consulta filtra igual. Sin Organización no se busca a
@@ -30,8 +31,8 @@ export async function correoDe({ prestadoraId, usuarioId }) {
     .eq('prestadora_id', prestadoraId)
     .eq('id', usuarioId)
     .maybeSingle());
-  if (error || !data?.email) return null;
-  return data.email;
+  if (error) throw new Error(error.message);
+  return data?.email || null;
 }
 
 /**
@@ -48,7 +49,10 @@ export async function correosDe({ prestadoraId, usuarioIds }) {
     .select('id, email')
     .eq('prestadora_id', prestadoraId)
     .in('id', ids));
-  if (error) return [];
+  if (error) {
+    console.error(`Error leyendo los correos (prestadora ${prestadoraId}):`, error.message);
+    return [];
+  }
 
   const porId = new Map((data ?? []).map((fila) => [fila.id, fila.email]));
   const correos = ids.map((id) => porId.get(id)).filter(Boolean);

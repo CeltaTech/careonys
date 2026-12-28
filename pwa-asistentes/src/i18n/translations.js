@@ -255,12 +255,12 @@ export const T = {
     turnos_guardia: {
       titulo: 'Turnos de guardia',
       sin_turnos_guardia: 'Sin turnos de guardia asignados.',
-      estado_programada: 'Programada',
+      estado_programada: 'Programado',
       estado_activa: 'En curso',
-      estado_completada: 'Completada',
+      estado_completada: 'Completado',
       estado_salida_sin_reporte: 'Sin Reporte',
-      estado_cubierta_por_el_coordinador: 'Cubierta por el Coordinador',
-      estado_cancelada: 'Cancelada',
+      estado_cubierta_por_el_coordinador: 'Cubierto por el Coordinador',
+      estado_cancelada: 'Cancelado',
       estado_ausente: 'Ausente',
       estado_pausada: 'En pausa',
       sin_cerrar: 'Sin cerrar',
@@ -447,8 +447,6 @@ export const T = {
       contestada_puede_sin_minutos: 'Contestó que puede.',
       contestada_no_puede: 'Contestó que no puede.',
       inicio_titulo: 'Consultas de relevo',
-      inicio_una: 'Hay una consulta de relevo sin responder.',
-      inicio_varias: 'Hay {cantidad} consultas de relevo sin responder.',
       ver_consulta: 'Responder',
     },
     // El descanso adentro de un turno de guardia largo. El texto dice con todas las letras que esto no es
@@ -1229,8 +1227,6 @@ export const T = {
       contestada_puede_sin_minutos: 'You answered that you can.',
       contestada_no_puede: 'You answered that you cannot.',
       inicio_titulo: 'Relief requests',
-      inicio_una: 'There is one unanswered relief request.',
-      inicio_varias: 'There are {cantidad} unanswered relief requests.',
       ver_consulta: 'Answer',
     },
     descanso: {
@@ -1980,8 +1976,6 @@ export const T = {
       contestada_puede_sin_minutos: 'Respondeu que pode.',
       contestada_no_puede: 'Respondeu que não pode.',
       inicio_titulo: 'Consultas de rendição',
-      inicio_una: 'Há uma consulta de rendição sem resposta.',
-      inicio_varias: 'Há {cantidad} consultas de rendição sem resposta.',
       ver_consulta: 'Responder',
     },
     descanso: {

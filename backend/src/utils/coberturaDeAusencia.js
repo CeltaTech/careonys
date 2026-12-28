@@ -181,8 +181,11 @@ export async function aplicarReemplazoAceptado({ db, prestadoraId, ausenciaId, s
   }
 
   if (cubiertas.length) {
-    await db.from('turnos_guardia').update({ push_asignacion_enviado_at: new Date().toISOString() })
+    const { error: errorAviso } = await db.from('turnos_guardia').update({ push_asignacion_enviado_at: new Date().toISOString() })
       .eq('prestadora_id', prestadoraId).in('id', cubiertas);
+    if (errorAviso) {
+      console.error(`[coberturaDeAusencia] no se pudo anotar el aviso de asignación (ausencia ${ausenciaId}):`, errorAviso.message);
+    }
   }
   return { cubiertas, titularId };
 }

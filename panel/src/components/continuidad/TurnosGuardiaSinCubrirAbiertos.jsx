@@ -11,6 +11,7 @@ import { FormField } from '../ui/FormField';
 import { Alert } from '../ui/Alert';
 import { cargarPacientesDeTurnosGuardia, conPacientes, pacientesDeTurnoGuardia } from '../../lib/pacientesDeTurnoGuardia';
 import { diaDelMomento } from '../../lib/horarios';
+import { fechaYHorarioDelTurno } from '../../lib/fechaYHorarioDelTurno';
 import { con } from '../../lib/textos';
 import { mensajeDeError } from '../../lib/errores';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
@@ -56,7 +57,7 @@ import { AsignarTurnoGuardiaModal } from '../turnos_guardia/AsignarTurnoGuardiaM
 const TABLA = 'incidentes_turno_guardia_sin_cubrir';
 
 export function TurnosGuardiaSinCubrirAbiertos() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [abiertos, setAbiertos] = useState([]);
   const [estado, setEstado] = useState('cargando');
   const senalada = useAlarmaSenalada(estado === 'listo');
@@ -160,7 +161,7 @@ export function TurnosGuardiaSinCubrirAbiertos() {
           >
             <div>
               <b>
-                {i.turno_guardia ? `${i.turno_guardia.fecha} · ${i.turno_guardia.hora_inicio} – ${i.turno_guardia.hora_fin}` : '—'}
+                {fechaYHorarioDelTurno(i.turno_guardia, locale)}
               </b>
               <span className="panel-mini">
                 {t.continuidad.col_paciente}:{' '}

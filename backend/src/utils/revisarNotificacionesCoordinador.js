@@ -227,16 +227,10 @@ async function revisarTurnosGuardiaSinCerrar(config, ahora, idioma, reglaDeLasTo
     await pasos('el aviso al respaldo', async () => {
       if (
         backupId && !turno_guardia.aviso_sin_cerrar_backup_at && minutosPremura >= minutosAntesBackup
-        && await anotarElAviso({
-          tabla: 'turnos_guardia',
-          prestadoraId,
-          id: turno_guardia.id,
-          columna: 'aviso_sin_cerrar_backup_at',
-          anterior: null,
-          cambios: { aviso_sin_cerrar_backup_at: ahora.toISOString() },
-        })
       ) {
         await notificarCoordinadorBackup({
+          alarma: { tabla: 'turnos_guardia', id: turno_guardia.id, columna: 'aviso_sin_cerrar_backup_at' },
+          ahora,
           backupId,
           prestadoraId,
           idioma,
@@ -556,16 +550,10 @@ async function revisarAlertas(config, ahora, idioma, reglaDeLasTomas) {
     await pasos('el aviso al respaldo', async () => {
       if (
         backupId && !alerta.backup_notificado_at && minutosPremura >= minutosAntesBackup
-        && await anotarElAviso({
-          tabla: 'alertas_tempranas_turno_guardia',
-          prestadoraId,
-          id: alerta.id,
-          columna: 'backup_notificado_at',
-          anterior: null,
-          cambios: { backup_notificado_at: ahora.toISOString() },
-        })
       ) {
         await notificarCoordinadorBackup({
+          alarma: { tabla: 'alertas_tempranas_turno_guardia', id: alerta.id, columna: 'backup_notificado_at' },
+          ahora,
           backupId,
           prestadoraId,
           idioma,
@@ -778,16 +766,10 @@ async function revisarIncidentes(config, ahora, idioma, reglaDeLasTomas) {
     await pasos('el aviso al respaldo', async () => {
       if (
         backupId && !incidente.backup_notificado_at && minutosPremura >= minutosAntesBackup
-        && await anotarElAviso({
-          tabla: 'incidentes_relevo',
-          prestadoraId,
-          id: incidente.id,
-          columna: 'backup_notificado_at',
-          anterior: null,
-          cambios: { backup_notificado_at: ahora.toISOString() },
-        })
       ) {
         await notificarCoordinadorBackup({
+          alarma: { tabla: 'incidentes_relevo', id: incidente.id, columna: 'backup_notificado_at' },
+          ahora,
           backupId,
           prestadoraId,
           idioma,
@@ -842,6 +824,9 @@ export function vencioElPlazoDelCliente({ desde, minutos, ahora }) {
 async function avisarAlClienteSiVencioElPlazo({ tabla, prestadoraId, alarma, turnoGuardiaId, desde, minutos, ahora, evento, textos }) {
   if (alarma.cliente_avisado_at) return;
   if (!vencioElPlazoDelCliente({ desde, minutos, ahora })) return;
+  // A quién avisarle se lee antes de anotar: si la lectura falla, el aviso sigue pendiente y sale en
+  // la vuelta siguiente.
+  const clienteIds = await clientesDelTurnoGuardia(prestadoraId, turnoGuardiaId);
   const anotado = await anotarElAviso({
     tabla,
     prestadoraId,
@@ -851,7 +836,7 @@ async function avisarAlClienteSiVencioElPlazo({ tabla, prestadoraId, alarma, tur
     cambios: { cliente_avisado_at: ahora.toISOString() },
   });
   if (!anotado) return;
-  await avisarAlCliente({ evento, prestadoraId, turnoGuardiaId, textos });
+  await avisarAlCliente({ evento, prestadoraId, turnoGuardiaId, textos, clienteIds });
 }
 
 // El Asistente que se fue sin que llegara el relevo insiste al Coordinador al ritmo de las
@@ -928,37 +913,43 @@ async function notificarClienteSiCorresponde({ evento, prestadoraId, turnoGuardi
   await avisarAlCliente({ evento, prestadoraId, turnoGuardiaId, textos, config });
 }
 
-// El aviso a los Clientes de los Pacientes de un turno de guardia, sin preguntar si la Prestadora
-// lo quiere: quien llama ya lo decidió. Llega siempre al teléfono; por WhatsApp, sólo si la
-// Prestadora tiene el canal y la plantilla aprobada del evento, porque sin plantilla no hay forma
-// de empezar una conversación.
-export async function avisarAlCliente({ evento, prestadoraId, turnoGuardiaId, textos, config: configDelEvento }) {
-  if (!textos?.titulo || !textos?.cuerpo) return;
-  const config = configDelEvento ?? await configuracionEvento(evento, prestadoraId);
-
-  const { data: turno_guardia } = await supabase
+// Los Clientes de los Pacientes de un turno de guardia, sin repetir. Lanza si no los puede leer.
+//
+// Un turno puede cubrir a más de un Paciente, y cada uno tiene su propio Cliente esperando.
+// Se avisa a todos: el Cliente del segundo Paciente se quedó igual de sin cuidado que el del
+// primero, y no enterarse es exactamente lo que este mensaje existe para evitar.
+async function clientesDelTurnoGuardia(prestadoraId, turnoGuardiaId) {
+  const { data: turno_guardia, error } = await supabase
     .from('turnos_guardia')
     .select('id, paciente_id')
     .eq('prestadora_id', prestadoraId)
     .eq('id', turnoGuardiaId)
-    .single();
-  if (!turno_guardia) return;
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!turno_guardia) return [];
+  const pacientes = await pacientesDeTurnoGuardia(supabase, prestadoraId, turno_guardia, 'id, cliente_id');
+  return [...new Set(pacientes.map((p) => p.cliente_id).filter(Boolean))];
+}
 
-  // Un turno puede cubrir a más de un Paciente, y cada uno tiene su propio Cliente esperando.
-  // Se avisa a todos: el Cliente del segundo Paciente se quedó igual de sin cuidado que el del
-  // primero, y no enterarse es exactamente lo que este mensaje existe para evitar.
-  let clienteIds;
-  try {
-    const pacientes = await pacientesDeTurnoGuardia(supabase, prestadoraId, turno_guardia, 'id, cliente_id');
-    clienteIds = [...new Set(pacientes.map((p) => p.cliente_id).filter(Boolean))];
-  } catch (err) {
-    console.error(`Error leyendo los Pacientes de la guardia ${turnoGuardiaId}:`, err.message);
-    return;
-  }
+// El aviso a los Clientes de los Pacientes de un turno de guardia, sin preguntar si la Prestadora
+// lo quiere: quien llama ya lo decidió. Llega siempre al teléfono; por WhatsApp, sólo si la
+// Prestadora tiene el canal y la plantilla aprobada del evento, porque sin plantilla no hay forma
+// de empezar una conversación.
+export async function avisarAlCliente({ evento, prestadoraId, turnoGuardiaId, textos, config: configDelEvento, clienteIds: clientesYaLeidos }) {
+  if (!textos?.titulo || !textos?.cuerpo) return;
+  const config = configDelEvento ?? await configuracionEvento(evento, prestadoraId);
+
+  const clienteIds = clientesYaLeidos ?? await clientesDelTurnoGuardia(prestadoraId, turnoGuardiaId);
   if (clienteIds.length === 0) return;
 
   // Los identificadores son de Legajo; el teléfono es de la persona y vive en su cuenta.
-  const cuentas = await cuentasDeLasFilas('clientes', clienteIds, 'telefono', prestadoraId);
+  // Sin poder leerlo, el aviso sale igual a la aplicación.
+  let cuentas = new Map();
+  try {
+    cuentas = await cuentasDeLasFilas('clientes', clienteIds, 'telefono', prestadoraId);
+  } catch (err) {
+    console.error(`Error leyendo el teléfono de los Clientes (${evento}, turno_guardia ${turnoGuardiaId}):`, err.message);
+  }
   const telefonoPorCliente = new Map([...cuentas].map(([id, datos]) => [id, datos?.telefono ?? null]));
 
   // El mensaje del Cliente es suyo: dice cuál es el turno de guardia y qué pasó, y nada más. Ni el nivel
@@ -986,15 +977,29 @@ export async function avisarAlCliente({ evento, prestadoraId, turnoGuardiaId, te
 // leía como «ese Coordinador no existe» y salía sin avisar: el escalón al respaldo no llegaba
 // nunca, en silencio. Ahora el teléfono sale de `usuarios` y el correo de donde está
 // (`correoDeUnaPersona.js`).
-async function notificarCoordinadorBackup({ backupId, prestadoraId, texto, idioma }) {
-  const { data: usuario } = await supabase
+//
+// La persona se lee antes de anotar el aviso: si la lectura falla, el escalón sigue pendiente y sale
+// en la vuelta siguiente. Lo que se anota antes de mandar es el envío (`anotarElAviso`).
+async function notificarCoordinadorBackup({ alarma, ahora, backupId, prestadoraId, texto, idioma }) {
+  const { data: usuario, error } = await supabase
     .from('usuarios')
     .select('telefono')
     .eq('prestadora_id', prestadoraId)
     .eq('id', backupId)
-    .single();
+    .maybeSingle();
+  if (error) throw new Error(error.message);
 
-  if (!usuario) return;
+  const anotado = await anotarElAviso({
+    ...alarma,
+    prestadoraId,
+    anterior: null,
+    cambios: { [alarma.columna]: ahora.toISOString() },
+  });
+  if (!anotado) return;
+  if (!usuario) {
+    console.error(`El Coordinador de respaldo ${backupId} no existe en la Prestadora ${prestadoraId}.`);
+    return;
+  }
 
   const textos = mensajeDelSistema('escalada_a_respaldo', idioma);
 
@@ -1013,9 +1018,9 @@ async function notificarCoordinadorBackup({ backupId, prestadoraId, texto, idiom
   // ese canal no está andando cae al correo general de la Prestadora, que es el que ya recibió la
   // insistencia: el escalón se quedaría sin llegarle justamente a quien tenía que reaccionar. Que
   // reciba las dos cosas cuando el WhatsApp sí sale es preferible a que no reciba ninguna.
-  const correo = await correoDe({ prestadoraId, usuarioId: backupId });
-  if (!correo) return;
   try {
+    const correo = await correoDe({ prestadoraId, usuarioId: backupId });
+    if (!correo) return;
     await enviarEmail({ to: correo, asunto: textos.asunto, texto, prestadoraId });
   } catch (e) {
     console.error(`Error avisándole al Coordinador de respaldo (${backupId}):`, e.message);

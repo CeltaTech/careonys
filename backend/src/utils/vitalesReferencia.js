@@ -17,7 +17,8 @@ import { SIGNOS_VITALES, SIGNOS_CON_PUNCION } from './signosVitales.js';
 // autorizaciones y los rangos de la suya. No con la de quien pide: los rangos generales de la
 // Prestadora no son de ningún Paciente, y ni el Asistente ni el Cliente los alcanzan.
 //
-// Si no se pudo saber, la sección no se muestra.
+// Si no se pudo saber qué toma el Asistente, se lanza el error: contestar «ninguno» haría perder los
+// signos que ya cargó. Los rangos que ve el Cliente sí pueden faltar: los valores se muestran igual.
 
 export const TAREA_MONITOREO_BIOMETRICO = 'monitoreo_y_registro_biometrico';
 
@@ -30,29 +31,24 @@ export function tomaTodosLosSignos(tareas) {
 
 export async function vitalesDelAsistente(pacienteId, prestadoraId, tareas) {
   if (!pacienteId || !prestadoraId) return SIN_SIGNOS;
-  try {
-    return await enLaPrestadora(prestadoraId, 'resolver los signos vitales del Asistente', async (db) => {
-      let signos;
-      if (tomaTodosLosSignos(tareas)) {
-        signos = SIGNOS_VITALES;
-      } else {
-        const { data: autorizacion, error } = await db
-          .from('autorizaciones_monitoreo_paciente')
-          .select('id')
-          .eq('prestadora_id', prestadoraId)
-          .eq('paciente_id', pacienteId)
-          .eq('estado', 'aceptada')
-          .maybeSingle();
-        if (error) throw error;
-        if (!autorizacion) return SIN_SIGNOS;
-        signos = SIGNOS_VITALES.filter((signo) => !SIGNOS_CON_PUNCION.includes(signo));
-      }
-      return { habilitados: true, signos, rangos: await rangosConLaConexion(db, pacienteId, prestadoraId) };
-    });
-  } catch (falla) {
-    console.error('Error resolviendo los signos vitales del Asistente:', falla.message);
-    return SIN_SIGNOS;
-  }
+  return enLaPrestadora(prestadoraId, 'resolver los signos vitales del Asistente', async (db) => {
+    let signos;
+    if (tomaTodosLosSignos(tareas)) {
+      signos = SIGNOS_VITALES;
+    } else {
+      const { data: autorizacion, error } = await db
+        .from('autorizaciones_monitoreo_paciente')
+        .select('id')
+        .eq('prestadora_id', prestadoraId)
+        .eq('paciente_id', pacienteId)
+        .eq('estado', 'aceptada')
+        .maybeSingle();
+      if (error) throw error;
+      if (!autorizacion) return SIN_SIGNOS;
+      signos = SIGNOS_VITALES.filter((signo) => !SIGNOS_CON_PUNCION.includes(signo));
+    }
+    return { habilitados: true, signos, rangos: await rangosConLaConexion(db, pacienteId, prestadoraId) };
+  });
 }
 
 /** Deja en los signos cargados sólo los que ese Asistente puede tomar. */

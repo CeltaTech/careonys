@@ -24,12 +24,14 @@
 import { enLaPrestadora } from '../db/connection.js';
 import { MODALIDAD, modalidadesHabilitadas } from './modalidades.js';
 
-/** Las modalidades activas de una Prestadora. Sin ninguna configurada vale la directa. */
+/** Las modalidades activas de una Prestadora. Sin ninguna configurada vale la directa. Si la base no
+ *  contesta, lanza: una falla no quiere decir que no ofrezca Match. */
 export async function modalidadesDeLaPrestadora(prestadoraId) {
   if (!prestadoraId) return modalidadesHabilitadas([]);
-  const { data } = await enLaPrestadora(prestadoraId, 'leer las modalidades de la Prestadora', (db) =>
+  const { data, error } = await enLaPrestadora(prestadoraId, 'leer las modalidades de la Prestadora', (db) =>
     db.from('prestadora_modalidades').select('modalidad').eq('prestadora_id', prestadoraId).eq('activa', true),
   );
+  if (error) throw new Error(error.message);
   return modalidadesHabilitadas((data || []).map((f) => f.modalidad));
 }
 

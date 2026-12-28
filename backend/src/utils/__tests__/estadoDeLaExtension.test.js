@@ -126,6 +126,17 @@ describe('el estado de la extensión de un turno', () => {
     assert.ok(Array.isArray(estado.pasos));
   });
 
+  it('si el turno que sigue es de la misma Asistente, no hay relevo asignado', async () => {
+    prepararExtensionAbierta();
+    const pasosPara = async (asistenteId) => {
+      const estado = await estadoDeLaExtension({ turnoGuardiaId: TURNO_GUARDIA, prestadoraId: PRESTADORA, asistenteId });
+      return JSON.stringify(estado.pasos);
+    };
+
+    assert.ok((await pasosPara('asis-2')).includes('relevo_asignado'));
+    assert.ok(!(await pasosPara('asis-1')).includes('relevo_asignado'));
+  });
+
   it('sin extensión abierta devuelve null y no sigue consultando', async () => {
     respuestas.set(EXTENSIONES, []);
 

@@ -222,6 +222,8 @@ export const api = {
   llaveUsada: (id) => pedido(`/llaves/${id}/usada`, { method: 'POST' }),
   // La consulta de relevo: las abiertas de esta persona, y su respuesta: si puede ir y en cuántos minutos llega.
   consultasDeRelevo: () => pedido('/consultas-de-relevo'),
+  // Una sola, abierta o no: dice si ya la contestó o si el pedido se cerró.
+  consultaDeRelevo: (id) => pedido(`/consultas-de-relevo/${encodeURIComponent(id)}`),
   responderConsultaDeRelevo: (id, cuerpo) =>
     pedido(`/consultas-de-relevo/${encodeURIComponent(id)}/respuesta`, { method: 'POST', body: JSON.stringify(cuerpo) }),
 };

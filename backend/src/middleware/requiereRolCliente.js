@@ -1,5 +1,6 @@
 import { abrirSesionDelPedido, clienteDelPedido } from '../db/connection.js';
 import { frenarPorLaSuspension, frenarSiEstaEnSoloLectura } from './soloLectura.js';
+import { responderError } from '../utils/errorConMotivo.js';
 
 // Mismo patrón que requiereRolAsistente.js, acotado al rol `cliente` — Etapa 4 (PWA
 // Clientes). La credencial se comprueba con la clave pública de la región que la emitió, y
@@ -23,10 +24,12 @@ export async function requiereRolCliente(req, res, next) {
     .from('usuarios')
     .select('rol, prestadora_id, desactivada_en')
     .eq('id', sesion.id)
-    .single();
+    .maybeSingle();
+  // Una falla de la base no es falta de permiso: se dice como falla.
+  if (errorPerfil) return responderError(res, errorPerfil);
 
   // Una cuenta desactivada no entra, aunque su credencial todavía no haya vencido.
-  if (errorPerfil || !perfil || perfil.desactivada_en || perfil.rol !== 'cliente') {
+  if (!perfil || perfil.desactivada_en || perfil.rol !== 'cliente') {
     return res.status(403).json({ error: 'Rol sin permiso' });
   }
 
@@ -36,22 +39,25 @@ export async function requiereRolCliente(req, res, next) {
   //
   // Y se busca por la cuenta y acotado a la Prestadora de la sesión, porque la misma persona
   // puede tener otro Legajo en otra Prestadora: la cuenta es una y los Legajos son varios.
-  const { data: titular } = await db
+  const { data: titular, error: errorTitular } = await db
     .from('clientes')
     .select('id')
     .eq('usuario_id', sesion.id)
     .eq('prestadora_id', perfil.prestadora_id)
     .maybeSingle();
+  if (errorTitular) return responderError(res, errorTitular);
 
   let clienteId = titular?.id ?? null;
 
   if (!clienteId) {
-    const { data: miembro } = await db
+    // La clave se nombra porque la persona autorizada y el Cliente se relacionan por más de una.
+    const { data: miembro, error: errorMiembro } = await db
       .from('personas_autorizadas')
-      .select('cliente_id, clientes!inner(prestadora_id)')
+      .select('cliente_id, clientes!personas_autorizadas_cliente_id_fkey!inner(prestadora_id)')
       .eq('usuario_id', sesion.id)
       .eq('clientes.prestadora_id', perfil.prestadora_id)
       .maybeSingle();
+    if (errorMiembro) return responderError(res, errorMiembro);
 
     clienteId = miembro?.cliente_id ?? null;
   }

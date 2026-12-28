@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useLocale } from '../i18n/LocaleContext';
 import { useSeVe } from '../context/PerfilContext';
+import { diaEnPalabras } from '../lib/fechaEnPalabras';
 import { caraDelAnimo } from '../lib/animoDelReporte';
 import { SIGNOS_VITALES, SIGNOS_VITALES_LEGADO, colorSigno } from '../lib/signosVitales';
 
@@ -36,7 +37,7 @@ function signosDelReporte(signos) {
 
 export default function Reportes() {
   const { id } = useParams();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const seVe = useSeVe();
   const [reportes, setReportes] = useState(null);
   const [rangosVitales, setRangosVitales] = useState({});
@@ -82,7 +83,7 @@ export default function Reportes() {
           const huboIncidente = typeof r.incidentes === 'string' && r.incidentes.trim() !== '';
           return (
             <Link key={r.id} to={`/pacientes/${id}/reportes/${r.id}`} className="tarjeta">
-              <div className="tarjeta-paciente">{r.turnos_guardia?.fecha}</div>
+              <div className="tarjeta-paciente">{diaEnPalabras(r.turnos_guardia?.fecha, locale)}</div>
               <div className="tarjeta-detalle">{r.turnos_guardia?.asistentes?.nombre}</div>
 
               {/* La cara es un apoyo y va callada: al lado está el mismo ánimo escrito, que es lo

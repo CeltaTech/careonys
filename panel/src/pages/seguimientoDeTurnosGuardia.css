@@ -73,6 +73,13 @@
   margin-bottom: 12px;
 }
 
+/* A favor y en contra de cada candidato son frases: en el celular pasan al renglón siguiente. */
+@media (max-width: 760px) {
+  .seguimiento-relevo .badge {
+    white-space: normal;
+  }
+}
+
 .seguimiento-subtitulo {
   font-size: 12px;
   font-weight: 700;

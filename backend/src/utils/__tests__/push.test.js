@@ -30,6 +30,8 @@ const ASISTENTE = '22222222-2222-2222-2222-222222222222';
 
 /** Todo lo que el backend le pidió a la base, con la dirección entera: los filtros van ahí. */
 let llamadas = [];
+/** El método que la base rechaza, o `null`. */
+let metodoQueFalla = null;
 
 /** Lo que dice adentro una credencial, o `null` si no se puede leer. */
 function leerCredencial(autorizacion) {
@@ -51,6 +53,11 @@ const baseFalsa = createServer((req, res) => {
     const filas = puede && url.pathname === '/rest/v1/push_subscriptions' && req.method === 'GET'
       ? [{ id: 'suscripcion-1', endpoint: 'https://avisos.ejemplo.test/aparato', p256dh: 'clave-de-prueba', auth: 'secreto-de-prueba' }]
       : [];
+    if (req.method === metodoQueFalla) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ message: 'la base no contestó' }));
+      return;
+    }
     const unoSolo = (req.headers.accept || '').includes('vnd.pgrst.object+json');
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(unoSolo ? (filas[0] ?? null) : filas));
@@ -81,6 +88,7 @@ after(() => {
 
 beforeEach(() => {
   llamadas = [];
+  metodoQueFalla = null;
 });
 
 /** La llamada fue con la credencial del trabajo de la Prestadora, y filtrada por ella. */
@@ -109,6 +117,15 @@ describe('los avisos al celular', () => {
     dentroDeLaPrestadora(borrado);
     assert.equal(borrado.url.searchParams.get('id'), 'eq.suscripcion-1');
   });
+
+  for (const [metodo, que] of [['GET', 'leer las suscripciones'], ['DELETE', 'borrar la suscripción vencida']]) {
+    it(`si no se puede ${que}, devuelve false y lo registra`, async (t) => {
+      const registro = t.mock.method(console, 'error', () => {});
+      metodoQueFalla = metodo;
+      assert.equal(await enviarPushAsistente(PRESTADORA, ASISTENTE, { titulo: 'Prueba' }), false);
+      assert.ok(registro.mock.calls.some((c) => c.arguments.join(' ').includes('la base no contestó')));
+    });
+  }
 
   it('sin Prestadora no lee nada', async () => {
     assert.equal(await enviarPushAsistente(null, ASISTENTE, { titulo: 'Prueba' }), false);

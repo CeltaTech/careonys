@@ -3,7 +3,10 @@ import { useSearchParams } from 'react-router-dom';
 import { useLocale } from '../i18n/LocaleContext';
 import { Cabecera } from '../components/ui/Cabecera';
 import { llamarApiEmergencias } from '../lib/apiEmergencias';
-import { horaDelMomento } from '../lib/horarios';
+import { diaDelMomento, horaDelMomento } from '../lib/horarios';
+import { fechaVisible } from '../lib/fechaVisible';
+import { horaCorta } from '../lib/horarioDeTurnoGuardia';
+import { RESOLUCION, resolverSenalado, sinParametro } from '../lib/senaladoEnLaDireccion';
 import { claseBadge } from '../lib/tonos';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { Button } from '../components/ui/Button';
@@ -59,13 +62,19 @@ export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
   );
 
   // Una emergencia tocada en un renglón de alarmas llega con su número en la dirección: se abre su
-  // detalle directamente. Se quita el número para que cerrar el detalle no lo vuelva a abrir.
+  // detalle directamente. Se quita el número para que cerrar el detalle no lo vuelva a abrir. La
+  // que ya se atendió no está entre las que faltan atender: se la busca entre todas.
   useEffect(() => {
-    if (estado !== 'listo' || !senalada) return;
-    const tocada = emergencias.find((e) => e.id === senalada);
-    if (tocada) abrirLaEmergencia(tocada);
-    setParametros((p) => { p.delete('alarma'); return p; }, { replace: true });
-  }, [estado, senalada, emergencias, setParametros, abrirLaEmergencia]);
+    const { que, fila } = resolverSenalado({ id: senalada, estado, filas: emergencias, esUnaParte: soloSinAtender });
+    if (que === RESOLUCION.ESPERAR) return;
+    if (que === RESOLUCION.AMPLIAR) {
+      setEstado('cargando');
+      setSoloSinAtender(false);
+      return;
+    }
+    if (que === RESOLUCION.ABRIR) abrirLaEmergencia(fila);
+    setParametros((p) => sinParametro(p, 'alarma'), { replace: true });
+  }, [estado, senalada, emergencias, soloSinAtender, setParametros, abrirLaEmergencia]);
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -107,7 +116,6 @@ export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
       ) : (
         <Cabecera titulo={t.emergencias.titulo}>{filtros}</Cabecera>
       )}
-      {estado === 'error' && error && <Alert variant="error">{error}</Alert>}
       {tomas.errorDeLaToma && <Alert variant="error">{mensajeDeError(tomas.errorDeLaToma, t)}</Alert>}
 
       <section className="panel-tarjeta tarjeta-desplazable">
@@ -134,12 +142,12 @@ export function EmergenciasEnTurnoGuardia({ incrustada = false }) {
             {emergencias.map((emergencia) => (
               <tr key={emergencia.id} {...propsDeFilaQueAbre(() => abrirLaEmergencia(emergencia))}>
                 <td>
-                  <b>{emergencia.reportado_at?.slice(0, 10)}</b>
+                  <b>{fechaVisible(diaDelMomento(emergencia.reportado_at), locale)}</b>
                   <div className="panel-mini">{horaDelMomento(emergencia.reportado_at, locale)}</div>
                 </td>
                 <td>
                   {emergencia.turno_guardia
-                    ? `${emergencia.turno_guardia.fecha} ${emergencia.turno_guardia.hora_inicio}`
+                    ? `${fechaVisible(emergencia.turno_guardia.fecha, locale)} ${horaCorta(emergencia.turno_guardia.hora_inicio)}`
                     : '—'}
                 </td>
                 <td>{emergencia.turno_guardia?.asistente || '—'}</td>
@@ -214,7 +222,7 @@ function DetalleDeEmergencia({ emergencia, laTieneOtraPersona, onClose, onAtendi
         {error && <Alert variant="error">{error}</Alert>}
 
         <p className="panel-explicacion">
-          {emergencia.reportado_at?.slice(0, 10)}{' '}
+          {fechaVisible(diaDelMomento(emergencia.reportado_at), locale)}{' '}
           {horaDelMomento(emergencia.reportado_at, locale)}
           {emergencia.turno_guardia?.asistente ? ` — ${emergencia.turno_guardia.asistente}` : ''}
           {emergencia.turno_guardia?.paciente ? ` — ${emergencia.turno_guardia.paciente}` : ''}
@@ -241,7 +249,7 @@ function DetalleDeEmergencia({ emergencia, laTieneOtraPersona, onClose, onAtendi
         {emergencia.atendida_at ? (
           <Alert variant="info">
             <p>
-              {t.emergencias.atendida_el} {emergencia.atendida_at.slice(0, 10)}{' '}
+              {t.emergencias.atendida_el} {fechaVisible(diaDelMomento(emergencia.atendida_at), locale)}{' '}
               {horaDelMomento(emergencia.atendida_at, locale)}
             </p>
             {emergencia.atendida_nota && <p>{emergencia.atendida_nota}</p>}

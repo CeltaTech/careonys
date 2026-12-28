@@ -28,6 +28,7 @@
 
 // Con extensión a propósito: este archivo se copia tal cual al backend, que corre en Node y ahí la
 // ruta sin extensión no resuelve.
+import { ESTADOS_QUE_NO_OCUPAN } from './candidatos.js';
 import { hoyISO, inicioDeTurnoGuardia } from './horarios.js';
 
 /**
@@ -146,7 +147,7 @@ export function equipoDelServicio({
   for (const turno_guardia of turnos_guardia) {
     if (!turno_guardia?.asistente_id) continue;
     if (!servicioId || turno_guardia.servicio_id !== servicioId) continue;
-    if (turno_guardia.estado === 'cancelada' || turno_guardia.estado === 'ausente') continue;
+    if (ESTADOS_QUE_NO_OCUPAN.has(turno_guardia.estado)) continue;
     const empezo = inicioDeTurnoGuardia(turno_guardia);
     if (!empezo || empezo >= ahora || empezo < desde) continue;
     const llevado = cuenta.get(turno_guardia.asistente_id) ?? { turnos_guardia: 0, ultima_vez: null };

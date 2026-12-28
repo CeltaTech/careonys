@@ -16,7 +16,8 @@ const CLAVE_DEL_NOMBRE = {
 };
 
 /** El nombre visible de una alarma en pie. */
-export function nombreDeLaAlarma(tipo, t) {
+export function nombreDeLaAlarma(tipo, t, pedido) {
+  if (tipo === PERSONA_EN_LA_PUERTA && pedido?.momento === 'checkout') return t.barra_superior.persona_en_la_puerta_salida;
   const clave = CLAVE_DEL_NOMBRE[tipo];
   return clave ? t[clave[0]][clave[1]] : t.barra_superior.alarmas;
 }

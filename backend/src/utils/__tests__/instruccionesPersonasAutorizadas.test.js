@@ -72,7 +72,10 @@ process.env.SUPABASE_URL = `http://127.0.0.1:${baseFalsa.address().port}`;
 prepararCredencialDePrueba();
 
 // El import va después de las variables de entorno: este archivo sí arma la conexión al cargarse.
-const { confirmarConCodigo, pedirCodigo } = await import('../instruccionesPersonasAutorizadas.js');
+const {
+  cerrarConDocumentoFirmado: cerrarLaInstruccionFirmada, confirmarConCodigo, crearInstruccion, instruccionPendiente,
+  pedirCodigo, personasAutorizadasConSusAccesos,
+} = await import('../instruccionesPersonasAutorizadas.js');
 const { anularPendiente, cerrarConDocumentoFirmado } = await import('../consentimientoPagador.js');
 // La conexión que en el backend sería la de la persona del Panel. Acá contesta la base de mentira.
 const { conexionDe } = await import('../../__tests__/adentroDeUnaPrestadora.js');
@@ -193,6 +196,16 @@ describe('confirmar la instrucción con el código', () => {
     assert.equal(instruccion.estado, 'pendiente_firma');
   });
 
+  it('si el bloqueo no se pudo guardar, falla en vez de informar un bloqueo que no existe', async () => {
+    instruccion.codigo_intentos = 5;
+    instruccion.codigo_expira_en = enUnRato(2);
+    respuestas.delete('PATCH /rest/v1/instrucciones_acceso_personas_autorizadas');
+    await assert.rejects(
+      confirmarConCodigo({ instruccionId: INSTRUCCION, clienteId: CLIENTE, prestadoraId: PRESTADORA, codigo: '123456' }),
+      /la prueba no preparó respuesta/
+    );
+  });
+
   it('durante el bloqueo se informa cuánto falta, sin correrlo', async () => {
     instruccion.codigo_intentos = 6;
     instruccion.codigo_expira_en = enUnRato(3);
@@ -257,6 +270,24 @@ describe('pedir un código nuevo', () => {
     await pedirCodigo({ instruccionId: INSTRUCCION, clienteId: CLIENTE, prestadoraId: PRESTADORA }).catch(() => {});
     const [emision] = actualizaciones();
     assert.deepEqual(Object.keys(emision).sort(), ['codigo_expira_en', 'codigo_verificador']);
+  });
+
+  it('si no se puede leer el teléfono, igual busca el correo para mandarlo por ahí', async (t) => {
+    t.mock.method(console, 'error', () => {});
+    let lecturas = 0;
+    // La primera lectura, la del teléfono, falla; la segunda es la de la cuenta para el correo.
+    respuestas.set('GET /rest/v1/clientes', () => {
+      lecturas += 1;
+      return lecturas === 1 ? undefined : [{ usuario_id: PERSONA }];
+    });
+    respuestas.set('GET /rest/v1/usuarios', () => [{ email: null }]);
+
+    // Sin correo cargado corta con «sin_canal» antes de mandar nada afuera.
+    await assert.rejects(
+      () => pedirCodigo({ instruccionId: INSTRUCCION, clienteId: CLIENTE, prestadoraId: PRESTADORA }),
+      (error) => error.motivo === 'sin_canal',
+    );
+    assert.ok(llamadas.some((l) => l.clave === 'GET /rest/v1/usuarios'), 'no llegó a buscar el correo');
   });
 
   it('sobre una instrucción que ya no está pendiente no se emite ningún código', async () => {
@@ -369,5 +400,46 @@ describe('el consentimiento de quien paga que ya no espera firma', () => {
     consentimientos = [{ ...unConsentimiento('pendiente_firma'), prestadora_id: PRESTADORA_AJENA }];
     await anularPendiente(pedido);
     assert.equal(consentimientos[0].estado, 'pendiente_firma');
+  });
+});
+
+describe('una lectura que falla no pasa por un dato que no está', () => {
+  const RUTA = 'GET /rest/v1/instrucciones_acceso_personas_autorizadas';
+  const deLaPrestadora = { clienteId: CLIENTE, prestadoraId: PRESTADORA };
+  const laLecturaDe = (clave) => new RegExp(`no preparó respuesta para ${clave}`);
+
+  it('leer la instrucción: ni «no hay nada pendiente» ni «no se encontró»', async () => {
+    respuestas.delete(RUTA);
+    const pedido = { ...deLaPrestadora, instruccionId: INSTRUCCION };
+    await assert.rejects(instruccionPendiente(CLIENTE, PRESTADORA), laLecturaDe(RUTA));
+    await assert.rejects(pedirCodigo(pedido), laLecturaDe(RUTA));
+    await assert.rejects(confirmarConCodigo({ ...pedido, codigo: '123456' }), laLecturaDe(RUTA));
+    await assert.rejects(cerrarLaInstruccionFirmada({ ...pedido, archivoUrl: 'inventado.pdf' }), laLecturaDe(RUTA));
+  });
+
+  it('leer los accesos: la persona no aparece sin ninguno', async () => {
+    await assert.rejects(personasAutorizadasConSusAccesos(deLaPrestadora), laLecturaDe('GET /rest/v1/permisos_personas_autorizadas'));
+  });
+
+  describe('al armar la autorización', () => {
+    beforeEach(() => {
+      respuestas.set('GET /rest/v1/clientes', [{ id: CLIENTE, usuario_id: PERSONA }]);
+      respuestas.set('GET /rest/v1/prestadoras', [{ nombre_fantasia: 'Empresa Inventada' }]);
+      respuestas.set('GET /rest/v1/usuarios', [{ nombre: 'Titular Inventado' }]);
+      respuestas.set('GET /rest/v1/configuracion_visibilidad_app', []);
+      respuestas.set('POST /rest/v1/instrucciones_acceso_personas_autorizadas', [{ id: INSTRUCCION }]);
+    });
+
+    it('con todo leído, se arma', async () => {
+      assert.equal((await crearInstruccion(deLaPrestadora)).id, INSTRUCCION);
+    });
+
+    for (const tabla of ['clientes', 'prestadoras', 'usuarios', 'instrucciones_acceso_personas_autorizadas']) {
+      it(`si no se puede leer ${tabla}, no se guarda ningún documento`, async () => {
+        respuestas.delete(`GET /rest/v1/${tabla}`);
+        await assert.rejects(crearInstruccion(deLaPrestadora), laLecturaDe(`GET /rest/v1/${tabla}`));
+        assert.equal(llamadas.some((l) => l.clave === 'POST /rest/v1/instrucciones_acceso_personas_autorizadas'), false);
+      });
+    }
   });
 });

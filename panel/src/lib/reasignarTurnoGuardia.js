@@ -26,6 +26,14 @@ import { asignarTurnoGuardia, mensajeDeLaAsignacion } from './asignarTurnoGuardi
         después de guardar y no puede voltear la reasignación: el turno de guardia ya cambió. */
 
 /**
+ * Si a este turno de guardia se le cambia el Asistente por la función de emergencia. Es la que no
+ * exige que el Asistente sea de los Lugares de quien coordina; `asignar_turno_guardia` sí lo exige.
+ */
+export function seReasignaPorEmergencia(turno_guardia) {
+  return turno_guardia?.estado === 'ausente';
+}
+
+/**
  * @param {object} guardia  El turno de guardia entero, como está hoy — hace falta para saber si estaba
  *                          ausente. Con el id solo no alcanzaría.
  * @param {string | null} asistenteId  Quién pasa a hacerla, o `null` para dejarla sin asignar.
@@ -42,7 +50,7 @@ import { asignarTurnoGuardia, mensajeDeLaAsignacion } from './asignarTurnoGuardi
  * @returns {Promise<{ error: string | null, documentosPendientes: string[] | null }>}
  */
 export async function reasignarTurnoGuardia(turno_guardia, asistenteId, fecha, t = null, motivo = '', motivoExcepcion = null, fueraDeLaSugerencia = false) {
-  const estabaSinCobertura = turno_guardia?.estado === 'ausente';
+  const estabaSinCobertura = seReasignaPorEmergencia(turno_guardia);
 
   // Un turno que ya está en curso y se quedó sin quien lo haga no espera respuesta: quien lo
   // cubre entra ahora. Todo lo demás se asigna y queda esperando que el Asistente acepte.

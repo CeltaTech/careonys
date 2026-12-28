@@ -81,11 +81,12 @@ function noSePudo(res, estado, motivo, detalle) {
 // respuesta: el turno ya es suyo.
 async function avisarSiReemplaza(req, turnoGuardiaId) {
   try {
-    const { data: asignacion } = await clienteDelPedido(req)
+    const { data: asignacion, error } = await clienteDelPedido(req)
       .from('asignaciones_de_turno_guardia')
       .select('asistente_id, asistente_anterior_id, turnos_guardia(id, prestadora_id, paciente_id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin)')
       .eq('id', req.params.id)
       .maybeSingle();
+    if (error) throw error;
 
     const anterior = asignacion?.asistente_anterior_id;
     const turno_guardia = asignacion?.turnos_guardia;
@@ -111,11 +112,12 @@ async function avisarSiReemplaza(req, turnoGuardiaId) {
 async function aplicarLoAceptado(req) {
   const { prestadoraId, asistenteId } = req.usuarioAsistente;
   try {
-    const { data: asignacion } = await clienteDelPedido(req)
+    const { data: asignacion, error: errorAsignacion } = await clienteDelPedido(req)
       .from('asignaciones_de_turno_guardia')
       .select('serie_id, ausencia_id, asistente_anterior_id')
       .eq('id', req.params.id)
       .maybeSingle();
+    if (errorAsignacion) throw errorAsignacion;
     if (!asignacion) return;
 
     // El día de hoy, en la zona horaria de la Prestadora y leído con la sesión de quien pide. Sin
@@ -131,22 +133,24 @@ async function aplicarLoAceptado(req) {
       turnoGuardiaIds = cubiertas;
       anterior = titularId;
     } else if (asignacion.serie_id && asignacion.asistente_anterior_id) {
-      const { data } = await clienteDelPedido(req)
+      const { data, error: errorSerie } = await clienteDelPedido(req)
         .from('turnos_guardia')
         .select('id')
         .eq('serie_id', asignacion.serie_id)
         .eq('asistente_id', asistenteId)
         .gte('fecha', hoy);
+      if (errorSerie) throw errorSerie;
       turnoGuardiaIds = (data ?? []).map((g) => g.id);
       anterior = asignacion.asistente_anterior_id;
     }
     if (!anterior || anterior === asistenteId || turnoGuardiaIds.length === 0) return;
 
-    const { data: turnos_guardia } = await clienteDelPedido(req)
+    const { data: turnos_guardia, error: errorTurnos } = await clienteDelPedido(req)
       .from('turnos_guardia')
       .select('id, prestadora_id, paciente_id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin')
       .in('id', turnoGuardiaIds)
       .order('fecha', { ascending: true });
+    if (errorTurnos) throw errorTurnos;
     if (!turnos_guardia?.length) return;
 
     await avisarCambioDeAsistente({ turnos_guardia, prestadoraId, asistenteNuevoId: asistenteId, asistenteAnteriorId: anterior });
@@ -157,24 +161,25 @@ async function aplicarLoAceptado(req) {
 
 // Quien rechaza el reemplazo no lo hace: sus coberturas de esa ausencia quedan objetadas, y en el
 // Panel se ve que hay que buscar a otro. Con el trabajo de la Prestadora, porque el Asistente no
-// tiene permiso sobre las coberturas.
-async function dejarElReemplazo(req, ausenciaId) {
+// tiene permiso sobre las coberturas. Devuelve el error: sin este paso el Panel seguiría esperando a
+// quien ya dijo que no, así que el pedido no se da por hecho y se puede repetir.
+//
+// `hasta` es la hora del rechazo, cuando el pedido se repite: una cobertura posterior es otro
+// ofrecimiento, que el Asistente todavía no contestó.
+async function dejarElReemplazo(req, ausenciaId, hasta = null) {
   const { prestadoraId, asistenteId } = req.usuarioAsistente;
-  try {
-    await enLaPrestadora(prestadoraId, 'dejar el reemplazo rechazado', async (db) => {
-      const { error } = await db
-        .from('coberturas_de_ausencia')
-        .update({ objetada_at: new Date().toISOString() })
-        .eq('prestadora_id', prestadoraId)
-        .eq('ausencia_id', ausenciaId)
-        .eq('asistente_sustituto_id', asistenteId)
-        .is('aceptada_at', null)
-        .is('objetada_at', null);
-      if (error) throw error;
-    });
-  } catch (e) {
-    console.error(`Error dejando el reemplazo rechazado de la ausencia ${ausenciaId}:`, e.message);
-  }
+  const { error } = await enLaPrestadora(prestadoraId, 'dejar el reemplazo rechazado', (db) => {
+    const coberturas = db
+      .from('coberturas_de_ausencia')
+      .update({ objetada_at: new Date().toISOString() })
+      .eq('prestadora_id', prestadoraId)
+      .eq('ausencia_id', ausenciaId)
+      .eq('asistente_sustituto_id', asistenteId)
+      .is('aceptada_at', null)
+      .is('objetada_at', null);
+    return hasta ? coberturas.lte('created_at', hasta) : coberturas;
+  });
+  return error;
 }
 
 // ============================================================================
@@ -272,15 +277,22 @@ appAsistentesAsignacionesRouter.post('/:id/responder', requiereRolAsistente, asy
 
   // La asignación tiene que ser de esta persona. Se lee con su credencial: si no es suya, para el
   // Asistente no existe y se contesta lo mismo que si el número estuviera mal escrito.
-  const { data: asignacion } = await clienteDelPedido(req)
+  const { data: asignacion, error: errorAsignacion } = await clienteDelPedido(req)
     .from('asignaciones_de_turno_guardia')
-    .select('id, estado, ausencia_id')
+    .select('id, estado, ausencia_id, respondida_at')
     .eq('id', req.params.id)
     .eq('asistente_id', req.usuarioAsistente.asistenteId)
     .maybeSingle();
 
+  if (errorAsignacion) return responderError(res, errorAsignacion);
   if (!asignacion) {
     return noSePudo(res, 404, 'asignacion_no_encontrada', 'Asignación no encontrada');
+  }
+  // El rechazo de un reemplazo que se repite termina lo que pudo quedar a medias.
+  if (asignacion.estado === 'rechazada' && asignacion.ausencia_id) {
+    const error = await dejarElReemplazo(req, asignacion.ausencia_id, asignacion.respondida_at);
+    if (error) return responderError(res, error);
+    return res.json({ respuesta: 'rechaza' });
   }
   if (asignacion.estado !== 'sin_responder') {
     return noSePudo(res, 409, 'asignacion_ya_respondida', 'La asignación ya estaba respondida');
@@ -306,6 +318,9 @@ appAsistentesAsignacionesRouter.post('/:id/responder', requiereRolAsistente, asy
     if (previsto) return noSePudo(res, previsto.estado, previsto.motivo, falla.message);
     return responderError(res, falla);
   }
-  if (asignacion.ausencia_id) await dejarElReemplazo(req, asignacion.ausencia_id);
+  if (asignacion.ausencia_id) {
+    const error = await dejarElReemplazo(req, asignacion.ausencia_id);
+    if (error) return responderError(res, error);
+  }
   res.json({ respuesta: 'rechaza' });
 });

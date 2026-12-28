@@ -126,7 +126,7 @@ describe('el desplegable de alarmas', () => {
     expect(html.match(/<button type="button" class="barra-sup-alarma-texto barra-sup-alarma-abre"/g)).toHaveLength(1);
     expect(html).toContain('href="/turnos-guardia?turno=t-1"');
     expect(html).toContain('href="/turnos-guardia?turno=t-2"');
-    expect(html).toContain('href="/turnos-guardia?vista=emergencias&turno=t-3"');
+    expect(html).toContain('href="/turnos-guardia?vista=emergencias&turno=t-3&alarma=m-1"');
     expect(html.match(/class="barra-sup-alarma-texto barra-sup-alarma-abre" href=/g)).toHaveLength(3);
   });
 
@@ -146,6 +146,9 @@ describe('adónde lleva cada alarma', () => {
     expect(destinoDeLaAlarma({ tipo: 'emergencia_turno_guardia', turno: 'b' })).toBe('/turnos-guardia?vista=emergencias&turno=b');
     expect(destinoDeLaAlarma({ tipo: 'emergencia_turno_guardia' })).toBe('/turnos-guardia?vista=emergencias');
     expect(destinoDeLaAlarma({ tipo: 'alarma_de_presencia' })).toBe('/turnos-guardia?vista=continuidad');
+    expect(destinoDeLaAlarma({ tipo: 'emergencia_turno_guardia', turno: 'b', id: 'e1' })).toBe(
+      '/turnos-guardia?vista=emergencias&turno=b&alarma=e1',
+    );
   });
 });
 

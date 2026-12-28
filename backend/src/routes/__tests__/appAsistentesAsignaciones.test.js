@@ -172,6 +172,12 @@ describe('rechazar', () => {
     assert.equal(llamadas.filter((l) => l.clave === 'POST /rest/v1/rpc/resolver').length, 0);
   });
 
+  it('si la asignación no se puede leer, se contesta una falla y no que no existe', async () => {
+    respuestas.set('GET /rest/v1/asignaciones_de_turno_guardia', () => ({ falla: 'falla inventada' }));
+    const { estado } = await pedir('/asignacion-1/responder', { respuesta: 'rechaza', motivoId: MOTIVO });
+    assert.equal(estado, 500);
+  });
+
   it('una asignación ya respondida no se vuelve a responder', async () => {
     respuestas.set('GET /rest/v1/asignaciones_de_turno_guardia', () => [{ id: 'asignacion-1', estado: 'rechazada' }]);
     const { estado, cuerpo } = await pedir('/asignacion-1/responder', { respuesta: 'rechaza', motivoId: MOTIVO });
@@ -325,6 +331,24 @@ describe('el reemplazo durante una ausencia', () => {
     assert.ok(marcas[0].url.includes(`asistente_sustituto_id=eq.${LEGAJO}`));
     assert.ok(marcas[0].url.includes('aceptada_at=is.null'), 'objetó coberturas ya aceptadas');
     assert.ok(JSON.parse(marcas[0].cuerpo).objetada_at);
+  });
+
+  it('si las coberturas no se pueden objetar, el rechazo no se da por hecho', async () => {
+    respuestas.set('PATCH /rest/v1/coberturas_de_ausencia', () => ({ falla: 'falla inventada' }));
+    const { estado } = await pedir('/asignacion-1/responder', { respuesta: 'rechaza', motivoId: MOTIVO });
+    assert.equal(estado, 500);
+  });
+
+  it('el rechazo repetido termina lo que quedó a medias, sin tocar un ofrecimiento posterior', async () => {
+    const RECHAZADA = '2026-09-02T10:00:00Z';
+    respuestas.set('GET /rest/v1/asignaciones_de_turno_guardia', () => [
+      { id: 'asignacion-1', estado: 'rechazada', ausencia_id: AUSENCIA, respondida_at: RECHAZADA },
+    ]);
+    const { estado } = await pedir('/asignacion-1/responder', { respuesta: 'rechaza', motivoId: MOTIVO });
+    assert.equal(estado, 200);
+    const objetadas = llamadas.filter((l) => l.clave === 'PATCH /rest/v1/coberturas_de_ausencia');
+    assert.equal(objetadas.length, 1);
+    assert.ok(decodeURIComponent(objetadas[0].url).includes(`created_at=lte.${RECHAZADA}`), objetadas[0].url);
   });
 
   it('el rechazo de un turno de un día no toca ninguna cobertura', async () => {

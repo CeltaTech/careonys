@@ -36,6 +36,11 @@ const baseFalsa = createServer((req, res) => {
     const url = new URL(req.url, 'http://interno');
     llamadas.push({ ruta: url.pathname, consulta: url.searchParams, credencial: leerCredencial(req.headers.authorization ?? '') });
     const valor = respuestas.get(url.pathname) ?? [];
+    if (valor.__estado) {
+      res.writeHead(valor.__estado, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ message: `falla de ${url.pathname}` }));
+      return;
+    }
     const unoSolo = (req.headers.accept || '').includes('vnd.pgrst.object+json');
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(unoSolo && Array.isArray(valor) ? (valor[0] ?? null) : valor));
@@ -102,6 +107,13 @@ describe('el tipo del Asistente y sus tareas', () => {
     assert.deepEqual(tareas, { habilitada: [], no_incluida: [], prohibida: [] });
     assert.ok(!llamadas.some((l) => l.ruta === '/rest/v1/tareas_tipo_asistente'));
   });
+
+  for (const tabla of ['tipos_asistente', 'prestadoras', 'tareas_tipo_asistente']) {
+    it(`si la base falla al leer ${tabla}, el error se lanza y no se contesta «sin tareas»`, async () => {
+      respuestas.set(`/rest/v1/${tabla}`, { __estado: 400 });
+      await assert.rejects(tipoConSusTareas(TIPO, PRESTADORA), { message: `falla de /rest/v1/${tabla}` });
+    });
+  }
 
   it('sin Prestadora no hay tipo, y ni siquiera le pregunta a la base', async () => {
     assert.equal(await tipoDelAsistente(TIPO, null), null);

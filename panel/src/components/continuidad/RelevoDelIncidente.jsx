@@ -15,6 +15,7 @@ import {
   sePuedeConvocar,
   sePuedeDescartar,
   sePuedeElegir,
+  yaConsultados,
 } from '../../lib/relevoDelIncidente';
 import { Button } from '../ui/Button';
 import { Alert } from '../ui/Alert';
@@ -139,6 +140,7 @@ export function RelevoDelIncidente({ incidenteId, puedeActuar, latido, onResuelt
     if (salio) onResuelto?.();
   }
 
+  const consultados = yaConsultados(consultas);
   const automatica = datos?.automatica;
   const ocupado = trabajando !== null;
   const hayParaConvocar = aConvocar(candidatos, marcados, consultas).length > 0;
@@ -179,7 +181,7 @@ export function RelevoDelIncidente({ incidenteId, puedeActuar, latido, onResuelt
                   <span className="panel-mini">
                     {ETIQUETA_DEL_GRUPO[c.grupo]?.(t) ?? ''}
                     {c.ponderacion !== null && c.ponderacion !== undefined ? ` · ${con(tc.relevo_ponderacion, { valor: c.ponderacion })}` : ''}
-                    {!convocable ? ` · ${tc.relevo_ya_consultado}` : ''}
+                    {consultados.has(c.asistenteId) ? ` · ${tc.relevo_ya_consultado}` : ''}
                   </span>
                   {(aFavor.length > 0 || enContra.length > 0) && (
                     <small>
@@ -230,7 +232,7 @@ export function RelevoDelIncidente({ incidenteId, puedeActuar, latido, onResuelt
                   </div>
                   {puedeActuar && (
                     <div className="seguimiento-acciones">
-                      {sePuedeElegir(consulta) && (
+                      {sePuedeElegir(consulta, candidatos) && (
                         <Button onClick={() => elegir(consulta)} disabled={ocupado}>{tc.relevo_elegir}</Button>
                       )}
                       {sePuedeDescartar(consulta) && (

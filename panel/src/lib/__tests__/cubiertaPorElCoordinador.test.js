@@ -104,7 +104,7 @@ describe('la falta en el Legajo del Asistente', () => {
 
 describe('los textos en los tres idiomas', () => {
   const esperados = {
-    'es-AR': 'Cubierta por el Coordinador',
+    'es-AR': 'Cubierto por el Coordinador',
     en: 'Covered by the Coordinator',
     'pt-BR': 'Coberto pelo Coordenador',
   };

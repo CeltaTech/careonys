@@ -10,7 +10,7 @@ import { cuandoEsElTurnoGuardia } from '../lib/nombresDelTurnoGuardia';
 // Los Pacientes que atiende, una tarjeta por cada uno, con el turno de guardia que le sigue con él. Sale
 // de los mismos turnos de guardia que la pantalla de Turnos de guardia: no hay consulta propia.
 export default function Servicio() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [turnos_guardia, setTurnosGuardia] = useState(null);
   const [error, setError] = useState('');
   const [pidiendo, setPidiendo] = useState(false);
@@ -56,7 +56,7 @@ export default function Servicio() {
       {pacientes.map(({ paciente, turno_guardia }) => (
         <section key={paciente.id} className="pwa-card">
           <h2>{paciente.nombre || t.turnos_guardia.sin_paciente}</h2>
-          <div className="mini">{turno_guardia ? cuandoEsElTurnoGuardia(turno_guardia, t, hoy) : t.servicio.sin_proxima}</div>
+          <div className="mini">{turno_guardia ? cuandoEsElTurnoGuardia(turno_guardia, t, hoy, locale) : t.servicio.sin_proxima}</div>
           {turno_guardia && (
             <Link to={`/turnos-guardia/${turno_guardia.id}`} className="btn btn-full pwa-card-pie">
               {t.servicio.ver_turno_guardia}

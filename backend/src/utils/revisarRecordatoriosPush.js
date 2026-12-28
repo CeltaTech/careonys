@@ -62,12 +62,14 @@ export async function respaldoWhatsappSiFalla({ prestadoraId, asistenteId, envia
   // solo lugar. Acá sólo se mira si la Prestadora apagó el mensaje entero.
   if (config?.activo === false) return;
 
-  const { data: asistente } = await enLaPrestadora(prestadoraId, 'teléfono del Asistente para el respaldo', (db) => db
+  const { data: asistente, error } = await enLaPrestadora(prestadoraId, 'teléfono del Asistente para el respaldo', (db) => db
     .from('asistentes')
     .select('telefono')
     .eq('prestadora_id', prestadoraId)
     .eq('id', asistenteId)
     .maybeSingle());
+  // Sin saber si tiene teléfono no se da por avisado: quien llama decide si lo reintenta.
+  if (error) throw new Error(error.message);
   if (!asistente?.telefono) return;
 
   try {
@@ -81,6 +83,45 @@ export async function respaldoWhatsappSiFalla({ prestadoraId, asistenteId, envia
     });
   } catch (err) {
     console.error(`Error enviando WhatsApp de respaldo (${EVENTO_AVISO_RUTINA}) a asistente ${asistenteId}:`, err.message);
+  }
+}
+
+// Un aviso al Asistente: anota que salió, y recién entonces lo manda. Si la marca no se puede
+// guardar, no se manda, porque saldría de nuevo en cada vuelta. Si lo que falla es el envío, la marca
+// vuelve a como estaba y el aviso sale en la vuelta siguiente.
+//
+// `vigente` es lo que tiene que seguir siendo cierto en la fila para que el aviso corresponda: que
+// el turno de guardia siga en manos del mismo Asistente, por ejemplo.
+async function reservarYAvisar({
+  db, prestadoraId, tabla, columna, fila, vigente = {}, ahora = new Date(), titulo, cuerpo, url,
+}) {
+  const anterior = fila[columna] ?? null;
+  const marca = ahora.toISOString();
+
+  let reserva = db.from(tabla).update({ [columna]: marca }).eq('prestadora_id', prestadoraId).eq('id', fila.id);
+  for (const [campo, valor] of Object.entries(vigente)) reserva = reserva.eq(campo, valor);
+  reserva = anterior ? reserva.eq(columna, anterior) : reserva.is(columna, null);
+  const { data: reservadas, error } = await reserva.select('id');
+  if (error) {
+    console.error(`Error anotando el aviso al Asistente (${columna}, ${fila.id}):`, error.message);
+    return;
+  }
+  if (!reservadas?.length) return;
+
+  try {
+    const enviadoPorPush = await enviarPushAsistente(prestadoraId, fila.asistente_id, { titulo, cuerpo, url });
+    await respaldoWhatsappSiFalla({ prestadoraId, asistenteId: fila.asistente_id, enviadoPorPush, titulo, cuerpo });
+  } catch (err) {
+    console.error(`No salió el aviso al Asistente (${columna}, ${fila.id}):`, err.message);
+    const { error: errorAlSoltar } = await db
+      .from(tabla)
+      .update({ [columna]: anterior })
+      .eq('prestadora_id', prestadoraId)
+      .eq('id', fila.id)
+      .eq(columna, marca);
+    if (errorAlSoltar) {
+      console.error(`Error soltando la marca del aviso al Asistente (${columna}, ${fila.id}):`, errorAlSoltar.message);
+    }
   }
 }
 
@@ -180,21 +221,19 @@ async function revisarPedidosDeConfirmacion(db, prestadoraId, ahora, zona) {
       horaInicio: turno_guardia.hora_inicio,
     }, prestadoraId);
 
-    const enviadoPorPush = await enviarPushAsistente(prestadoraId, turno_guardia.asistente_id, {
+    // Sólo si el turno de guardia sigue en manos del mismo Asistente: si cambió, el nuevo tiene que
+    // recibir el suyo.
+    await reservarYAvisar({
+      db,
+      prestadoraId,
+      tabla: 'turnos_guardia',
+      columna: 'push_confirmacion_enviado_at',
+      fila: turno_guardia,
+      vigente: { asistente_id: turno_guardia.asistente_id },
       titulo,
       cuerpo,
       url: `/turnos-guardia/${turno_guardia.id}`,
     });
-    await respaldoWhatsappSiFalla({ prestadoraId, asistenteId: turno_guardia.asistente_id, enviadoPorPush, titulo, cuerpo });
-
-    // Se marca sólo si el turno de guardia sigue en manos del mismo Asistente: si cambió mientras
-    // salía el aviso, el nuevo tiene que recibir el suyo.
-    await db
-      .from('turnos_guardia')
-      .update({ push_confirmacion_enviado_at: new Date().toISOString() })
-      .eq('prestadora_id', prestadoraId)
-      .eq('id', turno_guardia.id)
-      .eq('asistente_id', turno_guardia.asistente_id);
   }
 }
 
@@ -221,18 +260,17 @@ async function revisarTurnosGuardiaAsignados(db, prestadoraId) {
       horaInicio: turno_guardia.hora_inicio,
     });
 
-    const enviadoPorPush = await enviarPushAsistente(prestadoraId, turno_guardia.asistente_id, {
+    await reservarYAvisar({
+      db,
+      prestadoraId,
+      tabla: 'turnos_guardia',
+      columna: 'push_asignacion_enviado_at',
+      fila: turno_guardia,
+      vigente: { asistente_id: turno_guardia.asistente_id },
       titulo,
       cuerpo,
       url: `/turnos-guardia/${turno_guardia.id}`,
     });
-    await respaldoWhatsappSiFalla({ prestadoraId, asistenteId: turno_guardia.asistente_id, enviadoPorPush, titulo, cuerpo });
-
-    await db
-      .from('turnos_guardia')
-      .update({ push_asignacion_enviado_at: new Date().toISOString() })
-      .eq('prestadora_id', prestadoraId)
-      .eq('id', turno_guardia.id);
   }
 }
 
@@ -254,18 +292,16 @@ async function revisarMensajesCoordinador(db, prestadoraId) {
   for (const mensaje of mensajes) {
     const { titulo } = mensajeDelSistema('mensaje_del_coordinador', idioma);
 
-    const enviadoPorPush = await enviarPushAsistente(prestadoraId, mensaje.asistente_id, {
+    await reservarYAvisar({
+      db,
+      prestadoraId,
+      tabla: 'mensajes_asistente',
+      columna: 'push_enviado_at',
+      fila: mensaje,
       titulo,
       cuerpo: mensaje.mensaje,
       url: '/perfil',
     });
-    await respaldoWhatsappSiFalla({ prestadoraId, asistenteId: mensaje.asistente_id, enviadoPorPush, titulo, cuerpo: mensaje.mensaje });
-
-    await db
-      .from('mensajes_asistente')
-      .update({ push_enviado_at: new Date().toISOString() })
-      .eq('prestadora_id', prestadoraId)
-      .eq('id', mensaje.id);
   }
 }
 
@@ -305,18 +341,17 @@ async function revisarRecordatoriosTurnoGuardiaProximo(db, prestadoraId, minutos
       horaInicio: turno_guardia.hora_inicio,
     });
 
-    const enviadoPorPush = await enviarPushAsistente(prestadoraId, turno_guardia.asistente_id, {
+    await reservarYAvisar({
+      db,
+      prestadoraId,
+      tabla: 'turnos_guardia',
+      columna: 'push_recordatorio_enviado_at',
+      fila: turno_guardia,
+      vigente: { asistente_id: turno_guardia.asistente_id },
       titulo,
       cuerpo,
       url: `/turnos-guardia/${turno_guardia.id}`,
     });
-    await respaldoWhatsappSiFalla({ prestadoraId, asistenteId: turno_guardia.asistente_id, enviadoPorPush, titulo, cuerpo });
-
-    await db
-      .from('turnos_guardia')
-      .update({ push_recordatorio_enviado_at: new Date().toISOString() })
-      .eq('prestadora_id', prestadoraId)
-      .eq('id', turno_guardia.id);
   }
 }
 
@@ -370,18 +405,17 @@ async function revisarRecordatoriosReporte(db, prestadoraId, minutosAntes, ahora
   const { titulo, cuerpo } = mensajeDelSistema('recordatorio_del_reporte', idioma);
 
   for (const turno_guardia of sinReporte) {
-    const enviadoPorPush = await enviarPushAsistente(prestadoraId, turno_guardia.asistente_id, {
+    await reservarYAvisar({
+      db,
+      prestadoraId,
+      tabla: 'turnos_guardia',
+      columna: 'push_recordatorio_reporte_enviado_at',
+      fila: turno_guardia,
+      vigente: { asistente_id: turno_guardia.asistente_id },
       titulo,
       cuerpo,
       url: `/turnos-guardia/${turno_guardia.id}`,
     });
-    await respaldoWhatsappSiFalla({ prestadoraId, asistenteId: turno_guardia.asistente_id, enviadoPorPush, titulo, cuerpo });
-
-    await db
-      .from('turnos_guardia')
-      .update({ push_recordatorio_reporte_enviado_at: new Date().toISOString() })
-      .eq('prestadora_id', prestadoraId)
-      .eq('id', turno_guardia.id);
   }
 }
 
@@ -393,7 +427,7 @@ export async function revisarReportesPendientes(db, prestadoraId, horasEntreAvis
   const limite = new Date(ahora.getTime() - horasEntreAvisos * 3_600_000).toISOString();
   const { data: turnos_guardia, error } = await db
     .from('turnos_guardia')
-    .select('id, asistente_id, fecha')
+    .select('id, asistente_id, fecha, push_reporte_pendiente_enviado_at')
     .eq('prestadora_id', prestadoraId)
     .eq('estado', 'salida_sin_reporte')
     .not('asistente_id', 'is', null)
@@ -409,19 +443,18 @@ export async function revisarReportesPendientes(db, prestadoraId, horasEntreAvis
 
   for (const turno_guardia of turnos_guardia) {
     const { titulo, cuerpo } = mensajeDelSistema('reporte_pendiente', idioma, { fecha: turno_guardia.fecha }, prestadoraId);
-    const enviadoPorPush = await enviarPushAsistente(prestadoraId, turno_guardia.asistente_id, {
+    // Sólo si sigue pendiente: si el reporte ya llegó, no se le avisa.
+    await reservarYAvisar({
+      db,
+      prestadoraId,
+      tabla: 'turnos_guardia',
+      columna: 'push_reporte_pendiente_enviado_at',
+      fila: turno_guardia,
+      vigente: { estado: 'salida_sin_reporte' },
+      ahora,
       titulo,
       cuerpo,
       url: `/turnos-guardia/${turno_guardia.id}`,
     });
-    await respaldoWhatsappSiFalla({ prestadoraId, asistenteId: turno_guardia.asistente_id, enviadoPorPush, titulo, cuerpo });
-
-    // Sólo si sigue pendiente: si el reporte llegó mientras salía el aviso, no se toca.
-    await db
-      .from('turnos_guardia')
-      .update({ push_reporte_pendiente_enviado_at: ahora.toISOString() })
-      .eq('prestadora_id', prestadoraId)
-      .eq('id', turno_guardia.id)
-      .eq('estado', 'salida_sin_reporte');
   }
 }

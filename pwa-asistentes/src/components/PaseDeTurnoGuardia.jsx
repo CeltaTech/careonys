@@ -64,6 +64,8 @@ export default function PaseDeTurnoGuardia({ t, turnoGuardiaId, momento, onListo
   const lectorRef = useRef(null);
   const leyendoRef = useRef(false);
   const vivoRef = useRef(true);
+  // Sumarle uno vuelve a preguntar en el momento si ya lo autorizaron.
+  const [vuelta, setVuelta] = useState(0);
   // La autorización se entrega una sola vez, aunque el sondeo la vea dos.
   const autorizadaRef = useRef(false);
 
@@ -211,10 +213,12 @@ export default function PaseDeTurnoGuardia({ t, turnoGuardiaId, momento, onListo
     async function mirar() {
       try {
         const estado = await api.estadoDeComprobacion(turnoGuardiaId, momento);
-        if (!cancelado && estado?.estado === 'comprobada') entregarAutorizada();
-      } catch {
-        // Sin señal o con el backend caído, el próximo ciclo vuelve a preguntar. Y si nunca llega,
-        // abajo está el botón de entrar igual.
+        if (cancelado) return;
+        setError('');
+        if (estado?.estado === 'comprobada') entregarAutorizada();
+      } catch (e) {
+        // El próximo ciclo vuelve a preguntar, pero se dice: si no, parece que nadie contestó.
+        if (!cancelado) setError(mensajeDeError(e, t, 'consultar la autorización'));
       }
     }
 
@@ -224,7 +228,7 @@ export default function PaseDeTurnoGuardia({ t, turnoGuardiaId, momento, onListo
       cancelado = true;
       clearInterval(reloj);
     };
-  }, [paso, turnoGuardiaId, momento, entregarAutorizada]);
+  }, [paso, turnoGuardiaId, momento, entregarAutorizada, vuelta, t]);
 
   // ---- El piso -----------------------------------------------------------------------------
 
@@ -322,6 +326,16 @@ export default function PaseDeTurnoGuardia({ t, turnoGuardiaId, momento, onListo
           <div className="estado-cargando" role="status">
             {enviando ? t.pase_de_turno_guardia.confirmando : t.pase_de_turno_guardia.esperando}
           </div>
+          {error && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-full"
+              onClick={() => { setError(''); setVuelta((n) => n + 1); }}
+              disabled={enviando}
+            >
+              {t.comun.reintentar}
+            </button>
+          )}
           {botonEntrarIgual}
         </>
       )}

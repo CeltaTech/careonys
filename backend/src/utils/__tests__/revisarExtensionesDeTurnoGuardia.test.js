@@ -258,3 +258,65 @@ describe('las horas del turno se leen en la zona de la Prestadora', () => {
     assert.equal(anotados.length, 1);
   });
 });
+
+describe('el relevo y el cierre real de la extensión', () => {
+  const porId = (turnos, porIds) => (l) => ((l.filtros.get('id') ?? '').startsWith('in.') ? porIds : turnos);
+  const extensiones = (abiertas, cerradas) => (l) =>
+    ((l.filtros.get('hasta_at') ?? '').startsWith('gte.') ? cerradas : abiertas);
+  const cierres = () => llamadas.filter((l) => l.clave === CERRAR);
+
+  it('la misma Asistente no es su propio relevo', async () => {
+    const siguiente = { id: 'el-siguiente', fecha: '2026-03-01', hora_inicio: '16:00', checkin_at: '2026-03-01T19:00:00Z' };
+    respuestas.set(TURNOS_GUARDIA, [turnoGuardiaVencido()]);
+    respuestas.set(LISTA, lista({ pacientes: ['paciente-1'], relevos: [{ turnos_guardia: { ...siguiente, asistente_id: 'asistente-1' } }] }));
+    respuestas.set(ABIERTAS, []);
+    respuestas.set(ABRIR, []);
+    await revisarLasExtensionesDeUnaPrestadora(PRESTADORA, AHORA);
+    assert.equal(llamadas.find((l) => l.clave === ABRIR)?.cuerpo.relevo_turno_guardia_id, null);
+  });
+
+  it('si no puede leer el relevo, no toca el turno y lo registra', async () => {
+    respuestas.set(TURNOS_GUARDIA, [turnoGuardiaVencido()]);
+    respuestas.set(LISTA, (l) => (l.filtros.get('select').includes('turnos_guardia!inner') ? undefined : [{ paciente_id: 'paciente-1' }]));
+    respuestas.set(ABIERTAS, []);
+    respuestas.set(ABRIR, []);
+    await revisarLasExtensionesDeUnaPrestadora(PRESTADORA, AHORA);
+    assert.ok(!llamadas.some((l) => l.clave === ABRIR));
+    assert.equal(anotados.length, 1);
+  });
+
+  it('la extensión vieja se cierra a la hora de la salida real, y sólo si sigue abierta', async () => {
+    const vieja = turnoGuardiaVencido({ id: TURNO_GUARDIA_VIEJO, fecha: '2026-02-20', checkin_at: '2026-02-20T11:00:00Z', checkout_at: '2026-02-20T20:30:00Z' });
+    respuestas.set(TURNOS_GUARDIA, porId([], [vieja]));
+    respuestas.set(ABIERTAS, [{ id: 'ext-vieja', turno_guardia_id: TURNO_GUARDIA_VIEJO, relevo_turno_guardia_id: null, desde_at: '2026-02-20T19:00:00Z' }]);
+    respuestas.set(CERRAR, []);
+    await revisarLasExtensionesDeUnaPrestadora(PRESTADORA, AHORA);
+    assert.equal(cierres().length, 1);
+    assert.equal(cierres()[0].cuerpo.hasta_at, '2026-02-20T20:30:00.000Z');
+    assert.equal(cierres()[0].filtros.get('hasta_at'), 'is.null');
+  });
+
+  it('la extensión vieja queda abierta si no se puede leer su turno', async () => {
+    respuestas.set(TURNOS_GUARDIA, porId([], undefined));
+    respuestas.set(ABIERTAS, [{ id: 'ext-vieja', turno_guardia_id: TURNO_GUARDIA_VIEJO, relevo_turno_guardia_id: null, desde_at: '2026-02-20T19:00:00Z' }]);
+    respuestas.set(CERRAR, []);
+    await revisarLasExtensionesDeUnaPrestadora(PRESTADORA, AHORA);
+    assert.equal(cierres().length, 0);
+    assert.equal(anotados.length, 1);
+  });
+
+  for (const [caso, salida, esperado] of [
+    ['se recorta a la salida real', '2026-03-01T20:00:00Z', '2026-03-01T20:00:00.000Z'],
+    ['nunca termina antes de empezar', '2026-03-01T18:00:00Z', '2026-03-01T19:00:00.000Z'],
+    ['no se alarga', '2026-03-01T23:00:00Z', null],
+  ]) {
+    it(`la extensión ya cerrada de un turno cerrado a mano: ${caso}`, async () => {
+      respuestas.set(TURNOS_GUARDIA, [turnoGuardiaVencido({ checkout_at: salida })]);
+      respuestas.set(LISTA, lista({ pacientes: ['paciente-1'] }));
+      respuestas.set(ABIERTAS, extensiones([], [{ id: 'ext', turno_guardia_id: TURNO_GUARDIA, desde_at: '2026-03-01T19:00:00Z', hasta_at: '2026-03-01T22:00:00Z' }]));
+      respuestas.set(CERRAR, []);
+      await revisarLasExtensionesDeUnaPrestadora(PRESTADORA, AHORA);
+      assert.deepEqual(cierres().map((l) => l.cuerpo.hasta_at), esperado ? [esperado] : []);
+    });
+  }
+});

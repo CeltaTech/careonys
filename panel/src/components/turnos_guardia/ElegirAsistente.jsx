@@ -147,6 +147,7 @@ export function ListaDeAsistentes({
  * @param servicioId      el Servicio, para sus criterios. Sin él, el de los turnos de guardia que ya existen.
  * @param turnoGuardiaId  el turno de guardia, para mirar el lugar y las tareas de ese día.
  * @param turnosSinCubrir suma como huecos los turnos del cronograma de guardias de `servicioId` que nadie cubre.
+ * @param exigeLugar  `false` donde la base no exige Lugar: el equipo de un Servicio y la cobertura de una ausencia.
  * @param onChange   recibe el id elegido —o `valorSinAsignar` si se eligió no asignar— y el candidato.
  */
 export function ElegirAsistente({
@@ -156,6 +157,7 @@ export function ElegirAsistente({
   servicioId = null,
   turnoGuardiaId = null,
   turnosSinCubrir = false,
+  exigeLugar = true,
   excluir = [],
   ...lista
 }) {
@@ -166,6 +168,7 @@ export function ElegirAsistente({
     servicioId,
     turnoGuardiaId,
     turnosSinCubrir,
+    exigeLugar,
     excluir,
   });
   return <ListaDeAsistentes sugerencias={sugerencias} {...lista} />;

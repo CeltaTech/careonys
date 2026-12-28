@@ -14,7 +14,7 @@
  * existe la operación.
  */
 import { strict as assert } from 'node:assert';
-import { after, beforeEach, describe, it } from 'node:test';
+import { after, afterEach, beforeEach, describe, it } from 'node:test';
 import { createServer } from 'node:http';
 import { sesionDePrueba } from '../../__tests__/sesionDePrueba.js';
 import { prepararCredencialDePrueba } from '../../__tests__/credencialDePrueba.js';
@@ -146,7 +146,7 @@ beforeEach(() => {
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: rolDelUsuario, prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/turnos_guardia', () => [TURNO_GUARDIA_VACIA]);
-  respuestas.set('PATCH /rest/v1/turnos_guardia', () => []);
+  respuestas.set('PATCH /rest/v1/turnos_guardia', () => [{ id: TURNO_GUARDIA }]);
   respuestas.set('POST /rest/v1/incidentes_relevo', () => []);
   respuestas.set('GET /rest/v1/incidentes_relevo', () => []);
   respuestas.set('GET /rest/v1/turno_guardia_pacientes', turnoGuardiaPacientes({}));
@@ -165,6 +165,17 @@ describe('marcar ausente', () => {
     assert.equal(incidente.prestadora_id, PRESTADORA);
     assert.equal(incidente.turno_guardia_entrante_id, TURNO_GUARDIA);
     assert.equal(incidente.nivel_actual, 1);
+  });
+
+  it('si el Asistente llegó en el mismo momento, no se pisa la llegada ni se abre pedido', async () => {
+    respuestas.set('PATCH /rest/v1/turnos_guardia', () => []);
+    const { estado, cuerpo } = await pedir('POST', `/${TURNO_GUARDIA}/ausente`);
+    assert.equal(estado, 400);
+    assert.equal(cuerpo.error, 'Solo un turno de guardia programado puede marcarse como ausente');
+    const cambio = decodeURIComponent(llamadas.find((l) => l.clave === 'PATCH /rest/v1/turnos_guardia').url);
+    assert.match(cambio, /estado=eq\.programada/);
+    assert.match(cambio, /checkin_at=is\.null/);
+    assert.equal(incidenteInsertado(), undefined);
   });
 
   // El turno de guardia se lee con la credencial de quien pide: la base decide si la alcanza. La ausencia y
@@ -688,5 +699,56 @@ describe('sin la prestación directa contratada', () => {
       assert.equal(cuerpo.motivo, 'funcion_no_contratada', ruta);
       assert.ok(!llamadas.some((l) => l.clave.includes('turnos_guardia')), ruta);
     }
+  });
+});
+
+describe('una falla de la base no se confunde con que no existe', () => {
+  const OTRO = '77777777-7777-7777-7777-777777777777';
+  const SERIE = '66666666-6666-6666-6666-666666666666';
+  const NUEVA = '99999999-9999-9999-9999-999999999999';
+  const FALLA = () => ({ rechazo: 'falla inventada' });
+  const avisarDeVerdad = console.error;
+  let anotados;
+  beforeEach(() => { anotados = []; console.error = (...partes) => anotados.push(partes.join(' ')); });
+  afterEach(() => { console.error = avisarDeVerdad; });
+
+  it('al leer el sustituto', async () => {
+    respuestas.set('GET /rest/v1/asistentes', FALLA);
+    const { estado } = await pedir('POST', `/${TURNO_GUARDIA}/cubrir`, { asistente_sustituto_id: OTRO });
+    assert.notEqual(estado, 404);
+    assert.ok(estado >= 400);
+    assert.ok(!llamadas.some((l) => l.clave === 'POST /rest/v1/rpc/cubrir_turno_guardia_con_sustituto'));
+  });
+
+  for (const [caso, ruta, cuerpo] of [
+    ['al asignar', 'asignar', { asistente_id: OTRO }],
+    ['al llevarlo a otro Paciente', 'mover-a-paciente', { paciente_id: ELLA }],
+  ]) {
+    it(`al leer el turno ${caso}`, async () => {
+      respuestas.set('GET /rest/v1/turnos_guardia', FALLA);
+      const { estado } = await pedir('POST', `/${TURNO_GUARDIA}/${ruta}`, cuerpo);
+      assert.notEqual(estado, 404);
+      assert.ok(estado >= 400);
+      assert.ok(!llamadas.some((l) => l.clave.startsWith('POST /rest/v1/rpc/') && !l.clave.endsWith('funciones_habilitadas')));
+    });
+  }
+
+  it('la serie asignada que no se puede leer para avisar queda registrada', async () => {
+    respuestas.set('POST /rest/v1/rpc/asignar_serie', () => ({ sin_cambios: false, titular_retirado: null, pendiente_retirado: null }));
+    respuestas.set('GET /rest/v1/series_turnos_guardia', FALLA);
+    const { estado } = await pedir('POST', `/series/${SERIE}/asignar`, { asistente_id: OTRO });
+    assert.equal(estado, 200);
+    assert.ok(anotados.some((a) => a.includes(SERIE)), anotados.join('\n'));
+  });
+
+  it('el turno movido que no se puede leer para avisar queda registrado', async () => {
+    respuestas.set('POST /rest/v1/rpc/mover_turno_guardia_a_otro_paciente', () => ({
+      turno_guardia_nuevo_id: NUEVA, asistente_id: ASISTENTE, titular_retirado: null, pendiente_retirado: null,
+    }));
+    respuestas.set('GET /rest/v1/turnos_guardia', ({ url }) =>
+      (decodeURIComponent(url).includes(`id=eq.${NUEVA}`) ? FALLA() : [TURNO_GUARDIA_VACIA]));
+    const { estado } = await pedir('POST', `/${TURNO_GUARDIA}/mover-a-paciente`, { paciente_id: OTRO });
+    assert.equal(estado, 200);
+    assert.ok(anotados.some((a) => a.includes(NUEVA)), anotados.join('\n'));
   });
 });

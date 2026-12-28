@@ -16,6 +16,7 @@ import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { useAuth } from '../../context/AuthContext';
 import { Alert } from '../../components/ui/Alert';
 import { horaCorta } from '../../lib/horarioDeTurnoGuardia';
+import { fechaVisible } from '../../lib/fechaVisible';
 
 import { FICHA_NOMBRE, conSusFichas } from '../../lib/fichaDelPaciente';
 
@@ -43,7 +44,7 @@ import { FICHA_NOMBRE, conSusFichas } from '../../lib/fichaDelPaciente';
 const ID_DE_LA_SECCION = 'turnos-guardia-sin-cerrar';
 
 export function TurnosGuardiaSinCerrar({ onCerrada }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const prestadoraId = usePrestadoraActual();
   const [filas, setFilas] = useState([]);
   const [estadoCarga, setEstadoCarga] = useState('cargando');
@@ -163,7 +164,7 @@ export function TurnosGuardiaSinCerrar({ onCerrada }) {
                     '',
                   )}
                 >
-                  <td>{g.fecha}</td>
+                  <td>{fechaVisible(g.fecha, locale)}</td>
                   <td>{horaCorta(g.hora_inicio)} – {horaCorta(g.hora_fin)}</td>
                   <td>{g.asistente_nombre}</td>
                   <td>{textoDePacientes(g.pacientes_nombres, t.turnos_guardia.pacientes_y_mas)}</td>
@@ -197,7 +198,7 @@ export function TurnosGuardiaSinCerrar({ onCerrada }) {
           detalle={(
             <dl className="panel-detalle-lista">
               <dt>{t.turnos_guardia_sin_cerrar.col_fecha}</dt>
-              <dd>{aCerrar.fecha}</dd>
+              <dd>{fechaVisible(aCerrar.fecha, locale)}</dd>
               <dt>{t.turnos_guardia_sin_cerrar.col_horario}</dt>
               <dd>{horaCorta(aCerrar.hora_inicio)} – {horaCorta(aCerrar.hora_fin)}</dd>
               <dt>{t.turnos_guardia_sin_cerrar.col_asistente}</dt>

@@ -42,7 +42,7 @@ export function RenglonesDeAlarmas() {
     return (
       <Link key={`${alarma.tipo}-${alarma.id}`} className="panel-fila-alerta" to={destinoDeLaAlarma(alarma)}>
         <div>
-          <b>{nombreDeLaAlarma(alarma.tipo, t)}</b>
+          <b>{nombreDeLaAlarma(alarma.tipo, t, alarma.pedido)}</b>
           {alarma.tipo === PERSONA_EN_LA_PUERTA && alarma.pedido?.asistente && <span className="panel-mini">{alarma.pedido.asistente}</span>}
           <span className="panel-mini">
             {toma

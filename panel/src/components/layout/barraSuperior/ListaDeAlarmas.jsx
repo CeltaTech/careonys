@@ -55,7 +55,7 @@ export function ListaDeAlarmas({ ahora, onAtender, onCerrar }) {
         const mia = a.toma && a.toma.tomada_por === usuario?.id;
         const texto = (
           <>
-            <strong>{nombreDeLaAlarma(a.tipo, t)}</strong>
+            <strong>{nombreDeLaAlarma(a.tipo, t, a.pedido)}</strong>
             {a.tipo === PERSONA_EN_LA_PUERTA && a.pedido?.asistente && <span>{a.pedido.asistente}</span>}
             <small>
               {con(tb.desde_las, { hora: horaDelMomento(a.desde, locale) || '—' })} · {textoDelPlazo(a.plazo, t)}

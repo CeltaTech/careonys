@@ -7,9 +7,26 @@
  */
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { laViaPideElAviso, laViaPideHabilitacion } from '../medicacionIndicaciones.js';
+import { laViaPideElAviso, laViaPideHabilitacion, medicacionVigenteDelPaciente } from '../medicacionIndicaciones.js';
 
 const PRESTADORA = 'pre-1';
+
+describe('medicacionVigenteDelPaciente', () => {
+  /** Una base inventada que contesta siempre lo mismo a la única consulta. */
+  const pedir = (respuesta) => {
+    const consulta = { then: (listo) => listo(respuesta) };
+    for (const paso of ['select', 'eq', 'lte', 'or', 'order']) consulta[paso] = () => consulta;
+    return medicacionVigenteDelPaciente({ from: () => consulta }, PRESTADORA, 'pac-1', '2026-08-01');
+  };
+
+  it('una falla de lectura corta: no pasa por «no toma medicación»', async () => {
+    await assert.rejects(() => pedir({ data: null, error: { message: 'la base no contestó' } }), /la base no contestó/);
+  });
+
+  it('sin indicaciones vigentes devuelve una lista vacía', async () => {
+    assert.deepEqual(await pedir({ data: [], error: null }), []);
+  });
+});
 
 /**
  * Una conexión inventada: dos tipos de Asistente; el cuidador tiene una prohibición que alcanza a

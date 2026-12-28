@@ -3,7 +3,7 @@ import { estaCertificada, exigirLaPrestadora } from './prestadoraCertificada.js'
 import { idsDePacientesDeTurnoGuardia } from './pacientesDeTurnoGuardia.js';
 import { sumarDias } from './fechas.js';
 import { diasDeLaGuardiaMasLarga } from './guardiaMasLarga.js';
-import { diaEnLaZona, finDeTurnoGuardiaEnLaZona, zonaDeLaPrestadora } from './relojDeLaPrestadora.js';
+import { diaEnLaZona, finDeTurnoGuardiaEnLaZona, momentoEnLaZona, zonaDeLaPrestadora } from './relojDeLaPrestadora.js';
 import {
   cuandoTermino,
   laExtensionCorresponde,
@@ -41,6 +41,9 @@ import {
 // largo de la Prestadora, que no tiene tope, y uno más para el caso que quedó abierto de ayer.
 const DIA_DE_MARGEN = 1;
 
+const COLUMNAS_DEL_TURNO =
+  'id, prestadora_id, asistente_id, paciente_id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, checkin_at, checkout_at';
+
 export async function revisarExtensionesDeTurnoGuardia(prestadoraId, ahora = new Date()) {
   exigirLaPrestadora(prestadoraId, 'revisarExtensionesDeTurnoGuardia');
   if (!(await estaCertificada(prestadoraId))) return;
@@ -73,14 +76,13 @@ async function revisarPrestadora({ db, prestadoraId, ahora }) {
     return;
   }
 
+  const primerDia = sumarDias(diaEnLaZona(ahora, zona), -diasHaciaAtras);
   const { data: turnos_guardia, error } = await db
     .from('turnos_guardia')
-    .select(
-      'id, prestadora_id, asistente_id, paciente_id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, checkin_at, checkout_at'
-    )
+    .select(COLUMNAS_DEL_TURNO)
     .eq('prestadora_id', prestadoraId)
     .not('checkin_at', 'is', null)
-    .gte('fecha', sumarDias(diaEnLaZona(ahora, zona), -diasHaciaAtras))
+    .gte('fecha', primerDia)
     .lte('fecha', diaEnLaZona(ahora, zona));
 
   if (error) {
@@ -98,17 +100,98 @@ async function revisarPrestadora({ db, prestadoraId, ahora }) {
     await revisarUnTurnoGuardia({ db, turno_guardia, prestadoraId, extension: abiertas.get(turno_guardia.id) ?? null, ahora, zona });
   }
 
-  // Las abiertas cuyo turno ya no aparece en la ventana de arriba: se cerraron solas cuando la
-  // persona marcó el cierre, o el turno quedó viejo. Se cierran con el dato que haya, porque una
-  // extensión abierta para siempre diría que alguien sigue adentro de una casa hace una semana.
-  for (const [turnoGuardiaId, extension] of abiertas) {
-    if ((turnos_guardia ?? []).some((g) => g.id === turnoGuardiaId)) continue;
-    await cerrar({ db, extension, prestadoraId, hasta: ahora });
+  const enLaVentana = new Set((turnos_guardia ?? []).map((g) => g.id));
+  const quedaronAfuera = [...abiertas.values()].filter((e) => !enLaVentana.has(e.turno_guardia_id));
+  await cerrarLasQueQuedaronAfuera({ db, extensiones: quedaronAfuera, prestadoraId, ahora });
+
+  await recortarALaSalidaReal({
+    db,
+    turnos_guardia: turnos_guardia ?? [],
+    prestadoraId,
+    desde: momentoEnLaZona(primerDia, '00:00', zona),
+  });
+}
+
+/**
+ * Cierra las abiertas cuyo turno ya no está en la ventana que se mira, porque una extensión abierta
+ * para siempre diría que alguien sigue adentro de una casa hace una semana.
+ *
+ * Se cierran a la hora en que terminaron de verdad: la salida de ese turno o la llegada del relevo
+ * anotado. La hora de esta revisión queda sólo para el turno que no tiene ninguno de los dos datos.
+ */
+async function cerrarLasQueQuedaronAfuera({ db, extensiones, prestadoraId, ahora }) {
+  if (extensiones.length === 0) return;
+
+  const ids = new Set(extensiones.flatMap((e) => [e.turno_guardia_id, e.relevo_turno_guardia_id]).filter(Boolean));
+  const { data, error } = await db
+    .from('turnos_guardia')
+    .select(COLUMNAS_DEL_TURNO)
+    .eq('prestadora_id', prestadoraId)
+    .in('id', [...ids]);
+  if (error) {
+    // Siguen abiertas y se cierran en la vuelta siguiente, con la hora que corresponde.
+    console.error(`Error leyendo los turnos de las extensiones viejas (prestadora ${prestadoraId}):`, error.message);
+    return;
+  }
+
+  const porId = new Map((data ?? []).map((g) => [g.id, g]));
+  for (const extension of extensiones) {
+    const turno_guardia = porId.get(extension.turno_guardia_id) ?? null;
+    const anotado = porId.get(extension.relevo_turno_guardia_id) ?? null;
+    const relevo = anotado && !esDeLaMismaAsistente(turno_guardia, anotado) ? anotado : null;
+    await cerrar({ db, extension, prestadoraId, hasta: cuandoTermino({ turno_guardia, relevo, ahora }) });
   }
 }
 
+/**
+ * La extensión ya cerrada que termina después de la salida del turno se recorta a esa salida. Pasa
+ * cuando la llegada del relevo la cerró primero y después alguien cerró el turno a mano con la hora
+ * en que la Asistente se fue de verdad.
+ */
+async function recortarALaSalidaReal({ db, turnos_guardia, prestadoraId, desde }) {
+  const salidaPorTurno = new Map(turnos_guardia.filter((g) => g.checkout_at).map((g) => [g.id, g.checkout_at]));
+  if (salidaPorTurno.size === 0) return;
+
+  const { data, error } = await db
+    .from('extensiones_de_turno_guardia')
+    .select('id, turno_guardia_id, desde_at, hasta_at')
+    .eq('prestadora_id', prestadoraId)
+    .gte('hasta_at', desde.toISOString());
+  if (error) {
+    console.error(`Error leyendo las extensiones cerradas (prestadora ${prestadoraId}):`, error.message);
+    return;
+  }
+
+  for (const extension of data ?? []) {
+    const salida = Date.parse(salidaPorTurno.get(extension.turno_guardia_id));
+    if (Number.isNaN(salida) || !extension.hasta_at) continue;
+    const hasta = new Date(Math.max(salida, Date.parse(extension.desde_at)));
+    if (Date.parse(extension.hasta_at) <= hasta.getTime()) continue;
+
+    const { error: errorRecorte } = await db
+      .from('extensiones_de_turno_guardia')
+      .update({ hasta_at: hasta.toISOString() })
+      .eq('prestadora_id', prestadoraId)
+      .eq('id', extension.id)
+      .gt('hasta_at', hasta.toISOString());
+    if (errorRecorte) console.error(`Error recortando la extension ${extension.id}:`, errorRecorte.message);
+  }
+}
+
+/** Nadie se releva a sí misma: el turno siguiente de la misma Asistente no es su relevo. */
+function esDeLaMismaAsistente(turno_guardia, otro) {
+  return Boolean(turno_guardia?.asistente_id) && otro.asistente_id === turno_guardia.asistente_id;
+}
+
 async function revisarUnTurnoGuardia({ db, turno_guardia, prestadoraId, extension, ahora, zona }) {
-  const relevo = await buscarElRelevo({ db, turno_guardia, prestadoraId, zona });
+  let relevo;
+  try {
+    relevo = await buscarElRelevo({ db, turno_guardia, prestadoraId, zona });
+  } catch (e) {
+    // No saber si hay relevo no es que no haya: el turno se revisa en la vuelta siguiente.
+    console.error(`Error buscando el relevo del turno ${turno_guardia.id}:`, e.message);
+    return;
+  }
 
   if (extension) {
     if (!laExtensionTermino({ turno_guardia, relevo })) {
@@ -135,19 +218,13 @@ async function revisarUnTurnoGuardia({ db, turno_guardia, prestadoraId, extensio
  * la búsqueda espejo.
  *
  * Devuelve `null` cuando no hay ninguno cargado, y eso no es una falla: es la forma más cruda de
- * que no venga nadie.
+ * que no venga nadie. Si no se pudo leer, levanta una excepción.
  *
  * Sólo hacen falta los identificadores de los Pacientes, y salen de la lista del turno sin pasar
  * por sus datos: así cuentan todos los del turno, cualquiera sea el estado de sus datos.
  */
 async function buscarElRelevo({ db, turno_guardia, prestadoraId, zona }) {
-  let pacienteIds;
-  try {
-    pacienteIds = await idsDePacientesDeTurnoGuardia(db, prestadoraId, turno_guardia);
-  } catch (e) {
-    console.error(`Error leyendo los Pacientes del turno ${turno_guardia.id}:`, e.message);
-    return null;
-  }
+  const pacienteIds = await idsDePacientesDeTurnoGuardia(db, prestadoraId, turno_guardia);
   if (pacienteIds.length === 0) return null;
 
   // El relevo arranca el día en que éste termina, o al siguiente si hay un hueco entre los dos.
@@ -162,12 +239,11 @@ async function buscarElRelevo({ db, turno_guardia, prestadoraId, zona }) {
     .neq('turnos_guardia.estado', 'cancelada')
     .neq('turnos_guardia.id', turno_guardia.id);
 
-  if (error) {
-    console.error(`Error buscando el relevo del turno ${turno_guardia.id}:`, error.message);
-    return null;
-  }
+  if (error) throw new Error(error.message);
 
-  const filas = (data ?? []).map((fila) => fila.turnos_guardia).filter(Boolean);
+  const filas = (data ?? [])
+    .map((fila) => fila.turnos_guardia)
+    .filter((otro) => otro && !esDeLaMismaAsistente(turno_guardia, otro));
   return laQueSigue(turno_guardia, filas, zona);
 }
 
@@ -220,7 +296,8 @@ async function cerrar({ db, extension, prestadoraId, hasta }) {
     .from('extensiones_de_turno_guardia')
     .update({ hasta_at: momento.toISOString() })
     .eq('prestadora_id', prestadoraId)
-    .eq('id', extension.id);
+    .eq('id', extension.id)
+    .is('hasta_at', null);
 
   if (error) {
     console.error(`Error cerrando la extension ${extension.id}:`, error.message);

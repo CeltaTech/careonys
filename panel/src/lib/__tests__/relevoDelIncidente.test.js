@@ -29,6 +29,21 @@ describe('a quién se puede convocar', () => {
   });
 });
 
+describe('a quien la base rechaza', () => {
+  const conBloqueado = [{ asistenteId: A, bloqueado: true }, { asistenteId: B, bloqueado: false, desaconsejado: true }];
+  const puede = (asistenteId) => ({ asistenteId, respuesta: 'disponible', descartada_at: null });
+
+  it('no se lo convoca, y al desaconsejado sí', () => {
+    expect(aConvocar(conBloqueado, new Set([A, B]), [])).toEqual([B]);
+  });
+
+  it('no se lo elige aunque haya contestado que puede, pero se lo puede descartar', () => {
+    expect(sePuedeElegir(puede(A), conBloqueado)).toBe(false);
+    expect(sePuedeElegir(puede(B), conBloqueado)).toBe(true);
+    expect(sePuedeDescartar(puede(A))).toBe(true);
+  });
+});
+
 describe('las respuestas', () => {
   it('dice puede, no puede o sin respuesta', () => {
     expect(claveDeLaRespuesta({ respuesta: 'disponible' })).toBe('relevo_respuesta_puede');

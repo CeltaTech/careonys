@@ -553,7 +553,7 @@ export function GrillaTurnosGuardia({
     const sigue = Boolean(tramo?.sigueDespues);
     // Sólo se arrastra desde el día en que empieza: los demás pedazos son el mismo turno.
     const arrastrable = seArrastra(turno_guardia) && !continuacion;
-    const sinCubrirEnElMes = compacto && vistaActiva !== 'paciente' && cuentaComoHueco(turno_guardia);
+    const sinCubrirEnElMes = compacto && vistaActiva === 'servicio' && cuentaComoHueco(turno_guardia);
     const clases = [
       'grilla-chip',
       elegida && 'grilla-chip-elegida',
@@ -698,7 +698,7 @@ export function GrillaTurnosGuardia({
           <span className="grilla-chip-horario">{horario}</span>
         </div>
         {espejo && <div className="grilla-chip-detalle">{espejo}</div>}
-        <div className="grilla-chip-nota">{tg.fila_sin_cubrir}</div>
+        {vistaActiva !== 'asistente' && <div className="grilla-chip-nota">{tg.fila_sin_cubrir}</div>}
       </div>
     );
   }

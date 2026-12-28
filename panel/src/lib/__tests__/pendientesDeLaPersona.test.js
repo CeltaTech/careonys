@@ -33,7 +33,7 @@ describe('armarPendientes', () => {
     expect(destino).toEqual({
       [TIPO_DE_PENDIENTE.DOCUMENTO]: ['/asistentes/a1', undefined],
       [TIPO_DE_PENDIENTE.CARGA]: ['/cargas-pendientes', undefined],
-      [TIPO_DE_PENDIENTE.PEDIDO]: ['/turnos-guardia?turno=g1', undefined],
+      [TIPO_DE_PENDIENTE.PEDIDO]: ['/turnos-guardia?turno=g1&pedido=p1', undefined],
       [TIPO_DE_PENDIENTE.VETO]: ['/decisiones-vetadas', undefined],
       [TIPO_DE_PENDIENTE.SIN_CUBRIR]: ['/turnos-guardia?turno=g2', undefined],
       [TIPO_DE_PENDIENTE.EGRESO]: ['/turnos-guardia?turno=g3', undefined],

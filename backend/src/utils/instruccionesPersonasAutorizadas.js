@@ -120,12 +120,13 @@ async function aplicarLosAccesosPedidos({ clienteId, prestadoraId, instruccionId
 
 async function nombreDe(usuarioId, prestadoraId) {
   if (!usuarioId || !prestadoraId) return null;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('usuarios')
     .select('nombre')
     .eq('prestadora_id', prestadoraId)
     .eq('id', usuarioId)
     .maybeSingle();
+  if (error) throw new Error(error.message);
   return data?.nombre ?? null;
 }
 
@@ -141,12 +142,13 @@ async function armarInstruccion({ clienteId, prestadoraId, cargadaPor, accesosPe
 
   // La Prestadora se nombra en la consulta y no se comprueba después sobre la fila leída: un
   // Cliente de otra Organización no se encuentra, en vez de encontrarse y descartarse.
-  const { data: cliente } = await supabase
+  const { data: cliente, error: errorCliente } = await supabase
     .from('clientes')
     .select('id')
     .eq('prestadora_id', prestadoraId)
     .eq('id', clienteId)
     .maybeSingle();
+  if (errorCliente) throw new Error(errorCliente.message);
   if (!cliente) {
     throw new ErrorConMotivo('no_encontrado', 'Cliente no encontrado');
   }
@@ -157,11 +159,13 @@ async function armarInstruccion({ clienteId, prestadoraId, cargadaPor, accesosPe
 
   const visibilidad = await visibilidadDeLaPrestadora(supabase, prestadoraId);
 
-  const { data: prestadora } = await supabase
+  // Sin el nombre no se arma: el titular firmaría un documento que no dice con quién.
+  const { data: prestadora, error: errorPrestadora } = await supabase
     .from('prestadoras')
     .select('nombre_fantasia')
     .eq('id', prestadoraId)
     .maybeSingle();
+  if (errorPrestadora) throw new Error(errorPrestadora.message);
 
   const pedidos = Object.fromEntries(personas.map((persona) => {
     const pedido = { ...anterior[persona.usuarioId], ...accesosPedidos?.[persona.usuarioId] };
@@ -216,13 +220,14 @@ async function armarInstruccion({ clienteId, prestadoraId, cargadaPor, accesosPe
 async function pendienteDeFirma(clienteId, prestadoraId) {
   if (!clienteId || !prestadoraId) return null;
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('instrucciones_acceso_personas_autorizadas')
     .select('id, documento_texto, documento_idioma, accesos_pedidos, created_at')
     .eq('prestadora_id', prestadoraId)
     .eq('cliente_id', clienteId)
     .eq('estado', 'pendiente_firma')
     .maybeSingle();
+  if (error) throw new Error(error.message);
 
   return data ?? null;
 }
@@ -234,7 +239,7 @@ async function pendienteDeFirma(clienteId, prestadoraId) {
 async function mandarCodigo({ instruccionId, clienteId, prestadoraId }) {
   if (!prestadoraId) throw new ErrorConMotivo('faltan_datos', 'Falta la Prestadora');
 
-  const { data: instruccion } = await supabase
+  const { data: instruccion, error: errorInstruccion } = await supabase
     .from('instrucciones_acceso_personas_autorizadas')
     .select('id, prestadora_id, estado, codigo_intentos, codigo_expira_en')
     .eq('prestadora_id', prestadoraId)
@@ -242,6 +247,7 @@ async function mandarCodigo({ instruccionId, clienteId, prestadoraId }) {
     .eq('cliente_id', clienteId)
     .maybeSingle();
 
+  if (errorInstruccion) throw new Error(errorInstruccion.message);
   if (!instruccion) throw new ErrorConMotivo('no_encontrado', 'Instrucción no encontrada');
   if (instruccion.estado !== 'pendiente_firma') {
     throw new ErrorConMotivo('ya_cerrada', 'Esta instrucción ya no está pendiente de firma');
@@ -276,8 +282,14 @@ async function mandarCodigo({ instruccionId, clienteId, prestadoraId }) {
     .maybeSingle();
 
   // `clienteId` es el Legajo; el teléfono es de la persona y vive en la cuenta de la que cuelga.
-  const cuentasTitular = await cuentasDeLasFilas('clientes', [clienteId], 'telefono', prestadoraId);
-  const titular = cuentasTitular.get(clienteId) ?? null;
+  // Si no se puede leer, el código va por correo.
+  let titular = null;
+  try {
+    const cuentasTitular = await cuentasDeLasFilas('clientes', [clienteId], 'telefono', prestadoraId);
+    titular = cuentasTitular.get(clienteId) ?? null;
+  } catch (error) {
+    console.error('pedirCodigo: no se pudo leer el teléfono, cae a correo:', error.message);
+  }
 
   const remite = prestadora?.nombre_fantasia ?? '';
   const textos = mensajeDelSistema('codigo_instruccion_personas_autorizadas', await idiomaDeLaPrestadora(supabase, instruccion.prestadora_id), {
@@ -331,7 +343,7 @@ async function mandarCodigo({ instruccionId, clienteId, prestadoraId }) {
 async function cerrarConCodigo({ instruccionId, clienteId, prestadoraId, codigo, desde }) {
   if (!prestadoraId) return { ok: false, motivo: 'no_encontrado' };
 
-  const { data: instruccion } = await supabase
+  const { data: instruccion, error: errorInstruccion } = await supabase
     .from('instrucciones_acceso_personas_autorizadas')
     .select('id, cliente_id, estado, codigo_verificador, codigo_expira_en, accesos_pedidos')
     .eq('prestadora_id', prestadoraId)
@@ -339,6 +351,7 @@ async function cerrarConCodigo({ instruccionId, clienteId, prestadoraId, codigo,
     .eq('cliente_id', clienteId)
     .maybeSingle();
 
+  if (errorInstruccion) throw new Error(errorInstruccion.message);
   if (!instruccion) return { ok: false, motivo: 'no_encontrado' };
   if (instruccion.estado !== 'pendiente_firma') return { ok: false, motivo: 'ya_cerrada' };
   if (!instruccion.codigo_verificador) return { ok: false, motivo: 'sin_codigo' };
@@ -359,11 +372,12 @@ async function cerrarConCodigo({ instruccionId, clienteId, prestadoraId, codigo,
   // los que llegan durante el bloqueo sólo informan cuánto falta.
   if (seAgotaronLosIntentos(intentos)) {
     if (intentos === INTENTOS_MAXIMOS + 1) {
-      await supabase
+      const { error: errorBloqueo } = await supabase
         .from('instrucciones_acceso_personas_autorizadas')
         .update({ codigo_expira_en: vencimientoEnMinutos(VIGENCIA_DEL_CODIGO_MINUTOS) })
         .eq('prestadora_id', prestadoraId)
         .eq('id', instruccionId);
+      if (errorBloqueo) throw new Error(errorBloqueo.message);
       return { ok: false, motivo: 'demasiados_intentos', minutos: VIGENCIA_DEL_CODIGO_MINUTOS };
     }
     return { ok: false, motivo: 'demasiados_intentos', minutos: minutosQueFaltan(instruccion.codigo_expira_en) };
@@ -404,13 +418,14 @@ async function cerrarConCodigo({ instruccionId, clienteId, prestadoraId, codigo,
 async function cerrarLaInstruccionConDocumentoFirmado({ instruccionId, prestadoraId, archivoUrl }) {
   if (!prestadoraId) throw new ErrorConMotivo('no_encontrado', 'Instrucción no encontrada');
 
-  const { data: instruccion } = await supabase
+  const { data: instruccion, error: errorInstruccion } = await supabase
     .from('instrucciones_acceso_personas_autorizadas')
     .select('id, cliente_id, estado, accesos_pedidos')
     .eq('id', instruccionId)
     .eq('prestadora_id', prestadoraId)
     .maybeSingle();
 
+  if (errorInstruccion) throw new Error(errorInstruccion.message);
   if (!instruccion) throw new ErrorConMotivo('no_encontrado', 'Instrucción no encontrada');
   if (instruccion.estado !== 'pendiente_firma') {
     throw new ErrorConMotivo('ya_cerrada', 'Esta instrucción ya no está pendiente de firma');
@@ -444,11 +459,12 @@ async function accesosDeCadaPersona({ clienteId, prestadoraId }) {
   const personas = await personasAutorizadasDelCliente(clienteId, prestadoraId);
   if (personas.length === 0) return [];
 
-  const { data: filas } = await supabase
+  const { data: filas, error } = await supabase
     .from('permisos_personas_autorizadas')
     .select('usuario_id, clave, permitido')
     .eq('prestadora_id', prestadoraId)
     .eq('cliente_id', clienteId);
+  if (error) throw new Error(error.message);
 
   const visibilidad = await visibilidadDeLaPrestadora(supabase, prestadoraId);
   const porPersona = new Map(personas.map((persona) => [persona.usuarioId, []]));

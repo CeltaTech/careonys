@@ -227,9 +227,12 @@
   width: 100%;
 }
 
-@media (max-width: 1100px) {
+/* La semana mide 900px como mínimo. Al lado del panel, de la barra lateral y de los márgenes entra
+   recién con 1600px de ventana; con menos, el panel va debajo y la semana usa todo el ancho. */
+@media (max-width: 1599px) {
   .guardias-cuerpo {
     flex-direction: column;
+    align-items: stretch;
   }
 
   .guardias-panel {

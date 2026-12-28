@@ -157,6 +157,16 @@ export const GRUPOS = [
     copias: ['backend/src/utils/perfilesDeCandidatos.js'],
   },
   {
+    que: 'quién puede cubrir un turno de guardia, en qué orden y por qué',
+    original: 'panel/src/lib/candidatos.js',
+    copias: ['backend/src/utils/candidatos.js'],
+  },
+  {
+    que: 'a qué Pacientes atiende un turno de guardia, leído del turno mismo',
+    original: 'panel/src/lib/idsDePacientes.js',
+    copias: ['backend/src/utils/idsDePacientes.js'],
+  },
+  {
     que: 'en qué modalidad de trabajo está cada Asistente',
     original: 'panel/src/lib/modalidades.js',
     copias: ['backend/src/utils/modalidades.js'],

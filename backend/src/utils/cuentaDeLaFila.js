@@ -14,6 +14,13 @@ import { enLaPrestadora } from '../db/connection.js';
 // Lo lee el trabajo de la Prestadora: quien pide no siempre ve la cuenta de la otra persona —el
 // Asistente, la de su Cliente—, y la base acota ese trabajo a una sola Prestadora.
 
+// Cada una de estas tablas llega a `usuarios` por más de una clave: sin nombrar la de la propia
+// persona, la base no sabe cuál seguir y rechaza la consulta.
+const CLAVE_DE_LA_CUENTA = Object.freeze({
+  asistentes: 'asistentes_usuario_id_fkey',
+  clientes: 'clientes_usuario_id_fkey',
+});
+
 /**
  * La cuenta de un solo renglón. Devuelve el identificador de la cuenta, o `null`.
  *
@@ -23,12 +30,13 @@ import { enLaPrestadora } from '../db/connection.js';
  */
 export async function cuentaDeLaFila(tabla, filaId, prestadoraId, { trabajo = 'La cuenta de un Legajo' } = {}) {
   if (!filaId || !prestadoraId) return null;
-  const { data } = await enLaPrestadora(prestadoraId, trabajo, (db) => db
+  const { data, error } = await enLaPrestadora(prestadoraId, trabajo, (db) => db
     .from(tabla)
     .select('usuario_id')
     .eq('id', filaId)
     .eq('prestadora_id', prestadoraId)
     .maybeSingle());
+  if (error) throw new Error(error.message);
   return data?.usuario_id || null;
 }
 
@@ -43,15 +51,15 @@ export async function cuentasDeLasFilas(tabla, filaIds, columnas, prestadoraId) 
   const unicos = [...new Set((filaIds ?? []).filter(Boolean))];
   if (unicos.length === 0 || !prestadoraId) return mapa;
 
+  const clave = CLAVE_DE_LA_CUENTA[tabla];
+  if (!clave) throw new Error(`cuentasDeLasFilas: no se sabe qué cuenta le corresponde a ${tabla}`);
+
   const { data, error } = await enLaPrestadora(prestadoraId, 'Las cuentas de varios Legajos', (db) => db
     .from(tabla)
-    .select(`id, usuarios!inner(${columnas})`)
+    .select(`id, usuarios!${clave}!inner(${columnas})`)
     .in('id', unicos)
     .eq('prestadora_id', prestadoraId));
-  if (error) {
-    console.error(`No se pudieron leer las cuentas de ${tabla}:`, error.message);
-    return mapa;
-  }
+  if (error) throw new Error(error.message);
 
   for (const fila of data ?? []) mapa.set(fila.id, fila.usuarios ?? null);
   return mapa;

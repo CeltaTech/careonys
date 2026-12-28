@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
+import { fechaYHorarioDelTurno } from '../../lib/fechaYHorarioDelTurno';
 import { useAuth } from '../../context/AuthContext';
 import { usePermisos } from '../../context/PermisosContext';
 import { esAdminOSuperior } from '../../lib/roles';
@@ -31,7 +32,7 @@ import { Button } from '../ui/Button';
    `{ id, nombre }` que se muestra debajo del título. */
 export function AsignarTurnoGuardiaModal({ turnoGuardia, pacientes = [], onClose, onAsignado }) {
   const modal = useModalAccesible(onClose);
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { usuario } = useAuth();
   const { puede } = usePermisos();
   const puedeAsignarIgual = esAdminOSuperior(usuario?.rol) || puede('asignar_con_documentos_pendientes');
@@ -87,7 +88,7 @@ export function AsignarTurnoGuardiaModal({ turnoGuardia, pacientes = [], onClose
       <div className="panel-modal" onClick={(e) => e.stopPropagation()} {...modal.props}>
         <h3 id={modal.idTitulo}>{t.turnos_guardia.cobertura_panel.titulo}</h3>
         <p className="panel-mini">
-          {`${turnoGuardia.fecha} · ${turnoGuardia.hora_inicio} – ${turnoGuardia.hora_fin}`}
+          {fechaYHorarioDelTurno(turnoGuardia, locale)}
           {nombres && ` · ${nombres}`}
         </p>
 

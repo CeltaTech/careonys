@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useLocale } from '../i18n/LocaleContext';
+import { fechaVisible } from '../lib/fechaVisible';
 import { traducirValor } from '../i18n/valores';
 import { listarCola } from '../lib/colaOffline';
 import { motivoQueSeMuestra } from '../lib/reglasDeLaCola';
@@ -26,7 +27,7 @@ import { hayDomicilioTemporal } from '../components/DomicilioTemporal';
 //      es lo que le dice a la persona que lo que hizo no se perdió.
 
 export default function MisTurnosGuardia() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { sinResponder = 0 } = useOutletContext() ?? {};
 
   // Zona 1: los turnos de guardia.
@@ -141,7 +142,7 @@ export default function MisTurnosGuardia() {
         <Link key={g.id} to={`/turnos-guardia/${g.id}`} className="tarjeta">
           <div className="tarjeta-paciente">{nombresDeLaTarjeta(g, t)}</div>
           <div className="tarjeta-detalle">
-            {g.fecha} · {g.hora_inicio?.slice(0, 5)} - {g.hora_fin?.slice(0, 5)}
+            {fechaVisible(g.fecha, locale)} · {g.hora_inicio?.slice(0, 5)} - {g.hora_fin?.slice(0, 5)}
           </div>
           <span className="badge">{traducirValor(t.turnos_guardia, `estado_${g.estado}`)}</span>
           {/* Esta tarjeta no muestra direcciones —alcanza con saber a quién y a qué hora—, pero

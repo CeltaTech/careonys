@@ -36,6 +36,7 @@ const REPORTES = 'GET /rest/v1/reportes';
 const MARCAR_TURNO = 'PATCH /rest/v1/turnos_guardia';
 const CONFIGURACION = 'GET /rest/v1/configuracion_escalada_coordinador';
 const AUSENCIAS = 'GET /rest/v1/ausencias';
+const LEER_ASISTENTE = 'GET /rest/v1/asistentes';
 const SUSCRIPCIONES = 'GET /rest/v1/push_subscriptions';
 
 /**
@@ -230,6 +231,40 @@ describe('el recordatorio del Reporte Diario antes del fin del turno de guardia'
   }
 
   const marcas = () => llamadas.filter((l) => l.clave === MARCAR_TURNO);
+
+  it('si la marca no se puede guardar, el aviso no sale: se intenta en la vuelta siguiente', async () => {
+    prepararBase({ minutos: 30 });
+    respuestas.delete(MARCAR_TURNO);
+
+    await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, VEINTE_ANTES_DEL_FIN);
+
+    assert.equal(marcas().length, 1);
+    assert.equal(llamadas.some((l) => l.clave === LEER_ASISTENTE), false, 'siguió hacia el envío sin la marca');
+  });
+
+  it('si el aviso no puede salir, la marca se suelta y sale en la vuelta siguiente', async () => {
+    prepararBase({ minutos: 30 });
+    respuestas.set(MARCAR_TURNO, [{ id: turnoEnCurso.id }]);
+    // El teléfono para el respaldo no se puede leer.
+    respuestas.delete(LEER_ASISTENTE);
+
+    await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, VEINTE_ANTES_DEL_FIN);
+
+    assert.equal(marcas().length, 2);
+    assert.ok(marcas()[0].cuerpo.push_recordatorio_reporte_enviado_at);
+    assert.equal(marcas()[1].cuerpo.push_recordatorio_reporte_enviado_at, null);
+  });
+
+  it('con el aviso mandado, la marca queda puesta', async () => {
+    prepararBase({ minutos: 30 });
+    respuestas.set(MARCAR_TURNO, [{ id: turnoEnCurso.id }]);
+    respuestas.set(LEER_ASISTENTE, [{ telefono: null }]);
+
+    await revisarLosRecordatoriosDeUnaPrestadora(PRESTADORA, VEINTE_ANTES_DEL_FIN);
+
+    assert.ok(llamadas.some((l) => l.clave === LEER_ASISTENTE), 'no llegó al envío');
+    assert.equal(marcas().length, 1);
+  });
 
   it('sale una sola vez: busca sólo los turnos sin la marca y deja la marca puesta', async () => {
     prepararBase({ minutos: 30 });

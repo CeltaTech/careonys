@@ -8,6 +8,7 @@ import { Alert } from '../../components/ui/Alert';
 import { FormField } from '../../components/ui/FormField';
 import { ElegirAsistente } from '../../components/turnos_guardia/ElegirAsistente';
 import { hoyISO, sumarDias } from '../../lib/horarios';
+import { fechaVisible } from '../../lib/fechaVisible';
 import { vistaPreviaDelHorarioCorrido } from '../../lib/accionesMasivasTurnosGuardia';
 import { con } from '../../lib/textos';
 
@@ -130,10 +131,11 @@ export function BarraAccionesMasivas({ seleccionadas = [], onAplicar, onLimpiar 
       return vistaPreviaDelHorarioCorrido(muestra, minutosNumero, opcionesDelHorario);
     }
     if (accion === 'duplicar' && semanasValidas) {
-      return `${muestra.fecha} → ${sumarDias(muestra.fecha, semanasNumero * DIAS_POR_SEMANA)}`;
+      const destino = sumarDias(muestra.fecha, semanasNumero * DIAS_POR_SEMANA);
+      return `${fechaVisible(muestra.fecha, locale)} → ${fechaVisible(destino, locale)}`;
     }
     return null;
-  }, [muestra, accion, minutosValidos, minutosNumero, semanasValidas, semanasNumero, opcionesDelHorario]);
+  }, [muestra, accion, minutosValidos, minutosNumero, semanasValidas, semanasNumero, opcionesDelHorario, locale]);
 
   // Cambiar de acción o de parámetro borra el resultado anterior: dejarlo puesto haría creer
   // que ese "listo" habla del cambio que se está por hacer ahora.

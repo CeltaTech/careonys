@@ -1125,6 +1125,43 @@ GRANT ALL ON FUNCTION "interno"."estado_de_la_consulta_de_la_sesion"() TO "servi
 
 
 -- La misma pregunta, para el backend: la hace con la sesión de la persona en cada pedido.
+CREATE OR REPLACE FUNCTION "public"."asistentes_que_alcanza_la_sesion"("p_asistentes" "uuid"[]) RETURNS SETOF "uuid"
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  SELECT a.id
+    FROM asistentes a
+   WHERE a.id = ANY (p_asistentes)
+     AND a.prestadora_id = interno.prestadora_actual()
+     AND public.alcanza_al_asistente_la_sesion(a.id);
+$$;
+
+
+ALTER FUNCTION "public"."asistentes_que_alcanza_la_sesion"("p_asistentes" "uuid"[]) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."asistentes_que_alcanza_la_sesion"("p_asistentes" "uuid"[]) IS 'De una lista de Asistentes, los que quien inició sesión puede asignar por Lugar. Misma regla que aplica la asignación.';
+
+
+CREATE OR REPLACE FUNCTION "public"."documentos_que_bloquean_a_los_asistentes"("p_asistentes" "uuid"[], "p_dia" "date", "p_paciente" "uuid" DEFAULT NULL::"uuid", "p_servicio" "uuid" DEFAULT NULL::"uuid") RETURNS TABLE("asistente_id" "uuid", "documentos" "text"[])
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  SELECT a.id, d.documentos
+    FROM asistentes a
+   CROSS JOIN LATERAL (SELECT interno.documentos_que_bloquean(a.id, p_dia, p_paciente, p_servicio) AS documentos) d
+   WHERE a.id = ANY (p_asistentes)
+     AND a.prestadora_id = interno.prestadora_actual()
+     AND cardinality(d.documentos) > 0;
+$$;
+
+
+ALTER FUNCTION "public"."documentos_que_bloquean_a_los_asistentes"("p_asistentes" "uuid"[], "p_dia" "date", "p_paciente" "uuid", "p_servicio" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."documentos_que_bloquean_a_los_asistentes"("p_asistentes" "uuid"[], "p_dia" "date", "p_paciente" "uuid", "p_servicio" "uuid") IS 'De una lista de Asistentes, los que tienen documentos que impiden trabajar en un día, con el nombre de cada documento. Misma regla que aplica la asignación.';
+
+
 CREATE OR REPLACE FUNCTION "public"."estado_de_la_consulta_de_la_sesion"() RETURNS "text"
     LANGUAGE "sql" STABLE
     SET "search_path" TO ''
@@ -1134,6 +1171,19 @@ $$;
 
 
 ALTER FUNCTION "public"."estado_de_la_consulta_de_la_sesion"() OWNER TO "postgres";
+
+REVOKE ALL ON FUNCTION "public"."asistentes_que_alcanza_la_sesion"("p_asistentes" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."asistentes_que_alcanza_la_sesion"("p_asistentes" "uuid"[]) TO "service_role";
+GRANT ALL ON FUNCTION "public"."asistentes_que_alcanza_la_sesion"("p_asistentes" "uuid"[]) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."documentos_que_bloquean_a_los_asistentes"("p_asistentes" "uuid"[], "p_dia" "date", "p_paciente" "uuid", "p_servicio" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."documentos_que_bloquean_a_los_asistentes"("p_asistentes" "uuid"[], "p_dia" "date", "p_paciente" "uuid", "p_servicio" "uuid") TO "service_role";
+GRANT ALL ON FUNCTION "public"."documentos_que_bloquean_a_los_asistentes"("p_asistentes" "uuid"[], "p_dia" "date", "p_paciente" "uuid", "p_servicio" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."documentos_que_bloquean_a_los_asistentes"("p_asistentes" "uuid"[], "p_dia" "date", "p_paciente" "uuid", "p_servicio" "uuid") TO "trabajo_sin_persona";
+
+
 
 REVOKE ALL ON FUNCTION "public"."estado_de_la_consulta_de_la_sesion"() FROM PUBLIC;
 REVOKE ALL ON FUNCTION "public"."estado_de_la_consulta_de_la_sesion"() FROM "anon";
@@ -1188,6 +1238,25 @@ GRANT ALL ON FUNCTION "interno"."la_prestacion_directa_esta_activa"("p_prestador
 GRANT ALL ON FUNCTION "interno"."la_prestacion_directa_esta_activa"("p_prestadora" "uuid") TO "trabajo_sin_persona";
 
 
+CREATE OR REPLACE FUNCTION "interno"."pedido_de_reemplazo_abierto"("p_incidente" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM incidentes_relevo i
+     WHERE i.id = p_incidente
+       AND i.prestadora_id = interno.prestadora_actual()
+       AND i.resuelto_at IS NULL
+  );
+$$;
+
+
+ALTER FUNCTION "interno"."pedido_de_reemplazo_abierto"("p_incidente" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "interno"."pedido_de_reemplazo_abierto"("p_incidente" "uuid") IS 'Si un pedido de reemplazo de la Prestadora de la sesión sigue sin resolverse. Lo usa la política con la que el Asistente contesta su consulta, porque no tiene lectura de los pedidos.';
+
+
 CREATE OR REPLACE FUNCTION "interno"."puede_leer_en_la_suspension"() RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -1217,6 +1286,13 @@ $$;
 
 
 ALTER FUNCTION "interno"."puede_ver_las_candidatas"("p_servicio" "uuid") OWNER TO "postgres";
+
+
+REVOKE ALL ON FUNCTION "interno"."pedido_de_reemplazo_abierto"("p_incidente" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."pedido_de_reemplazo_abierto"("p_incidente" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."pedido_de_reemplazo_abierto"("p_incidente" "uuid") TO "service_role";
+GRANT ALL ON FUNCTION "interno"."pedido_de_reemplazo_abierto"("p_incidente" "uuid") TO "trabajo_sin_persona";
+
 
 
 REVOKE ALL ON FUNCTION "interno"."puede_leer_en_la_suspension"() FROM PUBLIC;
@@ -2394,7 +2470,7 @@ BEGIN
       resuelto_por_usuario = v_quien
     WHERE prestadora_id = v_prestadora
       AND resuelto_at IS NULL
-      AND (turno_guardia_entrante_id = p_turno_guardia OR turno_guardia_saliente_id = p_turno_guardia);
+      AND turno_guardia_entrante_id = p_turno_guardia;
   END IF;
 
   RETURN v_estado;
@@ -4601,7 +4677,10 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  NEW.resuelto_por_usuario := interno.usuario_de_la_sesion();
+  -- La cuenta del trabajo automático no es una persona: queda quien mandó cerrarlo, o nadie.
+  IF NOT interno.es_el_trabajo_sin_persona() THEN
+    NEW.resuelto_por_usuario := interno.usuario_de_la_sesion();
+  END IF;
 
   IF NEW.resuelto_por_id IS NOT NULL THEN
     SELECT g.asistente_id, g.checkin_at IS NOT NULL INTO v_asistente_del_turno_guardia, v_llego
@@ -7654,7 +7733,8 @@ CREATE OR REPLACE FUNCTION "interno"."llegada_del_turno_siguiente"("p_turno_guar
     SET "search_path" TO 'public', 'interno'
     AS $$
   WITH este AS (
-    SELECT g.id, g.prestadora_id, g.checkin_at, g.fecha, g.hora_inicio
+    SELECT g.id, g.prestadora_id, g.checkin_at, g.fecha, g.hora_inicio,
+           interno.dia_en_que_termina_turno_guardia(g.fecha, g.hora_inicio, g.hora_fin, g.dias_hasta_el_fin) + g.hora_fin AS termina
       FROM turnos_guardia g
      WHERE g.id = p_turno_guardia
        AND g.prestadora_id = interno.prestadora_actual()
@@ -7685,6 +7765,7 @@ CREATE OR REPLACE FUNCTION "interno"."llegada_del_turno_siguiente"("p_turno_guar
     JOIN este ON g.prestadora_id = este.prestadora_id
    WHERE g.id IN (SELECT id FROM otros)
      AND g.id <> este.id
+     AND (g.fecha + g.hora_inicio) >= este.termina
      AND g.checkin_at IS NOT NULL
      AND g.checkin_at > COALESCE(
            este.checkin_at,
@@ -28800,11 +28881,11 @@ CREATE INDEX "equipo_servicio_por_prestadora" ON "public"."equipo_servicio" USIN
 
 
 
-CREATE UNIQUE INDEX "equipo_servicio_un_asistente_por_servicio" ON "public"."equipo_servicio" USING "btree" ("servicio_id", "asistente_id") WHERE ("asistente_id" IS NOT NULL);
+CREATE UNIQUE INDEX "equipo_servicio_un_asistente_por_servicio" ON "public"."equipo_servicio" USING "btree" ("servicio_id", "asistente_id");
 
 
 
-CREATE UNIQUE INDEX "equipo_servicio_un_usuario_por_servicio" ON "public"."equipo_servicio" USING "btree" ("servicio_id", "usuario_id") WHERE ("usuario_id" IS NOT NULL);
+CREATE UNIQUE INDEX "equipo_servicio_un_usuario_por_servicio" ON "public"."equipo_servicio" USING "btree" ("servicio_id", "usuario_id");
 
 
 
@@ -35329,9 +35410,7 @@ CREATE POLICY "asistente_carga_sus_documentos" ON "public"."documentos_asistente
 
 
 
-CREATE POLICY "asistente_contesta_su_consulta_de_relevo" ON "public"."consultas_de_relevo" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("asistente_id" = "interno"."asistente_de_la_sesion"()) AND ("respuesta" IS NULL) AND (EXISTS ( SELECT 1
-   FROM "public"."incidentes_relevo" "i"
-  WHERE (("i"."id" = "consultas_de_relevo"."incidente_id") AND ("i"."resuelto_at" IS NULL)))))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("asistente_id" = "interno"."asistente_de_la_sesion"())));
+CREATE POLICY "asistente_contesta_su_consulta_de_relevo" ON "public"."consultas_de_relevo" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("asistente_id" = "interno"."asistente_de_la_sesion"()) AND ("respuesta" IS NULL) AND ("descartada_at" IS NULL) AND "interno"."pedido_de_reemplazo_abierto"("incidente_id"))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("asistente_id" = "interno"."asistente_de_la_sesion"())));
 
 
 
@@ -35721,6 +35800,9 @@ ALTER TABLE "public"."catalogo_acciones_permisos" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."catalogo_acciones_registradas" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "catalogo_acciones_registradas_lo_lee_el_trabajo" ON "public"."catalogo_acciones_registradas" FOR SELECT TO "trabajo_sin_persona" USING (true);
 
 
 ALTER TABLE "public"."catalogo_datos_del_registro" ENABLE ROW LEVEL SECURITY;
@@ -38909,6 +38991,10 @@ CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."facturas_cli
 
 
 
+CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."finales_turno_guardia_sin_cubrir" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
+
 CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."formas_de_cobro_intermediacion" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
 
 
@@ -40498,6 +40584,7 @@ GRANT ALL ON FUNCTION "interno"."conversacion_intermediacion_es_propia"("p_conve
 REVOKE ALL ON FUNCTION "interno"."coordina_al_paciente"("p_paciente" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."coordina_al_paciente"("p_paciente" "uuid") TO "service_role";
 GRANT ALL ON FUNCTION "interno"."coordina_al_paciente"("p_paciente" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."coordina_al_paciente"("p_paciente" "uuid") TO "trabajo_sin_persona";
 
 
 
@@ -41330,6 +41417,7 @@ GRANT ALL ON FUNCTION "interno"."la_asignacion_no_tiene_nada_prohibido"() TO "se
 REVOKE ALL ON FUNCTION "interno"."la_carga_queda_pendiente"("p_paciente" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."la_carga_queda_pendiente"("p_paciente" "uuid") TO "service_role";
 GRANT ALL ON FUNCTION "interno"."la_carga_queda_pendiente"("p_paciente" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."la_carga_queda_pendiente"("p_paciente" "uuid") TO "trabajo_sin_persona";
 
 
 
@@ -43852,7 +43940,12 @@ GRANT INSERT ON TABLE "public"."auditoria_respuesta_automatica_whatsapp" TO "tra
 
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."ausencias" TO "authenticated";
 GRANT ALL ON TABLE "public"."ausencias" TO "service_role";
-GRANT SELECT,UPDATE ON TABLE "public"."ausencias" TO "trabajo_sin_persona";
+GRANT SELECT ON TABLE "public"."ausencias" TO "trabajo_sin_persona";
+GRANT UPDATE("aviso_ausencia_at") ON TABLE "public"."ausencias" TO "trabajo_sin_persona";
+GRANT UPDATE("aviso_ausencia_veces") ON TABLE "public"."ausencias" TO "trabajo_sin_persona";
+GRANT UPDATE("aviso_ausencia_clase") ON TABLE "public"."ausencias" TO "trabajo_sin_persona";
+GRANT UPDATE("pregunta_vuelta_at") ON TABLE "public"."ausencias" TO "trabajo_sin_persona";
+GRANT UPDATE("pregunta_vuelta_veces") ON TABLE "public"."ausencias" TO "trabajo_sin_persona";
 
 
 
@@ -44011,6 +44104,7 @@ GRANT ALL ON TABLE "public"."catalogo_acciones_permisos" TO "service_role";
 
 GRANT ALL ON TABLE "public"."catalogo_acciones_registradas" TO "service_role";
 GRANT SELECT ON TABLE "public"."catalogo_acciones_registradas" TO "authenticated";
+GRANT SELECT ON TABLE "public"."catalogo_acciones_registradas" TO "trabajo_sin_persona";
 
 
 
@@ -45270,6 +45364,7 @@ GRANT SELECT ON TABLE "public"."feriados_por_pais" TO "trabajo_sin_persona";
 
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."finales_turno_guardia_sin_cubrir" TO "authenticated";
 GRANT ALL ON TABLE "public"."finales_turno_guardia_sin_cubrir" TO "service_role";
+GRANT SELECT ON TABLE "public"."finales_turno_guardia_sin_cubrir" TO "trabajo_sin_persona";
 
 
 

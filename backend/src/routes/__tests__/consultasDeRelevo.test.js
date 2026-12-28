@@ -179,6 +179,7 @@ beforeEach(() => {
       asistente_id: LEGAJO,
       consultado_at: '2026-09-15T20:30:00Z',
       respuesta: null,
+      descartada_at: null,
     },
     {
       id: CONSULTA_AJENA,
@@ -187,6 +188,7 @@ beforeEach(() => {
       asistente_id: OTRO_LEGAJO,
       consultado_at: '2026-09-15T20:30:00Z',
       respuesta: null,
+      descartada_at: null,
     },
     {
       id: CONSULTA_DEL_CERRADO,
@@ -195,6 +197,7 @@ beforeEach(() => {
       asistente_id: LEGAJO,
       consultado_at: '2026-09-15T19:30:00Z',
       respuesta: null,
+      descartada_at: null,
     },
   ];
 
@@ -289,6 +292,13 @@ describe('ver las consultas de relevo', () => {
   it('una ya contestada no vuelve a aparecer', async () => {
     consultasEnLaBase[0].respuesta = 'disponible';
     const { cuerpo } = await verLasConsultas();
+    assert.deepEqual(cuerpo.consultas, []);
+  });
+
+  it('una descartada no aparece como pendiente', async () => {
+    consultasEnLaBase[0].descartada_at = '2026-09-15T20:40:00Z';
+    const { estado, cuerpo } = await verLasConsultas();
+    assert.equal(estado, 200);
     assert.deepEqual(cuerpo.consultas, []);
   });
 });
@@ -480,6 +490,53 @@ describe('contestar una consulta de relevo', () => {
     for (const llamada of propias) {
       assert.ok(esDeLaPersona(llamada.credencial), `${llamada.clave} no fue con la credencial de quien contesta`);
     }
+  });
+});
+
+describe('por qué no se pudo contestar', () => {
+  // La consulta cambia entre que se la lee y que se la escribe: la escritura no toca ninguna fila.
+  const cambiaEnElMedio = (cambio) => respuestas.set('PATCH /rest/v1/consultas_de_relevo', () => {
+    cambio();
+    return [];
+  });
+  const responder = () => contestar(CONSULTA, { respuesta: 'no_disponible' });
+
+  it('una descartada dice que se cerró, sin escribir', async () => {
+    consultasEnLaBase[0].descartada_at = '2026-09-15T20:40:00Z';
+    const { cuerpo } = await responder();
+    assert.equal(cuerpo.motivo, 'ya_cerrada');
+    assert.equal(escrituras().length, 0);
+  });
+
+  it('contestada en el medio: ya resuelta, no cerrada', async () => {
+    cambiaEnElMedio(() => { consultasEnLaBase[0].respuesta = 'disponible'; });
+    assert.equal((await responder()).cuerpo.motivo, 'ya_resuelta');
+  });
+
+  it('descartada en el medio: cerrada', async () => {
+    cambiaEnElMedio(() => { consultasEnLaBase[0].descartada_at = '2026-09-15T20:40:00Z'; });
+    assert.equal((await responder()).cuerpo.motivo, 'ya_cerrada');
+  });
+
+  it('borrada en el medio: no existe', async () => {
+    cambiaEnElMedio(() => { consultasEnLaBase = []; });
+    const { estado, cuerpo } = await responder();
+    assert.equal(estado, 404);
+    assert.equal(cuerpo.motivo, 'no_encontrado');
+  });
+
+  it('con la consulta y el pedido abiertos, no se inventa un cierre: es una falla', async () => {
+    cambiaEnElMedio(() => {});
+    const { estado, cuerpo } = await responder();
+    assert.equal(estado, 500);
+    assert.notEqual(cuerpo.motivo, 'ya_cerrada');
+  });
+
+  it('si no se puede leer el pedido, es una falla y no un cierre', async () => {
+    cambiaEnElMedio(() => respuestas.set('GET /rest/v1/incidentes_relevo', undefined));
+    const { estado, cuerpo } = await responder();
+    assert.equal(estado, 500);
+    assert.notEqual(cuerpo.motivo, 'ya_cerrada');
   });
 });
 

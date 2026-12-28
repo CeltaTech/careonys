@@ -308,11 +308,12 @@ appClientesRouter.post('/personas-autorizadas', requiereRolCliente, soloElTitula
 });
 
 async function generosDelPais(db, prestadoraId) {
-  const { data: prestadora } = await db
+  const { data: prestadora, error: errorPrestadora } = await db
     .from('prestadoras')
     .select('pais')
     .eq('id', prestadoraId)
     .maybeSingle();
+  if (errorPrestadora) throw new Error(errorPrestadora.message);
   const { data, error } = await db
     .from('catalogo_generos')
     .select('codigo')
@@ -1064,12 +1065,13 @@ appClientesRouter.get('/pacientes/:id/asistente', requiereRolCliente, exigirFunc
   // Y lo mismo si la Prestadora no tiene contratadas las calificaciones: el dato se omite.
   let evaluaciones = [];
   if (visibilidad.cliente_califica_al_asistente && await funcionHabilitada(req, claveDeFuncion('calificaciones.habilitado'))) {
-    const { data } = await db
+    const { data, error } = await db
       .from('calificaciones_asistente')
       .select('id, estrellas, comentario, created_at')
       .eq('asistente_id', turno_guardia.asistente_id)
       .eq('paciente_id', paciente.id)
       .order('created_at', { ascending: false });
+    if (error) return responderError(res, error);
     evaluaciones = data || [];
   }
 
@@ -1577,13 +1579,14 @@ async function calificacionesDeVarios(dbTrabajo, asistenteIds, visibilidad) {
 }
 
 /** Los tipos de Asistente que aparecen en la vidriera, armados para mostrar. */
-async function tiposDeLaVidriera(db, tipoIds) {
+export async function tiposDeLaVidriera(db, tipoIds) {
   if (!tipoIds.length) return new Map();
   // La base deja ver los tipos generales y los de la Prestadora de quien pide, y ningún otro.
-  const { data } = await db
+  const { data, error } = await db
     .from('tipos_asistente')
     .select('id, clave, nombre, prestadora_id')
     .in('id', tipoIds);
+  if (error) throw error;
   return new Map((data || []).map((t) => [t.id, t]));
 }
 

@@ -229,6 +229,15 @@ describe('el enlace temporal del certificado', () => {
   });
 });
 
+describe('una falla de la base al leer la ausencia', () => {
+  it('no se contesta como ausencia inexistente, ni al subir el certificado ni al pedir el enlace', async () => {
+    for (const llamar of [subir, pedirDireccion]) {
+      const { estado } = await llamar(AUSENCIA);
+      assert.equal(estado, 500);
+    }
+  });
+});
+
 describe('cubrir una ausencia desde el día de hoy de la Prestadora', () => {
   const SUSTITUTO = '55555555-5555-5555-5555-555555555555';
 
@@ -259,6 +268,12 @@ describe('cubrir una ausencia desde el día de hoy de la Prestadora', () => {
     assert.ok(consulta.url.includes('fecha=gte.2026-03-02'), consulta.url);
     const zona = llamadas.find((l) => l.clave === 'GET /rest/v1/prestadoras');
     assert.equal(zona.credencial, sesionDePrueba(USUARIO));
+  });
+
+  it('si no se puede leer al sustituto, se contesta una falla y no que no existe', async () => {
+    respuestas.delete('GET /rest/v1/asistentes');
+    const { estado } = await cubrir();
+    assert.equal(estado, 500);
   });
 
   it('sin la zona de la Prestadora no se cubre nada y se avisa', async () => {

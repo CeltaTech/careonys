@@ -14,7 +14,7 @@ import { T } from '../../i18n/translations.js';
 const pantalla = readFileSync(new URL('../../pages/TurnoGuardiaActivo.jsx', import.meta.url), 'utf8');
 
 test('el estado y el aviso, en los tres idiomas', () => {
-  assert.equal(T['es-AR'].turnos_guardia.estado_cubierta_por_el_coordinador, 'Cubierta por el Coordinador');
+  assert.equal(T['es-AR'].turnos_guardia.estado_cubierta_por_el_coordinador, 'Cubierto por el Coordinador');
   assert.equal(T.en.turnos_guardia.estado_cubierta_por_el_coordinador, 'Covered by the Coordinator');
   assert.equal(T['pt-BR'].turnos_guardia.estado_cubierta_por_el_coordinador, 'Coberto pelo Coordenador');
   for (const idioma of Object.keys(T)) assert.ok(T[idioma].turno_guardia_activo.cubierta_por_el_coordinador, idioma);

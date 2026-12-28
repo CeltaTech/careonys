@@ -79,7 +79,6 @@ export const MOTIVO = {
   CONTINUIDAD: 'motivo_continuidad',
   CONTINUIDAD_UNA_VEZ: 'motivo_continuidad_una',
   SIN_CONTINUIDAD: 'motivo_sin_continuidad',
-  LIBRE: 'motivo_libre',
   OCUPADO: 'motivo_ocupado',
   /**
    * Uno solo para las cuatro clases de ausencia que admite la tabla, y el texto que se muestra
@@ -103,6 +102,12 @@ export const MOTIVO = {
   NO_DISPONIBLE: 'motivo_no_disponible',
   DOCUMENTOS_AL_DIA: 'motivo_documentos_al_dia',
   DOCUMENTOS_POR_VENCER: 'motivo_documentos_por_vencer',
+  /**
+   * Un documento ya vencido el día del turno de guardia. La base rechaza la asignación, salvo que
+   * quien asigna tenga permiso para la excepción y escriba el motivo. Por eso no se bloquea: no se
+   * propone y va con los que se asignan con advertencia.
+   */
+  DOCUMENTOS_VENCIDOS: 'motivo_documentos_vencidos',
   CERCA: 'motivo_cerca',
   LEJOS: 'motivo_lejos',
   HORAS: 'motivo_horas',
@@ -117,10 +122,15 @@ export const MOTIVO = {
   TAREA_PROHIBIDA: 'motivo_tarea_prohibida',
   LUGAR_NO_ACEPTADO: 'motivo_lugar_no_aceptado',
   TAREAS_NO_INCLUIDAS: 'motivo_tareas_no_incluidas',
+  TAREAS_NO_INCLUIDAS_UNA: 'motivo_tareas_no_incluidas_una',
   FALTA_ESPECIALIDAD: 'motivo_falta_especialidad',
+  FALTA_ESPECIALIDAD_UNA: 'motivo_falta_especialidad_una',
   CALIFICACION: 'motivo_calificacion',
+  CALIFICACION_UNA: 'motivo_calificacion_una',
   FALTAS_SIN_AVISO: 'motivo_faltas_sin_aviso',
+  FALTAS_SIN_AVISO_UNA: 'motivo_faltas_sin_aviso_una',
   LLEGADAS_TARDE: 'motivo_llegadas_tarde',
+  LLEGADAS_TARDE_UNA: 'motivo_llegadas_tarde_una',
   VALOR_NO_ENCAJA: 'motivo_valor_no_encaja',
 };
 
@@ -205,16 +215,22 @@ export function estaDisponible(asistente) {
 }
 
 /**
+ * Los estados en que el Asistente anotado en un turno de guardia no lo trabaja: se canceló, faltó, o
+ * lo cubrió el Coordinador porque no fue. Son los mismos que descarta la base.
+ */
+export const ESTADOS_QUE_NO_OCUPAN = new Set(['cancelada', 'ausente', 'cubierta_por_el_coordinador']);
+
+/**
  * Los turnos de guardia que ocupan realmente a un Asistente.
  *
- * Se sacan las canceladas —un turno de guardia cancelado no ocupa a nadie— y el turno de guardia que se está
+ * Se sacan los que no trabaja (`ESTADOS_QUE_NO_OCUPAN`) y el turno de guardia que se está
  * evaluando, para el caso de una reasignación: un turno de guardia nunca se pisa consigo misma.
  */
 export function turnosGuardiaDeAsistente(asistenteId, turnos_guardia, excluirTurnoGuardiaId = null) {
   return lista(turnos_guardia).filter(
     (g) =>
       g.asistente_id === asistenteId &&
-      g.estado !== 'cancelada' &&
+      !ESTADOS_QUE_NO_OCUPAN.has(g.estado) &&
       (!excluirTurnoGuardiaId || g.id !== excluirTurnoGuardiaId)
   );
 }
@@ -308,6 +324,12 @@ export function documentoQueVencePrimero(asistenteId, documentos) {
   );
 }
 
+/** La lista de nombres de un Asistente en un `Map` u objeto, o una lista vacía si no está. */
+function nombresDe(porAsistente, asistenteId) {
+  if (!porAsistente) return [];
+  return lista(porAsistente instanceof Map ? porAsistente.get(asistenteId) : porAsistente[asistenteId]);
+}
+
 /**
  * La clave de un grupo de Pacientes: los mismos Pacientes en cualquier orden dan la misma clave.
  * Con ella se busca la cuenta de continuidad que hizo la base para ese grupo.
@@ -339,8 +361,7 @@ export function vecesQueAtendio(asistenteId, pacienteIds, turnos_guardia, ahora,
     (g) =>
       g.asistente_id === asistenteId &&
       idsDePacientes(g).some((id) => buscados.has(id)) &&
-      g.estado !== 'cancelada' &&
-      g.estado !== 'ausente' &&
+      !ESTADOS_QUE_NO_OCUPAN.has(g.estado) &&
       inicioDeTurnoGuardia(g) < ahora
   ).length;
 }
@@ -387,6 +408,10 @@ export function kmHastaElPaciente(asistenteId, distancias) {
  *                                     más: el tipo de ausencia no viaja (CLAUDE.md §6). Si no
  *                                     vienen, nadie se bloquea por ausencia
  *                    documentos     → filas de `documentos_asistente`
+ *                    documentosQueBloquean → id de Asistente → nombres de los documentos por los que
+ *                                     la base rechaza la asignación: vencidos, sin cargar, en
+ *                                     revisión u observados. `Map` u objeto. Si no viene, se miran
+ *                                     sólo los vencimientos de `documentos`
  *                    distancias     → id de Asistente → metros hasta el Paciente más cercano
  *                                     del hueco, como lo devuelve `cargarDistanciasDeAsistentes`.
  *                                     Si no vienen, no se dice nada de la cercanía; ningún otro
@@ -438,6 +463,7 @@ export function candidatosParaTurnoGuardia(hueco, datos = {}, opciones = {}) {
   const distancias = datos.distancias ?? null;
   const continuidad = datos.continuidad ?? null;
   const criterios = datos.criterios ?? null;
+  const documentosQueBloquean = datos.documentosQueBloquean ?? null;
 
   const evaluados = asistentes.map((asistente) =>
     evaluarAsistente(asistente, {
@@ -445,6 +471,7 @@ export function candidatosParaTurnoGuardia(hueco, datos = {}, opciones = {}) {
       turnos_guardia,
       ausencias,
       documentos,
+      documentosQueBloquean,
       distancias,
       continuidad,
       criterios,
@@ -455,7 +482,7 @@ export function candidatosParaTurnoGuardia(hueco, datos = {}, opciones = {}) {
   );
 
   // Tres grupos, en este orden: los que se proponen, los desaconsejados —que se pueden asignar
-  // igual— y al final los bloqueados, que la base no deja. Dentro de cada grupo, por puntaje. El
+  // con advertencia— y al final los bloqueados, que la base no deja. Dentro de cada grupo, por puntaje. El
   // desempate por nombre es para que la lista no baile entre dos recargas cuando dos Asistentes
   // empatan: una lista que se reordena sola es una lista en la que no se confía.
   const grupo = (c) => (c.bloqueado ? 2 : c.desaconsejado ? 1 : 0);
@@ -464,6 +491,15 @@ export function candidatosParaTurnoGuardia(hueco, datos = {}, opciones = {}) {
     if (b.puntaje !== a.puntaje) return b.puntaje - a.puntaje;
     return String(a.asistente?.nombre ?? '').localeCompare(String(b.asistente?.nombre ?? ''));
   });
+}
+
+/**
+ * El motivo por el que un Asistente no puede tomar trabajo de esa modalidad, o `null` si puede o si
+ * no se sabe la modalidad.
+ */
+export function motivoPorModalidad(asistente, modalidad) {
+  const motivo = MOTIVO_POR_MODALIDAD[modalidad];
+  return motivo && !trabajaEnModalidad(asistente, modalidad) ? motivo : null;
 }
 
 /** Todo lo que se mira de un solo Asistente. Devuelve el elemento de la lista, sin ordenar. */
@@ -475,15 +511,16 @@ function evaluarAsistente(asistente, ctx) {
   let puntaje = 0;
   /* Las dos clases de «no» y por qué no son la misma.
      ------------------------------------------------------------------------------------------
-     `bloqueado` es el no de la BASE: los documentos y la modalidad de trabajo los hace cumplir un
+     `bloqueado` es el no de la BASE: la modalidad de trabajo la hace cumplir un
      disparador, así que la asignación falla igual, se apriete lo que se apriete. Mostrar un botón
      encendido ahí sería mandar a alguien contra una pared.
 
-     `desaconsejado` es el no de ESTA PANTALLA: que se pise con otro turno de guardia y que haya una
-     ausencia registrada son hechos que el sistema conoce, pero que la base acepta sin decir nada.
-     Y son justo los dos sobre los que quien coordina puede saber algo que el sistema no sabe —que
-     la licencia se cortó antes, que los dos turnos de guardia se están permutando—. Ahí la lista propone
-     que no, y quien decide sigue siendo la persona: el botón queda encendido, con el motivo
+     `desaconsejado` es el no de ESTA PANTALLA, sobre hechos en los que quien coordina puede saber
+     algo que el sistema no sabe. Que se pise con otro turno de guardia y que haya una ausencia
+     registrada, la base los acepta sin decir nada: la licencia pudo cortarse antes, los dos turnos
+     pueden estar permutándose. Un documento que no está en regla, la base lo rechaza, salvo que
+     quien asigna un turno tenga permiso para la excepción y escriba el motivo; un turno fijo no
+     admite esa excepción. Ahí la lista propone que no, y quien decide sigue siendo la persona: el botón queda encendido, con el motivo
      delante y dejando constancia de lo que pasó por arriba.
 
      Los dos van al fondo de la lista con su motivo a la vista, y los dos restan lo mismo. Lo
@@ -528,18 +565,18 @@ function evaluarAsistente(asistente, ctx) {
       pesos.ocupado
     );
   } else {
-    suma(aFavor, MOTIVO.LIBRE, null, pesos.libre);
+    puntaje += pesos.libre;
   }
 
-  // --- 2 bis. La modalidad de trabajo. Bloquea igual que estar ocupado, y por un motivo
-  //        parecido: en prestación directa la Prestadora dirige el trabajo y en Match el
+  // --- 2 bis. La modalidad de trabajo. Bloquea, porque la base rechaza la asignación
+  //        sin excepción: en prestación directa la Prestadora dirige el trabajo y en Match el
   //        Asistente elige qué toma (CLAUDE.md §3). Quien no trabaja en la modalidad de esta
   //        guardia no es que esté peor puesto que otro: es que ese turno de guardia no es para él.
   //
   //        La regla la hace cumplir la base, en las tres puertas. Acá se la anticipa para que
   //        el motivo se vea antes de elegir a esa persona (`lib/modalidades.js`).
-  const motivoDeModalidad = MOTIVO_POR_MODALIDAD[hueco.canal_modalidad];
-  if (motivoDeModalidad && !trabajaEnModalidad(asistente, hueco.canal_modalidad)) {
+  const motivoDeModalidad = motivoPorModalidad(asistente, hueco.canal_modalidad);
+  if (motivoDeModalidad) {
     bloqueado = true;
     suma(enContra, motivoDeModalidad, null, pesos.modalidad_distinta);
   }
@@ -575,13 +612,26 @@ function evaluarAsistente(asistente, ctx) {
     suma(enContra, MOTIVO.NO_DISPONIBLE, null, pesos.no_disponible);
   }
 
-  // --- 4. Documentación. Si el Asistente no tiene ningún documento con vencimiento cargado no se
+  // --- 4. Documentación. Lo que la base rechaza (`documentosQueBloquean`) no se propone. Si sólo
+  //        falta cargarlo, está en revisión u observado, no hay motivo escrito que lo diga, y
+  //        nunca se anota como «al día» ni con una fecha que no tiene. Si el Asistente no tiene ningún documento con vencimiento cargado no se
   //        dice nada: "documentos al día" sería mentira, porque lo que pasa es que no hay documentos
   //        cargados, y no hay clave de traducción para esa tercera situación.
   const documento = documentoQueVencePrimero(asistente.id, documentos);
-  if (documento) {
-    const limiteDePreaviso = sumarDiasISO(hueco.fecha, topes.dias_aviso_vencimiento);
-    if (documento.fecha_vencimiento <= limiteDePreaviso) {
+  const rechazadoPorDocumentos = nombresDe(ctx.documentosQueBloquean, asistente.id).length > 0;
+  if (rechazadoPorDocumentos) desaconsejado = true;
+  const hoy = diaDe(ahora);
+  const diaQueSeMira = ultimoDia > hoy ? ultimoDia : hoy;
+  const vencido = Boolean(documento) && documento.fecha_vencimiento < diaQueSeMira;
+  const porVencer = Boolean(documento) && !vencido
+    && documento.fecha_vencimiento <= sumarDiasISO(hueco.fecha, topes.dias_aviso_vencimiento);
+  if (rechazadoPorDocumentos && !vencido && !porVencer) {
+    puntaje += pesos.documentos_por_vencer;
+  } else if (documento) {
+    if (vencido) {
+      desaconsejado = true;
+      suma(enContra, MOTIVO.DOCUMENTOS_VENCIDOS, { fecha: documento.fecha_vencimiento }, pesos.documentos_por_vencer);
+    } else if (porVencer) {
       suma(enContra, MOTIVO.DOCUMENTOS_POR_VENCER, { fecha: documento.fecha_vencimiento }, pesos.documentos_por_vencer);
     } else {
       suma(aFavor, MOTIVO.DOCUMENTOS_AL_DIA, null, pesos.documentos_al_dia);
@@ -700,21 +750,21 @@ export function evaluarCriteriosDelServicio(fila, pesos = PESOS, topes = TOPES) 
     suma(resultado.enContra, MOTIVO.LUGAR_NO_ACEPTADO, null, p.lugar_no_aceptado);
   }
   const noIncluidas = conteo(fila.tareas_no_incluidas);
-  if (noIncluidas > 0) suma(resultado.enContra, MOTIVO.TAREAS_NO_INCLUIDAS, { n: noIncluidas }, 0);
+  if (noIncluidas > 0) suma(resultado.enContra, noIncluidas === 1 ? MOTIVO.TAREAS_NO_INCLUIDAS_UNA : MOTIVO.TAREAS_NO_INCLUIDAS, { n: noIncluidas }, 0);
   const sinEspecialidad = conteo(fila.falta_especialidad);
-  if (sinEspecialidad > 0) suma(resultado.enContra, MOTIVO.FALTA_ESPECIALIDAD, { n: sinEspecialidad }, 0);
+  if (sinEspecialidad > 0) suma(resultado.enContra, sinEspecialidad === 1 ? MOTIVO.FALTA_ESPECIALIDAD_UNA : MOTIVO.FALTA_ESPECIALIDAD, { n: sinEspecialidad }, 0);
   if (fila.encaja_valor === false) suma(resultado.enContra, MOTIVO.VALOR_NO_ENCAJA, null, 0);
 
   const promedio = fila.promedio_estrellas === null || fila.promedio_estrellas === undefined ? NaN : Number(fila.promedio_estrellas);
   const calificaciones = conteo(fila.cantidad_calificaciones);
   if (Number.isFinite(promedio) && calificaciones > 0) {
     const estrellas = Math.round(promedio * 10) / 10;
-    suma(resultado.aFavor, MOTIVO.CALIFICACION, { estrellas, n: calificaciones, meses }, promedio * p.calificacion_por_estrella);
+    suma(resultado.aFavor, calificaciones === 1 ? MOTIVO.CALIFICACION_UNA : MOTIVO.CALIFICACION, { estrellas, n: calificaciones, meses }, promedio * p.calificacion_por_estrella);
   }
   const faltas = conteo(fila.faltas_sin_aviso);
-  if (faltas > 0) suma(resultado.enContra, MOTIVO.FALTAS_SIN_AVISO, { n: faltas, meses }, faltas * p.falta_sin_aviso);
+  if (faltas > 0) suma(resultado.enContra, faltas === 1 ? MOTIVO.FALTAS_SIN_AVISO_UNA : MOTIVO.FALTAS_SIN_AVISO, { n: faltas, meses }, faltas * p.falta_sin_aviso);
   const tarde = conteo(fila.llegadas_tarde);
-  if (tarde > 0) suma(resultado.enContra, MOTIVO.LLEGADAS_TARDE, { n: tarde, meses }, tarde * p.llegada_tarde);
+  if (tarde > 0) suma(resultado.enContra, tarde === 1 ? MOTIVO.LLEGADAS_TARDE_UNA : MOTIVO.LLEGADAS_TARDE, { n: tarde, meses }, tarde * p.llegada_tarde);
 
   return resultado;
 }

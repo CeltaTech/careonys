@@ -74,7 +74,7 @@ function baseDePrueba({ dias = 14, filas = [], errorPrestadora = null, errorFunc
 }
 
 describe('huecosDeTurnosSinCubrir', () => {
-  it('junta los Pacientes de un mismo horario en un solo hueco, sin id ni modalidad', () => {
+  it('junta los Pacientes de un mismo horario en un solo hueco, sin id y en la modalidad directa', () => {
     const huecos = huecosDeTurnosSinCubrir(
       [
         sinCubrir('pa-2', '2026-12-02'),
@@ -92,7 +92,7 @@ describe('huecosDeTurnosSinCubrir', () => {
         hora_inicio: '22:00:00',
         hora_fin: '06:00:00',
         dias_hasta_el_fin: 1,
-        canal_modalidad: null,
+        canal_modalidad: 'directa',
         paciente_ids: ['pa-1'],
       },
       {
@@ -102,10 +102,24 @@ describe('huecosDeTurnosSinCubrir', () => {
         hora_inicio: '08:00:00',
         hora_fin: '16:00:00',
         dias_hasta_el_fin: 0,
-        canal_modalidad: null,
+        canal_modalidad: 'directa',
         paciente_ids: ['pa-1', 'pa-2'],
       },
     ]);
+  });
+
+  it('quien no trabaja en la modalidad directa queda bloqueado para esos turnos', () => {
+    const deMatch = { ...activo('a-match', 'Delia Prueba'), canales: ['intermediacion'] };
+    const huecos = huecosDeTurnosSinCubrir([sinCubrir('pa-1', '2026-12-02')], SERVICIO);
+    const [candidata] = sugerenciasPara(huecos, { asistentes: [deMatch], ahora: new Date('2026-11-21T10:00:00') });
+    expect(grupoDe(candidata)).toBe(2);
+    expect(etiquetasDe(candidata).map((m) => m.clave)).toContain(MOTIVO.MODALIDAD_DIRECTA);
+  });
+
+  it('sin turnos que mirar, la modalidad conocida también bloquea', () => {
+    const deMatch = { ...activo('a-match', 'Delia Prueba'), canales: ['intermediacion'] };
+    const [candidata] = sugerenciasPara([], { asistentes: [deMatch], canal_modalidad: 'directa' });
+    expect(grupoDe(candidata)).toBe(2);
   });
 
   it('sin filas no hay huecos', () => {
@@ -177,9 +191,9 @@ describe('Servicio sin turnos de guardia', () => {
     expect(claves(de(lista, BERTA.id))).toEqual([
       MOTIVO.LUGAR_NO_ACEPTADO,
       MOTIVO.TAREAS_NO_INCLUIDAS,
-      MOTIVO.FALTA_ESPECIALIDAD,
+      `${MOTIVO.FALTA_ESPECIALIDAD}_una`,
     ]);
-    expect(claves(de(lista, DORA.id))).toEqual([MOTIVO.FALTAS_SIN_AVISO, MOTIVO.LLEGADAS_TARDE]);
+    expect(claves(de(lista, DORA.id))).toEqual([MOTIVO.FALTAS_SIN_AVISO, `${MOTIVO.LLEGADAS_TARDE}_una`]);
     expect(claves(de(lista, ANA.id))).toEqual([MOTIVO.TAREA_PROHIBIDA]);
     expect(lista.map((c) => c.puntaje)).toEqual([...lista.map((c) => c.puntaje)].sort((a, b) => b - a));
   });

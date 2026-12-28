@@ -42,6 +42,7 @@ import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
 import { useMotivosCierreTurnoGuardia } from '../hooks/useMotivosCierreTurnoGuardia';
 import { llamarApiPanel } from '../lib/apiPanel';
 import { momentoDelCampo, momentoParaElCampo } from '../lib/horarios';
+import { fechaYHorarioDelTurno } from '../lib/fechaYHorarioDelTurno';
 import { LO_CUBRIO_EL_COORDINADOR, errorDeLaHora, motivoPorClave } from '../lib/cierreDelTurnoGuardia';
 import { CampoHoraDeSalida } from '../components/turnos_guardia/CampoHoraDeSalida';
 
@@ -264,8 +265,7 @@ export function Continuidad({ incrustada = false }) {
           ...a,
           paciente_nombre: nombresDelTurnoGuardia(g),
           asistente_nombre: g ? asistentesPorId[g.asistente_id] || '—' : '—',
-          fecha: g?.fecha,
-          horario: g ? `${g.hora_inicio} – ${g.hora_fin}` : '—',
+          turno_guardia: g ?? null,
         };
       });
 
@@ -461,7 +461,7 @@ export function Continuidad({ incrustada = false }) {
             )}
           >
             <div>
-              <b>{a.fecha} · {a.horario}</b>
+              <b>{fechaYHorarioDelTurno(a.turno_guardia, locale)}</b>
               <span className="panel-mini">{t.continuidad.col_paciente}: {a.paciente_nombre}</span>
               <span className="panel-mini">{t.continuidad.col_ausente}: {a.asistente_nombre}</span>
               {/* DE DÓNDE SALIÓ ESTA ALERTA, dicho en cada fila. Hay cuatro orígenes posibles:

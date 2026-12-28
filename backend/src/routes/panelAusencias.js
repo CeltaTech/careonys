@@ -44,13 +44,12 @@ function clienteR2() {
   });
 }
 
-async function ausenciaVisible(db, ausenciaId) {
-  const { data } = await db
+function ausenciaVisible(db, ausenciaId) {
+  return db
     .from('ausencias')
     .select('id, prestadora_id, asistente_id, certificado_url')
     .eq('id', ausenciaId)
     .maybeSingle();
-  return data;
 }
 
 function manejarErrorMulter(err, req, res, next) {
@@ -77,7 +76,8 @@ panelAusenciasRouter.post(
     }
 
     const db = clienteDelPedido(req);
-    const ausencia = await ausenciaVisible(db, req.params.id);
+    const { data: ausencia, error: errorAusencia } = await ausenciaVisible(db, req.params.id);
+    if (errorAusencia) return responderError(res, errorAusencia);
     if (!ausencia) {
       return res.status(404).json({ error: 'Ausencia no encontrada' });
     }
@@ -127,7 +127,8 @@ panelAusenciasRouter.post(
 
 panelAusenciasRouter.get('/:id/certificado-url', requiereRolPanel, exigirOrganizacionActiva, soloConAusencias, async (req, res) => {
   const db = clienteDelPedido(req);
-  const ausencia = await ausenciaVisible(db, req.params.id);
+  const { data: ausencia, error: errorAusencia } = await ausenciaVisible(db, req.params.id);
+  if (errorAusencia) return responderError(res, errorAusencia);
   if (!ausencia) {
     return res.status(404).json({ error: 'Ausencia no encontrada' });
   }
@@ -190,7 +191,7 @@ panelAusenciasRouter.post('/:id/cobertura', requiereRolPanel, exigirOrganizacion
     return res.status(400).json({ error: 'El sustituto no puede ser el mismo Asistente ausente' });
   }
 
-  const { data: sustituto } = await db
+  const { data: sustituto, error: errorSustituto } = await db
     .from('asistentes')
     .select('id')
     .eq('id', asistenteSustitutoId)
@@ -198,6 +199,7 @@ panelAusenciasRouter.post('/:id/cobertura', requiereRolPanel, exigirOrganizacion
     // Uno con la cuenta desactivada se contesta como inexistente.
     .eq('cuenta_desactivada', false)
     .maybeSingle();
+  if (errorSustituto) return responderError(res, errorSustituto);
   if (!sustituto) return res.status(404).json({ error: 'No se encontró ese Asistente' });
 
   const catalogo = await motivosDelCatalogo(db, ausencia.prestadora_id, viaticos);

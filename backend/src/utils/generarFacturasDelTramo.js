@@ -30,7 +30,13 @@ import {
 import { condicionDe, condicionesDe } from './condicionesDelCliente.js';
 import { horasEntre } from './horasDeTurnoGuardia.js';
 import { horasAInformarOCobrarDelTurnoPartido, QUE_SE_ELIGE } from './eleccionesDeHoras.js';
-import { hoyEnLaPrestadora, momentoEnLaZona, zonaDeLaPrestadora } from './relojDeLaPrestadora.js';
+import {
+  finDeTurnoGuardiaEnLaZona,
+  hoyEnLaPrestadora,
+  inicioDeTurnoGuardiaEnLaZona,
+  momentoEnLaZona,
+  zonaDeLaPrestadora,
+} from './relojDeLaPrestadora.js';
 import { sumarDias } from './fechas.js';
 import { comoSeFactura } from './reporteTardio.js';
 import { FICHA_NOMBRE, conSusFichas } from './fichaDelPaciente.js';
@@ -291,7 +297,12 @@ export async function generarFacturasDelTramo({ req, prestadoraId, tramo, vencim
     turnos_guardia = leidos.map((g) => {
       const fecha = String(g.fecha).slice(0, 10);
       const programadas = horasEntre(g.hora_inicio, g.hora_fin, g.dias_hasta_el_fin);
-      const extensiones = extensionesPorTurno.get(g.id) || [];
+      // Sólo cubre este turno la extensión que de verdad cae adentro de su horario: el relevo
+      // anotado puede haber empezado horas después de que terminó la espera.
+      const inicio = inicioDeTurnoGuardiaEnLaZona({ ...g, fecha }, zona).getTime();
+      const fin = finDeTurnoGuardiaEnLaZona({ ...g, fecha }, zona).getTime();
+      const extensiones = (extensionesPorTurno.get(g.id) || []).filter((e) =>
+        Date.parse(e.checkin_at) < fin && Date.parse(e.checkout_at) > inicio);
       const cubiertaPorElCoordinador = g.estado === 'cubierta_por_el_coordinador';
       const ausenteCubierta = g.estado === 'ausente' && extensiones.length > 0;
       const prestado = g.estado === 'completada' || g.estado === 'salida_sin_reporte' || cubiertaPorElCoordinador || ausenteCubierta;

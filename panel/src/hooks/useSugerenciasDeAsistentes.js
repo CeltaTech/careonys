@@ -6,13 +6,22 @@ import { claveDePacientes, ESTADO_ACTIVO } from '../lib/candidatos';
 import { pesosYTopesDe } from '../lib/perfilesDeCandidatos';
 import { cargarDistanciasDeAsistentes } from '../lib/distanciasDeAsistentes';
 import { cargarAsignacionesPendientes } from '../lib/asignarTurnoGuardia';
+import { seReasignaPorEmergencia } from '../lib/reasignarTurnoGuardia';
 import {
   cargarPacientesDeTurnosGuardia,
   conPacientes,
   idsDePacientes,
 } from '../lib/pacientesDeTurnoGuardia';
-import { traerTodasLasFilas } from '../lib/traerTodasLasFilas';
-import { advertenciasPara, rangoDeFechas, sugerenciasPara } from '../lib/sugerenciasDeAsistentes';
+import { FILAS_POR_PAGINA, traerTodasLasFilas } from '../lib/traerTodasLasFilas';
+import { MODALIDAD } from '../lib/modalidades';
+import {
+  advertenciasPara,
+  claveDeDocumentos,
+  diaDeLosDocumentos,
+  pacienteDeLosDocumentos,
+  rangoDeFechas,
+  sugerenciasPara,
+} from '../lib/sugerenciasDeAsistentes';
 import { cargarTurnosSinCubrirDelServicio } from '../lib/turnosSinCubrirDelServicio';
 import { mensajeDeError } from '../lib/errores';
 
@@ -23,6 +32,7 @@ import { mensajeDeError } from '../lib/errores';
 
    Recibe una de dos cosas:
    - `huecos`: los turnos de guardia ya armados, como el que se está creando y todavía no existe.
+     Con `es_serie`, es un turno fijo y su `fecha` es el día desde el que rige.
    - `idsHuecos`: los ids de turnos de guardia que ya existen, que se traen de la base con sus
      Pacientes y su modalidad.
    `serieId` deja sólo los turnos de guardia de ese turno fijo. `excluir` son Asistentes que no se
@@ -33,22 +43,27 @@ import { mensajeDeError } from '../lib/errores';
 
    `turnosSinCubrir` suma como huecos los turnos del cronograma de guardias de `servicioId` que
    nadie cubre, desde hoy hasta donde la Prestadora genera los turnos de guardia. Es para elegir a
-   quién sumar al equipo de un Servicio, que puede no tener todavía ningún turno de guardia. */
+   quién sumar al equipo de un Servicio, que puede no tener todavía ningún turno de guardia.
+
+   La lista exige Lugar donde la base lo exige: al asignar un turno o un turno fijo. No lo exige en
+   el relevo de un turno ausente, que se reconoce por su estado, ni donde la pantalla lo dice con
+   `exigeLugar: false`: el equipo de un Servicio y la cobertura de una ausencia. */
 
 const COLUMNAS_DEL_TURNO = 'id, asistente_id, paciente_id, servicio_id, serie_id, estado, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, canal_modalidad';
 const COLUMNAS_DE_LA_AGENDA = 'id, asistente_id, paciente_id, serie_id, estado, fecha, hora_inicio, hora_fin, dias_hasta_el_fin';
 const COLUMNAS_DEL_ASISTENTE = 'id, nombre, estado, cuenta_desactivada, disponible, horas_semanales, canales, disponibilidad';
 
 /** Lo que identifica a un turno de guardia para saber si cambió y hay que volver a cargar. */
-function claveDeHuecos(huecos, idsHuecos, serieId, servicioId, turnoGuardiaId, turnosSinCubrir) {
+function claveDeHuecos(huecos, idsHuecos, serieId, servicioId, turnoGuardiaId, turnosSinCubrir, exigeLugar) {
   const delServicio = {
     servicioId: servicioId ?? null,
     turnoGuardiaId: turnoGuardiaId ?? null,
     turnosSinCubrir: Boolean(turnosSinCubrir),
+    exigeLugar: Boolean(exigeLugar),
   };
   if (Array.isArray(idsHuecos)) return JSON.stringify({ ids: [...idsHuecos].sort(), serieId: serieId ?? null, ...delServicio });
   return JSON.stringify({
-    huecos: (huecos ?? []).map((h) => [h?.id ?? null, h?.servicio_id ?? null, h?.fecha, h?.hora_inicio, h?.hora_fin, h?.dias_hasta_el_fin ?? 0, h?.canal_modalidad ?? null, idsDePacientes(h)]),
+    huecos: (huecos ?? []).map((h) => [h?.id ?? null, h?.servicio_id ?? null, h?.fecha, h?.hora_inicio, h?.hora_fin, h?.dias_hasta_el_fin ?? 0, h?.canal_modalidad ?? null, Boolean(h?.es_serie), idsDePacientes(h)]),
     serieId: serieId ?? null,
     ...delServicio,
   });
@@ -160,6 +175,63 @@ async function cargarCriterios(servicios, huecos, turnoGuardiaId, asistentes, to
   return resultado;
 }
 
+/** Los ids en grupos que la base puede contestar enteros en una sola respuesta. */
+function enGrupos(ids) {
+  const grupos = [];
+  for (let i = 0; i < ids.length; i += FILAS_POR_PAGINA) grupos.push(ids.slice(i, i + FILAS_POR_PAGINA));
+  return grupos;
+}
+
+/** Una función de la base que recibe una lista de Asistentes, con todas sus filas juntas. */
+async function consultarPorAsistentes(funcion, ids, argumentos = {}) {
+  const partes = await Promise.all(enGrupos(ids).map(async (grupo) => {
+    const { data, error } = await supabase.rpc(funcion, { p_asistentes: grupo, ...argumentos });
+    if (error) throw error;
+    return data ?? [];
+  }));
+  return partes.flat();
+}
+
+/** Los Asistentes que quien inició sesión puede asignar por Lugar. */
+async function losQueAlcanzaLaSesion(asistentes) {
+  const alcanzados = new Set(
+    await consultarPorAsistentes('asistentes_que_alcanza_la_sesion', asistentes.map((a) => a.id))
+  );
+  return asistentes.filter((a) => alcanzados.has(a.id));
+}
+
+/**
+ * Los documentos por los que la base rechazaría a cada Asistente, una consulta por cada grupo de
+ * turnos de guardia que exige lo mismo.
+ *
+ * @returns {Promise<Map<string, Map<string, string[]>>>} `claveDeDocumentos` → Asistente → nombres.
+ */
+async function cargarDocumentosQueBloquean(huecos, asistentes) {
+  const ids = asistentes.map((a) => a.id);
+  const porClave = new Map(huecos.map((h) => [claveDeDocumentos(h), h]));
+  const entradas = await Promise.all([...porClave].map(async ([clave, h]) => {
+    const filas = await consultarPorAsistentes('documentos_que_bloquean_a_los_asistentes', ids, {
+      p_dia: diaDeLosDocumentos(h),
+      p_paciente: pacienteDeLosDocumentos(h),
+      p_servicio: h.servicio_id ?? null,
+    });
+    return [clave, new Map(filas.map((fila) => [fila.asistente_id, fila.documentos]))];
+  }));
+  return new Map(entradas);
+}
+
+/** La modalidad de un turno fijo. Sin turno fijo, la directa, que es con la que nacen los turnos. */
+async function cargarModalidad(serieId) {
+  if (!serieId) return MODALIDAD.DIRECTA;
+  const { data, error } = await supabase
+    .from('series_turnos_guardia')
+    .select('canal_modalidad')
+    .eq('id', serieId)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.canal_modalidad ?? null;
+}
+
 async function cargarAsistentes(prestadoraId) {
   return traerTodasLasFilas((desde, hasta) =>
     supabase
@@ -204,6 +276,71 @@ async function cargarDocumentos(prestadoraId) {
 }
 
 /**
+ * Todo lo que hace falta para armar la lista. Si la base no contesta algo que decide a quién se
+ * puede asignar, lanza el error: una lista incompleta o de más no se muestra.
+ */
+export async function cargarSugerencias(prestadoraId, {
+  huecos: dados = null,
+  idsHuecos: ids = null,
+  serieId: serie = null,
+  servicioId: servicio = null,
+  turnoGuardiaId: turno = null,
+  turnosSinCubrir: conCronograma = false,
+  exigeLugar = true,
+}) {
+  const [todos, configuracion, delCronograma] = await Promise.all([
+    cargarHuecos(dados, ids),
+    cargarConfiguracion(prestadoraId),
+    conCronograma ? cargarTurnosSinCubrirDelServicio(supabase, prestadoraId, servicio) : [],
+  ]);
+  // Un turno de guardia vacante ya cuenta como cubierto en el cronograma, así que las dos
+  // listas no se pisan. El que todavía no existe nace en la modalidad directa.
+  const elegidos = [...(serie ? todos.filter((h) => h.serie_id === serie) : todos), ...delCronograma].map((h) => ({
+    ...h,
+    servicio_id: h.servicio_id || servicio || null,
+    canal_modalidad: h.canal_modalidad ?? (h.id ? null : MODALIDAD.DIRECTA),
+  }));
+  // Sin `servicioId`, el Servicio sale de los turnos de guardia; si son de varios, uno por cada uno.
+  const servicios = [...new Set([servicio, ...elegidos.map((h) => h.servicio_id)].filter(Boolean))];
+  const rango = rangoDeFechas(elegidos, configuracion.topes);
+  const esEmergencia = elegidos.length > 0 && elegidos.every(seReasignaPorEmergencia);
+  const filtraPorLugar = exigeLugar && !esEmergencia;
+
+  const [asistentes, agenda, continuidad, ausencias, documentos, modalidad] = await Promise.all([
+    cargarAsistentes(prestadoraId).then((todas) => (filtraPorLugar ? losQueAlcanzaLaSesion(todas) : todas)),
+    cargarAgenda(prestadoraId, rango),
+    cargarContinuidad(elegidos),
+    cargarAusencias(prestadoraId, rango),
+    cargarDocumentos(prestadoraId),
+    elegidos.length ? null : cargarModalidad(serie),
+  ]);
+  // La cercanía se calcula contra el primer turno de guardia: los de una misma ausencia o un
+  // mismo turno fijo son de las mismas casas.
+  const [distancias, criterios, documentosQueBloqueanPorHueco] = await Promise.all([
+    elegidos.length ? cargarDistanciasDeAsistentes(elegidos[0], asistentes.map((a) => a.id)) : {},
+    cargarCriterios(servicios, elegidos, turno, asistentes, configuracion.topes),
+    cargarDocumentosQueBloquean(elegidos.filter((h) => h.fecha && h.hora_inicio && h.hora_fin), asistentes),
+  ]);
+
+  return {
+    huecos: elegidos,
+    datos: {
+      asistentes,
+      turnos_guardia: agenda,
+      continuidad,
+      ausencias,
+      documentos,
+      documentosQueBloqueanPorHueco,
+      distancias,
+      criterios,
+      canal_modalidad: modalidad,
+      servicio_id: servicio ?? (servicios.length === 1 ? servicios[0] : null),
+    },
+    configuracion,
+  };
+}
+
+/**
  * @returns {{
  *   estado: 'cargando' | 'error' | 'vacio' | 'listo',
  *   error: string | null,
@@ -219,6 +356,7 @@ export function useSugerenciasDeAsistentes({
   servicioId = null,
   turnoGuardiaId = null,
   turnosSinCubrir = false,
+  exigeLugar = true,
   excluir = [],
 } = {}) {
   const { t } = useLocale();
@@ -226,69 +364,20 @@ export function useSugerenciasDeAsistentes({
   const [carga, setCarga] = useState({ estado: 'cargando', error: null, huecos: [], datos: null, configuracion: null });
   const pedido = useRef(0);
 
-  const clave = claveDeHuecos(huecos, idsHuecos, serieId, servicioId, turnoGuardiaId, turnosSinCubrir);
+  const clave = claveDeHuecos(huecos, idsHuecos, serieId, servicioId, turnoGuardiaId, turnosSinCubrir, exigeLugar);
   // Lo que se usa adentro de la carga se lee de una referencia: los turnos de guardia llegan como
   // objetos nuevos en cada dibujo, y lo que decide si se vuelve a cargar es `clave`.
-  const entrada = useRef({ huecos, idsHuecos, serieId, servicioId, turnoGuardiaId, turnosSinCubrir });
-  entrada.current = { huecos, idsHuecos, serieId, servicioId, turnoGuardiaId, turnosSinCubrir };
+  const entrada = useRef({ huecos, idsHuecos, serieId, servicioId, turnoGuardiaId, turnosSinCubrir, exigeLugar });
+  entrada.current = { huecos, idsHuecos, serieId, servicioId, turnoGuardiaId, turnosSinCubrir, exigeLugar };
 
   const recargar = useCallback(async () => {
     if (!prestadoraId) return;
     const numero = ++pedido.current;
     setCarga((c) => ({ ...c, estado: 'cargando', error: null }));
     try {
-      const {
-        huecos: dados,
-        idsHuecos: ids,
-        serieId: serie,
-        servicioId: servicio,
-        turnoGuardiaId: turno,
-        turnosSinCubrir: conCronograma,
-      } = entrada.current;
-      const [todos, configuracion, delCronograma] = await Promise.all([
-        cargarHuecos(dados, ids),
-        cargarConfiguracion(prestadoraId),
-        conCronograma ? cargarTurnosSinCubrirDelServicio(supabase, prestadoraId, servicio) : [],
-      ]);
-      // Un turno de guardia vacante ya cuenta como cubierto en el cronograma, así que las dos
-      // listas no se pisan.
-      const elegidos = [...(serie ? todos.filter((h) => h.serie_id === serie) : todos), ...delCronograma]
-        .map((h) => (h.servicio_id || !servicio ? h : { ...h, servicio_id: servicio }));
-      // Sin `servicioId`, el Servicio sale de los turnos de guardia; si son de varios, uno por cada uno.
-      const servicios = [...new Set([servicio, ...elegidos.map((h) => h.servicio_id)].filter(Boolean))];
-      const rango = rangoDeFechas(elegidos, configuracion.topes);
-
-      const [asistentes, agenda, continuidad, ausencias, documentos] = await Promise.all([
-        cargarAsistentes(prestadoraId),
-        cargarAgenda(prestadoraId, rango),
-        cargarContinuidad(elegidos),
-        cargarAusencias(prestadoraId, rango),
-        cargarDocumentos(prestadoraId),
-      ]);
-      // La cercanía se calcula contra el primer turno de guardia: los de una misma ausencia o un
-      // mismo turno fijo son de las mismas casas.
-      const [distancias, criterios] = await Promise.all([
-        elegidos.length ? cargarDistanciasDeAsistentes(elegidos[0], asistentes.map((a) => a.id)) : {},
-        cargarCriterios(servicios, elegidos, turno, asistentes, configuracion.topes),
-      ]);
-
+      const cargado = await cargarSugerencias(prestadoraId, entrada.current);
       if (numero !== pedido.current) return;
-      setCarga({
-        estado: 'listo',
-        error: null,
-        huecos: elegidos,
-        datos: {
-          asistentes,
-          turnos_guardia: agenda,
-          continuidad,
-          ausencias,
-          documentos,
-          distancias,
-          criterios,
-          servicio_id: servicio ?? (servicios.length === 1 ? servicios[0] : null),
-        },
-        configuracion,
-      });
+      setCarga({ estado: 'listo', error: null, ...cargado });
     } catch (e) {
       if (numero !== pedido.current) return;
       setCarga({ estado: 'error', error: mensajeDeError(e, t), huecos: [], datos: null, configuracion: null });

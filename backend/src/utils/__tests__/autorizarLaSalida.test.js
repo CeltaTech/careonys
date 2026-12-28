@@ -188,6 +188,59 @@ describe('la autorización de una salida', () => {
   });
 });
 
+describe('si algo falla al autorizar, el pedido sigue esperando', () => {
+  it('una salida cuyo turno de guardia no se pudo leer', async () => {
+    respuestas.set(TURNOS, { rechazo: 'falla inventada' });
+    await assert.rejects(autorizar(HORA_ELEGIDA), /falla inventada/);
+    assert.equal(cierres().length, 0);
+    assert.equal(marcas().length, 0);
+  });
+
+  it('una salida cuyo turno de guardia no existe', async () => {
+    respuestas.set(TURNOS, []);
+    await assert.rejects(autorizar(HORA_ELEGIDA), (error) => error.motivo === 'no_encontrado');
+    assert.equal(marcas().length, 0);
+  });
+
+  it('una falla al leer el pedido no se contesta como pedido inexistente', async () => {
+    respuestas.set(COMPROBACIONES, { rechazo: 'falla inventada' });
+    await assert.rejects(autorizar(HORA_ELEGIDA), /falla inventada/);
+    assert.equal(marcas().length, 0);
+  });
+
+  describe('una llegada con relevo', () => {
+    const SALIENTE = 'aaaaaaaa-0000-0000-0000-000000000004';
+
+    beforeEach(() => {
+      respuestas.set(COMPROBACIONES, (llamada) => (llamada.filtros.has('id')
+        ? [{ id: PEDIDO, estado: 'pendiente_de_autorizacion', momento: 'checkin', turno_guardia_id: TURNO, motivo_del_pedido: 'sin_camara' }]
+        : []));
+      respuestas.set('POST /rest/v1/turno_guardia_comprobaciones', []);
+      respuestas.set(PACIENTES_DEL_TURNO, (llamada) => (llamada.filtros.get('select').includes('turnos_guardia!inner')
+        ? [{ turno_guardia_id: SALIENTE, turnos_guardia: { id: SALIENTE, asistente_id: 'otro-asistente', estado: 'activa', checkout_at: null, fecha: '2026-11-20' } }]
+        : [{ paciente_id: PACIENTE }]));
+    });
+
+    it('control: cierra el turno de quien se va y marca la llegada', async () => {
+      await autorizar(null);
+      assert.equal(cierres().length, 1);
+      assert.equal(marcas().length, 1);
+    });
+
+    it('si no se puede cerrar el turno de quien se va, la llegada no queda autorizada', async () => {
+      respuestas.set(CERRAR, { rechazo: 'falla inventada' });
+      await assert.rejects(autorizar(null));
+      assert.equal(marcas().length, 0);
+    });
+
+    it('si no se puede leer quién se va, la llegada no queda autorizada', async () => {
+      respuestas.set(PACIENTES_DEL_TURNO, { rechazo: 'falla inventada' });
+      await assert.rejects(autorizar(null), /falla inventada/);
+      assert.equal(marcas().length, 0);
+    });
+  });
+});
+
 describe('horaDeSalidaAutorizada', () => {
   it('vacía, devuelve el momento en que se registra', () => {
     assert.equal(horaDeSalidaAutorizada('', '2026-11-20T19:00:00.000Z'), '2026-11-20T19:00:00.000Z');

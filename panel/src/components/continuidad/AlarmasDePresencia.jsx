@@ -6,7 +6,8 @@ import { useAlarmasTomadas } from '../../hooks/useAlarmasTomadas';
 import { EstadoLista } from '../layout/EstadoLista';
 import { LaTomoYo } from './LaTomoYo';
 import { TIPOS_DE_ALARMA } from '../../lib/alarmasTomadas';
-import { diaDelMomento, horaDelMomento } from '../../lib/horarios';
+import { fechaYHoraDelMomento } from '../../lib/horarios';
+import { fechaYHorarioDelTurno } from '../../lib/fechaYHorarioDelTurno';
 import { textoDePacientes } from '../../lib/pacientesDeTurnoGuardia';
 import { mensajeDeError } from '../../lib/errores';
 import { cargarAlarmasDePresenciaAbiertas } from '../../lib/alarmasDePresencia';
@@ -25,7 +26,7 @@ import '../../pages/seguimientoDeTurnosGuardia.css';
    Trae y recarga sus propios datos, como la lista de Egresos sin relevo. */
 
 export function AlarmasDePresencia() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const tomas = useAlarmasTomadas();
   const prestadoraId = usePrestadoraActual();
   const [filas, setFilas] = useState([]);
@@ -74,14 +75,14 @@ export function AlarmasDePresencia() {
           >
             <div>
               <b>
-                {f.turno_guardia ? `${f.turno_guardia.fecha} · ${f.turno_guardia.hora_inicio} – ${f.turno_guardia.hora_fin}` : '—'}
+                {fechaYHorarioDelTurno(f.turno_guardia, locale)}
               </b>
               <span className="panel-mini">
                 {te.col_paciente}: {textoDePacientes(f.pacientes_nombres, t.turnos_guardia.pacientes_y_mas)}
               </span>
               <span className="panel-mini">{tp.col_asistente}: {f.asistente_nombre || '—'}</span>
               <div className="panel-turno-guardia-alerta">
-                {tp.desde}: {diaDelMomento(f.abierta_at) || '—'} {horaDelMomento(f.abierta_at) || ''}
+                {tp.desde}: {fechaYHoraDelMomento(f.abierta_at, locale) || '—'}
               </div>
               <span className="panel-mini">
                 {tp.col_clase}: {tp[`clase_${f.clase}`] ?? tp.clase_desconocida}

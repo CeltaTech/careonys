@@ -315,6 +315,22 @@ describe('la lista del relevo', () => {
     assert.equal(momentoDeLaAlarma(PEDIDO).toISOString(), '2026-09-16T08:05:00.000Z');
   });
 
+  it('los documentos que bloquean se piden por el día en que termina, y por el Paciente y el Servicio del turno', async () => {
+    const db = baseDeMentira({ rpcs: {
+      documentos_que_bloquean_a_los_asistentes: { data: [{ asistente_id: CERCA, documentos: ['Constancia Inventada'] }], error: null },
+    } });
+    const deNoche = { ...TURNO, hora_inicio: '22:00', hora_fin: '06:00', dias_hasta_el_fin: 1 };
+    const lista = await listaDelRelevo(db, PRESTADORA, deNoche, { config: CONFIG_DE_LA_LISTA, incidente: PEDIDO });
+    const { argumentos } = db.pedidas.find((p) => p.nombre === 'documentos_que_bloquean_a_los_asistentes');
+    assert.equal(argumentos.p_dia, '2026-09-17');
+    assert.equal(argumentos.p_paciente, PACIENTE);
+    assert.equal(argumentos.p_servicio, SERVICIO);
+    const cerca = lista.find((c) => c.asistenteId === CERCA);
+    assert.equal(cerca.bloqueado, true);
+    assert.deepEqual(cerca.documentosQueBloquean, ['Constancia Inventada']);
+    assert.equal(lista.find((c) => c.asistenteId === LEJOS).bloqueado, false);
+  });
+
   it('sin orden confirmado, el sugerido: emergencia, franquero, Padrón', async () => {
     const db = baseDeMentira({ rpcs: { distancias_de_asistentes_a_pacientes: DISTANCIAS } });
     const lista = await listaDelRelevo(db, PRESTADORA, TURNO, { config: null, incidente: PEDIDO });

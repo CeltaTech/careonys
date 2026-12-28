@@ -15,7 +15,7 @@ export async function medicacionVigenteDelPaciente(db, prestadoraId, pacienteId,
     throw new Error('medicacionVigenteDelPaciente: falta el día de hoy de la Prestadora');
   }
   const hoyISO = hoy;
-  const { data } = await db
+  const { data, error } = await db
     .from('indicaciones_medicacion')
     .select('id, medicamento, dosis, frecuencia, via_administracion_id, via:vias_administracion(clave), fecha_desde, fecha_hasta')
     .eq('prestadora_id', prestadoraId)
@@ -24,6 +24,8 @@ export async function medicacionVigenteDelPaciente(db, prestadoraId, pacienteId,
     .lte('fecha_desde', hoyISO)
     .or(`fecha_hasta.is.null,fecha_hasta.gte.${hoyISO}`)
     .order('created_at', { ascending: false });
+  // Una lectura que falla no es un Paciente sin medicación: se corta acá.
+  if (error) throw new Error(error.message);
   return (data || []).map(({ via, ...indicacion }) => ({ ...indicacion, via_clave: via?.clave ?? null }));
 }
 

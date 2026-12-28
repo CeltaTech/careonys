@@ -19,7 +19,7 @@ export const ESTADOS = ['vacia', 'pendiente', 'contestada', 'cerrada'];
 /**
  * En qué estado está la consulta que se leyó.
  *
- * - `vacia`: no se encontró. No existe, no es de esta persona, o ya salió de la lista de abiertas.
+ * - `vacia`: no se encontró. No existe o no es de esta persona.
  * - `cerrada`: el pedido se cerró —otro tomó el turno de guardia o llegó el titular—.
  * - `contestada`: esta persona ya contestó.
  * - `pendiente`: espera la respuesta.
@@ -28,7 +28,7 @@ export const ESTADOS = ['vacia', 'pendiente', 'contestada', 'cerrada'];
  * respuesta.
  */
 export function estadoDeLaConsulta(consulta) {
-  if (!consulta || typeof consulta !== 'object') return 'vacia';
+  if (!consulta?.id) return 'vacia';
   if (consulta.cerrada === true || consulta.estado === 'cerrada' || consulta.resuelto_at || consulta.descartada_at) {
     return 'cerrada';
   }
@@ -36,14 +36,8 @@ export function estadoDeLaConsulta(consulta) {
   return 'pendiente';
 }
 
-/** La consulta con ese identificador, de la lista de las abiertas, o `null`. */
-export function buscarLaConsulta(consultas, id) {
-  if (!Array.isArray(consultas) || !id) return null;
-  return consultas.find((c) => String(c?.id) === String(id)) ?? null;
-}
-
 /**
- * El estado al que lleva un rechazo del backend al contestar, o `null` si es un error de verdad.
+ * El estado al que lleva un rechazo del backend, o `null` si es un error de verdad.
  * Contestar dos veces, o contestar cuando el pedido ya se cerró, no es una falla: es que la
  * consulta cambió mientras la persona miraba.
  */

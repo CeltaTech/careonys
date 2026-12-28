@@ -11,9 +11,11 @@ import { fechaParaLeer, sumarDias } from './fechas.js';
 import { idsDePacientesDeTurnoGuardia } from './pacientesDeTurnoGuardia.js';
 import { diasDeLaGuardiaMasLarga } from './guardiaMasLarga.js';
 import { pesosYTopesDe } from './perfilesDeCandidatos.js';
-import { candidatosParaTurnoGuardia, claveDePacientes, ESTADO_ACTIVO } from './candidatos.js';
+import { candidatosParaTurnoGuardia, claveDePacientes, ESTADO_ACTIVO, MOTIVO } from './candidatos.js';
 import { ErrorConMotivo } from './errorConMotivo.js';
 import { errorDeDocumentos } from './erroresDeDocumentos.js';
+import { ultimoDiaDelTurnoGuardia } from './ausenciaQueTapa.js';
+import { esRechazoPorTareaProhibida, motivoDeModalidadDelError, MOTIVO_TAREA_PROHIBIDA } from './modalidades.js';
 import { tomaVigente, TIPOS_DE_ALARMA } from './alarmasTomadas.js';
 import { reglaDeLaToma } from './tomasDeAlarma.js';
 import { esAdminOSuperior } from './roles.js';
@@ -283,6 +285,10 @@ export async function listaDelRelevo(db, prestadoraId, turno, { config, incident
  * `db` lee el Padrón entero con la conexión del trabajo de la Prestadora. `dbCriterios` es la
  * conexión con la que se piden los criterios del Servicio y las distancias. Si la base no los
  * contesta, esos dos no opinan y el resto de la cuenta sigue igual.
+ *
+ * Los documentos que bloquean se le piden a la misma función con la que la base acepta o rechaza al
+ * relevo, por el día en que termina el turno de guardia. Sin esa respuesta no hay lista: se
+ * consultaría a quien después no se puede elegir. Cada candidato lleva los suyos.
  */
 export async function candidatosDelRelevo(db, prestadoraId, turno, { orden = [], dbCriterios = null, ahora = new Date() } = {}) {
   const pacienteIds = await idsDePacientesDeTurnoGuardia(db, prestadoraId, turno);
@@ -386,6 +392,18 @@ export async function candidatosDelRelevo(db, prestadoraId, turno, { orden = [],
     }
   }
 
+  let documentosQueBloquean = new Map();
+  if (asistentes.length) {
+    const { data, error } = await db.rpc('documentos_que_bloquean_a_los_asistentes', {
+      p_asistentes: asistentes.map((a) => a.id),
+      p_dia: ultimoDiaDelTurnoGuardia(turno),
+      p_paciente: turno.paciente_id ?? null,
+      p_servicio: turno.servicio_id ?? null,
+    });
+    if (error) throw error;
+    documentosQueBloquean = new Map((data ?? []).map((f) => [f.asistente_id, f.documentos ?? []]));
+  }
+
   const hueco = {
     id: turno.id,
     fecha: turno.fecha,
@@ -398,7 +416,7 @@ export async function candidatosDelRelevo(db, prestadoraId, turno, { orden = [],
   };
   const evaluados = candidatosParaTurnoGuardia(
     hueco,
-    { asistentes, turnos_guardia: agenda, continuidad, ausencias, documentos, distancias, criterios, ahora },
+    { asistentes, turnos_guardia: agenda, continuidad, ausencias, documentos, documentosQueBloquean, distancias, criterios, ahora },
     { pesos, topes },
   );
 
@@ -407,7 +425,17 @@ export async function candidatosDelRelevo(db, prestadoraId, turno, { orden = [],
     if (!tiposPorAsistente.has(fila.asistente_id)) tiposPorAsistente.set(fila.asistente_id, new Set());
     tiposPorAsistente.get(fila.asistente_id).add(fila.tipo);
   }
-  return listaDeCandidatos({ evaluados, tiposPorAsistente, orden, titularId: turno.asistente_id });
+  return listaDeCandidatos({ evaluados, tiposPorAsistente, orden, titularId: turno.asistente_id })
+    .map((c) => {
+      // Al buscar un reemplazo nadie puede dar la excepción de los documentos: el que no los tiene no
+      // puede tomar el turno.
+      const documentosDelAsistente = documentosQueBloquean.get(c.asistenteId) ?? [];
+      return {
+        ...c,
+        bloqueado: c.bloqueado || documentosDelAsistente.length > 0,
+        documentosQueBloquean: documentosDelAsistente,
+      };
+    });
 }
 
 async function configuracionDe(db, prestadoraId) {
@@ -415,6 +443,17 @@ async function configuracionDe(db, prestadoraId) {
     .from('configuracion_escalada_coordinador')
     .select(COLUMNAS_DE_LA_CONFIGURACION)
     .eq('prestadora_id', prestadoraId)
+    .maybeSingle();
+  if (error) throw error;
+  return data ?? null;
+}
+
+async function incidenteDe(db, prestadoraId, incidenteId) {
+  const { data, error } = await db
+    .from('incidentes_relevo')
+    .select(COLUMNAS_DEL_INCIDENTE)
+    .eq('prestadora_id', prestadoraId)
+    .eq('id', incidenteId)
     .maybeSingle();
   if (error) throw error;
   return data ?? null;
@@ -450,12 +489,16 @@ async function avisarAlAsistente(db, { prestadoraId, asistenteId, titulo, cuerpo
   } catch (err) {
     console.error(`Error avisando al teléfono del asistente ${asistenteId}:`, err?.message);
   }
-  const { data: asistente } = await db
+  const { data: asistente, error } = await db
     .from('asistentes')
     .select('telefono')
     .eq('prestadora_id', prestadoraId)
     .eq('id', asistenteId)
     .maybeSingle();
+  if (error) {
+    console.error(`Error leyendo el teléfono del asistente ${asistenteId}:`, error.message);
+    return false;
+  }
   if (!asistente?.telefono) return false;
   try {
     return await avisarPorWhatsapp({ config, prestadoraId, telefono: asistente.telefono, valores: [titulo, cuerpo] });
@@ -546,22 +589,34 @@ async function avisarCoordinadores(db, prestadoraId, turno, { asunto, texto }) {
 /**
  * Les avisa a todos los consultados que todavía no lo sabían que el pedido se cerró. A los de
  * `excepto` no se les manda este aviso —ya recibieron otro—, pero quedan marcados igual.
+ *
+ * Cada consulta se marca antes de avisar, y se avisa sólo a las que marcó esta llamada: si dos
+ * cierres corren a la vez, nadie recibe el aviso dos veces. El mensaje se arma antes de marcar,
+ * para que una falla ahí no deje marcado a quien no se le avisó.
  */
 export async function avisarCierre(prestadoraId, incidenteId, { excepto = [] } = {}) {
   return enLaPrestadora(prestadoraId, TRABAJO, async (db) => {
-    const { data: consultas, error } = await db
+    const { data: sinAvisar, error } = await db
       .from('consultas_de_relevo')
-      .select('id, asistente_id')
+      .select('id')
       .eq('prestadora_id', prestadoraId)
       .eq('incidente_id', incidenteId)
       .is('avisado_del_cierre_at', null);
     if (error) throw error;
-    if (!consultas?.length) return 0;
+    if (!sinAvisar?.length) return 0;
 
     const idioma = await idiomaDeLaPrestadora(db, prestadoraId);
     const mensaje = mensajeDelSistema('relevo_cerrado', idioma, {}, prestadoraId);
     const config = await configuracionEvento(EVENTO, prestadoraId);
-    for (const consulta of consultas) {
+    const { data: marcadas, error: errorMarca } = await db
+      .from('consultas_de_relevo')
+      .update({ avisado_del_cierre_at: new Date().toISOString() })
+      .eq('prestadora_id', prestadoraId)
+      .in('id', sinAvisar.map((c) => c.id))
+      .is('avisado_del_cierre_at', null)
+      .select('id, asistente_id');
+    if (errorMarca) throw errorMarca;
+    for (const consulta of marcadas ?? []) {
       if (excepto.includes(consulta.asistente_id)) continue;
       await avisarAlAsistente(db, {
         prestadoraId,
@@ -572,13 +627,7 @@ export async function avisarCierre(prestadoraId, incidenteId, { excepto = [] } =
         config,
       });
     }
-    const { error: errorMarca } = await db
-      .from('consultas_de_relevo')
-      .update({ avisado_del_cierre_at: new Date().toISOString() })
-      .eq('prestadora_id', prestadoraId)
-      .in('id', consultas.map((c) => c.id));
-    if (errorMarca) console.error('Error marcando el aviso de cierre del relevo:', errorMarca.message);
-    return consultas.length;
+    return marcadas?.length ?? 0;
   });
 }
 
@@ -590,19 +639,16 @@ export async function avisarCierre(prestadoraId, incidenteId, { excepto = [] } =
  * Hace avanzar la convocatoria automática de un pedido hasta que no quede nada por hacer ahora.
  * Se llama en cada revisión programada, cuando alguien contesta y cuando el Coordinador descarta
  * una respuesta.
+ *
+ * El pedido y sus consultas se vuelven a leer en cada vuelta y después de armar la lista, que
+ * demora: a nadie se le pregunta por un pedido que ya se resolvió en el medio.
  */
 export async function avanzarConvocatoria(prestadoraId, incidenteId, { ahora = () => new Date() } = {}) {
   return enLaPrestadora(prestadoraId, TRABAJO, async (db) => {
     const config = await configuracionDe(db, prestadoraId);
     if (!config?.fase_automatica_activa) return 'nada';
 
-    const { data: incidente, error } = await db
-      .from('incidentes_relevo')
-      .select(COLUMNAS_DEL_INCIDENTE)
-      .eq('prestadora_id', prestadoraId)
-      .eq('id', incidenteId)
-      .maybeSingle();
-    if (error) throw error;
+    let incidente = await incidenteDe(db, prestadoraId, incidenteId);
     if (!incidente || incidente.resuelto_at) return 'nada';
 
     const { data: turno, error: errorTurno } = await db
@@ -617,11 +663,13 @@ export async function avanzarConvocatoria(prestadoraId, incidenteId, { ahora = (
     let candidatos = null;
     let ultimo = 'nada';
     for (let vuelta = 0; vuelta < VUELTAS_MAXIMAS; vuelta += 1) {
+      if (candidatos) incidente = await incidenteDe(db, prestadoraId, incidenteId);
+      if (!incidente || incidente.resuelto_at) return 'nada';
       const consultas = await consultasDe(db, prestadoraId, incidente.id);
-      let paso = proximoPaso({ config, incidente, consultas, candidatos, ahora: ahora() });
+      const paso = proximoPaso({ config, incidente, consultas, candidatos, ahora: ahora() });
       if (paso.tipo === 'necesita_candidatos') {
         candidatos = await listaDelRelevo(db, prestadoraId, turno, { config, incidente });
-        paso = proximoPaso({ config, incidente, consultas, candidatos, ahora: ahora() });
+        continue;
       }
       ultimo = paso.tipo;
 
@@ -685,23 +733,21 @@ export async function alContestar({ prestadoraId, consultaId, incidenteId, respu
     await enLaPrestadora(prestadoraId, TRABAJO, async (db) => {
       const config = await configuracionDe(db, prestadoraId);
       if (!config?.fase_automatica_activa) return;
-      const { data: consulta } = await db
+      const { data: consulta, error } = await db
         .from('consultas_de_relevo')
         .select('id, asistente_id, minutos_que_indica, incidente_id')
         .eq('prestadora_id', prestadoraId)
         .eq('id', consultaId)
         .maybeSingle();
-      const { data: incidente } = await db
-        .from('incidentes_relevo')
-        .select(COLUMNAS_DEL_INCIDENTE)
-        .eq('prestadora_id', prestadoraId)
-        .eq('id', incidenteId)
-        .maybeSingle();
+      if (error) throw error;
+      const incidente = await incidenteDe(db, prestadoraId, incidenteId);
       if (!consulta || !incidente || incidente.resuelto_at) return;
-      const [{ data: turno }, { data: asistente }] = await Promise.all([
+      const [{ data: turno, error: errorTurno }, { data: asistente, error: errorAsistente }] = await Promise.all([
         db.from('turnos_guardia').select(COLUMNAS_DEL_TURNO).eq('prestadora_id', prestadoraId).eq('id', incidente.turno_guardia_entrante_id).maybeSingle(),
         db.from('asistentes').select('nombre').eq('prestadora_id', prestadoraId).eq('id', consulta.asistente_id).maybeSingle(),
       ]);
+      if (errorTurno) throw errorTurno;
+      if (errorAsistente) throw errorAsistente;
       if (!turno) return;
       const idioma = await idiomaDeLaPrestadora(db, prestadoraId);
       const mensaje = mensajeDelSistema('relevo_disponible', idioma, {
@@ -831,12 +877,16 @@ export async function verDelIncidente(req, incidenteId) {
           ponderacion: null,
           aFavor: [],
           enContra: [],
+          bloqueado: false,
+          desaconsejado: false,
         }));
       }
 
       return {
         candidatos: [
-          ...lista.map(({ asistenteId, nombre, grupo, ponderacion, aFavor, enContra }) => ({ asistenteId, nombre, grupo, ponderacion, aFavor, enContra })),
+          ...lista.map(({ asistenteId, nombre, grupo, ponderacion, aFavor, enContra, bloqueado, desaconsejado }) => ({
+            asistenteId, nombre, grupo, ponderacion, aFavor, enContra, bloqueado, desaconsejado,
+          })),
           ...agregados,
         ],
         consultas: consultas.map(consultaParaElPanel),
@@ -854,6 +904,28 @@ export async function verDelIncidente(req, incidenteId) {
   }
 }
 
+/**
+ * El rechazo de convocar a quien la base no dejaría elegir, con el mismo motivo que daría al
+ * elegirlo. `motivos` lleva lo que la lista ya dice en contra de cada uno.
+ */
+function errorPorBloqueados(bloqueados) {
+  const [primero] = bloqueados;
+  const claves = new Set(primero.enContra.map((m) => m.clave));
+  let error;
+  if (primero.documentosQueBloquean.length) {
+    error = new ErrorConMotivo('documentos_bloquean', 'Al Asistente le faltan documentos para este turno de guardia.');
+    error.documentos = primero.documentosQueBloquean;
+  } else if (claves.has(MOTIVO.TAREA_PROHIBIDA)) {
+    error = new ErrorConMotivo(MOTIVO_TAREA_PROHIBIDA, 'El Asistente tiene prohibida una tarea de este turno de guardia.');
+  } else if (claves.has(MOTIVO.MODALIDAD_DIRECTA) || claves.has(MOTIVO.MODALIDAD_INTERMEDIACION)) {
+    error = new ErrorConMotivo('modalidad_bloquea', 'El Asistente no trabaja en la modalidad de este turno de guardia.');
+  } else {
+    error = new ErrorConMotivo('dato_invalido', 'El Asistente no puede tomar este turno de guardia.');
+  }
+  error.motivos = bloqueados.map((c) => ({ asistenteId: c.asistenteId, enContra: c.enContra }));
+  return error;
+}
+
 /** El Coordinador convoca a los Asistentes que marcó. */
 export async function convocar(req, incidenteId, asistenteIds) {
   const prestadoraId = req.usuarioPanel?.prestadoraId;
@@ -868,35 +940,19 @@ export async function convocar(req, incidenteId, asistenteIds) {
 
   try {
     return await enLaPrestadora(prestadoraId, TRABAJO, async (dbP) => {
-      const { data: asistentes, error } = await dbP
-        .from('asistentes')
-        .select('id, estado, cuenta_desactivada')
-        .eq('prestadora_id', prestadoraId)
-        .in('id', pedidos);
-      if (error) throw error;
-      const validos = new Set((asistentes ?? []).filter((a) => a.estado === ESTADO_ACTIVO && a.cuenta_desactivada !== true).map((a) => a.id));
-      if (pedidos.some((id) => !validos.has(id))) throw new ErrorConMotivo('dato_invalido', 'Algún Asistente no es del Padrón.');
-
-      const { data: personal, error: errorPersonal } = await dbP
-        .from('personal_emergencia')
-        .select('asistente_id, tipo')
-        .eq('prestadora_id', prestadoraId)
-        .eq('activo', true)
-        .in('asistente_id', pedidos);
-      if (errorPersonal) throw errorPersonal;
+      // La misma lista que ve quien coordina: el Padrón activo, con quién no puede tomar el turno.
       const config = await configuracionDe(dbP, prestadoraId);
-      const orden = config?.orden_de_llamado?.length ? config.orden_de_llamado : ['emergencia', 'franquero', 'padron'];
-      const tipos = new Map();
-      for (const fila of personal ?? []) {
-        if (!tipos.has(fila.asistente_id)) tipos.set(fila.asistente_id, new Set());
-        tipos.get(fila.asistente_id).add(fila.tipo);
-      }
+      const lista = await listaDelRelevo(dbP, prestadoraId, turno, { config, incidente, dbSesion: db });
+      const porAsistente = new Map(lista.map((c) => [c.asistenteId, c]));
+      if (pedidos.some((id) => !porAsistente.has(id))) throw new ErrorConMotivo('dato_invalido', 'Algún Asistente no es del Padrón.');
+      const bloqueados = pedidos.map((id) => porAsistente.get(id)).filter((c) => c.bloqueado);
+      if (bloqueados.length) throw errorPorBloqueados(bloqueados);
 
       const consultados = await preguntar(dbP, {
         prestadoraId,
         incidente,
         turno,
-        a: pedidos.map((asistenteId) => ({ asistenteId, rol: ROL_DEL_GRUPO[grupoDe(asistenteId, tipos, orden)] })),
+        a: pedidos.map((asistenteId) => ({ asistenteId, rol: ROL_DEL_GRUPO[porAsistente.get(asistenteId).grupo] })),
         origen: 'coordinador',
       });
       // Hay a quién esperar otra vez: si esa gente tampoco puede, el Coordinador se vuelve a enterar
@@ -974,6 +1030,8 @@ function errorDeLaEleccion(error) {
   const texto = `${error?.message ?? ''} ${error?.details ?? ''} ${error?.hint ?? ''}`;
   const deDocumentos = errorDeDocumentos(error);
   if (deDocumentos) return deDocumentos;
+  if (esRechazoPorTareaProhibida(error)) return new ErrorConMotivo(MOTIVO_TAREA_PROHIBIDA, texto);
+  if (motivoDeModalidadDelError(error)?.motivo === 'bloquea') return new ErrorConMotivo('modalidad_bloquea', texto);
   if (texto.includes('reasignacion_sin_sesion') || texto.includes('reasignacion_sin_turno_guardia')) {
     return new ErrorConMotivo('no_encontrado', 'Turno de guardia inexistente o sin acceso.');
   }
@@ -1182,7 +1240,8 @@ export async function decidirQuienSeQueda(req, incidenteId, seQueda) {
     await sinRomper('el aviso al titular', incidente.id, () => avisarConMensaje(prestadoraId, titularId, 'relevo_elegido', async (idioma, dbP) => {
       let nuevo = null;
       if (nuevoId) {
-        const { data } = await dbP.from('turnos_guardia').select(COLUMNAS_DEL_TURNO).eq('prestadora_id', prestadoraId).eq('id', nuevoId).maybeSingle();
+        const { data, error: errorNuevo } = await dbP.from('turnos_guardia').select(COLUMNAS_DEL_TURNO).eq('prestadora_id', prestadoraId).eq('id', nuevoId).maybeSingle();
+        if (errorNuevo) throw errorNuevo;
         nuevo = data ?? null;
       }
       return textoDelTurno(null, prestadoraId, nuevo ?? turno, idioma);

@@ -12,6 +12,7 @@
 // no se filtra por rol.
 
 import { diaDelMomento, sumarDias } from './horarios';
+import { destinoDelPedido } from './destinoDelPedido';
 
 /** Qué clase de pendiente es. Es también la clave de su texto. */
 export const TIPO_DE_PENDIENTE = Object.freeze({
@@ -37,11 +38,12 @@ const aTurno = (id) => `/turnos-guardia?turno=${id}`;
 
 /**
  * Junta todo en una sola lista. Cada elemento es
- * `{ clave, tipo, dia, momento, titulo, detalle, a, estado }`:
+ * `{ clave, tipo, dia, momento, titulo, detalle, motivo, a, estado }`:
  *   dia      → el día en que vence o desde el que espera, `AAAA-MM-DD`; `null` si no tiene.
  *   momento  → para ordenar dentro del día.
  *   titulo   → de quién o de qué se trata (un nombre). El texto de la clase lo pone la pantalla.
- *   detalle  → lo que lo distingue (el nombre del documento, el motivo).
+ *   detalle  → lo que lo distingue (el nombre del documento).
+ *   motivo   → sólo el pedido de autorización: la clave de su motivo, que la pantalla traduce.
  *   a/estado → adónde lleva y con qué abierto.
  */
 export function armarPendientes({
@@ -78,8 +80,10 @@ export function armarPendientes({
       dia: diaDelMomento(p.pedidoEn),
       momento: p.pedidoEn ?? null,
       titulo: p.asistente ?? null,
-      detalle: p.motivo ?? null,
-      a: aTurno(p.turnoGuardiaId),
+      detalle: null,
+      motivo: p.motivo ?? null,
+      esSalida: p.momento === 'checkout',
+      a: destinoDelPedido(p),
     })),
     ...vetos.map((v) => ({
       clave: `veto-${v.id}`,

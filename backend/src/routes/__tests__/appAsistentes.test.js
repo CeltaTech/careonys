@@ -92,10 +92,13 @@ prepararCredencialDePrueba();
 const { default: express } = await import('express');
 await import('express-async-errors');
 const { appAsistentesRouter } = await import('../appAsistentes.js');
+const { responderError } = await import('../../utils/errorConMotivo.js');
 
 const app = express();
 app.use(express.json());
 app.use('/api/app-asistentes', appAsistentesRouter);
+// El mismo manejador final del backend: lo que una ruta no atrapa se contesta como falla.
+app.use((err, req, res, _next) => responderError(res, err, err?.status || 500));
 const backend = app.listen(0, '127.0.0.1');
 await new Promise((listo) => backend.on('listening', listo));
 const DIRECCION = `http://127.0.0.1:${backend.address().port}/api/app-asistentes`;
@@ -236,6 +239,8 @@ beforeEach(() => {
   respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', funcionesEncendidas);
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: 'asistente', prestadora_id: PRESTADORA }]);
   respuestas.set('GET /rest/v1/prestadoras', () => [{ zona_horaria: 'America/Argentina/Buenos_Aires' }]);
+  // Sin fila propia: la Prestadora de estas pruebas muestra lo que viene de fábrica.
+  respuestas.set('GET /rest/v1/configuracion_visibilidad_app', () => []);
   respuestas.set('GET /rest/v1/turnos_guardia', () => [turnoGuardiaActual]);
   respuestas.set('PATCH /rest/v1/turnos_guardia', () => [{ id: TURNO_GUARDIA }]);
   respuestas.set(CERRAR, ({ cuerpo }) => (cuerpo.p_reporte_atrasado ? 'salida_sin_reporte' : 'completada'));
@@ -1078,5 +1083,160 @@ describe('check-in del titular cuyo turno de guardia se le dio a un reemplazo', 
     const { estado, cuerpo } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, { lat: LAT, lng: LNG });
     assert.ok(estado >= 400);
     assert.ok(!JSON.stringify(cuerpo).includes('la prueba no preparó'));
+  });
+});
+
+describe('una falla de la base no se confunde con que el dato no existe', () => {
+  const REPORTE = `/turnos-guardia/${TURNO_GUARDIA}/reporte/confirmar`;
+  let registro;
+
+  beforeEach(() => {
+    registro = [];
+    mock.method(console, 'error', (...partes) => registro.push(partes.join(' ')));
+    turnoGuardiaActual.checkin_at = '2026-09-09T11:00:00.000Z';
+    turnoGuardiaActual.estado = 'activa';
+    respuestas.set('GET /rest/v1/reportes', () => []);
+    respuestas.set('POST /rest/v1/reportes', () => [{ id: 'reporte-nuevo' }]);
+  });
+  afterEach(() => mock.restoreAll());
+
+  const escribio = (tabla) => llamadas.some((l) => l.clave === `POST /rest/v1/${tabla}`);
+  async function quedoRegistrado(texto) {
+    for (let i = 0; i < 100; i += 1) {
+      if (registro.some((r) => r.includes(texto))) return true;
+      await new Promise((listo) => setTimeout(listo, 10));
+    }
+    return false;
+  }
+
+  it('el turno de guardia que no se puede leer no se contesta como inexistente', async () => {
+    respuestas.set('GET /rest/v1/turnos_guardia', undefined);
+    const { estado } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/descanso/terminar`);
+    assert.equal(estado, 500);
+  });
+
+  it('el descanso abierto que no se puede leer no se contesta como que no hay ninguno', async () => {
+    const { estado } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/descanso/terminar`);
+    assert.ok(llamadas.some((l) => l.clave === 'GET /rest/v1/descansos_turno_guardia'));
+    assert.equal(estado, 500);
+  });
+
+  it('la salida con el Paciente que no se puede leer no se contesta como que no hay ninguna', async () => {
+    const { estado } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/salida-con-el-paciente/terminar`);
+    assert.ok(llamadas.some((l) => l.clave === 'GET /rest/v1/salidas_con_el_paciente'));
+    assert.equal(estado, 500);
+  });
+
+  it('el Reporte no se guarda sin los signos vitales que se cargaron', async () => {
+    const normal = respuestas.get('GET /rest/v1/asistentes');
+    respuestas.set('GET /rest/v1/asistentes', (pedido) => {
+      const select = new URL(pedido.url, 'http://interno').searchParams.get('select');
+      return select === 'tipo_asistente_id' ? undefined : normal(pedido);
+    });
+    const { estado } = await pedir('POST', REPORTE, { signosVitales: { temperatura: 36.5 } });
+    assert.equal(estado, 500);
+    assert.equal(escribio('reportes'), false);
+  });
+
+  it('con el Reporte guardado, no saber a quién avisarle queda en el registro y se contesta bien', async () => {
+    respuestas.set('GET /rest/v1/pacientes', undefined);
+    const { estado } = await pedir('POST', REPORTE, { estadoAnimo: 'tranquilo' });
+    assert.equal(estado, 200);
+    assert.ok(await quedoRegistrado('a quién avisarle del reporte'));
+  });
+
+  // Cada pedido se hace primero con la base entera y después con una sola lectura caída: así se
+  // comprueba esa lectura y ninguna otra.
+  function hacerFallar(clave, columnas) {
+    const normal = respuestas.get(clave);
+    respuestas.set(clave, (pedido) => {
+      const select = new URL(pedido.url, 'http://interno').searchParams.get('select') ?? '';
+      if (select.startsWith(columnas)) return undefined;
+      return typeof normal === 'function' ? normal(pedido) : normal;
+    });
+  }
+  function prepararVacias(tablas) {
+    for (const tabla of tablas) {
+      if (!respuestas.has(`GET /rest/v1/${tabla}`)) respuestas.set(`GET /rest/v1/${tabla}`, () => []);
+    }
+    respuestas.set('POST /rest/v1/rpc/alcanza_la_informacion_de_salud_la_sesion', () => false);
+    respuestas.set('POST /rest/v1/rpc/contactos_de_emergencia_del_cliente', () => []);
+    respuestas.set('POST /rest/v1/consultas_a_hce', () => []);
+  }
+
+  for (const [tabla, columnas] of [['asistentes', 'id,nombre'], ['certificados', ''], ['prestadoras', 'dias_aviso']]) {
+    it(`el perfil con la base caída en ${tabla} contesta la falla`, async () => {
+      prepararVacias(['certificados', 'asistente_lugares', 'opciones_de_lista']);
+      assert.equal((await pedir('GET', '/perfil')).estado, 200, registro.join('\n'));
+      hacerFallar(`GET /rest/v1/${tabla}`, columnas);
+      assert.equal((await pedir('GET', '/perfil')).estado, 500);
+    });
+  }
+
+  for (const [tabla, columnas] of [
+    ['turnos_guardia', ''],
+    ['asistentes', 'tipo_asistente_id'],
+    ['descansos_turno_guardia', ''],
+    ['salidas_con_el_paciente', ''],
+  ]) {
+    it(`el turno de guardia con la base caída en ${tabla} contesta la falla`, async () => {
+      prepararVacias(['descansos_turno_guardia', 'salidas_con_el_paciente', 'autorizaciones_monitoreo_paciente', 'extensiones_de_turno_guardia', 'opciones_de_lista']);
+      assert.equal((await pedir('GET', `/turnos-guardia/${TURNO_GUARDIA}`)).estado, 200, registro.join('\n'));
+      hacerFallar(`GET /rest/v1/${tabla}`, columnas);
+      assert.equal((await pedir('GET', `/turnos-guardia/${TURNO_GUARDIA}`)).estado, 500);
+    });
+  }
+
+  it('sin poder leer la tolerancia de la Prestadora no se marca la llegada con una distinta', async () => {
+    turnoGuardiaActual.checkin_at = null;
+    turnoGuardiaActual.estado = 'programada';
+    respuestas.set('GET /rest/v1/configuracion_ausencia_automatica', undefined);
+    const { estado } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, { lat: LAT, lng: LNG });
+    assert.equal(estado, 500);
+    assert.ok(!llamadas.some((l) => l.clave === 'PATCH /rest/v1/turnos_guardia'));
+  });
+
+  it('la constancia del aviso de llegada que no se puede guardar queda en el registro', async () => {
+    turnoGuardiaActual.checkin_at = null;
+    turnoGuardiaActual.estado = 'programada';
+    respuestas.set('PATCH /rest/v1/turnos_guardia', ({ cuerpo }) =>
+      ('push_llegada_enviado_at' in cuerpo ? undefined : [{ id: TURNO_GUARDIA }]));
+    const { estado } = await pedir('POST', `/turnos-guardia/${TURNO_GUARDIA}/checkin`, { lat: LAT, lng: LNG });
+    assert.equal(estado, 200);
+    assert.ok(await quedoRegistrado('anotando el aviso de llegada'));
+  });
+
+  it('la calificación que no se puede leer no se contesta como inexistente', async () => {
+    respuestas.set('GET /rest/v1/calificaciones_asistente', undefined);
+    const { estado } = await pedir('PATCH', '/calificaciones/calificacion-1/descargo', { descargo: 'Texto inventado' });
+    assert.equal(estado, 500);
+  });
+
+  // El nombre del Cliente sale de su cuenta. Sin poder leerla, la conversación no se entrega con el
+  // nombre vacío ni se da por leída.
+  for (const ruta of ['/intermediacion/conversaciones', '/intermediacion/conversaciones/conversacion-1']) {
+    it(`${ruta} con la cuenta del Cliente sin poder leerse contesta la falla general`, async () => {
+      respuestas.set('GET /rest/v1/prestadora_modalidades', () => [{ modalidad: 'intermediacion' }]);
+      respuestas.set('GET /rest/v1/conversaciones_intermediacion', () => [{
+        id: 'conversacion-1', prestadora_id: PRESTADORA, cliente_id: CLIENTE, asistente_id: LEGAJO,
+      }]);
+      respuestas.set('GET /rest/v1/mensajes_intermediacion', () => []);
+      respuestas.set('PATCH /rest/v1/mensajes_intermediacion', () => []);
+      respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, usuarios: { nombre: 'Cliente de prueba' } }]);
+      assert.equal((await pedir('GET', ruta)).estado, 200, registro.join('\n'));
+
+      llamadas = [];
+      respuestas.set('GET /rest/v1/clientes', undefined);
+      const { estado, cuerpo } = await pedir('GET', ruta);
+      assert.equal(estado, 500);
+      assert.deepEqual(cuerpo, { error: 'falla_del_sistema' });
+      assert.ok(!llamadas.some((l) => l.clave === 'PATCH /rest/v1/mensajes_intermediacion'));
+    });
+  }
+
+  it('las palabras de alerta que no se pueden leer quedan en el registro', async () => {
+    const { estado } = await pedir('POST', REPORTE, { textoLibre: 'Texto inventado' });
+    assert.equal(estado, 200);
+    assert.ok(await quedoRegistrado('configuracion_alertas_ia'));
   });
 });

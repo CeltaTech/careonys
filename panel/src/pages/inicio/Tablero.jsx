@@ -7,7 +7,7 @@ import { ESTADOS_CRITICOS } from '../../lib/situacionOperativa';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { Cuando } from './Cuando';
 
-/** Cuántos casos entran en el detalle. El resto está a un clic, en «Ver las N». */
+/** Cuántos casos entran en el detalle. El resto está a un clic, en «Ver todos». */
 const CASOS_A_LA_VISTA = 6;
 
 function Detalle({ renglon, hoy, tx, onCerrar }) {
@@ -21,7 +21,7 @@ function Detalle({ renglon, hoy, tx, onCerrar }) {
         <div className="inicio-detalle-acciones">
           {renglon.cantidad > 0 && (
             <Link className="panel-enlace" to={renglon.destino.a} state={renglon.destino.estado}>
-              {con(tx.ver_las, { n: renglon.cantidad })}
+              {tx.ver_las}
             </Link>
           )}
           <button type="button" className="panel-enlace" onClick={onCerrar}>

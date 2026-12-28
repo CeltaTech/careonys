@@ -280,7 +280,9 @@ async function cerrarLosQueYaNoCorresponden({ abiertos, turnoGuardiaPorId, prest
       .from('incidentes_turno_guardia_sin_cubrir')
       .update({ resuelto_at: ahora.toISOString(), resuelto_como: comoTermino })
       .eq('prestadora_id', prestadoraId)
-      .eq('id', incidente.id);
+      .eq('id', incidente.id)
+      // Si alguien lo cerró a mano mientras tanto, vale su cierre.
+      .is('resuelto_at', null);
     if (error) {
       console.error(`Error cerrando el incidente de turno sin cubrir (${incidente.id}):`, error.message);
     }

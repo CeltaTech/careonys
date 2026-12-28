@@ -48,6 +48,11 @@ const baseFalsa = createServer((req, res) => {
     const valor = typeof preparada === 'function' ? preparada({ url: req.url }) : preparada ?? [];
 
     // `.single()` y `.maybeSingle()` piden una fila sola con este encabezado.
+    if (valor?.__estado) {
+      res.writeHead(valor.__estado, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ message: 'la base no contestó' }));
+      return;
+    }
     const unoSolo = (req.headers.accept || '').includes('vnd.pgrst.object+json');
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(unoSolo && Array.isArray(valor) ? valor[0] ?? null : valor));
@@ -292,5 +297,21 @@ describe('sin la prestación directa contratada', () => {
     assert.equal(estado, 200);
     assert.equal(cuerpo.turnoGuardiaProximo.id, 'g-2');
     assert.equal('llegada_estimada_at' in cuerpo.turnoGuardiaProximo, false);
+  });
+});
+
+describe('las calificaciones del Asistente', () => {
+  it('si no se pueden leer, no se contesta que no tiene ninguna', async () => {
+    respuestas.set('GET /rest/v1/turnos_guardia', [{ id: 'g-1', estado: 'activa', asistente_id: ASISTENTE }]);
+    respuestas.set('GET /rest/v1/configuracion_visibilidad_app', [{ clave: 'cliente_califica_al_asistente', visible: true }]);
+    respuestas.set('POST /rest/v1/rpc/funciones_habilitadas', {
+      [claveDeFuncion('directa.habilitado')]: true,
+      [claveDeFuncion('calificaciones.habilitado')]: true,
+    });
+    respuestas.set('GET /rest/v1/calificaciones_asistente', { __estado: 400 });
+
+    const { estado, cuerpo } = await pedir(`/pacientes/${PACIENTE}/asistente`);
+    assert.equal(estado, 500);
+    assert.equal(cuerpo.error, 'falla_del_sistema');
   });
 });

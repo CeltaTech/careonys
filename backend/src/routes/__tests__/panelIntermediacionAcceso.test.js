@@ -284,6 +284,22 @@ describe('la lista de accesos trae los nombres con el trabajo de la Prestadora',
     assert.notEqual(lectura.credencial, credencialEnviada, 'los cobros se leyeron con la credencial de la persona');
   });
 
+  for (const tabla of ['pacientes', 'asistentes']) {
+    it(`si no se pueden leer los nombres de ${tabla}, contesta un error y no la lista sin nombres`, async () => {
+      respuestas.set('GET /rest/v1/accesos_intermediacion', () => [
+        { id: ACCESO, cliente_id: null, paciente_id: FORMA, asistente_id: FORMA, estado: 'vigente', importe: 12000, moneda: 'ARS' },
+      ]);
+      respuestas.set('GET /rest/v1/cobros_intermediacion', () => []);
+      respuestas.set('GET /rest/v1/pacientes', () => []);
+      respuestas.set('GET /rest/v1/asistentes', () => []);
+      respuestas.delete(`GET /rest/v1/${tabla}`);
+
+      const { estado, cuerpo } = await pedir('GET', '/accesos');
+      assert.equal(estado, 500);
+      assert.equal(cuerpo.accesos, undefined);
+    });
+  }
+
   it('un acceso sin ningún aviso sale sin estado de cobro', async () => {
     respuestas.set('GET /rest/v1/accesos_intermediacion', () => [
       { id: ACCESO, cliente_id: null, paciente_id: null, asistente_id: null, estado: 'vigente', importe: 12000, moneda: 'ARS' },

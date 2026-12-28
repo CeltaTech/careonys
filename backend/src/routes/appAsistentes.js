@@ -139,12 +139,13 @@ function manejarErrorMulter(err, req, res, next) {
 // (`utils/turnoGuardiaDeLicencia.js`). Como todas las rutas que tocan un turno de guardia pasan por acá, no
 // queda ningún otro camino para marcar la llegada a una de esas.
 async function turnoGuardiaDelAsistente(db, turnoGuardiaId, usuarioAsistente) {
-  const { data } = await db
+  const { data, error } = await db
     .from('turnos_guardia')
     .select('id, prestadora_id, asistente_id, paciente_id, fecha, hora_inicio, hora_fin, dias_hasta_el_fin, modalidad, estado, salida_checkin_at, medio_transporte, checkin_at, checkout_at, salio_sin_reporte, reporte_llego_at')
     .eq('id', turnoGuardiaId)
     .eq('asistente_id', usuarioAsistente.asistenteId)
     .maybeSingle();
+  if (error) throw error;
   if (!data) return null;
   return (await turnosGuardiaEnLicencia(data.prestadora_id, [data])).has(data.id) ? null : data;
 }
@@ -305,11 +306,12 @@ function datosDeComprobacion(body, momento = 'checkin') {
 // sale igual con una forma genérica: enterarse de que llegaron importa más que el nombre.
 async function nombreDeAsistente(db, asistenteId) {
   try {
-    const { data } = await db
+    const { data, error } = await db
       .from('asistentes')
       .select('nombre')
       .eq('id', asistenteId)
       .maybeSingle();
+    if (error) throw error;
     return data?.nombre ?? 'El Asistente asignado';
   } catch (e) {
     console.error('Error buscando el nombre del Asistente para el aviso:', e.message);
@@ -345,8 +347,9 @@ appAsistentesRouter.get('/perfil', requiereRolAsistente, async (req, res) => {
     .from('asistentes')
     .select('id, nombre, telefono, email, foto_url, tipo_asistente_id, estado, relacion_laboral_asistente(relaciones_laborales(nombre)), canales, disponible, disponibilidad_cambiada_en, disponibilidad, tipos_asistente(id, clave, nombre, prestadora_id)')
     .eq('id', req.usuarioAsistente.asistenteId)
-    .single();
-  if (error || !perfil) {
+    .maybeSingle();
+  if (error) return responderError(res, error);
+  if (!perfil) {
     return res.status(404).json({ error: 'Perfil no encontrado' });
   }
   // Su relación laboral vive en su propia tabla; la aplicación la recibe como un dato más.
@@ -362,7 +365,7 @@ appAsistentesRouter.get('/perfil', requiereRolAsistente, async (req, res) => {
   // ver al Asistente una sola Prestadora, la suya.
   // Y su zona horaria, para que el teléfono diga «hoy» y las horas de los turnos de guardia en la
   // de la Prestadora y no en la del aparato.
-  const [{ data: certificado }, { data: prestadora }, zonaHoraria] = await Promise.all([
+  const [{ data: certificado, error: errorCertificado }, { data: prestadora, error: errorPrestadora }, zonaHoraria] = await Promise.all([
     db
       .from('certificados')
       .select('activo, fecha_emision, fecha_vencimiento')
@@ -373,6 +376,7 @@ appAsistentesRouter.get('/perfil', requiereRolAsistente, async (req, res) => {
     db.from('prestadoras').select('dias_aviso_vencimiento_documentos').maybeSingle(),
     zonaDeLaPrestadora(db, req.usuarioAsistente.prestadoraId),
   ]);
+  if (errorCertificado || errorPrestadora) return responderError(res, errorCertificado ?? errorPrestadora);
 
   // La marca de su Prestadora viaja con el perfil, no en una dirección aparte:
   // el encabezado la necesita ni bien la persona entra, que es cuando la
@@ -594,7 +598,8 @@ appAsistentesRouter.get('/turnos-guardia/:id', requiereRolAsistente, exigirFunci
     .eq('asistente_id', req.usuarioAsistente.asistenteId)
     .maybeSingle();
 
-  if (!error && !data) {
+  if (error) return responderError(res, error);
+  if (!data) {
     // Puede ser el suyo dado a un reemplazo: lo ve para ir y marcar la llegada, y nada más.
     try {
       const [reasignado] = await turnosReasignadosParaElTitular(req, await visibilidadDelPedido(req), req.params.id);
@@ -616,8 +621,6 @@ appAsistentesRouter.get('/turnos-guardia/:id', requiereRolAsistente, exigirFunci
     } catch (e) {
       return responderError(res, e);
     }
-  }
-  if (error || !data) {
     return res.status(404).json({ error: 'Turno de guardia no encontrado' });
   }
   const deLicencia = await turnosGuardiaEnLicencia(req.usuarioAsistente.prestadoraId, [
@@ -646,11 +649,12 @@ appAsistentesRouter.get('/turnos-guardia/:id', requiereRolAsistente, exigirFunci
   //
   // El tipo se pide acá y no se guarda con el turno de guardia: si la Prestadora corrige el catálogo,
   // el cambio tiene que llegar al próximo turno sin arrastrar la copia vieja.
-  const { data: quienEs } = await db
+  const { data: quienEs, error: errorQuienEs } = await db
     .from('asistentes')
     .select('tipo_asistente_id')
     .eq('id', req.usuarioAsistente.asistenteId)
     .maybeSingle();
+  if (errorQuienEs) return responderError(res, errorQuienEs);
 
   const { tipo, tareas } = await tipoConSusTareas(
     quienEs?.tipo_asistente_id,
@@ -727,12 +731,13 @@ appAsistentesRouter.get('/turnos-guardia/:id', requiereRolAsistente, exigirFunci
 
   // Si quedó un descanso abierto, la pantalla tiene que ofrecer terminarlo y no empezar otro. Es
   // una sola fila como máximo: la base no admite dos abiertos en el mismo turno de guardia.
-  const { data: descansoAbierto } = await db
+  const { data: descansoAbierto, error: errorDescanso } = await db
     .from('descansos_turno_guardia')
     .select('id, inicio_at')
     .eq('turno_guardia_id', data.id)
     .is('fin_at', null)
     .maybeSingle();
+  if (errorDescanso) return responderError(res, errorDescanso);
 
   // Si su turno ya terminó y el relevo no llegó, ella sigue adentro. La pantalla tiene que
   // decírselo y mostrarle cómo va la búsqueda.
@@ -740,6 +745,7 @@ appAsistentesRouter.get('/turnos-guardia/:id', requiereRolAsistente, exigirFunci
   const extension = await estadoDeLaExtension({
     turnoGuardiaId: data.id,
     prestadoraId: req.usuarioAsistente.prestadoraId,
+    asistenteId: req.usuarioAsistente.asistenteId,
   });
 
   // Lo que esta respuesta muestra de la salud de cada Paciente queda anotado antes de salir: las
@@ -775,12 +781,14 @@ appAsistentesRouter.get('/turnos-guardia/:id', requiereRolAsistente, exigirFunci
     let salidaAbierta = null;
     let motivos = [];
     if (conSalida) {
-      ({ data: salidaAbierta } = await db
+      const { data: salida, error: errorSalida } = await db
         .from('salidas_con_el_paciente')
         .select('id, empezada_at, motivo_clave')
         .eq('turno_guardia_id', data.id)
         .is('terminada_at', null)
-        .maybeSingle());
+        .maybeSingle();
+      if (errorSalida) return responderError(res, errorSalida);
+      salidaAbierta = salida;
       try {
         motivos = await opcionesDeLosMotivosDeSalida(db, req.usuarioAsistente.prestadoraId);
       } catch (e) {
@@ -902,7 +910,11 @@ async function avisarLlegadaAlCliente(db, turno_guardia, pacientes) {
     })).catch((err) => console.error('Error enviando push de llegada a Cliente:', err.message));
   }
   if (conCliente.length > 0) {
-    await db.from('turnos_guardia').update({ push_llegada_enviado_at: new Date().toISOString() }).eq('id', turno_guardia.id);
+    const { error } = await db
+      .from('turnos_guardia')
+      .update({ push_llegada_enviado_at: new Date().toISOString() })
+      .eq('id', turno_guardia.id);
+    if (error) console.error(`Error anotando el aviso de llegada de la guardia ${turno_guardia.id}:`, error.message);
   }
 }
 
@@ -948,10 +960,11 @@ appAsistentesRouter.post('/turnos-guardia/:id/checkin', requiereRolAsistente, ex
     return responderError(res, e);
   }
 
-  const { data: config } = await db
+  const { data: config, error: errorConfig } = await db
     .from('configuracion_ausencia_automatica')
     .select('metros_tolerancia_checkin')
     .maybeSingle();
+  if (errorConfig) return responderError(res, errorConfig);
 
   // Con varios Pacientes se mide contra el domicilio MÁS CERCANO. Casi siempre viven todos en
   // la misma casa y da lo mismo; cuando no, estar en la puerta de uno de ellos no es llegar
@@ -1184,21 +1197,26 @@ appAsistentesRouter.post('/turnos-guardia/:id/aviso-demora', requiereRolAsistent
     return res.json({ ok: true, apagada: true });
   }
 
-  // Un aviso por turno de guardia mientras el anterior siga abierto. Sin esto, la cola sin conexión
+  // Un aviso por turno de guardia y por Asistente mientras el anterior siga abierto: el que dejó
+  // abierto el titular no es el del reemplazo, que se demora por su cuenta. Sin esto, la cola sin conexión
   // podría dejar tres filas iguales y el Coordinador vería tres alertas de la misma persona por
   // el mismo viaje.
   //
   // Las tres consultas van con la credencial del Asistente: la base le deja ver, dar y anotar el
   // envío sólo de sus propios avisos de demora, en turnos de guardia suyos.
   const db = clienteDelPedido(req);
-  const { data: yaAbierta } = await db
+  const { data: yaAbierta, error: errorYaAbierta } = await db
     .from('alertas_tempranas_turno_guardia')
     .select('id, motivo, detectado_at')
     .eq('turno_guardia_id', turno_guardia.id)
     .eq('prestadora_id', req.usuarioAsistente.prestadoraId)
     .eq('fuente', FUENTE_AVISO_DEMORA_ASISTENTE)
+    .eq('reportado_por', req.usuarioAsistente.id)
     .is('resuelto_at', null)
+    .order('detectado_at')
+    .limit(1)
     .maybeSingle();
+  if (errorYaAbierta) return responderError(res, errorYaAbierta);
 
   if (yaAbierta) {
     return res.json({ ok: true, yaRegistrado: true, avisoAt: yaAbierta.detectado_at, motivo: yaAbierta.motivo });
@@ -1249,11 +1267,12 @@ appAsistentesRouter.post('/turnos-guardia/:id/aviso-demora', requiereRolAsistent
       }),
     });
     if (alerta?.id) {
-      await db
+      const { error: errorMarca } = await db
         .from('alertas_tempranas_turno_guardia')
         .update({ ultima_notificacion_at: detectadoAt, veces_notificado: 1 })
         .eq('id', alerta.id)
         .eq('prestadora_id', turno_guardia.prestadora_id);
+      if (errorMarca) throw errorMarca;
     }
   } catch (e) {
     console.error('Error avisando al Coordinador del aviso de demora:', e.message);
@@ -1365,11 +1384,12 @@ appAsistentesRouter.post('/turnos-guardia/:id/emergencia', requiereRolAsistente,
       }),
     });
     if (emergencia?.id) {
-      await db
+      const { error: errorMarca } = await db
         .from('emergencias_turno_guardia')
         .update({ ultima_notificacion_at: new Date().toISOString(), veces_notificado: 1 })
         .eq('id', emergencia.id)
         .eq('prestadora_id', turno_guardia.prestadora_id);
+      if (errorMarca) throw errorMarca;
     }
   } catch (e) {
     console.error('Error avisando al Coordinador de una emergencia en guardia:', e.message);
@@ -1467,11 +1487,12 @@ appAsistentesRouter.post('/turnos-guardia/:id/relevo-de-emergencia', requiereRol
       }),
     });
     if (salida?.id) {
-      await db
+      const { error: errorMarca } = await db
         .from('emergencias_turno_guardia')
         .update({ ultima_notificacion_at: new Date().toISOString(), veces_notificado: 1 })
         .eq('id', salida.id)
         .eq('prestadora_id', turno_guardia.prestadora_id);
+      if (errorMarca) throw errorMarca;
     }
   } catch (e) {
     console.error('Error avisando al Coordinador de un Relevo de emergencia:', e.message);
@@ -1500,7 +1521,8 @@ appAsistentesRouter.get('/consultas-de-relevo', requiereRolAsistente, exigirFunc
         .select('id, incidente_id, consultado_at')
         .eq('prestadora_id', prestadoraId)
         .eq('asistente_id', asistenteId)
-        .is('respuesta', null);
+        .is('respuesta', null)
+        .is('descartada_at', null);
       if (error) throw error;
       if (!filas?.length) return [];
 
@@ -1609,6 +1631,14 @@ appAsistentesRouter.get('/consultas-de-relevo/:id', requiereRolAsistente, exigir
   res.json(consulta);
 });
 
+// Por qué una consulta ya no se puede contestar, o `null` si todavía se puede.
+function motivoDeNoContestar(consulta) {
+  if (!consulta) return new ErrorConMotivo('no_encontrado', 'consulta de relevo ajena o inexistente');
+  if (consulta.descartada_at) return new ErrorConMotivo('ya_cerrada', 'consulta de relevo descartada');
+  if (consulta.respuesta) return new ErrorConMotivo('ya_resuelta', 'consulta de relevo ya contestada');
+  return null;
+}
+
 /* Contesta una consulta de relevo: si puede y, si puede, en cuántos minutos llega.
    --------------------------------------------------------------------------
    La respuesta la escribe la persona con su propia credencial: la base le deja contestar sólo la
@@ -1628,17 +1658,17 @@ appAsistentesRouter.post('/consultas-de-relevo/:id/respuesta', requiereRolAsiste
   }
 
   const db = clienteDelPedido(req);
-  const { data: consulta, error: errorConsulta } = await db
+  const leerLaConsulta = () => db
     .from('consultas_de_relevo')
-    .select('id, incidente_id, respuesta')
+    .select('id, incidente_id, respuesta, descartada_at')
     .eq('id', req.params.id)
     .eq('asistente_id', asistenteId)
     .maybeSingle();
+  const { data: consulta, error: errorConsulta } = await leerLaConsulta();
   if (errorConsulta) return responderError(res, errorConsulta);
-  if (!consulta) return responderError(res, new ErrorConMotivo('no_encontrado', 'consulta de relevo ajena o inexistente'));
-  if (consulta.respuesta) return responderError(res, new ErrorConMotivo('ya_resuelta', 'consulta de relevo ya contestada'));
+  const noSePuede = motivoDeNoContestar(consulta);
+  if (noSePuede) return responderError(res, noSePuede);
 
-  // La política no deja contestar sobre un pedido cerrado: sin fila tocada, el pedido ya se cerró.
   const { data: contestada, error } = await db
     .from('consultas_de_relevo')
     .update({ respuesta, minutos_que_indica: respuesta === 'disponible' ? minutos : null })
@@ -1646,7 +1676,29 @@ appAsistentesRouter.post('/consultas-de-relevo/:id/respuesta', requiereRolAsiste
     .is('respuesta', null)
     .select('id');
   if (error) return responderError(res, error);
-  if (!contestada?.length) return responderError(res, new ErrorConMotivo('ya_cerrada', 'el pedido de relevo ya se cerró'));
+  // Sin fila tocada, algo cambió desde la lectura o la política no la dejó pasar: se mira qué fue.
+  if (!contestada?.length) {
+    const { data: ahora, error: errorAhora } = await leerLaConsulta();
+    if (errorAhora) return responderError(res, errorAhora);
+    const queCambio = motivoDeNoContestar(ahora);
+    if (queCambio) return responderError(res, queCambio);
+    try {
+      const incidente = await enLaPrestadora(prestadoraId, 'por qué no se pudo contestar la consulta de relevo', async (dbTrabajo) => {
+        const { data, error: errorIncidente } = await dbTrabajo
+          .from('incidentes_relevo')
+          .select('resuelto_at')
+          .eq('prestadora_id', prestadoraId)
+          .eq('id', consulta.incidente_id)
+          .maybeSingle();
+        if (errorIncidente) throw errorIncidente;
+        return data;
+      });
+      if (!incidente || incidente.resuelto_at) throw new ErrorConMotivo('ya_cerrada', 'el pedido de relevo ya se cerró');
+      throw new Error('la base no dejó contestar una consulta de relevo abierta');
+    } catch (e) {
+      return responderError(res, e);
+    }
+  }
 
   if (respuesta === 'disponible' && typeof lat === 'number' && typeof lng === 'number'
       && await puedeRegistrarUbicacion(asistenteId, prestadoraId)) {
@@ -1775,13 +1827,12 @@ appAsistentesRouter.post('/coberturas/:id/objecion', requiereRolAsistente, exigi
 
   // Guardado primero, avisado después: si el envío falla, la objeción ya quedó.
   try {
-    const { data: asistente } = await clienteDelPedido(req)
-      .from('asistentes').select('nombre').eq('id', asistenteId).maybeSingle();
+    const nombre = await nombreDeAsistente(clienteDelPedido(req), asistenteId);
     const idioma = await idiomaDeLaPrestadora(clienteDelPedido(req), prestadoraId);
     await notificarCoordinador({
       evento: 'cobertura_objetada',
       prestadoraId,
-      ...mensajeDelSistema('cobertura_objetada', idioma, { nombre: asistente?.nombre }),
+      ...mensajeDelSistema('cobertura_objetada', idioma, { nombre }),
     });
   } catch (e) {
     console.error('Error avisando al Coordinador de una cobertura objetada:', e.message);
@@ -1881,13 +1932,14 @@ appAsistentesRouter.post('/turnos-guardia/:id/descanso/terminar', requiereRolAsi
     return res.json({ ok: true, yaRegistrado: true, finAt: yaCerrado.fin_at });
   }
 
-  const { data: abierto } = await db
+  const { data: abierto, error: errorAbierto } = await db
     .from('descansos_turno_guardia')
     .select('id, inicio_at')
     .eq('prestadora_id', turno_guardia.prestadora_id)
     .eq('turno_guardia_id', turno_guardia.id)
     .is('fin_at', null)
     .maybeSingle();
+  if (errorAbierto) return responderError(res, errorAbierto);
 
   if (!abierto) {
     return res.status(404).json({ error: 'No hay un descanso abierto' });
@@ -1929,10 +1981,11 @@ async function dentroDelDomicilio(db, turno_guardia, lat, lng) {
     .filter((p) => p.lat != null && p.lng != null)
     .map((p) => Math.round(distanciaMetros(lat, lng, p.lat, p.lng)));
   if (metros.length === 0) return null;
-  const { data: config } = await db
+  const { data: config, error } = await db
     .from('configuracion_ausencia_automatica')
     .select('metros_tolerancia_checkin')
     .maybeSingle();
+  if (error) throw error;
   return llegoAlDomicilio(Math.min(...metros), config);
 }
 
@@ -2007,13 +2060,14 @@ appAsistentesRouter.post('/turnos-guardia/:id/salida-con-el-paciente/empezar', r
   }
 
   // Una salida abierta por otro camino no se duplica: el Asistente ya está afuera con el Paciente.
-  const { data: abierta } = await db
+  const { data: abierta, error: errorAbierta } = await db
     .from('salidas_con_el_paciente')
     .select('id, empezada_at, motivo_clave')
     .eq('prestadora_id', turno_guardia.prestadora_id)
     .eq('turno_guardia_id', turno_guardia.id)
     .is('terminada_at', null)
     .maybeSingle();
+  if (errorAbierta) return responderError(res, errorAbierta);
   if (abierta) {
     return res.json({ ok: true, yaRegistrado: true, salida: abierta });
   }
@@ -2063,13 +2117,14 @@ appAsistentesRouter.post('/turnos-guardia/:id/salida-con-el-paciente/terminar', 
     return res.json({ ok: true, yaRegistrado: true, terminadaAt: yaCerrada.terminada_at });
   }
 
-  const { data: abierta } = await db
+  const { data: abierta, error: errorAbierta } = await db
     .from('salidas_con_el_paciente')
     .select('id, empezada_at')
     .eq('prestadora_id', turno_guardia.prestadora_id)
     .eq('turno_guardia_id', turno_guardia.id)
     .is('terminada_at', null)
     .maybeSingle();
+  if (errorAbierta) return responderError(res, errorAbierta);
   if (!abierta) {
     return res.status(404).json({ error: 'No hay una salida abierta' });
   }
@@ -2229,11 +2284,13 @@ appAsistentesRouter.post('/turnos-guardia/:id/reporte/confirmar', requiereRolAsi
   ]);
   let signosQueGuarda = null;
   if (conSignosVitales && visibilidad.asistente_signos_vitales && signosVitales) {
-    const { data: quienEs } = await db
+    const { data: quienEs, error: errorQuienEs } = await db
       .from('asistentes')
       .select('tipo_asistente_id')
       .eq('id', req.usuarioAsistente.asistenteId)
       .maybeSingle();
+    // Sin el tipo del Asistente no se sabe qué signos puede tomar: el Reporte no se guarda sin ellos.
+    if (errorQuienEs) return responderError(res, errorQuienEs);
     const { tareas } = await tipoConSusTareas(quienEs?.tipo_asistente_id, turno_guardia.prestadora_id);
     const { signos } = await vitalesDelAsistente(paciente.id, turno_guardia.prestadora_id, tareas);
     signosQueGuarda = filtrarSignos(signosVitales, signos);
@@ -2278,11 +2335,13 @@ appAsistentesRouter.post('/turnos-guardia/:id/reporte/confirmar', requiereRolAsi
 
   // El mensaje va al Cliente de este Paciente y a ningún otro: el reporte habla de él. Si el
   // turno cubre a dos hermanos, cada Cliente recibe el suyo cuando le toca, no el del otro.
-  const { data: datosPaciente } = await db
+  // El Reporte ya quedó guardado: si esto falla, queda en el registro y no se contesta que falló.
+  const { data: datosPaciente, error: errorDatosPaciente } = await db
     .from('pacientes')
     .select('cliente_id')
     .eq('id', paciente.id)
     .maybeSingle();
+  if (errorDatosPaciente) console.error('Error leyendo a quién avisarle del reporte:', errorDatosPaciente.message);
   // Lo que sigue corre después de contestar, así que entra con la credencial de esta Prestadora.
   if (datosPaciente?.cliente_id) {
     enLaPrestadora(turno_guardia.prestadora_id, 'aviso de reporte', async (dbTrabajo) => enviarPushCliente(turno_guardia.prestadora_id, datosPaciente.cliente_id, {
@@ -2299,10 +2358,11 @@ appAsistentesRouter.post('/turnos-guardia/:id/reporte/confirmar', requiereRolAsi
   // Sólo con las alertas de la IA contratadas.
   if (textoLibre && (await funcionHabilitada(req, claveDeFuncion('directa.alertas_de_la_ia')))) {
     enLaPrestadora(turno_guardia.prestadora_id, 'análisis inmediato', async (dbTrabajo) => {
-      const { data: config } = await dbTrabajo
+      const { data: config, error: errorConfig } = await dbTrabajo
         .from('configuracion_alertas_ia')
         .select('palabras_clave')
         .maybeSingle();
+      if (errorConfig) throw errorConfig;
       const palabrasClave = config?.palabras_clave || [];
       const textoNormalizado = textoLibre.toLowerCase();
       const contieneCritica = palabrasClave.some((palabra) => textoNormalizado.includes(String(palabra).toLowerCase()));
@@ -2680,12 +2740,13 @@ appAsistentesRouter.patch('/calificaciones/:id/descargo', requiereRolAsistente, 
   }
 
   const db = clienteDelPedido(req);
-  const { data: calificacion } = await db
+  const { data: calificacion, error: errorCalificacion } = await db
     .from('calificaciones_asistente')
     .select('id, descargo_asistente')
     .eq('id', req.params.id)
     .eq('asistente_id', req.usuarioAsistente.asistenteId)
     .maybeSingle();
+  if (errorCalificacion) return responderError(res, errorCalificacion);
 
   if (!calificacion) {
     return res.status(404).json({ error: 'Calificación no encontrada', motivo: 'calificacion_no_encontrada' });
@@ -2734,13 +2795,14 @@ appAsistentesRouter.patch('/calificaciones/:id/descargo', requiereRolAsistente, 
 /** El hilo que se pide, comprobando que sea suyo y de esta Prestadora. El que no existe y el
  *  ajeno contestan lo mismo. */
 async function conversacionDelAsistente(db, req) {
-  const { data } = await db
+  const { data, error } = await db
     .from('conversaciones_intermediacion')
     .select('id, prestadora_id, cliente_id, asistente_id, ultimo_mensaje_at, sala_videollamada, sala_abierta_at')
     .eq('id', req.params.id)
     .eq('asistente_id', req.usuarioAsistente.asistenteId)
     .maybeSingle();
 
+  if (error) throw error;
   if (!data) throw new ErrorConMotivo('no_encontrado');
   return data;
 }
@@ -2772,7 +2834,7 @@ appAsistentesRouter.get('/intermediacion/conversaciones', requiereRolAsistente, 
 
     const hilos = data || [];
     // Los nombres y los mensajes sin leer, en una consulta cada cosa para toda la lista.
-    const [personas, { data: sinLeer }] = await Promise.all([
+    const [personas, { data: sinLeer, error: errorSinLeer }] = await Promise.all([
       cuentasDeLasFilas('clientes', hilos.map((c) => c.cliente_id), 'nombre', req.usuarioAsistente.prestadoraId),
       hilos.length
         ? db
@@ -2783,6 +2845,7 @@ appAsistentesRouter.get('/intermediacion/conversaciones', requiereRolAsistente, 
             .is('leido_at', null)
         : Promise.resolve({ data: [] }),
     ]);
+    if (errorSinLeer) throw errorSinLeer;
 
     const nombres = new Map([...personas].map(([clienteId, datos]) => [clienteId, datos?.nombre || '']));
     const cuenta = new Map();

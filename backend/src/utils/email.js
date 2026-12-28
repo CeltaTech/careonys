@@ -152,12 +152,13 @@ export async function direccionDeEnvioDe(prestadoraId) {
   const dominio = dominioDeEnvio();
   if (!prestadoraId || !dominio) return null;
 
-  const { data } = await enLaPrestadora(prestadoraId, 'casilla de envío', (db) => db
+  const { data, error } = await enLaPrestadora(prestadoraId, 'casilla de envío', (db) => db
     .from('prestadoras')
     .select('casilla_envio')
     .eq('id', prestadoraId)
     .maybeSingle());
 
+  if (error) console.error(`Error leyendo la casilla de envío (prestadora ${prestadoraId}):`, error.message);
   return data?.casilla_envio ? `${data.casilla_envio}@${dominio}` : null;
 }
 
@@ -188,15 +189,19 @@ async function crearTransporterPara(prestadoraId) {
 // hardcodeados. configuracion_notificaciones es por prestadora desde 2026-07-13
 // (supabase/migrations/) — antes era una fila global por
 // evento, compartida sin darse cuenta por todas las prestadoras licenciatarias.
+//
+// Sin fila rigen los valores de fábrica. Si la lectura falla también, para no cortar una alarma,
+// y la falla queda en el registro.
 async function configuracionEvento(evento, prestadoraId) {
   if (!prestadoraId) return null;
-  const { data } = await enLaPrestadora(prestadoraId, 'configuración de un aviso', (db) => db
+  const { data, error } = await enLaPrestadora(prestadoraId, 'configuración de un aviso', (db) => db
     .from('configuracion_notificaciones')
     .select('emails, activo, whatsapp_activo, mensaje_de_texto_activo, notificar_cliente, plantilla_whatsapp_id')
     .eq('evento', evento)
     .eq('prestadora_id', prestadoraId)
-    .single());
+    .maybeSingle());
 
+  if (error) console.error(`Error leyendo la configuración del aviso ${evento} (prestadora ${prestadoraId}):`, error.message);
   return data;
 }
 
@@ -220,12 +225,13 @@ async function destinatariosEvento(evento, prestadoraId) {
 export async function emailDeContactoDePrestadora(prestadoraId) {
   if (!prestadoraId) return null;
 
-  const { data } = await enLaPrestadora(prestadoraId, 'correo de contacto de la Prestadora', (db) => db
+  const { data, error } = await enLaPrestadora(prestadoraId, 'correo de contacto de la Prestadora', (db) => db
     .from('configuracion_prestadora')
     .select('email')
     .eq('prestadora_id', prestadoraId)
     .maybeSingle());
 
+  if (error) console.error(`Error leyendo el correo de contacto (prestadora ${prestadoraId}):`, error.message);
   return data?.email ?? null;
 }
 

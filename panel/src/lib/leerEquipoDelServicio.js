@@ -8,7 +8,7 @@
  */
 import { equipoDelServicio, reglaDeEquipoDe } from './equipoDelServicio';
 
-const nombreDe = (persona) => `${persona?.apellido ?? ''} ${persona?.nombre ?? ''}`.trim();
+const nombreDe = (persona) => (persona?.nombre ?? '').trim();
 
 const sinFilas = Promise.resolve({ data: [], error: null });
 
@@ -47,7 +47,7 @@ async function leerElEquipo(supabase, servicio, ahora) {
 /** Los nombres de esos Asistentes y de esos usuarios del Panel, como dos funciones que dan un guion si falta. */
 async function leerNombres(supabase, idsAsistentes, idsUsuarios = []) {
   const [personas, usuarios] = await Promise.all([
-    idsAsistentes.length ? supabase.from('asistentes').select('id, nombre, apellido').in('id', idsAsistentes) : sinFilas,
+    idsAsistentes.length ? supabase.from('asistentes').select('id, nombre').in('id', idsAsistentes) : sinFilas,
     idsUsuarios.length ? supabase.from('usuarios').select('id, nombre').in('id', idsUsuarios) : sinFilas,
   ]);
   for (const respuesta of [personas, usuarios]) {

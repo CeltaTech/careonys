@@ -310,7 +310,11 @@ panelIntermediacionRouter.get('/accesos', soloAdministracion, async (req, res) =
   const pacienteIds = [...new Set(data.map((s) => s.paciente_id).filter(Boolean))];
   const asistenteIds = [...new Set(data.map((s) => s.asistente_id).filter(Boolean))];
 
-  const [cuentasCliente, { data: pacientes }, { data: asistentes }] = await Promise.all([
+  const [
+    cuentasCliente,
+    { data: pacientes, error: errorDePacientes },
+    { data: asistentes, error: errorDeAsistentes },
+  ] = await Promise.all([
     cuentasDeLasFilas('clientes', clienteIds, 'nombre', prestadoraId),
     // Los nombres de Pacientes y Asistentes, con el trabajo de la Prestadora: a Superadmin no lo
     // alcanzan las políticas de lectura de la persona. Un acceso nace de un Paciente y un Asistente
@@ -325,6 +329,8 @@ panelIntermediacionRouter.get('/accesos', soloAdministracion, async (req, res) =
           dbDelTrabajo.from('asistentes').select('id, nombre').in('id', asistenteIds))
       : { data: [] },
   ]);
+
+  if (errorDePacientes || errorDeAsistentes) return responderError(res, errorDePacientes || errorDeAsistentes);
 
   const nombreCliente = new Map([...cuentasCliente].map(([id, datos]) => [id, datos?.nombre ?? null]));
   const nombrePaciente = new Map(conSusFichas(pacientes).map((p) => [p.id, p.nombre]));

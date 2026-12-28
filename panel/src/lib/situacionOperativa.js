@@ -16,6 +16,7 @@ import { excepcionPorId, filtrarPorExcepcion } from './excepciones';
 import { NIVEL_CRITICO } from './alertaSinResolver';
 import { ESTADO_VENCIMIENTO, diasParaVencer, estadoDeVencimiento } from './reglaVencimientos';
 import { nombreCompleto } from './nombreDelPostulante';
+import { destinoDelPedido } from './destinoDelPedido';
 import { desdeCuandoEstaEnPie, destinoDeLaDecision, esperaLaDecision } from './decisionDelRelevo';
 
 /** Los renglones, en el orden en que se muestran. Es también la clave de su texto. */
@@ -197,7 +198,7 @@ export function armarRenglones(entrada) {
       titulo: g?.asistente_nombre ?? null,
       pacientes: pacientesDelTurno(g),
       estado: e.relevo_de_emergencia ? ESTADO_DEL_CASO.RELEVO_DE_EMERGENCIA : ESTADO_DEL_CASO.SIN_ATENDER,
-      a: '/turnos-guardia?vista=emergencias',
+      a: `/turnos-guardia?vista=emergencias&alarma=${encodeURIComponent(e.id)}`,
     };
   });
 
@@ -231,8 +232,8 @@ export function armarRenglones(entrada) {
     momento: p.pedidoEn,
     titulo: p.asistente ?? null,
     pacientes: [],
-    estado: p.momento === 'salida' ? ESTADO_DEL_CASO.ESPERA_SALIDA : ESTADO_DEL_CASO.ESPERA_ENTRADA,
-    a: aTurno(p.turnoGuardiaId),
+    estado: p.momento === 'checkout' ? ESTADO_DEL_CASO.ESPERA_SALIDA : ESTADO_DEL_CASO.ESPERA_ENTRADA,
+    a: destinoDelPedido(p),
   }));
 
   // Turnos sin asignación.
@@ -276,7 +277,7 @@ export function armarRenglones(entrada) {
     pacientes: [],
     detalle: a.descripcion ?? null,
     estado: a.nivel === NIVEL_CRITICO ? ESTADO_DEL_CASO.ALERTA_ROJA : ESTADO_DEL_CASO.ALERTA_AMARILLA,
-    a: '/salud-del-paciente?vista=estado',
+    a: `/salud-del-paciente?vista=estado&alerta=${encodeURIComponent(a.id)}`,
   }));
 
   // Documentación: los que vencen y los que impiden trabajar, una sola vez cada documento.
@@ -316,7 +317,7 @@ export function armarRenglones(entrada) {
     titulo: nombreCompleto(p) || null,
     pacientes: [],
     estado: ESTADO_DEL_CASO.PENDIENTE,
-    a: '/postulaciones',
+    a: `/postulaciones?postulacion=${encodeURIComponent(p.id)}`,
   }));
 
   const sinCubrirExc = excepcionPorId('sin_cubrir');

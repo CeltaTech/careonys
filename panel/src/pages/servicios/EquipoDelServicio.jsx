@@ -207,6 +207,7 @@ export function EquipoDelServicio({ servicio, puedeEditar, onClose }) {
                     idsHuecos={idsVacantes}
                     servicioId={servicio.id}
                     turnosSinCubrir
+                    exigeLugar={false}
                     excluir={yaEstan}
                     name="equipo-sumar"
                     label={e.sumar}

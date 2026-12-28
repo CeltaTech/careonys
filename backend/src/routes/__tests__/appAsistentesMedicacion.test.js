@@ -40,6 +40,11 @@ const baseFalsa = createServer((req, res) => {
     }
     const preparada = respuestas.get(clave);
     const valor = typeof preparada === 'function' ? preparada({ url: decodeURIComponent(req.url) }) : preparada ?? [];
+    if (valor?.__estado) {
+      res.writeHead(valor.__estado, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ message: 'la base no contestó' }));
+      return;
+    }
     const unoSolo = (req.headers.accept || '').includes('vnd.pgrst.object+json');
     res.writeHead(clave.startsWith('POST') ? 201 : 200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(unoSolo && Array.isArray(valor) ? valor[0] ?? null : valor));
@@ -166,4 +171,20 @@ describe('las órdenes vigentes son las del día de la Prestadora, no las del re
     assert.equal(cuerpo.error, 'falla_del_sistema');
     assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/indicaciones_medicacion'), false);
   });
+});
+
+describe('si no se pueden leer las recetas, no se contesta que la orden no tiene', () => {
+  beforeEach(() => {
+    respuestas.set('GET /rest/v1/indicaciones_medicacion', ({ url }) => (url.includes('prescripcion_archivo_url')
+      ? { __estado: 400 }
+      : [{ id: ORDEN, medicamento: 'Inventado', via_administracion_id: VIA, via: { clave: 'oral' } }]));
+  });
+
+  for (const [que, camino] of [['la lista', `/${PACIENTE}`], ['la receta', `/${PACIENTE}/receta/${ORDEN}`]]) {
+    it(que, async () => {
+      const { estado, cuerpo } = await pedir(camino);
+      assert.equal(estado, 500);
+      assert.equal(cuerpo.error, 'falla_del_sistema');
+    });
+  }
 });

@@ -22,6 +22,7 @@ import { CoberturaModal } from '../servicios/CoberturaModal';
 import { ElegirAsistente } from '../../components/turnos_guardia/ElegirAsistente';
 import { CerrarTurnoGuardiaModal } from '../../components/turnos_guardia/CerrarTurnoGuardiaModal';
 import { textoDelDia, textoDelHorario } from '../../lib/horarioDeTurnoGuardia';
+import { textoDelAsignado } from '../../lib/asignadoDelTurno';
 import { EditarRecurrenteModal } from '../servicios/EditarRecurrenteModal';
 import { fechaYHoraDelMomento } from '../../lib/horarios';
 import { quedoSinCerrar } from '../../lib/turnoGuardiaSinCerrar';
@@ -417,7 +418,7 @@ export function TurnoGuardiaAcciones({ turno_guardia, onReasignar, onClose, onAc
           {/* El día de inicio ya está en el renglón de arriba. El de fin se escribe cuando es otro. */}
           <dd>{textoDelHorario(turno_guardia, { ...opcionesDelHorario, conDia: false })}</dd>
           <dt>{t.turnos_guardia.detalle.asistente}</dt>
-          <dd>{tieneAsistente ? turno_guardia.asistente_nombre : t.turnos_guardia[claveTextoCobertura(turno_guardia)]}</dd>
+          <dd>{textoDelAsignado(turno_guardia, t, t.turnos_guardia[claveTextoCobertura(turno_guardia)])}</dd>
           <dt>{t.turnos_guardia.detalle.paciente}</dt>
           {/* Un turno de guardia sin nadie asignado todavía existe —es un turno que hay que llenar—, y
               acá el renglón tiene que decir algo: un `<dd>` vacío se lee como si el dato no

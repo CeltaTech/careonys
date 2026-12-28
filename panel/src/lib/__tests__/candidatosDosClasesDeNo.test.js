@@ -6,12 +6,14 @@
  * QUÉ SE PRUEBA ACÁ, Y POR QUÉ ESTO Y NO OTRA COSA. Un candidato puede quedar afuera por dos
  * motivos que se parecen en la pantalla y no son lo mismo:
  *
- *   - `bloqueado`  — lo rechaza la base. La Matrícula y la modalidad de trabajo las hace cumplir
- *                    un disparador, así que la asignación falla igual. El botón queda apagado.
+ *   - `bloqueado`  — lo rechaza la base sin excepción, como la modalidad de trabajo. El botón queda
+ *                    apagado.
  *   - `desaconsejado` — lo rechaza esta lista. Que se pise con otro turno de guardia y que haya una
  *                    ausencia registrada son hechos que la base acepta sin decir nada. El botón
  *                    queda encendido, porque quien coordina puede saber que la licencia se cortó
- *                    antes o que los dos turnos de guardia se están permutando.
+ *                    antes o que los dos turnos de guardia se están permutando. Los documentos que
+ *                    no están en regla también van acá: la base los rechaza, pero admite la
+ *                    excepción con permiso y motivo al asignar un turno.
  *
  * Confundirlos tiene consecuencia en las dos direcciones: marcar como bloqueado lo que no lo es
  * deja a la Coordinadora sin poder cargar un reemplazo que ya arregló por teléfono, y marcar como
@@ -80,7 +82,7 @@ const motivosEnContra = (candidato) => candidato.enContra.map((m) => m.clave);
 const TODOS = [LIBRE, OCUPADA, DE_LICENCIA, DE_OTRA_MODALIDAD];
 
 describe('quien ese día ya tiene otra guardia', () => {
-  it('queda desaconsejado, no bloqueado: la base acepta la asignación', () => {
+  it('queda desaconsejado, no bloqueado: la base no mira la superposición al asignar', () => {
     const beatriz = buscar(evaluar(TODOS), OCUPADA);
     expect(beatriz.desaconsejado).toBe(true);
     expect(beatriz.bloqueado).toBe(false);
@@ -89,6 +91,14 @@ describe('quien ese día ya tiene otra guardia', () => {
   it('y se ve por qué, con el horario de la otra guardia', () => {
     const beatriz = buscar(evaluar(TODOS), OCUPADA);
     expect(motivosEnContra(beatriz)).toContain(MOTIVO.OCUPADO);
+  });
+});
+
+describe('un turno que el Asistente no trabajó no lo ocupa', () => {
+  it.each(['cancelada', 'ausente', 'cubierta_por_el_coordinador'])('en estado %s se lo propone', (estado) => {
+    const beatriz = buscar(evaluar(TODOS, { turnos_guardia: [{ ...TURNO_GUARDIA_QUE_SE_PISA, estado }] }), OCUPADA);
+    expect(beatriz.desaconsejado).toBe(false);
+    expect(motivosEnContra(beatriz)).not.toContain(MOTIVO.OCUPADO);
   });
 });
 
@@ -172,6 +182,37 @@ describe('quien tiene un documento vencido el día del turno de guardia', () => 
     expect(ana.bloqueado).toBe(false);
     expect(motivosEnContra(ana)).toContain(MOTIVO.DOCUMENTOS_VENCIDOS);
     expect(motivosEnContra(ana)).not.toContain(MOTIVO.DOCUMENTOS_POR_VENCER);
+  });
+
+  it('con el turno ya empezado, el documento que venció ayer no figura como «por vencer»', () => {
+    const vencioAyer = [{ asistente_id: LIBRE.id, fecha_vencimiento: '2026-09-21' }];
+    const ana = buscar(evaluar([LIBRE], { documentos: vencioAyer, ahora: new Date('2026-09-22T10:00:00') }), LIBRE);
+    expect(ana.desaconsejado).toBe(true);
+    expect(motivosEnContra(ana)).toContain(MOTIVO.DOCUMENTOS_VENCIDOS);
+    expect(motivosEnContra(ana)).not.toContain(MOTIVO.DOCUMENTOS_POR_VENCER);
+  });
+
+  it('en un turno de noche se mira el día en que termina', () => {
+    const deNoche = { ...HUECO, hora_inicio: '22:00', hora_fin: '06:00', dias_hasta_el_fin: 1 };
+    const [ana] = candidatosParaTurnoGuardia(deNoche, {
+      asistentes: [LIBRE],
+      documentos: [{ asistente_id: LIBRE.id, fecha_vencimiento: deNoche.fecha }],
+      ahora: new Date('2026-09-18T10:00:00'),
+    });
+    expect(ana.desaconsejado).toBe(true);
+    expect(motivosEnContra(ana)).toContain(MOTIVO.DOCUMENTOS_VENCIDOS);
+  });
+
+  it.each([
+    ['un Map', new Map([[LIBRE.id, ['Certificado']]])],
+    ['un objeto', { [LIBRE.id]: ['Certificado'] }],
+  ])('al que la base rechaza por un documento sin vencer no se lo propone ni se lo da por al día (%s)', (_, documentosQueBloquean) => {
+    const alDia = [{ asistente_id: LIBRE.id, fecha_vencimiento: '2028-01-01' }];
+    const ana = buscar(evaluar([LIBRE], { documentos: alDia, documentosQueBloquean }), LIBRE);
+    expect(ana.desaconsejado).toBe(true);
+    expect(ana.bloqueado).toBe(false);
+    expect(ana.aFavor.map((m) => m.clave)).not.toContain(MOTIVO.DOCUMENTOS_AL_DIA);
+    expect(motivosEnContra(ana)).not.toContain(MOTIVO.DOCUMENTOS_VENCIDOS);
   });
 
   it('el que vence después del turno de guardia sigue siendo «por vencer» y no desaconseja', () => {

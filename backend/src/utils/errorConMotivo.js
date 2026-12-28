@@ -255,6 +255,9 @@ const ESTADO_POR_MOTIVO = {
   archivo_de_documento_invalido: 400,
   documento_ya_vencido: 400,
   documentos_bloquean: 409,
+  // El Asistente no trabaja en la modalidad del turno, o tiene prohibida una de sus tareas.
+  modalidad_bloquea: 409,
+  tarea_prohibida_bloquea: 409,
   sin_permiso_para_asignar_con_documentos_pendientes: 403,
   motivo_excepcion_invalido: 400,
   // La autorización de signos vitales. Las tres primeras son 409: el pedido está bien armado y

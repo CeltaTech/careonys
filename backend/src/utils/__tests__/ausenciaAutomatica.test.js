@@ -134,7 +134,7 @@ describe('la detección automática de ausencia', () => {
   it('todo lo de cada Prestadora va con la credencial del trabajo de esa Prestadora', async () => {
     respuestas.set(CONFIGURACION, [{ minutos_tolerancia_checkin: 15 }]);
     respuestas.set(TURNOS_GUARDIA, [turnoGuardiaSinLlegada]);
-    respuestas.set(MARCAR, []);
+    respuestas.set(MARCAR, [{ id: TURNO_GUARDIA }]);
     respuestas.set(LISTA, lista({
       pacientes: ['paciente-1'],
       anteriores: [{ turnos_guardia: { id: TURNO_GUARDIA_ANTERIOR, fecha: '2026-03-01', hora_inicio: '00:00', hora_fin: '08:00', dias_hasta_el_fin: 0 } }],
@@ -160,7 +160,7 @@ describe('la detección automática de ausencia', () => {
   it('la guardia saliente se busca por todos los Pacientes del turno, sin leer los datos del Paciente', async () => {
     respuestas.set(CONFIGURACION, [{ minutos_tolerancia_checkin: 15 }]);
     respuestas.set(TURNOS_GUARDIA, [turnoGuardiaSinLlegada]);
-    respuestas.set(MARCAR, []);
+    respuestas.set(MARCAR, [{ id: TURNO_GUARDIA }]);
     respuestas.set(LISTA, lista({ pacientes: ['paciente-1', 'paciente-2'] }));
     respuestas.set(INCIDENTE, []);
 
@@ -178,7 +178,7 @@ describe('la detección automática de ausencia', () => {
   it('si el turno ya tenía abierto el pedido de relevo por la demora, lo sigue y no abre otro', async () => {
     respuestas.set(CONFIGURACION, [{ minutos_tolerancia_checkin: 15 }]);
     respuestas.set(TURNOS_GUARDIA, [turnoGuardiaSinLlegada]);
-    respuestas.set(MARCAR, []);
+    respuestas.set(MARCAR, [{ id: TURNO_GUARDIA }]);
     respuestas.set(LISTA, lista({ pacientes: ['paciente-1'] }));
     respuestas.set(INCIDENTE, []);
     respuestas.set('GET /rest/v1/incidentes_relevo', [{ id: 'pedido-de-la-demora', resuelto_at: null }]);
@@ -286,6 +286,90 @@ describe('la detección automática de ausencia', () => {
     await revisarLasAusenciasDeUnaPrestadora(PRESTADORA, AHORA);
 
     assert.deepEqual(llamadas.map((l) => l.clave), [CONFIGURACION]);
+    assert.equal(anotados.length, 0, anotados.join('\n'));
+  });
+});
+
+// El turno de las 08:00 pasó a un reemplazo a las 08:40 de Argentina, que indicó 30 minutos: se lo
+// espera a las 09:10, más los 15 de tolerancia.
+describe('el reemplazo elegido se espera desde que quedó a cargo', () => {
+  const PEDIDOS = 'GET /rest/v1/incidentes_relevo';
+  const CONSULTAS = 'GET /rest/v1/consultas_de_relevo';
+  const ELEGIDO = {
+    id: 'pedido-1', turno_guardia_entrante_id: TURNO_GUARDIA, elegido_asistente_id: 'reemplazo',
+    resuelto_por_id: 'coordinador', resuelto_at: '2026-03-01T11:40:00Z', titular_llego_at: null, titular_decision: null,
+  };
+
+  beforeEach(() => {
+    respuestas.set(CONFIGURACION, [{ minutos_tolerancia_checkin: 15 }]);
+    respuestas.set(TURNOS_GUARDIA, [{ ...turnoGuardiaSinLlegada, asistente_id: 'reemplazo' }]);
+    respuestas.set(MARCAR, [{ id: TURNO_GUARDIA }]);
+    respuestas.set(LISTA, lista({ pacientes: ['paciente-1'] }));
+    respuestas.set(INCIDENTE, []);
+    respuestas.set(NIVELES, []);
+    respuestas.set(PEDIDOS, [ELEGIDO]);
+    respuestas.set(CONSULTAS, [{ incidente_id: 'pedido-1', asistente_id: 'reemplazo', minutos_que_indica: 30 }]);
+  });
+
+  const marco = () => llamadas.some((l) => l.clave === MARCAR);
+
+  it('no queda ausente mientras corren sus minutos', async () => {
+    await revisarLasAusenciasDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T12:20:00Z'));
+    assert.equal(marco(), false);
+    assert.equal(anotados.length, 0, anotados.join('\n'));
+  });
+
+  it('pasados sus minutos y la tolerancia, sí queda ausente', async () => {
+    await revisarLasAusenciasDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T12:26:00Z'));
+    assert.equal(marco(), true);
+  });
+
+  it('elegido antes de la hora programada, se lo espera a la hora programada', async () => {
+    respuestas.set(PEDIDOS, [{ ...ELEGIDO, resuelto_at: '2026-03-01T09:00:00Z' }]);
+    await revisarLasAusenciasDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T11:14:00Z'));
+    assert.equal(marco(), false);
+    await revisarLasAusenciasDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T11:16:00Z'));
+    assert.equal(marco(), true);
+  });
+
+  it('el aviso de demora del titular anterior no es del reemplazo', async () => {
+    respuestas.set(AVISOS, [{ turno_guardia_id: TURNO_GUARDIA, detectado_at: '2026-03-01T10:50:00Z' }]);
+    await revisarLasAusenciasDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T12:26:00Z'));
+    assert.equal(marco(), true);
+  });
+
+  it('el reemplazo que avisa que se demora y sale del margen vuelve a abrir la búsqueda', async () => {
+    respuestas.set(AVISOS, [{ turno_guardia_id: TURNO_GUARDIA, detectado_at: '2026-03-01T12:00:00Z' }]);
+    await revisarLasAusenciasDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T12:26:00Z'));
+    assert.equal(marco(), false);
+    assert.equal(llamadas.filter((l) => l.clave === INCIDENTE).length, 1);
+  });
+
+  for (const clave of [PEDIDOS, CONSULTAS]) {
+    it(`si no puede leer ${clave}, no marca a nadie y lo registra`, async () => {
+      respuestas.delete(clave);
+      await revisarLasAusenciasDeUnaPrestadora(PRESTADORA, new Date('2026-03-01T12:26:00Z'));
+      assert.equal(marco(), false);
+      assert.equal(anotados.length, 1);
+    });
+  }
+});
+
+describe('la llegada que ocurre mientras se marca la ausencia', () => {
+  it('sólo se marca el turno programado y sin llegada, y sin fila tocada no se abre pedido', async () => {
+    respuestas.set(CONFIGURACION, [{ minutos_tolerancia_checkin: 15 }]);
+    respuestas.set(TURNOS_GUARDIA, [{ ...turnoGuardiaSinLlegada, asistente_id: 'titular' }]);
+    respuestas.set(LISTA, lista({ pacientes: ['paciente-1'] }));
+    respuestas.set(INCIDENTE, []);
+    respuestas.set(MARCAR, []);
+
+    await revisarLasAusenciasDeUnaPrestadora(PRESTADORA, AHORA);
+
+    const cambio = llamadas.find((l) => l.clave === MARCAR);
+    assert.equal(cambio.filtros.get('estado'), 'eq.programada');
+    assert.equal(cambio.filtros.get('checkin_at'), 'is.null');
+    assert.equal(cambio.filtros.get('asistente_id'), 'eq.titular');
+    assert.ok(!llamadas.some((l) => l.clave === INCIDENTE), 'abrió un pedido por quien ya llegó');
     assert.equal(anotados.length, 0, anotados.join('\n'));
   });
 });

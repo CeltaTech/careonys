@@ -82,11 +82,12 @@ export async function configuracionDeComprobacion(prestadoraId) {
 }
 
 async function configuracionCon(db, prestadoraId) {
-  const { data } = await db
+  const { data, error } = await db
     .from('configuracion_ausencia_automatica')
     .select('segundos_codigo_en_pantalla')
     .eq('prestadora_id', prestadoraId)
     .maybeSingle();
+  if (error) throw new Error(error.message);
 
   const segundos = data?.segundos_codigo_en_pantalla;
   return {
@@ -142,11 +143,12 @@ export async function codigoParaMostrar({ prestadoraId, sujetoTipo, sujetoId }) 
 }
 
 export async function pacientesDelTurnoGuardia(db, turno_guardia) {
-  const { data: filas } = await db
+  const { data: filas, error } = await db
     .from('turno_guardia_pacientes')
     .select('paciente_id')
     .eq('turno_guardia_id', turno_guardia.id)
     .eq('prestadora_id', turno_guardia.prestadora_id);
+  if (error) throw new Error(error.message);
 
   const pacienteIds = (filas ?? []).map((f) => f.paciente_id);
   if (pacienteIds.length === 0 && turno_guardia.paciente_id) pacienteIds.push(turno_guardia.paciente_id);
@@ -161,13 +163,14 @@ export async function pacientesDelTurnoGuardia(db, turno_guardia) {
 export async function turnosGuardiaSalientes(db, turno_guardia, pacienteIds) {
   if (pacienteIds.length === 0) return [];
 
-  const { data: otrosTurnosGuardia } = await db
+  const { data: otrosTurnosGuardia, error } = await db
     .from('turno_guardia_pacientes')
     .select('turno_guardia_id, turnos_guardia!inner(id, asistente_id, estado, checkout_at, fecha)')
     .in('paciente_id', pacienteIds)
     .eq('prestadora_id', turno_guardia.prestadora_id)
     .eq('turnos_guardia.estado', 'activa')
     .is('turnos_guardia.checkout_at', null);
+  if (error) throw new Error(error.message);
 
   const salientes = [];
   for (const fila of otrosTurnosGuardia ?? []) {
@@ -198,11 +201,12 @@ async function sujetosCon(db, turno_guardia) {
 
   const sujetos = [];
 
-  const { data: pacientes } = await db
+  const { data: pacientes, error } = await db
     .from('pacientes')
     .select('id, cliente_id')
     .in('id', pacienteIds)
     .eq('prestadora_id', turno_guardia.prestadora_id);
+  if (error) throw new Error(error.message);
 
   for (const paciente of pacientes ?? []) {
     if (paciente.cliente_id && !sujetos.some((s) => s.tipo === 'cliente' && s.id === paciente.cliente_id)) {
@@ -233,13 +237,14 @@ export async function comprobacionDe({ prestadoraId, turnoGuardiaId, momento }) 
 }
 
 export async function comprobacionCon(db, { prestadoraId, turnoGuardiaId, momento }) {
-  const { data } = await db
+  const { data, error } = await db
     .from('turno_guardia_comprobaciones')
     .select('*')
     .eq('prestadora_id', prestadoraId)
     .eq('turno_guardia_id', turnoGuardiaId)
     .eq('momento', momento)
     .maybeSingle();
+  if (error) throw new Error(error.message);
   return data ?? null;
 }
 
@@ -311,12 +316,13 @@ async function resolverCodigo(db, { turno_guardia, codigo, zona }) {
 
   const sujetos = await sujetosCon(db, turno_guardia);
   if (sujetos.length > 0) {
-    const { data: vigentes } = await db
+    const { data: vigentes, error } = await db
       .from('codigos_de_presencia')
       .select('sujeto_tipo, sujeto_id, codigo_verificador, expira_en')
       .eq('prestadora_id', turno_guardia.prestadora_id)
       .in('sujeto_id', sujetos.map((s) => s.id))
       .gt('expira_en', ahora());
+    if (error) throw new Error(error.message);
 
     for (const vigente of vigentes ?? []) {
       const esCandidato = sujetos.some((s) => s.tipo === vigente.sujeto_tipo && s.id === vigente.sujeto_id);
@@ -565,12 +571,13 @@ export function horaDeSalidaAutorizada(horaDeSalida, cuando) {
 }
 
 async function autorizarCon(db, { comprobacionId, prestadoraId, autorizadaPor, horaDeSalida }) {
-  const { data: fila } = await db
+  const { data: fila, error: errorDelPedido } = await db
     .from('turno_guardia_comprobaciones')
     .select('id, estado, momento, turno_guardia_id, motivo_del_pedido, lat, lng')
     .eq('id', comprobacionId)
     .eq('prestadora_id', prestadoraId)
     .maybeSingle();
+  if (errorDelPedido) throw new Error(errorDelPedido.message);
 
   if (!fila) throw new ErrorConMotivo('no_encontrado', 'No se encontró ese pedido');
   if (fila.estado !== 'pendiente_de_autorizacion') {
@@ -578,12 +585,14 @@ async function autorizarCon(db, { comprobacionId, prestadoraId, autorizadaPor, h
   }
 
   const cuando = ahora();
-  const { data: turno_guardia } = await db
+  const { data: turno_guardia, error: errorDelTurno } = await db
     .from('turnos_guardia')
     .select(CAMPOS_PARA_CERRAR)
     .eq('id', fila.turno_guardia_id)
     .eq('prestadora_id', prestadoraId)
     .maybeSingle();
+  if (errorDelTurno) throw new Error(errorDelTurno.message);
+  if (!turno_guardia) throw new ErrorConMotivo('no_encontrado', 'No se encontró ese turno de guardia');
 
   // La salida autorizada lleva la hora que puso quien registra; la llegada, la de este momento.
   const horaDelHecho = fila.momento === 'checkout' ? horaDeSalidaAutorizada(horaDeSalida, cuando) : cuando;
@@ -611,9 +620,9 @@ async function autorizarCon(db, { comprobacionId, prestadoraId, autorizadaPor, h
     }
   };
 
-  // Una salida se cierra primero: si la base rechaza la hora, el pedido sigue esperando y quien
-  // registra la corrige.
-  if (turno_guardia && fila.momento === 'checkout'
+  // Los cierres van primero: si la base rechaza la hora o falla, el pedido sigue esperando y quien
+  // registra la corrige o vuelve a autorizar.
+  if (fila.momento === 'checkout'
     && turno_guardia.estado === 'activa' && !turno_guardia.checkout_at) {
     await cerrar(turno_guardia, { lat: fila.lat, lng: fila.lng });
   }
@@ -629,17 +638,7 @@ async function autorizarCon(db, { comprobacionId, prestadoraId, autorizadaPor, h
     motivo_detalle: null,
   };
 
-  const { data: cambiada, error } = await db
-    .from('turno_guardia_comprobaciones')
-    .update({ ...autorizada, updated_at: cuando })
-    .eq('prestadora_id', prestadoraId)
-    .eq('id', comprobacionId)
-    .eq('estado', 'pendiente_de_autorizacion')
-    .select('id');
-  if (error) throw new Error(error.message);
-  if (!cambiada?.length) throw new ErrorConMotivo('ya_resuelta', 'Ese pedido ya no está esperando autorización');
-
-  if (turno_guardia && fila.momento === 'checkin') {
+  if (fila.momento === 'checkin') {
     const salientes = await turnosGuardiaSalientes(db, turno_guardia, await pacientesDelTurnoGuardia(db, turno_guardia));
     for (const saliente of salientes) {
       const suya = await comprobacionCon(db, { prestadoraId, turnoGuardiaId: saliente.id, momento: 'checkout' });
@@ -655,6 +654,16 @@ async function autorizarCon(db, { comprobacionId, prestadoraId, autorizadaPor, h
       await cerrar({ ...saliente, prestadora_id: prestadoraId });
     }
   }
+
+  const { data: cambiada, error } = await db
+    .from('turno_guardia_comprobaciones')
+    .update({ ...autorizada, updated_at: cuando })
+    .eq('prestadora_id', prestadoraId)
+    .eq('id', comprobacionId)
+    .eq('estado', 'pendiente_de_autorizacion')
+    .select('id');
+  if (error) throw new Error(error.message);
+  if (!cambiada?.length) throw new ErrorConMotivo('ya_resuelta', 'Ese pedido ya no está esperando autorización');
 
   // Ese pedido dejó de estar esperando. Quien lo esté mirando desde otra pantalla lo ve
   // desaparecer solo, en vez de quedarse con un pedido que alguien ya resolvió.

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useLocale } from '../i18n/LocaleContext';
 import { useSupabaseTable } from '../hooks/useSupabaseTable';
 import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
@@ -17,6 +18,7 @@ import { nombresDe } from '../lib/postulacionCodigos';
 import { nombreCompleto } from '../lib/nombreDelPostulante';
 import { totalesDePostulaciones } from '../lib/totalesDePostulaciones';
 import { filtrarPostulaciones } from '../lib/filtrarPostulaciones';
+import { RESOLUCION, resolverSenalado, sinParametro } from '../lib/senaladoEnLaDireccion';
 import { formatearImporte } from '../lib/dinero';
 import { tonoDeEstado } from '../lib/tonos';
 import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
@@ -70,6 +72,17 @@ export function Postulaciones() {
   const { f, set, limpiar, hayFiltros } = useFiltros(FILTROS_INICIALES);
   const [seleccionada, setSeleccionada] = useState(null);
   const elMapa = usePadronEnElMapa();
+
+  // Una postulación tocada en el Inicio llega señalada en la dirección y se abre sola. Después se
+  // quita, para que cerrarla vuelva al tablero.
+  const [parametros, setParametros] = useSearchParams();
+  const senalada = parametros.get('postulacion');
+  useEffect(() => {
+    const { que, fila } = resolverSenalado({ id: senalada, estado, filas });
+    if (que === RESOLUCION.ESPERAR) return;
+    if (que === RESOLUCION.ABRIR) setSeleccionada(fila);
+    setParametros((p) => sinParametro(p, 'postulacion'), { replace: true });
+  }, [senalada, estado, filas, setParametros]);
 
   const filasFiltradas = useMemo(() => filtrarPostulaciones(filas, f), [filas, f]);
 

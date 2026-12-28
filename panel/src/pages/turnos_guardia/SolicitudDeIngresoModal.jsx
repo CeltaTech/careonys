@@ -54,7 +54,7 @@ export function SolicitudDeIngresoModal({ pedido, onClose, onAutorizado }) {
   return (
     <div className="panel-modal-fondo" onClick={onClose}>
       <div className="panel-modal" onClick={(e) => e.stopPropagation()} {...modal.props}>
-        <h2 id={modal.idTitulo}>{tl.solicitud_de_ingreso}</h2>
+        <h2 id={modal.idTitulo}>{esSalida ? tl.solicitud_de_egreso : tl.solicitud_de_ingreso}</h2>
 
         {error && <Alert variant="error">{error}</Alert>}
 

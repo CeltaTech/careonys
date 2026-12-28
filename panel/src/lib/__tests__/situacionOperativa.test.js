@@ -78,7 +78,28 @@ describe('armarRenglones', () => {
       titulo: 'Ana Prueba',
       pacientes: ['Paciente Uno'],
       estado: ESTADO_DEL_CASO.RELEVO_DE_EMERGENCIA,
-      a: '/turnos-guardia?vista=emergencias',
+      a: '/turnos-guardia?vista=emergencias&alarma=e1',
+    });
+  });
+
+  it('el pedido de salida se dice de salida, y cada caso lleva a su cosa abierta', () => {
+    const renglones = armarRenglones({
+      ctx: ctxBase,
+      hoy: HOY,
+      turnos_guardia: [],
+      pedidos: [
+        { id: 'p1', turnoGuardiaId: 'g1', momento: 'checkin', pedidoEn: `${HOY}T08:00:00`, asistente: 'Ana Prueba' },
+        { id: 'p2', turnoGuardiaId: 'g2', momento: 'checkout', pedidoEn: `${HOY}T09:00:00`, asistente: 'Bruno Prueba' },
+      ],
+      alertas: [{ id: 'l1', nivel: 'roja', paciente_nombre: 'Paciente Uno', created_at: `${HOY}T09:00:00` }],
+      postulaciones: [{ id: 'o1', nombre: 'Carla', apellido: 'Prueba', creado_en: `${HOY}T09:00:00` }],
+    });
+    const casos = Object.fromEntries(renglones.flatMap((r) => r.casos).map((c) => [c.a, c.estado]));
+    expect(casos).toEqual({
+      '/turnos-guardia?turno=g1&pedido=p1': ESTADO_DEL_CASO.ESPERA_ENTRADA,
+      '/turnos-guardia?turno=g2&pedido=p2': ESTADO_DEL_CASO.ESPERA_SALIDA,
+      '/salud-del-paciente?vista=estado&alerta=l1': ESTADO_DEL_CASO.ALERTA_ROJA,
+      '/postulaciones?postulacion=o1': ESTADO_DEL_CASO.PENDIENTE,
     });
   });
 

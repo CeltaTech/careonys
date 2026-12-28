@@ -5,7 +5,6 @@ import { useLocale } from '../i18n/LocaleContext';
 import { mensajeDeError } from '../lib/errores';
 import { obtenerUbicacion } from '../lib/ubicacionDelTelefono';
 import {
-  buscarLaConsulta,
   cuerpoDeLaRespuesta,
   estadoDeLaConsulta,
   estadoTrasElRechazo,
@@ -46,9 +45,12 @@ export default function ConsultaDeRelevo() {
     setErrorCarga('');
     setPidiendo(true);
     return api
-      .consultasDeRelevo()
-      .then(({ consultas }) => setConsulta(buscarLaConsulta(consultas, consultaId) ?? {}))
-      .catch((e) => setErrorCarga(mensajeDeError(e, t, 'cargar consulta de relevo')))
+      .consultaDeRelevo(consultaId)
+      .then(setConsulta)
+      .catch((e) => {
+        if (estadoTrasElRechazo(e) === 'vacia') setConsulta({});
+        else setErrorCarga(mensajeDeError(e, t, 'cargar consulta de relevo'));
+      })
       .finally(() => setPidiendo(false));
   }, [consultaId, t]);
 
@@ -86,8 +88,13 @@ export default function ConsultaDeRelevo() {
       setEstadoForzado('contestada');
     } catch (e) {
       const nuevo = estadoTrasElRechazo(e);
-      if (nuevo) setEstadoForzado(nuevo);
-      else setErrorEnvio(mensajeDeError(e, t, 'responder consulta de relevo'));
+      if (nuevo) {
+        // Se vuelve a leer para decir qué había contestado. Si no se puede, el rechazo ya alcanza
+        // para saber en qué quedó.
+        const leida = await api.consultaDeRelevo(consultaId).catch(() => null);
+        if (leida) setConsulta(leida);
+        setEstadoForzado(nuevo);
+      } else setErrorEnvio(mensajeDeError(e, t, 'responder consulta de relevo'));
     } finally {
       setEnviando(false);
     }

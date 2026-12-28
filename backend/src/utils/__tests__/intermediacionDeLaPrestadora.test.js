@@ -83,6 +83,10 @@ describe('si la Prestadora ofrece Match', () => {
     assert.equal(await ofreceIntermediacion(PRESTADORA), false);
   });
 
+  it('si la base no contesta, no dice que no la ofrece', async () => {
+    await assert.rejects(ofreceIntermediacion(PRESTADORA), /sin respuesta para/);
+  });
+
   it('sin Prestadora no la ofrece, y ni siquiera le pregunta a la base', async () => {
     assert.equal(await ofreceIntermediacion(null), false);
     assert.equal(llamadas.length, 0);

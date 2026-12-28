@@ -100,6 +100,8 @@ describe('el equipo se arma solo con quienes tienen turnos habituales', () => {
         turno_guardia('ana', 7),
         turno_guardia('ana', 14, { estado: 'cancelada' }),
         turno_guardia('ana', 21, { estado: 'ausente' }),
+        turno_guardia('ana', 28, { estado: 'cubierta_por_el_coordinador' }),
+        turno_guardia('ana', 35, { estado: 'cubierta_por_el_coordinador' }),
       ],
       ahora: AHORA,
     });

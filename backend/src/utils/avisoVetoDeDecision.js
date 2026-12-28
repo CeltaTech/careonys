@@ -86,7 +86,7 @@ async function avisarAlCoordinador({ prestadoraId, resultado, motivo, idioma }) 
   const config = await configuracionEvento(EVENTO_VETO_DE_DECISION, prestadoraId);
   if (config && config.activo === false) return;
 
-  const [{ data: coordinador }, { data: servicio }, zona] = await Promise.all([
+  const [{ data: coordinador, error: errorCoordinador }, { data: servicio, error: errorServicio }, zona] = await Promise.all([
     enLaPrestadora(prestadoraId, TRABAJO, (db) => db
       .from('usuarios')
       .select('email, telefono')
@@ -103,6 +103,9 @@ async function avisarAlCoordinador({ prestadoraId, resultado, motivo, idioma }) 
       : Promise.resolve({ data: null }),
     enLaPrestadora(prestadoraId, TRABAJO, (db) => zonaDeLaPrestadora(db, prestadoraId)),
   ]);
+  if (errorCoordinador) throw new Error(errorCoordinador.message);
+  // Sin la etiqueta del Servicio el aviso sale igual.
+  if (errorServicio) console.error(`${TRABAJO}: no se pudo leer el Servicio:`, errorServicio.message);
   if (!coordinador) return;
 
   const { asunto, texto } = mensajeDelSistema(EVENTO_VETO_DE_DECISION, idioma, {

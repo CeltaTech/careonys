@@ -242,6 +242,8 @@ describe('incidente de turno de guardia sin cubrir, con el turno pausado o suspe
       assert.equal(cierres.length, 1);
       assert.equal(cierres[0].cuerpo.resuelto_como, 'ya_no_hacia_falta');
       assert.equal(cierres[0].filtros.get('id'), `eq.${INCIDENTE}`);
+      // El que alguien ya cerró a mano no se pisa.
+      assert.equal(cierres[0].filtros.get('resuelto_at'), 'is.null');
     });
 
     it(`${estado}: sin incidente abierto, no se abre uno`, async () => {

@@ -12,10 +12,13 @@ export async function visibilidadDeLaPrestadora(db, prestadoraId) {
   if (!prestadoraId) {
     return visibilidadDeFabrica();
   }
-  const { data } = await db
+  const { data, error } = await db
     .from('configuracion_visibilidad_app')
     .select('clave, visible')
     .eq('prestadora_id', prestadoraId);
+  // Una lectura que falla no es una Prestadora sin configurar: con los valores de fábrica se
+  // mostraría lo que ella apagó.
+  if (error) throw error;
   return visibilidadEfectiva(data);
 }
 

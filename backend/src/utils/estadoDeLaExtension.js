@@ -17,7 +17,8 @@ import { pasosDeLaBusqueda } from './extensionDeTurnoGuardia.js';
    hora que después no se cumple es peor que no decir nada. */
 
 /**
- * El estado de la extensión abierta de un turno, o `null` si no hay ninguna.
+ * El estado de la extensión abierta de un turno, o `null` si no hay ninguna. `asistenteId` es la que
+ * quedó de más.
  *
  * Cuesta hasta cinco consultas, así que se llama sólo cuando hace falta: la enorme mayoría de los
  * turnos no tiene extensión, y la primera consulta corta ahí.
@@ -25,11 +26,11 @@ import { pasosDeLaBusqueda } from './extensionDeTurnoGuardia.js';
  * Las cinco van con la credencial del trabajo de esa Prestadora, que la base acota a ella. Si no
  * se pudo leer, no hay nada que mostrar: lo mismo que cuando una consulta falla.
  */
-export async function estadoDeLaExtension({ turnoGuardiaId, prestadoraId }) {
+export async function estadoDeLaExtension({ turnoGuardiaId, prestadoraId, asistenteId }) {
   if (!prestadoraId) return null;
   try {
     return await enLaPrestadora(prestadoraId, 'leer la extension del turno', (db) =>
-      leerLaExtension(db, { turnoGuardiaId, prestadoraId }),
+      leerLaExtension(db, { turnoGuardiaId, prestadoraId, asistenteId }),
     );
   } catch (error) {
     console.error(`No se pudo leer la extension del turno ${turnoGuardiaId}:`, error.message);
@@ -37,7 +38,7 @@ export async function estadoDeLaExtension({ turnoGuardiaId, prestadoraId }) {
   }
 }
 
-async function leerLaExtension(db, { turnoGuardiaId, prestadoraId }) {
+async function leerLaExtension(db, { turnoGuardiaId, prestadoraId, asistenteId }) {
   const { data: extension, error } = await db
     .from('extensiones_de_turno_guardia')
     .select('id, desde_at, relevo_turno_guardia_id')
@@ -52,7 +53,9 @@ async function leerLaExtension(db, { turnoGuardiaId, prestadoraId }) {
   }
   if (!extension) return null;
 
-  const relevo = await elRelevo(db, extension.relevo_turno_guardia_id, prestadoraId);
+  // Si el turno que sigue también es suyo, no hay ningún relevo asignado: nadie viene a reemplazarla.
+  const elQueSigue = await elRelevo(db, extension.relevo_turno_guardia_id, prestadoraId);
+  const relevo = elQueSigue?.asistente_id === asistenteId ? null : elQueSigue;
   const { coordinacionAvisada, escalado } = await comoVaElMensaje(db, {
     turnoGuardiaId,
     relevoId: extension.relevo_turno_guardia_id,

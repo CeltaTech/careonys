@@ -10,6 +10,8 @@ import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
 import { Alert } from '../components/ui/Alert';
 import { NuevoTurnoGuardiaModal } from './turnos_guardia/NuevoTurnoGuardiaModal';
 import { PanelDelTurnoGuardia } from './turnos_guardia/PanelDelTurnoGuardia';
+import { textoDelAsignado } from '../lib/asignadoDelTurno';
+import { RESOLUCION, resolverSenalado } from '../lib/senaladoEnLaDireccion';
 import { VISTAS_DE_GUARDIAS, ejeDeLaDireccion, vistaDeLaDireccion } from './turnos_guardia/semanaDeGuardias';
 import { Continuidad } from './Continuidad';
 import { EmergenciasEnTurnoGuardia } from './EmergenciasEnTurnoGuardia';
@@ -168,7 +170,11 @@ export function TurnosGuardia() {
   // ingreso», lee quién la pide y por qué, verifica como acostumbre y autoriza. Eso vale lo mismo
   // que leer el código QR: la llegada queda comprobada con quién la autorizó, y la salida del
   // Asistente que se va, autorizada.
-  const { pedidos: pedidosDeAutorizacion, recargar: recargarPedidos } = usePedidosDeAutorizacion();
+  const {
+    pedidos: pedidosDeAutorizacion,
+    estado: estadoDeLosPedidos,
+    recargar: recargarPedidos,
+  } = usePedidosDeAutorizacion();
   const pedidoPorTurnoGuardia = useMemo(
     () => new Map(pedidosDeAutorizacion.map((p) => [p.turnoGuardiaId, p])),
     [pedidosDeAutorizacion]
@@ -215,9 +221,9 @@ export function TurnosGuardia() {
 
     const [
       { data: turnosGuardiaData, error: errorTurnosGuardia },
-      { data: asistentesData },
-      { data: pacientesData },
-      { data: serviciosData },
+      { data: asistentesData, error: errorAsistentes },
+      { data: pacientesData, error: errorPacientes },
+      { data: serviciosData, error: errorServicios },
     ] = await Promise.all([
       supabase
         .from('turnos_guardia')
@@ -241,8 +247,9 @@ export function TurnosGuardia() {
       ? await supabase.rpc('turnos_sin_cubrir_del_periodo', { p_desde: rango.desde, p_hasta: rango.hasta })
       : { data: [], error: null };
 
-    if (errorTurnosGuardia || errorSinCubrir) {
-      setError(mensajeDeError(errorTurnosGuardia || errorSinCubrir, t));
+    const falla = errorTurnosGuardia || errorAsistentes || errorPacientes || errorServicios || errorSinCubrir;
+    if (falla) {
+      setError(mensajeDeError(falla, t));
       setEstadoCarga('error');
       return;
     }
@@ -500,6 +507,38 @@ export function TurnosGuardia() {
     [cambiarDireccion],
   );
   const cerrarTurno = useCallback(() => cambiarDireccion({ turno: null }), [cambiarDireccion]);
+
+  // Un pedido de autorización señalado en la dirección abre su ventana. Si no está en la lista, que
+  // puede ser de hace unos segundos, se la vuelve a pedir una vez; el que ya no espera se quita, y
+  // queda abierto su turno de guardia.
+  const pedidoEnLaDireccion = parametros.get('pedido');
+  const pedidoBuscado = useRef(null);
+  useEffect(() => {
+    const { que, fila } = resolverSenalado({
+      id: pedidoEnLaDireccion,
+      estado: estadoDeLosPedidos,
+      filas: pedidosDeAutorizacion,
+      esUnaParte: pedidoBuscado.current !== pedidoEnLaDireccion,
+    });
+    if (que === RESOLUCION.ESPERAR) return;
+    if (que === RESOLUCION.AMPLIAR) {
+      pedidoBuscado.current = pedidoEnLaDireccion;
+      recargarPedidos();
+      return;
+    }
+    if (que === RESOLUCION.ABRIR) setSolicitudAbierta(fila);
+    cambiarDireccion({ pedido: null });
+  }, [pedidoEnLaDireccion, estadoDeLosPedidos, pedidosDeAutorizacion, recargarPedidos, cambiarDireccion]);
+
+  // Tocar un turno de guardia lo abre; si alguien espera en la puerta, además abre su pedido.
+  const abrirTurnoOPedido = useCallback(
+    (turno_guardia) => {
+      const pedido = pedidoPorTurnoGuardia.get(turno_guardia.id);
+      if (pedido) setSolicitudAbierta(pedido);
+      abrirTurno(turno_guardia);
+    },
+    [pedidoPorTurnoGuardia, abrirTurno],
+  );
   const nombreDeAsistente = useCallback(
     (id) => (id ? asistentes.find((a) => a.id === id)?.nombre ?? '—' : '—'),
     [asistentes],
@@ -525,13 +564,18 @@ export function TurnosGuardia() {
       .select('fecha')
       .eq('id', turnoEnLaDireccion)
       .maybeSingle()
-      .then(({ data }) => {
+      .then(({ data, error: errorDelTurno }) => {
+        if (errorDelTurno) {
+          turnoBuscado.current = null;
+          setAviso(mensajeDeError(errorDelTurno, t));
+          return;
+        }
         if (!data?.fecha) return;
         setAncla(data.fecha);
         if (data.fecha < f.desde) set('desde', data.fecha);
         if (data.fecha > f.hasta) set('hasta', data.fecha);
       });
-  }, [turnoEnLaDireccion, muestraTurnos, estadoCarga, turnoAbierto, f.desde, f.hasta, set]);
+  }, [turnoEnLaDireccion, muestraTurnos, estadoCarga, turnoAbierto, f.desde, f.hasta, set, t]);
 
   function cambiarZoom(nuevo) {
     setZoom(nuevo);
@@ -694,7 +738,7 @@ export function TurnosGuardia() {
               ctx={ctx}
               seleccionadas={elegidos}
               onAlternarSeleccion={alternarElegido}
-              onAbrir={abrirTurno}
+              onAbrir={abrirTurnoOPedido}
               onMover={alMoverTurnoGuardia}
               filasBase={filasBase}
               porProgramar={porProgramarFiltrados}
@@ -722,12 +766,7 @@ export function TurnosGuardia() {
                     return (
                       <tr
                         key={g.id}
-                        {...propsDeFilaQueAbre(() =>
-                          // Si alguien espera en la puerta, tocar el renglón abre eso primero.
-                          pedidoPorTurnoGuardia.has(g.id)
-                            ? setSolicitudAbierta(pedidoPorTurnoGuardia.get(g.id))
-                            : abrirTurno(g),
-                        )}
+                        {...propsDeFilaQueAbre(() => abrirTurnoOPedido(g))}
                       >
                         <td>
                           <input
@@ -741,15 +780,11 @@ export function TurnosGuardia() {
                         <td>{servicio}</td>
                         <td>{tl[`responsable_${g.canal_modalidad}`] ?? '—'}</td>
                         <td>
-                          {g.asistente_id
-                            ? g.asistente_nombre
-                            : g.pendiente_nombre
-                              ? `${g.pendiente_nombre} · ${t.turnos_guardia.pendiente_de_respuesta}`
-                              : tl.sin_asignar}
+                          {textoDelAsignado(g, t, tl.sin_asignar)}
                         </td>
                         <td>
                           {pedidoPorTurnoGuardia.has(g.id) ? (
-                            <span className={claseBadgeTono(TONO.ATENCION)}>{tl.solicitud_de_ingreso}</span>
+                            <span className={claseBadgeTono(TONO.ATENCION)}>{pedidoPorTurnoGuardia.get(g.id)?.momento === 'checkout' ? tl.solicitud_de_egreso : tl.solicitud_de_ingreso}</span>
                           ) : (
                             <span className={claseBadgeTono(lectura.tono)}>{textoDelEstado(lectura.estado)}</span>
                           )}
@@ -813,6 +848,7 @@ export function TurnosGuardia() {
           onAutorizado={() => {
             setSolicitudAbierta(null);
             recargarPedidos();
+            recargar();
           }}
         />
       )}

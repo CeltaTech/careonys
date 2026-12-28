@@ -2055,6 +2055,18 @@ describe('el turno cubierto en la factura', () => {
     assert.equal(total, 200);
   });
 
+  it('la espera que terminó antes de que empezara el turno anotado como relevo no se le cobra a ese turno', async () => {
+    // Cobrando las horas programadas, un turno que se da por cubierto se cobra entero.
+    respuestas.set('GET /rest/v1/elecciones_de_horas', () => [
+      { que_se_elige: 'cobro_cliente', opcion: 'programadas', minutos_tolerancia: null, rige_desde: '2026-01-01' },
+    ]);
+    const total = await facturarAgosto(
+      [unTurno({ estado: 'ausente', checkin_at: null, checkout_at: null })],
+      [{ relevo_turno_guardia_id: 'g1', desde_at: '2026-08-10T04:00:00.000Z', hasta_at: '2026-08-10T08:00:00.000Z' }]
+    );
+    assert.equal(total, null);
+  });
+
   it('la espera que sigue abierta todavía no se cobra', async () => {
     const total = await facturarAgosto(
       [unTurno({ estado: 'ausente', checkin_at: null, checkout_at: null })],

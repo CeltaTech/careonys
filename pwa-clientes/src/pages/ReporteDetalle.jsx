@@ -6,6 +6,7 @@ import { useSeVe } from '../context/PerfilContext';
 import { SIGNOS_VITALES, SIGNOS_VITALES_LEGADO, colorSigno } from '../lib/signosVitales';
 import { caraDelAnimo } from '../lib/animoDelReporte';
 import { con } from '../lib/textos';
+import { diaEnPalabras } from '../lib/fechaEnPalabras';
 
 const CAMPOS_TEXTO = ['incidentes', 'observaciones'];
 
@@ -52,7 +53,7 @@ export default function ReporteDetalle() {
       <h1>{t.reporte_detalle.titulo}</h1>
 
       <section className="pwa-card">
-        <h2>{reporte.turnos_guardia?.fecha}</h2>
+        <h2>{diaEnPalabras(reporte.turnos_guardia?.fecha, locale)}</h2>
         <div className="pwa-card-dato">
           {t.reporte_detalle.asistente}: {reporte.turnos_guardia?.asistentes?.nombre}
         </div>

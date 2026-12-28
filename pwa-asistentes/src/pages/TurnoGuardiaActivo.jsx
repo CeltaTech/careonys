@@ -7,6 +7,8 @@ import { motivoQueSeMuestra } from '../lib/reglasDeLaCola';
 import { sincronizarCola, suscribirseASincronizacion } from '../lib/sincronizarCola';
 import { con } from '../lib/textos';
 import { mensajeDeError } from '../lib/errores';
+import { fechaVisible } from '../lib/fechaVisible';
+import { salidaYaRegistrada } from '../lib/salidaYaRegistrada';
 import { nombreTipo } from '../lib/tipoDeAsistente';
 import { finDeTurnoGuardia } from '../lib/horarios';
 import { obtenerUbicacion, esFalloDeUbicacion, seguirUbicacion } from '../lib/ubicacionDelTelefono';
@@ -48,6 +50,10 @@ import ObraSocialDelPaciente from '../components/ObraSocialDelPaciente';
  */
 function DatosDelPaciente({ paciente, mostrarNombre, t, locale }) {
   const [reportes, setReportes] = useState(null);
+  const [errorReportes, setErrorReportes] = useState('');
+  const [errorMedicacion, setErrorMedicacion] = useState('');
+  // Sumarle uno vuelve a pedir la medicación.
+  const [intentoMedicacion, setIntentoMedicacion] = useState(0);
   const [mostrandoReportes, setMostrandoReportes] = useState(false);
   const [ordenesMedicacion, setOrdenesMedicacion] = useState(null);
   const [abriendoReceta, setAbriendoReceta] = useState(null);
@@ -67,43 +73,47 @@ function DatosDelPaciente({ paciente, mostrarNombre, t, locale }) {
     }
   }
 
+  async function pedirReportes() {
+    setErrorReportes('');
+    try {
+      const { reportes: data } = await api.reportesDelPaciente(paciente.id);
+      setReportes(data);
+    } catch (fallo) {
+      setErrorReportes(mensajeDeError(fallo, t, 'reportes anteriores'));
+    }
+  }
+
   async function verReportesAnteriores() {
     if (mostrandoReportes) {
       setMostrandoReportes(false);
       return;
     }
     setMostrandoReportes(true);
-    if (reportes === null) {
-      try {
-        const { reportes: data } = await api.reportesDelPaciente(paciente.id);
-        setReportes(data);
-      } catch {
-        setReportes([]);
-      }
-    }
+    if (reportes === null) await pedirReportes();
   }
 
   const veReportes = seVe('asistente_reportes_anteriores');
   const veMedicacion = seVe('asistente_medicacion_del_paciente');
 
-  // La medicación se pide sola al abrir el turno de guardia. Si la consulta falla se muestra la lista
-  // vacía y no un error: el bloque dice entonces que no hay órdenes vigentes, que es lo mismo
-  // que decía antes cuando el botón fallaba. El turno de guardia no se traba por esto.
+  // La medicación se pide sola al abrir el turno de guardia. Si la consulta falla se dice en este
+  // bloque, y el resto del turno de guardia sigue andando: «no hay órdenes vigentes» sólo se muestra
+  // cuando se leyó que no las hay.
   useEffect(() => {
     if (!veMedicacion) return;
     let activo = true;
+    setErrorMedicacion('');
     api
       .medicacionDelPaciente(paciente.id)
       .then(({ ordenes }) => {
         if (activo) setOrdenesMedicacion(ordenes);
       })
-      .catch(() => {
-        if (activo) setOrdenesMedicacion([]);
+      .catch((fallo) => {
+        if (activo) setErrorMedicacion(mensajeDeError(fallo, t, 'medicación del Paciente'));
       });
     return () => {
       activo = false;
     };
-  }, [paciente.id, veMedicacion]);
+  }, [paciente.id, veMedicacion, intentoMedicacion]);
 
   if (!veReportes && !veMedicacion) return null;
 
@@ -121,7 +131,15 @@ function DatosDelPaciente({ paciente, mostrarNombre, t, locale }) {
         <div>
           <h3>{t.medicacion.titulo}</h3>
           {errorReceta && <div className="alert alert-error" role="alert">{errorReceta}</div>}
-          {ordenesMedicacion === null && <div className="estado-cargando" role="status">{t.comun.cargando}</div>}
+          {errorMedicacion && (
+            <div className="alert alert-error" role="alert">
+              {errorMedicacion}
+              <button type="button" className="btn btn-secondary" onClick={() => setIntentoMedicacion((n) => n + 1)}>
+                {t.comun.reintentar}
+              </button>
+            </div>
+          )}
+          {ordenesMedicacion === null && !errorMedicacion && <div className="estado-cargando" role="status">{t.comun.cargando}</div>}
           {ordenesMedicacion?.length === 0 && (
             <div className="estado-vacio" role="status">{t.medicacion.sin_ordenes}</div>
           )}
@@ -132,7 +150,7 @@ function DatosDelPaciente({ paciente, mostrarNombre, t, locale }) {
                 {o.via_clave ? ` (${t.medicacion.vias[o.via_clave]})` : ''}
               </div>
               <div className="tarjeta-detalle">
-                {t.medicacion.desde}: {o.fecha_desde} {o.fecha_hasta ? `— ${t.medicacion.hasta}: ${o.fecha_hasta}` : ''}
+                {t.medicacion.desde}: {fechaVisible(o.fecha_desde, locale)} {o.fecha_hasta ? `— ${t.medicacion.hasta}: ${fechaVisible(o.fecha_hasta, locale)}` : ''}
               </div>
               {o.tiene_receta && (
                 <button type="button" className="btn" onClick={() => verReceta(o.id)} disabled={abriendoReceta === o.id}>
@@ -165,11 +183,19 @@ function DatosDelPaciente({ paciente, mostrarNombre, t, locale }) {
           <div id={idReportes} className={mostrandoReportes ? 'pwa-card-pie' : undefined}>
             {mostrandoReportes && (
               <>
-                {reportes === null && <div className="estado-cargando" role="status">{t.comun.cargando}</div>}
+                {errorReportes && (
+                  <div className="alert alert-error" role="alert">
+                    {errorReportes}
+                    <button type="button" className="btn btn-secondary" onClick={pedirReportes}>
+                      {t.comun.reintentar}
+                    </button>
+                  </div>
+                )}
+                {reportes === null && !errorReportes && <div className="estado-cargando" role="status">{t.comun.cargando}</div>}
                 {reportes?.length === 0 && <div className="estado-vacio" role="status">{t.comun.vacio}</div>}
                 {reportes?.map((r) => (
                   <div key={r.id} className="tarjeta">
-                    <div className="tarjeta-detalle">{r.turnos_guardia?.fecha}</div>
+                    <div className="tarjeta-detalle">{fechaVisible(r.turnos_guardia?.fecha, locale)}</div>
                     {r.observaciones && <p>{r.observaciones}</p>}
                     <AclaracionesAlPie
                       reporteId={r.id}
@@ -276,20 +302,22 @@ export default function TurnoGuardiaActivo() {
   // Pacientes cuyo Cliente firmó la Autorización al Asistente.
   const [coberturaDelPaciente, setCoberturaDelPaciente] = useState({});
 
+  function mostrarLeido({ turno_guardia: data, pacientesConReporte, tipo: elTipo, tareas: lasTareas, descansoAbierto: elDescanso, extension: laExtension, contactosDeEmergenciaPorPaciente, coberturaPorPaciente, presencia: laPresencia }) {
+    setTurnoGuardia(data);
+    setContactosDeEmergencia(contactosDeEmergenciaPorPaciente ?? {});
+    setCoberturaDelPaciente(coberturaPorPaciente ?? {});
+    setDescansoAbierto(elDescanso ?? null);
+    setPresencia(laPresencia ?? null);
+    setExtension(laExtension ?? null);
+    setConReporte(pacientesConReporte ?? []);
+    setTipo(elTipo ?? null);
+    setTareas(lasTareas ?? null);
+  }
+
   function cargar() {
     api
       .turno_guardia(id)
-      .then(({ turno_guardia: data, pacientesConReporte, tipo: elTipo, tareas: lasTareas, descansoAbierto: elDescanso, extension: laExtension, contactosDeEmergenciaPorPaciente, coberturaPorPaciente, presencia: laPresencia }) => {
-        setTurnoGuardia(data);
-        setContactosDeEmergencia(contactosDeEmergenciaPorPaciente ?? {});
-        setCoberturaDelPaciente(coberturaPorPaciente ?? {});
-        setDescansoAbierto(elDescanso ?? null);
-        setPresencia(laPresencia ?? null);
-        setExtension(laExtension ?? null);
-        setConReporte(pacientesConReporte ?? []);
-        setTipo(elTipo ?? null);
-        setTareas(lasTareas ?? null);
-      })
+      .then(mostrarLeido)
       .catch((e) => {
         // El turno de guardia ya no es suyo —lo cubrió otro o cae en su licencia—: vuelve al inicio, que
         // ya no la muestra, en vez de quedarse mirando un cartel.
@@ -486,6 +514,17 @@ export default function TurnoGuardiaActivo() {
     setAdvertencia('');
     setCerrando(true);
     try {
+      // Quien coordina, al autorizar la salida, ya cerró el turno de guardia: alcanza con volver a
+      // leerlo. Pedir la ubicación ahí mostraría un error por una salida que ya está registrada.
+      if (comprobacion?.autorizada) {
+        const leido = await api.turno_guardia(id).catch(() => null);
+        if (salidaYaRegistrada(leido)) {
+          mostrarLeido(leido);
+          setPasandoCheckout(false);
+          setConfirmandoCierre(false);
+          return { ok: true };
+        }
+      }
       const { lat, lng } = await obtenerUbicacion();
       const clienteUuid = nuevoId();
       try {
@@ -737,7 +776,12 @@ export default function TurnoGuardiaActivo() {
                   turnoGuardiaId={id}
                   momento="checkout"
                   onListo={alCerrarTurnoGuardia}
-                  onCancelar={() => setPasandoCheckout(false)}
+                  onCancelar={() => {
+                    setPasandoCheckout(false);
+                    // Mientras el pase estuvo abierto pudieron autorizar la salida. Si no se puede
+                    // leer, queda el turno de guardia que ya estaba a la vista.
+                    api.turno_guardia(id).then(mostrarLeido).catch((e) => mensajeDeError(e, t, 'releer el turno de guardia'));
+                  }}
                 />
               )}
             </div>

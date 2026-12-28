@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useLocale } from '../i18n/LocaleContext';
 import { Cabecera } from '../components/ui/Cabecera';
 import { useAuth } from '../context/AuthContext';
@@ -14,6 +15,9 @@ import './tarjetas.css';
 import { FICHA_NOMBRE, conSuFicha } from '../lib/fichaDelPaciente';
 import { informacionDeSalud } from '../lib/informacionDeSalud';
 import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
+import { diaDelMomento } from '../lib/horarios';
+import { fechaVisible } from '../lib/fechaVisible';
+import { RESOLUCION, resolverSenalado, sinParametro } from '../lib/senaladoEnLaDireccion';
 
 // Alertas de la IA Nivel 2 (backend/src/utils/revisarAlertasIA.js): la IA lee los últimos
 // reportes de cada Paciente y, si detecta un patrón preocupante, deja una alerta con dos
@@ -27,7 +31,7 @@ const ORDEN_NIVEL = { roja: 0, amarilla: 1, verde: 2 };
 // Cada nivel se pinta por lo que significa, no por su color de origen.
 
 export function Alertas({ sinCabecera = false } = {}) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { usuario } = useAuth();
   const confirmarDestructivo = useConfirmarDestructivo();
   const [filas, setFilas] = useState([]);
@@ -66,6 +70,20 @@ export function Alertas({ sinCabecera = false } = {}) {
   useEffect(() => {
     recargar();
   }, [recargar]);
+
+  // Una alerta tocada en el Inicio llega señalada en la dirección y se abre sola. La que ya se
+  // resolvió no está entre las pendientes: se muestran todas para que se la vea.
+  const [parametros, setParametros] = useSearchParams();
+  const senalada = parametros.get('alerta');
+  useEffect(() => {
+    const { que, fila } = resolverSenalado({ id: senalada, estado, filas });
+    if (que === RESOLUCION.ESPERAR) return;
+    if (que === RESOLUCION.ABRIR) {
+      if (!sigueSinResolver(fila)) set('estado', 'todas');
+      setAbierta(fila.id);
+    }
+    setParametros((p) => sinParametro(p, 'alerta'), { replace: true });
+  }, [senalada, estado, filas, set, setParametros]);
 
   async function resolver(alerta) {
     if (!(await confirmarDestructivo(t.alertas.confirmar_resolver))) return;
@@ -155,7 +173,7 @@ export function Alertas({ sinCabecera = false } = {}) {
                 <tbody>
                   {filasFiltradas.map((a) => (
                     <tr key={a.id} {...propsDeFilaQueAbre(() => setAbierta(abierta === a.id ? null : a.id))}>
-                      <td>{a.created_at?.slice(0, 10)}</td>
+                      <td>{fechaVisible(diaDelMomento(a.created_at), locale)}</td>
                       <td>
                         <b>{a.paciente_nombre}</b>
                       </td>
@@ -192,7 +210,7 @@ export function Alertas({ sinCabecera = false } = {}) {
 }
 
 function DetalleAlerta({ alerta, resolviendo, onResolver, onCerrar }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   if (!alerta) return null;
 
   const cantidadReportes = alerta.reportes_relacionados?.length ?? 0;
@@ -206,7 +224,7 @@ function DetalleAlerta({ alerta, resolviendo, onResolver, onCerrar }) {
         </Button>
       </div>
       <div className="panel-mini tarjeta-ficha-datos">
-        {alerta.created_at?.slice(0, 10)} · {alerta.paciente_nombre}
+        {fechaVisible(diaDelMomento(alerta.created_at), locale)} · {alerta.paciente_nombre}
       </div>
 
       <div className="panel-grilla panel-columnas-2">

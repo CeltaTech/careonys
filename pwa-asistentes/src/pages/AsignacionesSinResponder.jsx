@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useLocale } from '../i18n/LocaleContext';
+import { fechaVisible } from '../lib/fechaVisible';
 import { mensajeDeError } from '../lib/errores';
 import { nombreDelMotivo } from '../lib/nombreDelMotivo';
 import { con } from '../lib/textos';
@@ -42,7 +43,7 @@ function lineaDeArriba(asignacion, t, locale) {
       n: asignacion.cantidad ?? 0,
     });
   }
-  return `${turno_guardia.fecha} · ${turno_guardia.hora_inicio?.slice(0, 5)} - ${turno_guardia.hora_fin?.slice(0, 5)}`;
+  return `${fechaVisible(turno_guardia.fecha, locale)} · ${turno_guardia.hora_inicio?.slice(0, 5)} - ${turno_guardia.hora_fin?.slice(0, 5)}`;
 }
 
 function TarjetaDeAsignacion({ asignacion, motivos, onResponder, enCurso, t, locale }) {
@@ -194,6 +195,8 @@ export default function AsignacionesSinResponder() {
   const [asignaciones, setAsignaciones] = useState(null);
   const [motivos, setMotivos] = useState([]);
   const [error, setError] = useState('');
+  // Aparte del error al responder: éste se arregla volviendo a pedir la lista.
+  const [errorCarga, setErrorCarga] = useState('');
   const [pidiendo, setPidiendo] = useState(false);
   const [enCurso, setEnCurso] = useState(null);
   // Lo aceptado recién: `{ turnoGuardiaId }`. Un turno de guardia fijo o un reemplazo no tienen un único turno de guardia
@@ -201,6 +204,7 @@ export default function AsignacionesSinResponder() {
   const [aceptada, setAceptada] = useState(null);
 
   function cargar() {
+    setErrorCarga('');
     setPidiendo(true);
     return api
       .asignaciones()
@@ -209,7 +213,7 @@ export default function AsignacionesSinResponder() {
         setMotivos(lista ?? []);
         avisarSinResponder?.((data ?? []).length);
       })
-      .catch((e) => setError(mensajeDeError(e, t, 'asignaciones')))
+      .catch((e) => setErrorCarga(mensajeDeError(e, t, 'asignaciones')))
       .finally(() => setPidiendo(false));
   }
 
@@ -249,19 +253,15 @@ export default function AsignacionesSinResponder() {
       {error && (
         <div className="alert alert-error" role="alert">
           {error}
-          {asignaciones === null && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => {
-                setError('');
-                cargar();
-              }}
-              disabled={pidiendo}
-            >
-              {t.comun.reintentar}
-            </button>
-          )}
+        </div>
+      )}
+
+      {errorCarga && (
+        <div className="alert alert-error" role="alert">
+          {errorCarga}
+          <button type="button" className="btn btn-secondary" onClick={cargar} disabled={pidiendo}>
+            {t.comun.reintentar}
+          </button>
         </div>
       )}
 
@@ -277,7 +277,7 @@ export default function AsignacionesSinResponder() {
         </div>
       )}
 
-      {asignaciones === null && !error && (
+      {asignaciones === null && !errorCarga && (
         <div className="estado-cargando" role="status">{t.comun.cargando}</div>
       )}
 

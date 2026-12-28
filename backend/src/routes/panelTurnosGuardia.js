@@ -79,7 +79,11 @@ panelTurnosGuardiaRouter.post('/:id/ausente', requiereRolPanel, exigirOrganizaci
   // el encabezado.
   const resultado = await enLaPrestadora(turno_guardia.prestadora_id, 'marcar la ausencia', (db) =>
     marcarAusenteYCrearIncidente({ db, turno_guardia, prestadoraId: turno_guardia.prestadora_id }));
-  if (!resultado.ok) return res.status(500).json({ error: resultado.motivo });
+  // Entre la lectura y la escritura el Asistente llegó o el turno cambió: ya no hay ausencia.
+  if (resultado.yaNoCorresponde) {
+    return res.status(400).json({ error: 'Solo un turno de guardia programado puede marcarse como ausente' });
+  }
+  if (!resultado.ok) return responderError(res, new Error(resultado.motivo));
 
   res.json({ ok: true });
 });
@@ -130,7 +134,7 @@ panelTurnosGuardiaRouter.post('/:id/cubrir', requiereRolPanel, exigirOrganizacio
     return res.status(400).json({ error: 'El sustituto no puede ser el mismo Asistente del turno de guardia' });
   }
 
-  const { data: sustituto } = await db
+  const { data: sustituto, error: errorSustituto } = await db
     .from('asistentes')
     .select('id')
     .eq('id', asistenteSustitutoId)
@@ -138,6 +142,7 @@ panelTurnosGuardiaRouter.post('/:id/cubrir', requiereRolPanel, exigirOrganizacio
     // Uno con la cuenta desactivada se contesta como inexistente.
     .eq('cuenta_desactivada', false)
     .maybeSingle();
+  if (errorSustituto) return responderError(res, errorSustituto);
   if (!sustituto) return res.status(404).json({ error: 'No se encontró ese Asistente' });
 
   const catalogo = await motivosDelCatalogo(db, turno_guardia.prestadora_id, viaticos);
@@ -271,11 +276,12 @@ panelTurnosGuardiaRouter.post('/:id/asignar', requiereRolPanel, exigirOrganizaci
   const db = clienteDelPedido(req);
   // Se lee antes de asignar lo que la asignación no cambia: después, si quedó en manos de un
   // Asistente de otra zona, quien coordina ya no la ve.
-  const { data: turno_guardia } = await db
+  const { data: turno_guardia, error: errorTurno } = await db
     .from('turnos_guardia')
     .select('id, prestadora_id, fecha, hora_inicio, hora_fin')
     .eq('id', req.params.id)
     .maybeSingle();
+  if (errorTurno) return responderError(res, errorTurno);
 
   const parametros = { p_turno_guardia_id: req.params.id, p_asistente_id: asistenteId };
   if (typeof motivoExcepcion === 'string') parametros.p_motivo_excepcion = motivoExcepcion.trim();
@@ -318,11 +324,13 @@ panelTurnosGuardiaRouter.post('/series/:id/asignar', requiereRolPanel, exigirOrg
 
   if (resultado?.sin_cambios) return res.json({ sinCambios: true });
 
-  const { data: serie } = await db
+  const { data: serie, error: errorSerie } = await db
     .from('series_turnos_guardia')
     .select('id, prestadora_id, dias_semana, hora_inicio, hora_fin')
     .eq('id', req.params.id)
     .maybeSingle();
+  // La asignación ya quedó hecha: sólo se registra que el mensaje no pudo salir.
+  if (errorSerie) console.error(`Error leyendo la serie ${req.params.id} para avisar la asignación:`, errorSerie.message);
 
   if (serie) {
     await avisarAsignacionDeSerie(db, {
@@ -357,7 +365,12 @@ panelTurnosGuardiaRouter.post('/:id/mover-a-paciente', requiereRolPanel, exigirO
   const db = clienteDelPedido(req);
   const CAMPOS = 'id, prestadora_id, fecha, hora_inicio, hora_fin';
   // La original se lee antes de moverla, mientras quien coordina todavía la ve por su Asistente.
-  const { data: original } = await db.from('turnos_guardia').select(CAMPOS).eq('id', req.params.id).maybeSingle();
+  const { data: original, error: errorOriginal } = await db
+    .from('turnos_guardia')
+    .select(CAMPOS)
+    .eq('id', req.params.id)
+    .maybeSingle();
+  if (errorOriginal) return responderError(res, errorOriginal);
 
   const { data: resultado, error } = await db.rpc('mover_turno_guardia_a_otro_paciente', {
     p_turno_guardia_id: req.params.id,
@@ -371,9 +384,13 @@ panelTurnosGuardiaRouter.post('/:id/mover-a-paciente', requiereRolPanel, exigirO
   if (error) return responderRechazo(req, res, error);
 
   // La nueva nace sin Asistente hasta que acepte, y así la ve quien coordina.
-  const { data: nueva } = resultado?.turno_guardia_nuevo_id
+  const { data: nueva, error: errorNueva } = resultado?.turno_guardia_nuevo_id
     ? await db.from('turnos_guardia').select(CAMPOS).eq('id', resultado.turno_guardia_nuevo_id).maybeSingle()
-    : { data: null };
+    : { data: null, error: null };
+  // El turno ya se movió: sólo se registra que el mensaje no pudo salir.
+  if (errorNueva) {
+    console.error(`Error leyendo el turno ${resultado.turno_guardia_nuevo_id} para avisar la asignación:`, errorNueva.message);
+  }
 
   if (original) {
     await avisarAsignacionDeTurnoGuardia(db, {

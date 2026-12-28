@@ -11,6 +11,8 @@ import { llegoAlDomicilio } from '../lib/toleranciaCheckin';
 import { domiciliosPorFecha, domicilioDe } from '../lib/domicilioDelDia';
 import { mensajeDeError } from '../lib/errores';
 import { hoyISO, sumarDias } from '../lib/horarios';
+import { fechaVisible } from '../lib/fechaVisible';
+import { horaCorta } from '../lib/horarioDeTurnoGuardia';
 import './tarjetas.css';
 import './seguimientoDeTurnosGuardia.css';
 import { FICHA_NOMBRE, conSusFichas } from '../lib/fichaDelPaciente';
@@ -58,7 +60,7 @@ function estadoVerificacionDelTurnoGuardia(punto, pacientes, configuracion) {
 }
 
 export function Evv({ incrustada = false }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const prestadoraId = usePrestadoraActual();
   const [filas, setFilas] = useState([]);
   const [estadoCarga, setEstadoCarga] = useState('cargando');
@@ -216,8 +218,8 @@ export function Evv({ incrustada = false }) {
             {filasFiltradas.map((g) => (
               <tr key={g.id}>
                 <td>
-                  <b>{g.fecha}</b>
-                  <div className="panel-mini">{g.hora_inicio}–{g.hora_fin}</div>
+                  <b>{fechaVisible(g.fecha, locale)}</b>
+                  <div className="panel-mini">{horaCorta(g.hora_inicio)}–{horaCorta(g.hora_fin)}</div>
                 </td>
                 <td>{g.asistente_nombre}</td>
                 <td>{g.paciente_nombre}</td>

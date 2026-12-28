@@ -12,10 +12,15 @@ import {
   evaluarCriteriosDelServicio,
   limitesDeSemana,
   MOTIVO,
+  motivoPorModalidad,
   PESOS,
   TOPES,
 } from './candidatos';
 import { advertenciasDeAsignacion } from './avisosAsignacion';
+import { ultimoDiaDelTurnoGuardia } from './ausenciaQueTapa';
+import { hoyISO } from './horarios';
+import { MODALIDAD } from './modalidades';
+import { idsDePacientes } from './pacientesDeTurnoGuardia';
 import { comparable } from './textoComparable';
 
 const lista = (x) => (Array.isArray(x) ? x : []);
@@ -93,6 +98,31 @@ export function etiquetasDe(candidato) {
 }
 
 /**
+ * El día en que la base mira los documentos al asignar: el último del turno de guardia. En un turno
+ * fijo (`es_serie`), el mayor entre hoy y el día desde el que rige.
+ */
+export function diaDeLosDocumentos(hueco, hoy = hoyISO()) {
+  if (hueco.es_serie) return hueco.fecha > hoy ? hueco.fecha : hoy;
+  return ultimoDiaDelTurnoGuardia(hueco);
+}
+
+/** El Paciente con el que la base mira los documentos: el del turno de guardia o el primero. */
+export function pacienteDeLosDocumentos(hueco) {
+  return hueco.paciente_id ?? idsDePacientes(hueco)[0] ?? null;
+}
+
+/** Los turnos de guardia con la misma clave exigen los mismos documentos. */
+export function claveDeDocumentos(hueco) {
+  return [diaDeLosDocumentos(hueco), pacienteDeLosDocumentos(hueco) ?? '', hueco.servicio_id ?? ''].join('|');
+}
+
+/** Los datos de un turno de guardia: los de todos, con los documentos que la base exige para él. */
+function datosPara(hueco, datos) {
+  if (!datos.documentosQueBloqueanPorHueco) return datos;
+  return { ...datos, documentosQueBloquean: datos.documentosQueBloqueanPorHueco.get(claveDeDocumentos(hueco)) };
+}
+
+/**
  * La lista ordenada para elegir a quién asignar uno o varios turnos de guardia.
  *
  * Sin ningún turno de guardia que mirar —por ejemplo, el equipo de un Servicio que todavía no
@@ -103,7 +133,9 @@ export function etiquetasDe(candidato) {
  *
  * @param huecos    los turnos de guardia que se van a asignar, cada uno con `fecha`, `hora_inicio`,
  *                  `hora_fin` y, si los tiene, `id`, sus Pacientes y `canal_modalidad`.
- * @param datos     lo mismo que recibe `candidatosParaTurnoGuardia`.
+ * @param datos     lo mismo que recibe `candidatosParaTurnoGuardia`. Además,
+ *                  `documentosQueBloqueanPorHueco` (`claveDeDocumentos` → Asistente → nombres) y, para
+ *                  cuando no hay turnos de guardia que mirar, `canal_modalidad`.
  * @param opciones  `{ pesos, topes, excluir }`. `excluir` son ids de Asistente que no se ofrecen.
  */
 export function sugerenciasPara(huecos, datos = {}, opciones = {}) {
@@ -112,7 +144,7 @@ export function sugerenciasPara(huecos, datos = {}, opciones = {}) {
 
   const candidatos = turnos.length
     ? combinarCandidatos(
-        turnos.map((h) => candidatosParaTurnoGuardia(h, datos, { pesos: opciones.pesos, topes: opciones.topes }))
+        turnos.map((h) => candidatosParaTurnoGuardia(h, datosPara(h, datos), { pesos: opciones.pesos, topes: opciones.topes }))
       )
     : ordenarCandidatos(
         lista(datos.asistentes)
@@ -128,8 +160,8 @@ export function sugerenciasPara(huecos, datos = {}, opciones = {}) {
  *
  * La base (`turnos_sin_cubrir`) devuelve una fila por Paciente y por tramo sin cubrir. Los tramos
  * con el mismo horario son una sola guardia de la casa, así que se juntan en un hueco con todos sus
- * Pacientes. No llevan id ni modalidad: todavía no son turnos de guardia, y la modalidad la elige
- * quien los arma.
+ * Pacientes. No llevan id: todavía no son turnos de guardia. La modalidad es la directa, que es
+ * con la que la base crea los turnos de guardia y los turnos fijos.
  *
  * @param filas       lo que devolvió `turnos_sin_cubrir`.
  * @param servicioId  el Servicio de esas filas.
@@ -148,7 +180,7 @@ export function huecosDeTurnosSinCubrir(filas, servicioId = null) {
         hora_inicio: f.hora_inicio,
         hora_fin: f.hora_fin,
         dias_hasta_el_fin: dias,
-        canal_modalidad: null,
+        canal_modalidad: MODALIDAD.DIRECTA,
         paciente_ids: new Set(),
       });
     }
@@ -159,14 +191,16 @@ export function huecosDeTurnosSinCubrir(filas, servicioId = null) {
     .sort((a, b) => `${a.fecha} ${a.hora_inicio}`.localeCompare(`${b.fecha} ${b.hora_inicio}`));
 }
 
-/** Un candidato evaluado sólo con los criterios del Servicio. */
+/** Un candidato evaluado sólo con los criterios del Servicio y, si se conoce, la modalidad. */
 function candidatoSinTurnos(asistente, datos, opciones) {
   const fila = criteriosDelAsistente(datos.criterios, datos.servicio_id, asistente.id);
-  const { aFavor, enContra, puntaje, bloqueado } = evaluarCriteriosDelServicio(
-    fila,
-    { ...PESOS, ...(opciones.pesos ?? {}) },
-    { ...TOPES, ...(opciones.topes ?? {}) }
-  );
+  const pesos = { ...PESOS, ...(opciones.pesos ?? {}) };
+  const evaluado = evaluarCriteriosDelServicio(fila, pesos, { ...TOPES, ...(opciones.topes ?? {}) });
+  const motivo = motivoPorModalidad(asistente, datos.canal_modalidad);
+  const { aFavor } = evaluado;
+  const enContra = motivo ? [...evaluado.enContra, { clave: motivo, valores: {} }] : evaluado.enContra;
+  const puntaje = evaluado.puntaje + (motivo ? pesos.modalidad_distinta : 0);
+  const bloqueado = evaluado.bloqueado || Boolean(motivo);
   return { asistente, puntaje: Math.round(puntaje), aFavor, enContra, bloqueado, desaconsejado: false };
 }
 

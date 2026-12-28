@@ -2,14 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { leerEquipoCompletoDelServicio, leerEquipoDelServicio } from '../leerEquipoDelServicio';
 
 // Una base de mentira: cada tabla contesta lo que se le cargó, con cualquier filtro.
-function baseDeMentira(tablas, errores = {}) {
+// En `pedidas` queda qué columnas se le pidieron a cada tabla.
+function baseDeMentira(tablas, errores = {}, pedidas = {}) {
   return {
     from(tabla) {
       const respuesta = errores[tabla]
         ? { data: null, error: errores[tabla] }
         : { data: tablas[tabla] ?? [], error: null };
       const consulta = {
-        select: () => consulta,
+        select: (columnas) => {
+          pedidas[tabla] = columnas;
+          return consulta;
+        },
         eq: () => consulta,
         in: () => consulta,
         maybeSingle: () => Promise.resolve({ ...respuesta, data: (respuesta.data ?? [])[0] ?? null }),
@@ -29,6 +33,17 @@ describe('leerEquipoDelServicio', () => {
     expect(await leerEquipoDelServicio(supabase, SERVICIO, new Date('2027-04-15T12:00:00Z'))).toEqual([]);
   });
 
+  it('de los Asistentes pide sólo columnas que la tabla tiene: no hay apellido aparte', async () => {
+    const pedidas = {};
+    const supabase = baseDeMentira(
+      { series_turnos_guardia: [{ id: 'se-1', servicio_id: 's-1', asistente_id: 'a-1', estado: 'activa', vigente_hasta: null }] },
+      {},
+      pedidas
+    );
+    await leerEquipoDelServicio(supabase, SERVICIO);
+    expect(pedidas.asistentes).toBe('id, nombre');
+  });
+
   it('devuelve los del equipo con su nombre, ordenados por nombre', async () => {
     const supabase = baseDeMentira({
       series_turnos_guardia: [
@@ -36,8 +51,8 @@ describe('leerEquipoDelServicio', () => {
         { id: 'se-2', servicio_id: 's-1', asistente_id: 'a-2', estado: 'activa', vigente_hasta: null },
       ],
       asistentes: [
-        { id: 'a-1', nombre: 'Bruno', apellido: 'Sosa' },
-        { id: 'a-2', nombre: 'Alba', apellido: 'Ruiz' },
+        { id: 'a-1', nombre: 'Sosa Bruno' },
+        { id: 'a-2', nombre: 'Ruiz Alba' },
       ],
     });
     expect(await leerEquipoDelServicio(supabase, SERVICIO)).toEqual([
@@ -58,8 +73,8 @@ describe('leerEquipoDelServicio', () => {
         { servicio_id: 's-1', asistente_id: 'a-3', usuario_id: null, situacion: 'sacada', cubre_francos: false },
       ],
       asistentes: [
-        { id: 'a-1', nombre: 'Bruno', apellido: 'Sosa' },
-        { id: 'a-3', nombre: 'Ciro', apellido: 'Paz' },
+        { id: 'a-1', nombre: 'Sosa Bruno' },
+        { id: 'a-3', nombre: 'Paz Ciro' },
       ],
       usuarios: [{ id: 'u-1', nombre: 'Dora' }],
     });

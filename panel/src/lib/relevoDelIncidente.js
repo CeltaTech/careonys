@@ -23,9 +23,9 @@ export function yaConsultados(consultas) {
   return new Set((consultas ?? []).map((c) => c.asistenteId));
 }
 
-/** Si a este candidato todavía se lo puede convocar. */
+/** Si a este candidato todavía se lo puede convocar. A quien la base rechaza no se le pregunta. */
 export function sePuedeConvocar(candidato, consultas) {
-  return Boolean(candidato?.asistenteId) && !yaConsultados(consultas).has(candidato.asistenteId);
+  return Boolean(candidato?.asistenteId) && !candidato.bloqueado && !yaConsultados(consultas).has(candidato.asistenteId);
 }
 
 /** Lo marcado que todavía se puede convocar, en el orden de la lista. */
@@ -35,14 +35,20 @@ export function aConvocar(candidatos, marcados, consultas) {
     .map((c) => c.asistenteId);
 }
 
-/** Se elige sólo a quien contestó que puede y no fue descartado. */
-export function sePuedeElegir(consulta) {
+/** Contestó que puede y no fue descartado. */
+function sigueEnPie(consulta) {
   return consulta?.respuesta === RESPUESTAS.DISPONIBLE && !consulta.descartada_at;
+}
+
+/** Se elige sólo a quien contestó que puede, no fue descartado y la base no rechaza. */
+export function sePuedeElegir(consulta, candidatos) {
+  return sigueEnPie(consulta)
+    && !(candidatos ?? []).some((c) => c.asistenteId === consulta.asistenteId && c.bloqueado);
 }
 
 /** Se descarta una respuesta que puede y no fue descartada: es lo que hace seguir a la automática. */
 export function sePuedeDescartar(consulta) {
-  return sePuedeElegir(consulta);
+  return sigueEnPie(consulta);
 }
 
 /** Los minutos, en número o `null`: un cero es un dato («ya está ahí»), no una ausencia. */

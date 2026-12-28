@@ -31,6 +31,8 @@ const MS_POR_MINUTO = 60 * 1000;
 
 /** Qué contesta la base a cada `MÉTODO /ruta`. Sin preparar, vacío. */
 const respuestas = new Map();
+/** Lo que se prepara para que la base conteste con un error. */
+const FALLA = Symbol('falla');
 let llamadas = [];
 
 const baseFalsa = createServer((req, res) => {
@@ -45,6 +47,11 @@ const baseFalsa = createServer((req, res) => {
 
     const preparada = respuestas.get(clave);
     const valor = typeof preparada === 'function' ? preparada(direccion.searchParams) : (preparada ?? []);
+    if (valor === FALLA) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ message: 'falla inventada de la base' }));
+      return;
+    }
     const unoSolo = (req.headers.accept || '').includes('vnd.pgrst.object+json');
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(unoSolo && Array.isArray(valor) ? valor[0] ?? null : valor));
@@ -70,6 +77,7 @@ globalThis.fetch = (url, opciones) => {
 
 const { adentro, PRESTADORA_DE_PRUEBA } = await import('../../__tests__/adentroDeUnaPrestadora.js');
 const modulo = await import('../revisarNotificacionesCoordinador.js');
+const { alContestar, avanzarConvocatoria, avisarCierre } = await import('../convocatoriaDeRelevo.js');
 const revisarNotificacionesCoordinador = adentro(modulo.revisarNotificacionesCoordinador);
 
 const errorDeVerdad = console.error;
@@ -143,4 +151,96 @@ describe('la revisión de avisos al Coordinador no sale a buscar relevo', () => 
     assert.equal(anotacionesDeUnaBusqueda().length, 0);
     assert.equal(correos.length, 0);
   });
+});
+
+const ASISTENTE = '88888888-8888-4888-8888-888888888888';
+const CONSULTA = '99999999-9999-4999-8999-999999999999';
+const DOCUMENTOS = 'POST /rest/v1/rpc/documentos_que_bloquean_a_los_asistentes';
+
+/** Antes de cada mensaje a un Asistente se busca su teléfono: eso es lo que se cuenta. */
+const mensajesAlAsistente = () => llamadas.filter(
+  (l) => l.clave === 'GET /rest/v1/asistentes' && l.filtros.get('select') === 'telefono',
+);
+
+describe('el aviso de que el pedido se cerró', () => {
+  beforeEach(() => {
+    respuestas.set('GET /rest/v1/consultas_de_relevo', [{ id: CONSULTA, asistente_id: ASISTENTE }]);
+  });
+
+  it('le llega a quien marcó esta llamada', async () => {
+    respuestas.set('PATCH /rest/v1/consultas_de_relevo', [{ id: CONSULTA, asistente_id: ASISTENTE }]);
+    assert.equal(await avisarCierre(PRESTADORA_DE_PRUEBA, INCIDENTE), 1);
+    assert.equal(mensajesAlAsistente().length, 1);
+    const marca = llamadas.find((l) => l.clave === 'PATCH /rest/v1/consultas_de_relevo');
+    assert.equal(marca.filtros.get('avisado_del_cierre_at'), 'is.null');
+  });
+
+  it('si otro cierre ya la marcó, no se avisa de nuevo', async () => {
+    respuestas.set('PATCH /rest/v1/consultas_de_relevo', []);
+    assert.equal(await avisarCierre(PRESTADORA_DE_PRUEBA, INCIDENTE), 0);
+    assert.equal(mensajesAlAsistente().length, 0);
+  });
+
+  it('si no se puede marcar, no se avisa: queda para la próxima vuelta', async () => {
+    respuestas.set('PATCH /rest/v1/consultas_de_relevo', FALLA);
+    await assert.rejects(avisarCierre(PRESTADORA_DE_PRUEBA, INCIDENTE));
+    assert.equal(mensajesAlAsistente().length, 0);
+  });
+});
+
+describe('la convocatoria que sigue', () => {
+  let resuelto;
+  beforeEach(() => {
+    prepararVuelta();
+    resuelto = null;
+    const manana = new Date(Date.now() + 24 * 60 * MS_POR_MINUTO).toISOString().slice(0, 10);
+    respuestas.set('GET /rest/v1/turnos_guardia', [
+      { id: TURNO_GUARDIA, fecha: manana, hora_inicio: '08:00', hora_fin: '20:00', dias_hasta_el_fin: 0, paciente_id: null, servicio_id: null, asistente_id: null },
+    ]);
+    respuestas.set('GET /rest/v1/configuracion_escalada_coordinador', [
+      { fase_automatica_activa: true, minutos_antes_fase_automatica: 0, orden_de_llamado: ['padron'], modo_de_convocatoria: 'de_a_uno', minutos_para_responder: 5 },
+    ]);
+    respuestas.set('GET /rest/v1/incidentes_relevo', () => [{
+      id: INCIDENTE, prestadora_id: PRESTADORA_DE_PRUEBA, turno_guardia_entrante_id: TURNO_GUARDIA,
+      iniciado_at: new Date(Date.now() - 30 * MS_POR_MINUTO).toISOString(), resuelto_at: resuelto, convocatoria_sin_nadie_at: null,
+    }]);
+    respuestas.set('GET /rest/v1/asistentes', [
+      { id: ASISTENTE, prestadora_id: PRESTADORA_DE_PRUEBA, nombre: 'Relevo Inventado', estado: 'activo', cuenta_desactivada: false, disponible: true },
+    ]);
+  });
+
+  it('control: con el pedido abierto, le pregunta al primero', async () => {
+    await avanzarConvocatoria(PRESTADORA_DE_PRUEBA, INCIDENTE);
+    assert.equal(anotacionesDeUnaBusqueda().length, 1);
+  });
+
+  it('si el pedido se resolvió mientras se armaba la lista, no le pregunta a nadie', async () => {
+    respuestas.set('GET /rest/v1/personal_emergencia', () => {
+      resuelto = new Date().toISOString();
+      return [];
+    });
+    assert.equal(await avanzarConvocatoria(PRESTADORA_DE_PRUEBA, INCIDENTE), 'nada');
+    assert.equal(anotacionesDeUnaBusqueda().length, 0);
+  });
+
+  it('a quien le faltan documentos no se le pregunta', async () => {
+    respuestas.set(DOCUMENTOS, [{ asistente_id: ASISTENTE, documentos: ['Constancia Inventada'] }]);
+    await avanzarConvocatoria(PRESTADORA_DE_PRUEBA, INCIDENTE);
+    assert.equal(anotacionesDeUnaBusqueda().length, 0);
+  });
+
+  for (const [que, clave, select] of [
+    ['la consulta', 'GET /rest/v1/consultas_de_relevo', 'id,asistente_id,minutos_que_indica,incidente_id'],
+    ['el Asistente', 'GET /rest/v1/asistentes', 'nombre'],
+  ]) {
+    it(`un «sí» con ${que} sin poder leerse se informa como falla`, async () => {
+      const consulta = { id: CONSULTA, asistente_id: ASISTENTE, incidente_id: INCIDENTE, respuesta: 'disponible', minutos_que_indica: 20, descartada_at: null };
+      respuestas.set('GET /rest/v1/consultas_de_relevo', [consulta]);
+      const normal = respuestas.get(clave);
+      respuestas.set(clave, (filtros) => (filtros.get('select') === select ? FALLA : normal));
+      await assert.rejects(
+        alContestar({ prestadoraId: PRESTADORA_DE_PRUEBA, consultaId: CONSULTA, incidenteId: INCIDENTE, respuesta: 'disponible' }),
+      );
+    });
+  }
 });

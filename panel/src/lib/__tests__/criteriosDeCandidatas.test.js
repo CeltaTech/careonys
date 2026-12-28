@@ -82,7 +82,7 @@ describe('evaluarCriteriosDelServicio', () => {
     const r = evaluarCriteriosDelServicio(
       fila('a-1', { tareas_no_incluidas: 2, falta_especialidad: 1, encaja_valor: false })
     );
-    expect(claves(r.enContra)).toEqual([MOTIVO.TAREAS_NO_INCLUIDAS, MOTIVO.FALTA_ESPECIALIDAD, MOTIVO.VALOR_NO_ENCAJA]);
+    expect(claves(r.enContra)).toEqual([MOTIVO.TAREAS_NO_INCLUIDAS, `${MOTIVO.FALTA_ESPECIALIDAD}_una`, MOTIVO.VALOR_NO_ENCAJA]);
     expect(r.enContra[0].valores).toEqual({ n: 2 });
     expect(r.enContra[1].valores).toEqual({ n: 1 });
     expect(r.puntaje).toBe(0);
@@ -95,7 +95,7 @@ describe('evaluarCriteriosDelServicio', () => {
       { ...TOPES, meses_de_antecedentes: 12 }
     );
     expect(r.aFavor).toEqual([{ clave: MOTIVO.CALIFICACION, valores: { estrellas: 4.3, n: 5, meses: 12 } }]);
-    expect(claves(r.enContra)).toEqual([MOTIVO.FALTAS_SIN_AVISO, MOTIVO.LLEGADAS_TARDE]);
+    expect(claves(r.enContra)).toEqual([`${MOTIVO.FALTAS_SIN_AVISO}_una`, MOTIVO.LLEGADAS_TARDE]);
     expect(r.enContra[1].valores).toEqual({ n: 2, meses: 12 });
     expect(r.puntaje).toBeCloseTo(
       4.26 * PESOS.calificacion_por_estrella + PESOS.falta_sin_aviso + 2 * PESOS.llegada_tarde

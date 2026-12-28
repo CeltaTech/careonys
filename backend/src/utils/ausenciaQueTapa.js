@@ -50,8 +50,8 @@ export function ultimoDiaDelTurnoGuardia(turno_guardia) {
 /**
  * La ausencia registrada del Asistente que tapa este turno de guardia, o `null` si no hay ninguna.
  *
- * Estar de licencia pesa exactamente lo mismo que tener otro turno de guardia encima: los dos casos
- * contestan que esa persona no está ese día. Por eso bloquea y no descuenta puntos.
+ * Estar de licencia pesa lo mismo que tener otro turno de guardia encima: a esa persona no se la
+ * propone, pero quien coordina puede asignarla igual, con la advertencia a la vista.
  *
  * Se compara contra los **dos** días que puede ocupar el turno de guardia, el primero y el último: la de
  * noche arranca a las 22:00 y termina a las 06:00 del día siguiente, y una licencia que empieza

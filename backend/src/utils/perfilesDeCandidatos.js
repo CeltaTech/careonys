@@ -14,10 +14,11 @@
 // entero al backend (`scripts/copias_entre_apps.mjs`). `candidatos.js` los vuelve a exportar, así
 // que quien los importaba de allá los sigue encontrando.
 //
-// LO QUE NO SE CONFIGURA, Y POR QUÉ. Los seis motivos que bloquean —ya tiene otro turno de guardia, tiene
-// una ausencia cargada, le falta la Matrícula o está vencida o sin comprobar, no trabaja en esa
-// modalidad, le toca una tarea prohibida para su tipo— y el interruptor de "no disponible" no están acá. Esos números no deciden nada: el
-// bloqueo ya lo decidió otra cosa, y el −1000 solamente los manda al fondo de la lista. Dejarlos
+// LO QUE NO SE CONFIGURA, Y POR QUÉ. Dos motivos bloquean —no trabaja en esa modalidad, le toca una
+// tarea prohibida para su tipo— y dos dejan al Asistente entre los que se asignan con advertencia
+// —ya tiene otro turno de guardia, tiene una ausencia cargada—. Ninguno de ellos ni el interruptor de
+// "no disponible" se configuran. Esos números no deciden nada: el grupo ya lo decidió otra cosa, y
+// el −1000 solamente los manda al fondo del suyo. Dejarlos
 // tocar sería ofrecer una perilla que no hace nada, o peor, una con la que se puede subir a la
 // cabeza de la lista a alguien que no puede tomar el turno de guardia.
 //
@@ -53,19 +54,19 @@ export const PESOS = {
 
   /** No tiene ningún turno de guardia que se pise con esta. */
   libre: 10,
-  /** Ya tiene un turno de guardia encima. Bloquea igual; el número es para que quede al fondo. */
+  /** Ya tiene un turno de guardia encima. No bloquea: se asigna con advertencia, y queda al fondo. */
   ocupado: -1000,
 
   /**
-   * Tiene una ausencia registrada que cubre la fecha del turno de guardia. Bloquea igual que estar
-   * ocupado y resta lo mismo por el mismo motivo: el número no decide nada —el bloqueo ya está
-   * decidido—, solo la manda al fondo para que no se mezcle con quienes sí pueden tomarla.
+   * Tiene una ausencia registrada que cubre la fecha del turno de guardia. Igual que estar
+   * ocupado, no bloquea: se asigna con advertencia. El número solo la manda al fondo, para que no se
+   * mezcle con quienes están libres.
    */
   ausencia: -1000,
 
   /**
-   * El Asistente no trabaja en la modalidad de este turno de guardia. Bloquea, y resta lo mismo que los
-   * demás bloqueos por el mismo motivo: el número no decide nada, solo lo manda al fondo.
+   * El Asistente no trabaja en la modalidad de este turno de guardia. Bloquea,
+   * porque la base rechaza la asignación. El número no decide nada, solo lo manda al fondo.
    */
   modalidad_distinta: -1000,
 

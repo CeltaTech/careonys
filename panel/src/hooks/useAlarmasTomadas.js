@@ -26,6 +26,15 @@ import {
 
 const VISTA = 'alarmas_tomadas_quien_la_tomo';
 const TABLA = 'alarmas_tomadas';
+const YA_TOMADA = '23505';
+
+/** Si la toma en pie de esta alarma, entre las recién leídas, es de esta persona. */
+function laTiene(leido, tipo, referenciaId, usuarioId) {
+  const toma = leido?.filas.find(
+    (t) => t.tipo === tipo && t.referencia_id === referenciaId && tomaVigente(t, new Date(), leido.regla),
+  );
+  return toma?.tomada_por === usuarioId;
+}
 
 export function useAlarmasTomadas() {
   const prestadoraId = usePrestadoraActual();
@@ -36,7 +45,7 @@ export function useAlarmasTomadas() {
   const [errorDeLaToma, setErrorDeLaToma] = useState(null);
 
   const recargar = useCallback(async () => {
-    if (!prestadoraId) return;
+    if (!prestadoraId) return null;
     const [{ data: filas }, { data: configuracion }] = await Promise.all([
       supabase.from(VISTA).select('*').eq('prestadora_id', prestadoraId).is('soltada_at', null).order('tomada_at', { ascending: false }),
       supabase
@@ -45,8 +54,10 @@ export function useAlarmasTomadas() {
         .eq('prestadora_id', prestadoraId)
         .maybeSingle(),
     ]);
-    setRegla(reglaDeLaTomaDe(configuracion?.regla));
-    setTomas(filas ?? []);
+    const leido = { filas: filas ?? [], regla: reglaDeLaTomaDe(configuracion?.regla) };
+    setRegla(leido.regla);
+    setTomas(leido.filas);
+    return leido;
   }, [prestadoraId]);
 
   useEffect(() => {
@@ -89,8 +100,11 @@ export function useAlarmasTomadas() {
           referencia_id: referenciaId,
           tomada_por: usuarioId,
         });
+        const leido = await recargar();
+        // La base rechaza también la segunda toma de la misma persona: pasa al llegar desde la barra,
+        // que ya la tomó antes de abrir esta pantalla. La alarma está a su nombre: no hay error.
+        if (error?.code === YA_TOMADA && laTiene(leido, tipo, referenciaId, usuarioId)) return null;
         if (error) console.error(error);
-        await recargar();
         // Quien llama decide si se lo dice a la persona; la consola sola no lo ve nadie.
         return error ?? null;
       } finally {

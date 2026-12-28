@@ -1768,20 +1768,22 @@ appClientesRouter.get('/intermediacion/asistentes/:id', requiereRolCliente, asyn
 // se entera de cuánto sale ni de cuánto saldo queda.
 // ============================================================================
 
-/** El Asistente de la vidriera al que se le quiere ver el contacto. Fuera del pool no hay perfil
- *  ni contacto, aunque alguien pruebe el identificador. */
-async function asistenteDeLaVidriera(req) {
-  const { data } = await poolDeLaPrestadora(req.usuarioCliente.prestadoraId)
-    .eq('id', req.params.id)
-    .maybeSingle();
-  if (!data) throw new ErrorConMotivo('no_encontrado');
-  return data;
+/** El Asistente de la vidriera al que se le quiere ver el contacto o escribir. Fuera del pool no
+ *  hay perfil, contacto ni hilo, aunque alguien pruebe el identificador. */
+async function asistenteDeLaVidriera(req, trabajo) {
+  const asistente = await enLaPrestadora(req.usuarioCliente.prestadoraId, trabajo, async (dbTrabajo) => {
+    const { data, error } = await poolDeLaPrestadora(dbTrabajo).eq('id', req.params.id).maybeSingle();
+    if (error) throw error;
+    return data;
+  });
+  if (!asistente) throw new ErrorConMotivo('no_encontrado');
+  return asistente;
 }
 
 appClientesRouter.get('/intermediacion/asistentes/:id/contacto', requiereRolCliente, async (req, res) => {
   try {
     await exigeVidriera();
-    const asistente = await asistenteDeLaVidriera(req);
+    const asistente = await asistenteDeLaVidriera(req, 'ver el contacto de un Asistente del Match');
 
     const visibilidad = await visibilidadDelPedido(req);
     const accesos = await accesosDelPedido(req);
@@ -1807,7 +1809,7 @@ appClientesRouter.post(
   async (req, res) => {
     try {
       await exigeVidriera();
-      const asistente = await asistenteDeLaVidriera(req);
+      const asistente = await asistenteDeLaVidriera(req, 'abrir el contacto de un Asistente del Match');
 
       const abierto = await abrirElContactoDeUnAsistente({
         prestadoraId: req.usuarioCliente.prestadoraId,
@@ -1914,12 +1916,7 @@ appClientesRouter.get('/intermediacion/conversaciones', requiereRolCliente, asyn
 appClientesRouter.post('/intermediacion/asistentes/:id/conversacion', requiereRolCliente, async (req, res) => {
   try {
     await exigeVidriera();
-    const asistente = await enLaPrestadora(req.usuarioCliente.prestadoraId, 'abrir un hilo del Match', async (dbTrabajo) => {
-      const { data, error } = await poolDeLaPrestadora(dbTrabajo).eq('id', req.params.id).maybeSingle();
-      if (error) throw error;
-      return data;
-    });
-    if (!asistente) throw new ErrorConMotivo('no_encontrado');
+    const asistente = await asistenteDeLaVidriera(req, 'abrir un hilo del Match');
 
     const conversacion = await conversacionDeLaPareja({
       prestadoraId: req.usuarioCliente.prestadoraId,

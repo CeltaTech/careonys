@@ -277,6 +277,19 @@ export function FichaDelServicio({ id, onCerrar }) {
 
   const modalidades = useMemo(() => modalidadesDeTurnosGuardia(turnos_guardia), [turnos_guardia]);
 
+  // Si quien mira coordina este Servicio, como titular o como suplente. Lo contesta la base.
+  const [coordinaElServicio, setCoordinaElServicio] = useState(false);
+  useEffect(() => {
+    if (usuario?.rol !== 'coordinador') return undefined;
+    let vigente = true;
+    supabase.rpc('servicios_que_coordino').then(({ data, error: errorCoordinados }) => {
+      if (vigente) setCoordinaElServicio(!errorCoordinados && (data ?? []).includes(id));
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [usuario?.rol, id]);
+
   const asignarCoordinador = async (coordinadorId) => {
     if (!coordinadorId || coordinadorId === servicio.coordinador_id) return;
     setAsignando(true);
@@ -331,9 +344,9 @@ export function FichaDelServicio({ id, onCerrar }) {
   const nombreCliente = contacto?.nombre || '—';
   const puedeAgregarPrestacion = servicio.estado === ESTADO_ACTIVO && Boolean(cliente.ruta);
   const nombreCoordinador = coordinadores.find((c) => c.id === servicio.coordinador_id)?.nombre || '—';
-  // Pausar, suspender y cancelar la cobertura: la administración o el Coordinador que coordina este
-  // Servicio. Es el mismo corte que hace la base.
-  const gestionaCobertura = esAdmin || (usuario?.rol === 'coordinador' && Boolean(servicio.coordinador_id) && servicio.coordinador_id === usuario?.id);
+  // Pausar, suspender y cancelar la cobertura: la administración, el Coordinador de este Servicio o
+  // su suplente mientras dura la suplencia. Es el mismo corte que hace la base.
+  const gestionaCobertura = esAdmin || coordinaElServicio;
   const coberturaEditable = gestionaCobertura && servicio.estado === ESTADO_ACTIVO;
 
   const pestanas = [

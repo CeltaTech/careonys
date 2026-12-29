@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
 // probar_emergencias_y_urgencias.mjs — las listas de emergencias y urgencias de cada Prestadora:
-// quién las ve, quién las cambia y con qué nace una Prestadora nueva.
+// quién las ve, quién las cambia y con qué nace una Prestadora nueva. Y quién modifica un turno de
+// guardia asignado, también por haber tomado una alarma.
 //
 // Uso, desde la raíz del producto y con la base local levantada:
 //   node scripts/probar_emergencias_y_urgencias.mjs
@@ -130,6 +131,83 @@ BEGIN
   IF cardinality(v_fallas) > 0 THEN RAISE EXCEPTION E'FALLAS:\n%', array_to_string(v_fallas, E'\n'); END IF;
 END;
 $prueba$;
+
+-- Quién modifica un turno de guardia asignado: la administración, el Coordinador del Servicio, su
+-- suplente mientras dura la suplencia, y quien tomó una emergencia o una urgencia, hasta que se resuelve.
+DO $turnos$
+DECLARE
+  v_p uuid; v_admin uuid; v_titular uuid; v_otro uuid; v_servicio uuid; v_turno uuid; v_vecino uuid;
+  v_alarma uuid; v_ausencia uuid; v_tipo text; v_tocar text; v_tocar_vecino text;
+  v_fallas text[] := '{}';
+BEGIN
+  SELECT t.prestadora_id, t.id, t.servicio_id INTO v_p, v_turno, v_servicio
+    FROM turnos_guardia t JOIN servicios s ON s.id = t.servicio_id AND s.estado = 'vigente'
+   WHERE t.estado = 'programada' AND t.asistente_id IS NOT NULL
+     AND EXISTS (SELECT 1 FROM turnos_guardia o WHERE o.servicio_id = t.servicio_id AND o.id <> t.id AND o.estado = 'programada')
+     AND EXISTS (SELECT 1 FROM usuarios x WHERE x.prestadora_id = t.prestadora_id AND x.rol = 'admin_prestadora' AND x.desactivada_en IS NULL)
+   ORDER BY t.id LIMIT 1;
+  IF v_turno IS NULL THEN RAISE EXCEPTION 'Faltan turnos de guardia sembrados'; END IF;
+  SELECT id INTO v_vecino FROM turnos_guardia WHERE servicio_id = v_servicio AND id <> v_turno AND estado = 'programada' LIMIT 1;
+  SELECT id INTO v_admin FROM usuarios WHERE prestadora_id = v_p AND rol = 'admin_prestadora' AND desactivada_en IS NULL LIMIT 1;
+  v_titular := pg_temp.cuenta('coordinador', v_p);
+  v_otro := pg_temp.cuenta('coordinador', v_p);
+  v_tocar := format('UPDATE turnos_guardia SET fecha = fecha WHERE id = %L', v_turno);
+  v_tocar_vecino := format('UPDATE turnos_guardia SET fecha = fecha WHERE id = %L', v_vecino);
+
+  CREATE TEMP TABLE vistos (que text, esperado text, dio text);
+  INSERT INTO vistos VALUES
+    ('la administración asigna el Servicio', '1', pg_temp.como(v_admin, format('UPDATE servicios SET coordinador_id = %L WHERE id = %L', v_titular, v_servicio))),
+    ('la administración modifica el turno', '1', pg_temp.como(v_admin, v_tocar)),
+    ('el Coordinador del Servicio lo modifica', '1', pg_temp.como(v_titular, v_tocar)),
+    ('otro Coordinador no lo modifica', '0', pg_temp.como(v_otro, v_tocar));
+
+  FOREACH v_tipo IN ARRAY ARRAY['incidente_relevo', 'emergencia_turno_guardia'] LOOP
+    IF v_tipo = 'incidente_relevo' THEN
+      INSERT INTO incidentes_relevo (prestadora_id, turno_guardia_entrante_id) VALUES (v_p, v_turno) RETURNING id INTO v_alarma;
+    ELSE
+      INSERT INTO emergencias_turno_guardia (prestadora_id, turno_guardia_id, reportado_por, detalle)
+      VALUES (v_p, v_turno, v_admin, 'Prueba') RETURNING id INTO v_alarma;
+    END IF;
+    INSERT INTO vistos VALUES (v_tipo || ': sin tomarla no lo modifica', '0', pg_temp.como(v_otro, v_tocar));
+    INSERT INTO alarmas_tomadas (prestadora_id, tipo, referencia_id, tomada_por, vence_at)
+    VALUES (v_p, v_tipo, v_alarma, v_otro, now() + interval '1 hour');
+    INSERT INTO vistos VALUES
+      (v_tipo || ': quien la tomó lo modifica', '1', pg_temp.como(v_otro, v_tocar)),
+      (v_tipo || ': quien la tomó no modifica otro turno del Servicio', '0', pg_temp.como(v_otro, v_tocar_vecino));
+    IF v_tipo = 'incidente_relevo' THEN
+      INSERT INTO vistos VALUES (v_tipo || ': quien la tomó la resuelve', '1', pg_temp.como(v_otro, format(
+        'UPDATE incidentes_relevo SET resuelto_at = now(), resuelto_por_tipo = ''coordinador'' WHERE id = %L', v_alarma)));
+    ELSE
+      INSERT INTO vistos VALUES (v_tipo || ': quien la tomó la resuelve', '1', pg_temp.como(v_otro, format(
+        'SELECT jsonb_array_length(public.modificar_informacion_de_salud(''emergencias_turno_guardia'', ''prueba'', %L, %L))',
+        jsonb_build_object('atendida_at', now(), 'atendida_por', v_otro),
+        jsonb_build_array(jsonb_build_object('columna', 'id', 'op', 'eq', 'valor', v_alarma)))));
+    END IF;
+    INSERT INTO vistos VALUES
+      (v_tipo || ': resuelta, ya no lo modifica', '0', pg_temp.como(v_otro, v_tocar)),
+      (v_tipo || ': resuelta, todavía lo ve', '1', pg_temp.como(v_otro, format('SELECT count(*) FROM turnos_guardia WHERE id = %L', v_turno)));
+  END LOOP;
+
+  INSERT INTO ausencias (prestadora_id, usuario_id, tipo, fecha_inicio, fecha_fin, coordinador_que_cubre_id)
+  VALUES (v_p, v_titular, 'enfermedad_inculpable', interno.hoy_de_la_prestadora(v_p) - 2, interno.hoy_de_la_prestadora(v_p) + 3, v_otro)
+  RETURNING id INTO v_ausencia;
+  INSERT INTO vistos VALUES
+    ('el suplente lo modifica durante la suplencia', '1', pg_temp.como(v_otro, v_tocar)),
+    ('el Panel sabe que el suplente coordina el Servicio', 'true', pg_temp.como(v_otro, format('SELECT (%L = ANY (public.servicios_que_coordino()))::text', v_servicio)));
+  UPDATE ausencias SET fecha_vuelta_real = interno.hoy_de_la_prestadora(v_p) WHERE id = v_ausencia;
+  INSERT INTO vistos VALUES
+    ('terminada la suplencia, no lo modifica', '0', pg_temp.como(v_otro, v_tocar)),
+    ('un Coordinador no se asigna el Servicio', 'P0001', pg_temp.como(v_titular, format('UPDATE servicios SET coordinador_id = %L WHERE id = %L', v_otro, v_servicio))),
+    ('la administración le pasa el Servicio a otro', '1', pg_temp.como(v_admin, format('UPDATE servicios SET coordinador_id = %L WHERE id = %L', v_otro, v_servicio)));
+  INSERT INTO vistos VALUES
+    ('el Coordinador nuevo lo modifica', '1', pg_temp.como(v_otro, v_tocar)),
+    ('el anterior ya no lo modifica', '0', pg_temp.como(v_titular, v_tocar));
+
+  SELECT coalesce(array_agg(format('%s: esperaba %s y dio %s', que, esperado, dio)), '{}') INTO v_fallas
+    FROM vistos WHERE dio IS DISTINCT FROM esperado;
+  IF cardinality(v_fallas) > 0 THEN RAISE EXCEPTION E'FALLAS:\n%', array_to_string(v_fallas, E'\n'); END IF;
+END;
+$turnos$;
 ROLLBACK;
 `;
 
@@ -137,7 +215,7 @@ try {
   execFileSync('docker', ['exec', '-i', CONTENEDOR, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-q'], {
     input: SQL, stdio: ['pipe', 'pipe', 'pipe'], timeout: 60_000,
   });
-  console.log('Emergencias y urgencias: las listas, sus permisos y el alta de una Prestadora nueva dieron lo esperado.');
+  console.log('Emergencias y urgencias: las listas, sus permisos, el alta de una Prestadora nueva y quién modifica un turno de guardia dieron lo esperado.');
 } catch (e) {
   console.error(String(e.stderr ?? e.message));
   process.exit(1);

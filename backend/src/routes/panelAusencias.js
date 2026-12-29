@@ -182,7 +182,7 @@ panelAusenciasRouter.post('/:id/cobertura', requiereRolPanel, exigirOrganizacion
   const db = clienteDelPedido(req);
   const { data: ausencia, error } = await db
     .from('ausencias')
-    .select('id, prestadora_id, asistente_id, fecha_inicio, fecha_fin, fecha_vuelta_real')
+    .select('id, prestadora_id, asistente_id, tipo, fecha_inicio, fecha_fin, fecha_vuelta_real')
     .eq('id', req.params.id)
     .maybeSingle();
   if (error) return responderError(res, error);
@@ -215,7 +215,7 @@ panelAusenciasRouter.post('/:id/cobertura', requiereRolPanel, exigirOrganizacion
   }
   const desde = ausencia.fecha_inicio > hoy ? ausencia.fecha_inicio : hoy;
   const hasta = hastaDondeCubrir(ausencia, hoy);
-  if (desde > hasta) return res.json({ turno_guardia_ids: [] });
+  if (hasta !== null && desde > hasta) return res.json({ turno_guardia_ids: [] });
 
   let consultaTurnosGuardia = db
     .from('turnos_guardia')
@@ -223,11 +223,28 @@ panelAusenciasRouter.post('/:id/cobertura', requiereRolPanel, exigirOrganizacion
     .eq('prestadora_id', ausencia.prestadora_id)
     .eq('asistente_id', ausencia.asistente_id)
     .eq('estado', 'programada')
-    .gte('fecha', desde)
-    .lte('fecha', hasta);
+    .gte('fecha', desde);
+  if (hasta !== null) consultaTurnosGuardia = consultaTurnosGuardia.lte('fecha', hasta);
   if (serieElegida) consultaTurnosGuardia = consultaTurnosGuardia.eq('serie_id', serieElegida);
   const { data: turnos_guardia, error: errorTurnosGuardia } = await consultaTurnosGuardia;
   if (errorTurnosGuardia) return responderError(res, errorTurnosGuardia);
+
+  // Sin límite —la suspensión por documentos— se cubren también sus turnos fijos que hoy no tienen
+  // ningún día generado: los que se generen después quedarían a su nombre.
+  let fijos = [];
+  if (hasta === null) {
+    let consultaFijos = db
+      .from('series_turnos_guardia')
+      .select('id')
+      .eq('prestadora_id', ausencia.prestadora_id)
+      .eq('asistente_id', ausencia.asistente_id)
+      .eq('estado', 'activa')
+      .or(`vigente_hasta.is.null,vigente_hasta.gte.${hoy}`);
+    if (serieElegida) consultaFijos = consultaFijos.eq('id', serieElegida);
+    const { data, error: errorFijos } = await consultaFijos;
+    if (errorFijos) return responderError(res, errorFijos);
+    fijos = (data ?? []).map((s) => s.id);
+  }
 
   const { data: vigentes, error: errorVigentes } = await db
     .from('coberturas_de_ausencia')
@@ -239,7 +256,7 @@ panelAusenciasRouter.post('/:id/cobertura', requiereRolPanel, exigirOrganizacion
   const yaCubiertas = new Set((vigentes ?? []).map((c) => c.serie_id));
 
   // Una cobertura por turno fijo, y la de las sueltas con la serie vacía.
-  const aCubrir = [...new Set((turnos_guardia ?? []).map((g) => g.serie_id ?? null))].filter((s) => !yaCubiertas.has(s));
+  const aCubrir = [...new Set([...(turnos_guardia ?? []).map((g) => g.serie_id ?? null), ...fijos])].filter((s) => !yaCubiertas.has(s));
   if (!aCubrir.length) return res.json({ turno_guardia_ids: [] });
 
   const { data: altas, error: errorAlta } = await db.from('coberturas_de_ausencia').insert(

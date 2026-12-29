@@ -13,6 +13,13 @@ import { finDeTurnoGuardia, diaDelMomento, hoyISO } from './horarios.js';
 const lista = (x) => (Array.isArray(x) ? x : []);
 
 /**
+ * La suspensión del Asistente al que se le terminó el plazo para renovar un documento. No lleva
+ * fecha prevista de fin. No tapa ningún turno de guardia: los que siguen a su nombre los trabaja él
+ * hasta que otro acepte reemplazarlo. Por eso quien pregunta quién falta la deja afuera.
+ */
+export const SUSPENSION_POR_DOCUMENTOS = 'suspension_por_documentos';
+
+/**
  * Hasta qué día dura de verdad una ausencia, o `null` si sigue abierta.
  *
  * `fecha_fin` es el último día previsto, y se carga siempre. Cuando la persona vuelve se anota

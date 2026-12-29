@@ -482,6 +482,14 @@ const ARMADORES = {
     ),
   }),
 
+  documento_vencido_con_turnos: (t, d) => {
+    const datos = { nombre: d.nombre ?? t('comun.un_asistente'), documentos: d.documentos };
+    return {
+      asunto: t('documento_vencido_con_turnos.asunto', datos),
+      texto: t('documento_vencido_con_turnos.cuerpo', datos),
+    };
+  },
+
   cobertura_objetada: (t, d) => ({
     asunto: t('cobertura_objetada.asunto', { nombre: d.nombre ?? t('comun.un_asistente') }),
     texto: t('cobertura_objetada.cuerpo', { nombre: d.nombre ?? t('comun.un_asistente') }),

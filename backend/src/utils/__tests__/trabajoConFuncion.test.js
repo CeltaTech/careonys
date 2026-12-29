@@ -100,6 +100,7 @@ describe('server.js: la función de cada trabajo programado', () => {
     revisarAvisosAutomaticosDelCierreDelServicio: 'directa.habilitado',
     revisarTurnosGuardiaSinCubrir: 'directa.habilitado',
     revisarAusenciasAvisadas: 'directa.ausencias',
+    revisarSuspensionesPorDocumentos: 'directa.ausencias',
     extenderCoberturasDeAusencia: 'directa.ausencias',
     revisarIncidentesTurnoGuardiaSinCubrir: 'directa.habilitado',
     revisarLlegadasDemoradas: 'directa.habilitado',

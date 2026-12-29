@@ -101,6 +101,12 @@ describe('hasta dónde se cubre', () => {
   it('con la prevista pasada y sin vuelta, hasta pasado mañana', () => {
     assert.equal(hastaDondeCubrir({ fecha_fin: '2026-10-05', fecha_vuelta_real: null }, HOY), '2026-10-12');
   });
+
+  it('la suspensión por documentos, sin límite hasta que termina', () => {
+    const suspension = { tipo: 'suspension_por_documentos', fecha_inicio: '2026-10-01', fecha_fin: null, fecha_vuelta_real: null };
+    assert.equal(hastaDondeCubrir(suspension, HOY), null);
+    assert.equal(hastaDondeCubrir({ ...suspension, fecha_fin: '2026-10-09', fecha_vuelta_real: HOY }, HOY), '2026-10-09');
+  });
 });
 
 describe('devolver al titular', () => {

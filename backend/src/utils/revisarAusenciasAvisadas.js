@@ -10,6 +10,7 @@ import {
   comoLlegoLaAusencia,
   reglaDeAvisoDe,
 } from './avisoDeAusencia.js';
+import { SUSPENSION_POR_DOCUMENTOS } from './ausenciaQueTapa.js';
 import { FICHA_NOMBRE } from './fichaDelPaciente.js';
 import { diaEnLaZona, inicioDeTurnoGuardiaEnLaZona } from './relojDeLaPrestadora.js';
 
@@ -88,6 +89,7 @@ async function revisarPrestadora({ prestadoraId, zona, desde, hasta, ahora }) {
     .from('ausencias')
     .select('id, asistente_id, usuario_id, fecha_inicio, fecha_fin, fecha_vuelta_real, avisada_en, created_at, aviso_ausencia_at, aviso_ausencia_veces, aviso_ausencia_clase, pregunta_vuelta_at, pregunta_vuelta_veces')
     .eq('prestadora_id', prestadoraId)
+    .neq('tipo', SUSPENSION_POR_DOCUMENTOS)
     .lte('fecha_inicio', hasta)
     .or(`fecha_vuelta_real.is.null,fecha_fin.gte.${desde}`);
 

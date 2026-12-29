@@ -875,19 +875,19 @@ VALUES
 
 -- Las cuatro matrículas. En la nube las crea la migración de los documentos para
 -- cada Prestadora que ya existía; acá la base se arma vacía y la Prestadora nace
--- después, así que se siembran con la misma forma: no vencen, llevan número,
+-- después, así que se siembran con la misma forma: vencen en la fecha del documento, llevan número,
 -- impiden trabajar y se piden sólo a su profesión.
 INSERT INTO public.tipos_documento_asistente
   (id, prestadora_id, nombre, vencimiento, lleva_numero, impide_trabajar, activo)
 VALUES
   ('3d000000-0000-4000-8000-000000000004', '11111111-1111-4111-8111-111111111111',
-   'Matrícula de enfermería', 'no_vence', true, true, true),
+   'Matrícula de enfermería', 'fecha_del_documento', true, true, true),
   ('3d000000-0000-4000-8000-000000000005', '11111111-1111-4111-8111-111111111111',
-   'Matrícula de medicina', 'no_vence', true, true, true),
+   'Matrícula de medicina', 'fecha_del_documento', true, true, true),
   ('3d000000-0000-4000-8000-000000000006', '11111111-1111-4111-8111-111111111111',
-   'Matrícula de kinesiología', 'no_vence', true, true, true),
+   'Matrícula de kinesiología', 'fecha_del_documento', true, true, true),
   ('3d000000-0000-4000-8000-000000000007', '11111111-1111-4111-8111-111111111111',
-   'Matrícula de acompañamiento terapéutico', 'no_vence', true, true, true);
+   'Matrícula de acompañamiento terapéutico', 'fecha_del_documento', true, true, true);
 
 -- «Se pide a»: los tres de siempre a todos los tipos de Asistente que ve la
 -- Prestadora, los de fábrica y el propio; cada matrícula, a su profesión.
@@ -1273,13 +1273,13 @@ VALUES
   ('3d000000-0000-4000-8000-000000000012', '22222222-2222-4222-8222-222222222222',
    'Certificado de Antecedentes Penales', 'plazo_desde_emision', 6, 'mes', false, false, 0, true),
   ('3d000000-0000-4000-8000-000000000013', '22222222-2222-4222-8222-222222222222',
-   'Matrícula de enfermería', 'no_vence', NULL, NULL, true, true, 0, true),
+   'Matrícula de enfermería', 'fecha_del_documento', NULL, NULL, true, true, 0, true),
   ('3d000000-0000-4000-8000-000000000014', '22222222-2222-4222-8222-222222222222',
-   'Matrícula de medicina', 'no_vence', NULL, NULL, true, true, 0, true),
+   'Matrícula de medicina', 'fecha_del_documento', NULL, NULL, true, true, 0, true),
   ('3d000000-0000-4000-8000-000000000015', '22222222-2222-4222-8222-222222222222',
-   'Matrícula de kinesiología', 'no_vence', NULL, NULL, true, true, 0, true),
+   'Matrícula de kinesiología', 'fecha_del_documento', NULL, NULL, true, true, 0, true),
   ('3d000000-0000-4000-8000-000000000016', '22222222-2222-4222-8222-222222222222',
-   'Matrícula de acompañamiento terapéutico', 'no_vence', NULL, NULL, true, true, 0, true);
+   'Matrícula de acompañamiento terapéutico', 'fecha_del_documento', NULL, NULL, true, true, 0, true);
 
 INSERT INTO public.tipos_documento_por_tipo_asistente (prestadora_id, tipo_documento_id, tipo_asistente_id)
 SELECT '22222222-2222-4222-8222-222222222222', d.id, t.id

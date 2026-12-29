@@ -11,6 +11,7 @@ import { generarConstanciaAusencia, descargarPDF } from '../../lib/constanciaDeA
 import { prepararMembrete } from '../../lib/membrete';
 import { ElegirAsistente } from '../../components/turnos_guardia/ElegirAsistente';
 import { turnosGuardiaAfectados, turnosGuardiaSinCubrir, sumarLasYaCubiertas } from '../../lib/turnosGuardiaAfectados';
+import { SUSPENSION_POR_DOCUMENTOS } from '../../lib/ausenciaQueTapa';
 import { diasComputados } from '../../lib/diasDeAusencia';
 import { mensajeDeError } from '../../lib/errores';
 import { con } from '../../lib/textos';
@@ -52,6 +53,17 @@ function momentoGuardado(texto) {
   return momento ? momento.toISOString() : null;
 }
 const llamarApiAusencias = llamadorDe('/ausencias');
+
+// Los turnos de guardia de una persona que caen en una ausencia. La suspensión por documentos no
+// tiene fecha de fin, y alcanza a todos los que vengan.
+function consultaDeTurnosGuardia(asistenteId, ausencia) {
+  const consulta = supabase
+    .from('turnos_guardia')
+    .select('id, fecha, estado')
+    .eq('asistente_id', asistenteId)
+    .gte('fecha', ausencia.fecha_inicio);
+  return ausencia.fecha_fin ? consulta.lte('fecha', ausencia.fecha_fin) : consulta;
+}
 
 export function AusenciasCoberturaTab({ asistente }) {
   const { t, locale } = useLocale();
@@ -198,15 +210,10 @@ export function AusenciasCoberturaTab({ asistente }) {
   // misma cuenta que hace `turnosGuardiaDeLaAusencia`. Si la consulta falla, esa ausencia queda sin
   // dato y la lista de sustitutos sale por nombre, sin orden por disponibilidad.
   async function averiguarSinCubrir(lista, porAusencia) {
-    const viejas = lista.filter((a) => !Array.isArray(a.turnos_guardia_afectados) && a.fecha_inicio && a.fecha_fin);
+    const viejas = lista.filter((a) => !Array.isArray(a.turnos_guardia_afectados) && a.fecha_inicio);
     const pares = await Promise.all(
       viejas.map(async (a) => {
-        const { data, error: errorTurnosGuardia } = await supabase
-          .from('turnos_guardia')
-          .select('id, fecha, estado')
-          .eq('asistente_id', asistente.id)
-          .gte('fecha', a.fecha_inicio)
-          .lte('fecha', a.fecha_fin);
+        const { data, error: errorTurnosGuardia } = await consultaDeTurnosGuardia(asistente.id, a);
         if (errorTurnosGuardia) return null;
         const afectadas = sumarLasYaCubiertas(turnosGuardiaAfectados(data ?? [], a), porAusencia[a.id]);
         return [a.id, turnosGuardiaSinCubrir(afectadas, porAusencia[a.id])];
@@ -229,12 +236,7 @@ export function AusenciasCoberturaTab({ asistente }) {
   // nombre de quien lo hace, así que dejó de ser de esta persona. Por qué eso importa lo explica
   // `sumarLasYaCubiertas`, que es donde vive la regla.
   async function turnosGuardiaDeLaAusencia(ausencia) {
-    const { data, error: errorTurnosGuardia } = await supabase
-      .from('turnos_guardia')
-      .select('id, fecha, estado')
-      .eq('asistente_id', asistente.id)
-      .gte('fecha', ausencia.fecha_inicio)
-      .lte('fecha', ausencia.fecha_fin);
+    const { data, error: errorTurnosGuardia } = await consultaDeTurnosGuardia(asistente.id, ausencia);
     if (errorTurnosGuardia) throw errorTurnosGuardia;
 
     return sumarLasYaCubiertas(turnosGuardiaAfectados(data ?? [], ausencia), coberturas[ausencia.id]);
@@ -246,6 +248,8 @@ export function AusenciasCoberturaTab({ asistente }) {
   // cargadas primero.
   async function afectadasDe(ausencia) {
     if (Array.isArray(ausencia.turnos_guardia_afectados)) return ausencia.turnos_guardia_afectados;
+    // La suspensión no tiene fin: cada día se generan turnos nuevos, y una lista guardada quedaría vieja.
+    if (ausencia.tipo === SUSPENSION_POR_DOCUMENTOS) return [];
     const afectadas = await turnosGuardiaDeLaAusencia(ausencia);
     const { error: errorUpdate } = await supabase
       .from('ausencias')
@@ -538,13 +542,20 @@ export function AusenciasCoberturaTab({ asistente }) {
             // cargadas antes de que esto existiera— no se sabe, y entonces el sustituto se ofrece
             // igual: la cuenta se hace al asignarlo.
             const afectadas = Array.isArray(a.turnos_guardia_afectados) ? a.turnos_guardia_afectados : null;
-            const sinCubrir = afectadas === null ? null : turnosGuardiaSinCubrir(afectadas, coberturas[a.id]);
+            const esSuspension = a.tipo === SUSPENSION_POR_DOCUMENTOS;
+            const sinCubrir = esSuspension
+              ? (a.fecha_vuelta_real ? [] : sinCubrirAveriguados[a.id] ?? null)
+              : afectadas === null ? null : turnosGuardiaSinCubrir(afectadas, coberturas[a.id]);
             return (
             <div key={a.id} className="panel-fila-alerta">
               <div className="renglon-del-asistente">
                 <b>
-                  {t.asistentes.ausencias[`tipo_${a.tipo}`]} — {fechaVisible(a.fecha_inicio)}
-                  {a.fecha_vuelta_real
+                  {esSuspension && !turnosGuardiaCubiertos[a.id]?.some((c) => c.aceptada_at && !c.objetada_at)
+                    ? t.asistentes.ausencias.suspension_sin_reemplazo
+                    : t.asistentes.ausencias[`tipo_${a.tipo}`]} — {a.fecha_fin
+                    ? fechaVisible(a.fecha_inicio)
+                    : con(t.asistentes.ausencias.suspension_desde, { fecha: fechaVisible(a.fecha_inicio) })}
+                  {!a.fecha_fin ? null : a.fecha_vuelta_real
                     ? ` · ${con(t.asistentes.ausencias.volvio_el, { fecha: fechaVisible(a.fecha_vuelta_real) })}`
                     : ` → ${fechaVisible(a.fecha_fin)} (${t.asistentes.ausencias.prevista})`}
                 </b>
@@ -555,12 +566,12 @@ export function AusenciasCoberturaTab({ asistente }) {
 
                 {/* Pasada la fecha prevista sin vuelta registrada, la cobertura sigue y el sistema
                     pregunta hasta que alguien la anote. */}
-                {!a.fecha_vuelta_real && a.fecha_fin < hoyISO() && (
+                {!esSuspension && !a.fecha_vuelta_real && a.fecha_fin < hoyISO() && (
                   <Alert variant="warning">{t.asistentes.ausencias.vuelta_sin_confirmar}</Alert>
                 )}
 
                 {/* Mientras no volvió, se puede correr la fecha prevista o anotar la vuelta. */}
-                {!a.fecha_vuelta_real && (
+                {!esSuspension && !a.fecha_vuelta_real && (
                   <div className="molde-formgrid">
                     <div>
                       <FormField
@@ -617,7 +628,7 @@ export function AusenciasCoberturaTab({ asistente }) {
                   </div>
                 )}
 
-                <div className="molde-formgrid">
+                {!esSuspension && <div className="molde-formgrid">
                   <div className="molde-campo">
                     <b>{t.asistentes.ausencias.certificado_medico}</b>
                     <span className="panel-mini">
@@ -632,8 +643,8 @@ export function AusenciasCoberturaTab({ asistente }) {
                     />
                     {subiendoCertificado === a.id && <span className="panel-mini">{t.asistentes.ausencias.subiendo_certificado}</span>}
                   </div>
-                </div>
-                <div className="molde-acciones">
+                </div>}
+                {!esSuspension && <div className="molde-acciones">
                   <Button variant="secondary" onClick={() => descargarConstancia(a)} disabled={armandoConstancia === a.id}>
                     {t.asistentes.ausencias.descargar_constancia}
                   </Button>
@@ -642,7 +653,7 @@ export function AusenciasCoberturaTab({ asistente }) {
                       {t.asistentes.ausencias.ver_certificado}
                     </Button>
                   )}
-                </div>
+                </div>}
 
                 {/* Sin turnos que cubrir no se pide ningún sustituto: no habría dónde ponerlo. */}
                 {(sinCubrir === null || sinCubrir.length > 0) && (

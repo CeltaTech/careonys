@@ -1,7 +1,7 @@
 import { enLaPrestadora } from '../db/connection.js';
 import { estaCertificada, exigirLaPrestadora } from './prestadoraCertificada.js';
 import { cubrirTurnoGuardiaConSustituto } from './cubrirTurnoGuardia.js';
-import { finEfectivoDeLaAusencia } from './ausenciaQueTapa.js';
+import { SUSPENSION_POR_DOCUMENTOS, finEfectivoDeLaAusencia } from './ausenciaQueTapa.js';
 import { sumarDias } from './horarios.js';
 import { diaEnLaZona, zonaDeLaPrestadora } from './relojDeLaPrestadora.js';
 
@@ -41,9 +41,13 @@ function exigirHoy(hoy) {
   }
 }
 
-/** El último día que hay que cubrir de una ausencia, contando desde hoy. */
+/**
+ * El último día que hay que cubrir de una ausencia, contando desde hoy. `null` es sin límite: la
+ * suspensión por documentos, que dura hasta que la Prestadora aprueba el documento.
+ */
 export function hastaDondeCubrir(ausencia, hoy) {
   exigirHoy(hoy);
+  if (ausencia.tipo === SUSPENSION_POR_DOCUMENTOS && !ausencia.fecha_vuelta_real) return null;
   return finEfectivoDeLaAusencia(ausencia, hoy) ?? sumarDias(hoy, DIAS_DE_MARGEN_SI_SIGUE_ABIERTA);
 }
 
@@ -58,10 +62,10 @@ export async function aplicarCobertura({ db, cobertura, ausencia, hoy }) {
   const desde = ausencia.fecha_inicio > hoy ? ausencia.fecha_inicio : hoy;
   const hasta = hastaDondeCubrir(ausencia, hoy);
 
-  const devueltas = await devolverAlTitular({ db, cobertura, titularId, desde: sumarDias(hasta, 1) });
+  const devueltas = hasta === null ? [] : await devolverAlTitular({ db, cobertura, titularId, desde: sumarDias(hasta, 1) });
 
   const cubiertas = [];
-  if (desde > hasta) return { cubiertas, devueltas };
+  if (hasta !== null && desde > hasta) return { cubiertas, devueltas };
 
   let consulta = db
     .from('turnos_guardia')
@@ -69,12 +73,12 @@ export async function aplicarCobertura({ db, cobertura, ausencia, hoy }) {
     .eq('prestadora_id', prestadoraId);
   // Sin serie, la cobertura es la de los turnos sueltos del titular.
   consulta = cobertura.serie_id ? consulta.eq('serie_id', cobertura.serie_id) : consulta.is('serie_id', null);
-  const { data: turnos_guardia, error } = await consulta
+  consulta = consulta
     .eq('asistente_id', titularId)
     .eq('estado', 'programada')
-    .gte('fecha', desde)
-    .lte('fecha', hasta)
-    .order('fecha');
+    .gte('fecha', desde);
+  if (hasta !== null) consulta = consulta.lte('fecha', hasta);
+  const { data: turnos_guardia, error } = await consulta.order('fecha');
   if (error) {
     console.error(`[coberturaDeAusencia] no se pudieron leer las guardias (${cobertura.id}):`, error.message);
     return { cubiertas, devueltas };
@@ -159,7 +163,7 @@ export async function aplicarReemplazoAceptado({ db, prestadoraId, ausenciaId, s
   exigirHoy(hoy);
   const { data: coberturas, error } = await db
     .from('coberturas_de_ausencia')
-    .select('id, prestadora_id, ausencia_id, serie_id, asistente_sustituto_id, motivo, motivo_detalle, ausencias(id, asistente_id, fecha_inicio, fecha_fin, fecha_vuelta_real)')
+    .select('id, prestadora_id, ausencia_id, serie_id, asistente_sustituto_id, motivo, motivo_detalle, ausencias(id, tipo, asistente_id, fecha_inicio, fecha_fin, fecha_vuelta_real)')
     .eq('prestadora_id', prestadoraId)
     .eq('ausencia_id', ausenciaId)
     .eq('asistente_sustituto_id', sustitutoId)
@@ -211,7 +215,7 @@ export async function extenderCoberturasDeAusencia(prestadoraId, ahora = new Dat
 async function extenderLasDeUnaPrestadora(db, prestadoraId, hoy) {
   const { data: coberturas, error } = await db
     .from('coberturas_de_ausencia')
-    .select('id, prestadora_id, ausencia_id, serie_id, asistente_sustituto_id, motivo, motivo_detalle, ausencias(id, asistente_id, fecha_inicio, fecha_fin, fecha_vuelta_real)')
+    .select('id, prestadora_id, ausencia_id, serie_id, asistente_sustituto_id, motivo, motivo_detalle, ausencias(id, tipo, asistente_id, fecha_inicio, fecha_fin, fecha_vuelta_real)')
     .eq('prestadora_id', prestadoraId)
     .is('objetada_at', null)
     .not('aceptada_at', 'is', null);

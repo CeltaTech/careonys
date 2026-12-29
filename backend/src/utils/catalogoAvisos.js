@@ -63,6 +63,7 @@
 //   ausencia_de_golpe              → utils/revisarAusenciasAvisadas.js (notificarCoordinador)
 //   vuelta_de_ausencia_sin_confirmar    → utils/revisarAusenciasAvisadas.js (notificarCoordinador)
 //   vuelta_de_coordinador_sin_confirmar → utils/revisarAusenciasAvisadas.js (notificarCoordinador)
+//   documento_vencido_con_turnos   → utils/suspensionesPorDocumentos.js (notificarCoordinador)
 //   cobertura_objetada             → routes/appAsistentes.js (notificarCoordinador)
 //   plazo_ubicacion_sin_aceptar    → utils/plazoDeLaUbicacion.js (notificarCoordinador)
 //   baja_servicio_con_deuda        → utils/avisoBajaConDeuda.js, pedido por routes/panelCuentas.js
@@ -117,6 +118,12 @@ export const CATALOGO_MENSAJES = [
     admite_whatsapp: true,
     // Separado del de arriba para que la Prestadora lo mande a la administración y no a quien
     // coordina, que es justamente quien está ausente.
+    admite_cliente: false,
+  },
+  {
+    evento: 'documento_vencido_con_turnos',
+    descripcion: 'Terminó el plazo para renovar un documento de un Asistente que tiene turnos de guardia',
+    admite_whatsapp: true,
     admite_cliente: false,
   },
   {

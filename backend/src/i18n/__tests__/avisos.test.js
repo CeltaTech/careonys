@@ -104,6 +104,7 @@ const DATOS = {
   },
   vuelta_de_ausencia_sin_confirmar: { nombre: 'Rita Solano', fecha: '2026-10-14', veces: 2 },
   vuelta_de_coordinador_sin_confirmar: { nombre: 'Marcos Peña', fecha: '2026-10-14', veces: 1 },
+  documento_vencido_con_turnos: { nombre: 'Rita Solano', documentos: 'Matrícula de enfermería' },
   cobertura_objetada: { nombre: 'Rita Solano' },
   plazo_ubicacion_sin_aceptar: { nombre: 'Rita Solano', dias: 30 },
   baja_servicio_con_deuda: { servicio: 'Cuidado nocturno', importe: '$ 4.500,00', dias: 12 },

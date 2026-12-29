@@ -70,7 +70,9 @@ export default function CoberturasQueCubro() {
                 {c.dias_semana.map((d) => t.turnos_guardia.dias[d] ?? d).join(', ')} · {c.hora_inicio?.slice(0, 5)} - {c.hora_fin?.slice(0, 5)}
               </div>
               <div className="tarjeta-detalle">
-                {con(t.turnos_guardia.cobertura_desde_hasta, { desde: fecha(c.desde), hasta: fecha(c.hasta) })}
+                {c.hasta
+                  ? con(t.turnos_guardia.cobertura_desde_hasta, { desde: fecha(c.desde), hasta: fecha(c.hasta) })
+                  : con(t.turnos_guardia.cobertura_sin_fin, { desde: fecha(c.desde) })}
               </div>
               <button type="button" className="btn btn-secondary" onClick={() => objetar(c.id)} disabled={objetando !== null}>
                 {objetando === c.id ? t.comun.guardando : t.turnos_guardia.no_puedo_cubrirlo}

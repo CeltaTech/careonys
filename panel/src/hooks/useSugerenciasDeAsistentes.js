@@ -6,6 +6,7 @@ import { claveDePacientes, ESTADO_ACTIVO } from '../lib/candidatos';
 import { pesosYTopesDe } from '../lib/perfilesDeCandidatos';
 import { cargarDistanciasDeAsistentes } from '../lib/distanciasDeAsistentes';
 import { cargarAsignacionesPendientes } from '../lib/asignarTurnoGuardia';
+import { SUSPENSION_POR_DOCUMENTOS } from '../lib/ausenciaQueTapa';
 import { seReasignaPorEmergencia } from '../lib/reasignarTurnoGuardia';
 import {
   cargarPacientesDeTurnosGuardia,
@@ -255,6 +256,7 @@ async function cargarAusencias(prestadoraId, rango) {
       .from('ausencias')
       .select('id, asistente_id, fecha_inicio, fecha_fin, fecha_vuelta_real')
       .eq('prestadora_id', prestadoraId)
+      .neq('tipo', SUSPENSION_POR_DOCUMENTOS)
       .lte('fecha_inicio', rango.hasta)
       .or(`fecha_fin.gte.${rango.desde},fecha_fin.is.null,fecha_vuelta_real.is.null`)
       .order('fecha_inicio')

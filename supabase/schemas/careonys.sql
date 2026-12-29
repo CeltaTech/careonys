@@ -445,7 +445,8 @@ CREATE OR REPLACE FUNCTION "interno"."anotar_cambio_de_fecha_de_ausencia"() RETU
     SET "search_path" TO 'public', 'interno'
     AS $$
 BEGIN
-  IF NEW.fecha_fin IS DISTINCT FROM OLD.fecha_fin THEN
+  -- Sin fecha prevista no hay ninguna fecha que haya cambiado: es el cierre de una suspensión.
+  IF OLD.fecha_fin IS NOT NULL AND NEW.fecha_fin IS DISTINCT FROM OLD.fecha_fin THEN
     INSERT INTO public.ausencias_cambios_de_fecha (prestadora_id, ausencia_id, fecha_anterior, fecha_nueva)
     VALUES (NEW.prestadora_id, NEW.id, OLD.fecha_fin, NEW.fecha_fin);
     NEW.pregunta_vuelta_at := NULL;
@@ -5455,6 +5456,11 @@ BEGIN
   END IF;
 
   IF TG_OP = 'UPDATE' AND interno.hay_excepcion_por_documentos(NEW.id, NEW.asistente_id) THEN
+    RETURN NEW;
+  END IF;
+
+  -- El Asistente con un documento vencido conserva sus turnos hasta que haya quien lo reemplace.
+  IF interno.sigue_con_sus_turnos_guardia(NEW.id, NEW.serie_id, NEW.asistente_id, TG_OP = 'INSERT') THEN
     RETURN NEW;
   END IF;
 
@@ -12145,6 +12151,8 @@ CREATE OR REPLACE FUNCTION "public"."ausencias_que_tapan"("p_desde" "date", "p_h
     WHERE
       -- El aislamiento, primero y adentro: la licencia y la persona, las dos de esta Prestadora.
       a.prestadora_id = prestadora_actual()
+      -- El suspendido por documentos sigue con los turnos que nadie tomó en su lugar.
+      AND a.tipo <> 'suspension_por_documentos'
       AND s.prestadora_id = prestadora_actual()
       -- Quién tiene derecho a preguntar: los tres roles de Panel y nadie más.
       AND (
@@ -13269,6 +13277,7 @@ CREATE OR REPLACE FUNCTION "public"."criterios_de_candidatas"("p_servicio" "uuid
                    SELECT 1 FROM public.ausencias au
                     WHERE au.asistente_id = c.id
                       AND au.prestadora_id = c.prestadora_id
+                      AND au.tipo <> 'suspension_por_documentos'
                       AND g.fecha BETWEEN au.fecha_inicio AND au.fecha_fin
                       AND au.avisada_en <= ((g.fecha + g.hora_inicio) AT TIME ZONE m.zona)))::integer AS faltas,
              count(*) FILTER (WHERE g.llegada_tarde)::integer AS tarde
@@ -18613,7 +18622,8 @@ CREATE OR REPLACE FUNCTION "public"."turnos_guardia_asignados_sin_responder"() R
         ON g.prestadora_id = am.prestadora_id
        AND g.asistente_id = am.titular_id
        AND g.estado = 'programada'
-       AND g.fecha BETWEEN am.desde AND am.hasta
+       AND g.fecha >= am.desde
+       AND (am.hasta IS NULL OR g.fecha <= am.hasta)
      WHERE EXISTS (
        SELECT 1 FROM coberturas_de_ausencia c
         WHERE c.ausencia_id = am.ausencia_id
@@ -20103,7 +20113,7 @@ CREATE TABLE IF NOT EXISTS "public"."ausencias" (
     "asistente_id" "uuid",
     "tipo" "text" NOT NULL,
     "fecha_inicio" "date" NOT NULL,
-    "fecha_fin" "date" NOT NULL,
+    "fecha_fin" "date",
     "certificado_url" "text",
     "dias_computados" numeric(5,1),
     "turnos_guardia_afectados" "uuid"[],
@@ -20121,7 +20131,8 @@ CREATE TABLE IF NOT EXISTS "public"."ausencias" (
     "coordinador_que_cubre_id" "uuid",
     CONSTRAINT "ausencias_de_una_sola_persona" CHECK (("num_nonnulls"("asistente_id", "usuario_id") = 1)),
     CONSTRAINT "ausencias_fin_no_antes_del_inicio" CHECK (("fecha_fin" >= "fecha_inicio")),
-    CONSTRAINT "ausencias_tipo_check" CHECK (("tipo" = ANY (ARRAY['enfermedad_inculpable'::"text", 'accidente_inculpable'::"text", 'otra_licencia'::"text", 'ausencia_no_justificada'::"text"]))),
+    CONSTRAINT "ausencias_sin_fin_solo_la_suspension" CHECK ((("fecha_fin" IS NOT NULL) OR ("tipo" = 'suspension_por_documentos'::"text"))),
+    CONSTRAINT "ausencias_tipo_check" CHECK (("tipo" = ANY (ARRAY['enfermedad_inculpable'::"text", 'accidente_inculpable'::"text", 'otra_licencia'::"text", 'ausencia_no_justificada'::"text", 'suspension_por_documentos'::"text"]))),
     CONSTRAINT "ausencias_vuelta_despues_del_inicio" CHECK ((("fecha_vuelta_real" IS NULL) OR ("fecha_vuelta_real" > "fecha_inicio")))
 );
 
@@ -49753,3 +49764,135 @@ CREATE POLICY zz_el_trabajo_no_borra_comprobantes ON storage.objects
   USING (bucket_id <> 'comprobantes-cliente');
 
 NOTIFY pgrst, 'reload schema';
+
+CREATE OR REPLACE FUNCTION "interno"."sigue_con_sus_turnos_guardia"("p_turno_guardia_id" "uuid", "p_serie_id" "uuid", "p_asistente_id" "uuid", "p_es_nuevo" boolean) RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  -- Dos casos: el día nuevo de un turno fijo que ya era suyo, y el turno que vuelve de quien lo
+  -- reemplazaba. En los dos, sólo mientras dura su suspensión.
+  SELECT EXISTS (
+    SELECT 1 FROM ausencias a
+     WHERE a.asistente_id = p_asistente_id
+       AND a.prestadora_id = interno.prestadora_actual()
+       AND a.tipo = 'suspension_por_documentos'
+       AND a.fecha_vuelta_real IS NULL
+       AND CASE WHEN p_es_nuevo
+             THEN EXISTS (SELECT 1 FROM series_turnos_guardia s
+                           WHERE s.id = p_serie_id
+                             AND s.prestadora_id = a.prestadora_id
+                             AND s.asistente_id = p_asistente_id
+                             AND s.created_at <= a.created_at)
+             ELSE EXISTS (SELECT 1 FROM turnos_guardia_cobertura c
+                           WHERE c.turno_guardia_original_id = p_turno_guardia_id
+                             AND c.prestadora_id = a.prestadora_id
+                             AND c.asistente_titular_id = p_asistente_id
+                             AND c.ausencia_id = a.id)
+           END);
+$$;
+
+ALTER FUNCTION "interno"."sigue_con_sus_turnos_guardia"("p_turno_guardia_id" "uuid", "p_serie_id" "uuid", "p_asistente_id" "uuid", "p_es_nuevo" boolean) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION "interno"."sigue_con_sus_turnos_guardia"("p_turno_guardia_id" "uuid", "p_serie_id" "uuid", "p_asistente_id" "uuid", "p_es_nuevo" boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION "interno"."sigue_con_sus_turnos_guardia"("p_turno_guardia_id" "uuid", "p_serie_id" "uuid", "p_asistente_id" "uuid", "p_es_nuevo" boolean) FROM "anon";
+GRANT ALL ON FUNCTION "interno"."sigue_con_sus_turnos_guardia"("p_turno_guardia_id" "uuid", "p_serie_id" "uuid", "p_asistente_id" "uuid", "p_es_nuevo" boolean) TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."sigue_con_sus_turnos_guardia"("p_turno_guardia_id" "uuid", "p_serie_id" "uuid", "p_asistente_id" "uuid", "p_es_nuevo" boolean) TO "service_role";
+GRANT ALL ON FUNCTION "interno"."sigue_con_sus_turnos_guardia"("p_turno_guardia_id" "uuid", "p_serie_id" "uuid", "p_asistente_id" "uuid", "p_es_nuevo" boolean) TO "trabajo_sin_persona";
+
+CREATE OR REPLACE FUNCTION "interno"."documentos_con_el_plazo_terminado"("p_asistente_id" "uuid", "p_dia" "date") RETURNS "text"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+  -- Los documentos que impiden trabajar, que estuvieron aprobados, vencieron y ya no tienen plazo
+  -- para presentarse. El que nunca se aprobó no entra. Nulo si no hay ninguno.
+  SELECT string_agg(t.nombre, ', ' ORDER BY t.nombre)
+    FROM asistentes a
+    JOIN tipos_documento_por_tipo_asistente r ON r.tipo_asistente_id = a.tipo_asistente_id
+    JOIN tipos_documento_asistente t
+      ON t.id = r.tipo_documento_id AND t.prestadora_id = a.prestadora_id
+   WHERE a.id = p_asistente_id
+     AND a.prestadora_id = interno.prestadora_actual()
+     AND t.activo
+     AND t.impide_trabajar
+     AND interno.gracia_hasta(a.id, t.id, p_dia) < p_dia;
+$$;
+
+ALTER FUNCTION "interno"."documentos_con_el_plazo_terminado"("p_asistente_id" "uuid", "p_dia" "date") OWNER TO "postgres";
+REVOKE ALL ON FUNCTION "interno"."documentos_con_el_plazo_terminado"("p_asistente_id" "uuid", "p_dia" "date") FROM PUBLIC;
+REVOKE ALL ON FUNCTION "interno"."documentos_con_el_plazo_terminado"("p_asistente_id" "uuid", "p_dia" "date") FROM "anon", "authenticated";
+GRANT ALL ON FUNCTION "interno"."documentos_con_el_plazo_terminado"("p_asistente_id" "uuid", "p_dia" "date") TO "service_role";
+GRANT ALL ON FUNCTION "interno"."documentos_con_el_plazo_terminado"("p_asistente_id" "uuid", "p_dia" "date") TO "trabajo_sin_persona";
+
+CREATE OR REPLACE FUNCTION "public"."revisar_suspensiones_por_documentos"() RETURNS TABLE("ausencia_id" "uuid", "asistente_id" "uuid", "nombre" "text", "documentos" "text")
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+#variable_conflict use_column
+DECLARE
+  v_prestadora uuid;
+  v_hoy        date;
+  v_terminadas uuid[];
+BEGIN
+  IF auth.jwt() ->> 'role' IS DISTINCT FROM 'trabajo_sin_persona' THEN RETURN; END IF;
+  v_prestadora := interno.prestadora_actual();
+  IF v_prestadora IS NULL THEN RETURN; END IF;
+  v_hoy := interno.hoy_de_la_prestadora(v_prestadora);
+
+  -- La Prestadora aprobó el documento renovado o dio más plazo: la suspensión termina. Los turnos
+  -- que hacía el reemplazo vuelven con la misma tarea que los devuelve al terminar una ausencia.
+  SELECT array_agg(a.id) INTO v_terminadas
+    FROM ausencias a
+   WHERE a.prestadora_id = v_prestadora
+     AND a.tipo = 'suspension_por_documentos'
+     AND a.fecha_vuelta_real IS NULL
+     AND interno.documentos_con_el_plazo_terminado(a.asistente_id, v_hoy) IS NULL;
+
+  UPDATE asignaciones_de_turno_guardia g SET estado = 'retirada'
+   WHERE g.ausencia_id = ANY (v_terminadas) AND g.prestadora_id = v_prestadora AND g.estado = 'sin_responder';
+
+  UPDATE ausencias a
+     SET fecha_vuelta_real = GREATEST(v_hoy, a.fecha_inicio + 1),
+         fecha_fin = GREATEST(v_hoy, a.fecha_inicio + 1) - 1
+   WHERE a.id = ANY (v_terminadas) AND a.prestadora_id = v_prestadora
+     AND EXISTS (SELECT 1 FROM coberturas_de_ausencia c WHERE c.ausencia_id = a.id);
+
+  -- Sin ningún reemplazo elegido no llegó a haber suspensión.
+  DELETE FROM ausencias a
+   WHERE a.id = ANY (v_terminadas) AND a.prestadora_id = v_prestadora
+     AND NOT EXISTS (SELECT 1 FROM coberturas_de_ausencia c WHERE c.ausencia_id = a.id);
+
+  -- Terminó el plazo y el Asistente todavía tiene turnos: hay que elegir quién lo reemplaza.
+  RETURN QUERY
+  WITH pendientes AS (
+    SELECT x.id, x.nombre, interno.documentos_con_el_plazo_terminado(x.id, v_hoy) AS documentos
+      FROM asistentes x
+     WHERE x.prestadora_id = v_prestadora
+       AND x.estado = 'activo'
+       AND NOT EXISTS (SELECT 1 FROM ausencias a
+                        WHERE a.asistente_id = x.id
+                          AND a.prestadora_id = v_prestadora
+                          AND a.tipo = 'suspension_por_documentos'
+                          AND a.fecha_vuelta_real IS NULL)
+       AND (EXISTS (SELECT 1 FROM turnos_guardia g
+                     WHERE g.asistente_id = x.id AND g.prestadora_id = v_prestadora
+                       AND g.estado = 'programada' AND g.fecha >= v_hoy)
+         OR EXISTS (SELECT 1 FROM series_turnos_guardia s
+                     WHERE s.asistente_id = x.id AND s.prestadora_id = v_prestadora
+                       AND s.estado = 'activa'
+                       AND (s.vigente_hasta IS NULL OR s.vigente_hasta >= v_hoy)))
+  ), abiertas AS (
+    INSERT INTO ausencias (prestadora_id, asistente_id, tipo, fecha_inicio, fecha_fin)
+    SELECT v_prestadora, p.id, 'suspension_por_documentos', v_hoy, NULL
+      FROM pendientes p
+     WHERE p.documentos IS NOT NULL
+    RETURNING id, asistente_id
+  )
+  SELECT b.id, b.asistente_id, p.nombre::text, p.documentos
+    FROM abiertas b JOIN pendientes p ON p.id = b.asistente_id;
+END;
+$$;
+
+ALTER FUNCTION "public"."revisar_suspensiones_por_documentos"() OWNER TO "postgres";
+REVOKE ALL ON FUNCTION "public"."revisar_suspensiones_por_documentos"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION "public"."revisar_suspensiones_por_documentos"() FROM "anon", "authenticated";
+GRANT ALL ON FUNCTION "public"."revisar_suspensiones_por_documentos"() TO "service_role";
+GRANT ALL ON FUNCTION "public"."revisar_suspensiones_por_documentos"() TO "trabajo_sin_persona";

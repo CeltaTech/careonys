@@ -64,6 +64,7 @@ import { revisarRecordatoriosPush } from './utils/revisarRecordatoriosPush.js';
 import { revisarTurnosGuardiaSinCubrir } from './utils/revisarTurnosGuardiaSinCubrir.js';
 import { revisarAusenciasAvisadas } from './utils/revisarAusenciasAvisadas.js';
 import { extenderCoberturasDeAusencia } from './utils/coberturaDeAusencia.js';
+import { revisarSuspensionesPorDocumentos } from './utils/suspensionesPorDocumentos.js';
 import { revisarIncidentesTurnoGuardiaSinCubrir } from './utils/revisarIncidentesTurnoGuardiaSinCubrir.js';
 import { revisarLlegadasDemoradas } from './utils/revisarLlegadasDemoradas.js';
 import { revisarExtensionesDeTurnoGuardia } from './utils/revisarExtensionesDeTurnoGuardia.js';
@@ -374,6 +375,10 @@ programar(revisarTurnosGuardiaSinCubrir, CINCO_MINUTOS_MS, { funcion: claveDeFun
 // asignada. Se mira seguido porque la clase se recalcula: la que ayer tenía tres días de margen
 // hoy puede ser urgente.
 programar(revisarAusenciasAvisadas, CINCO_MINUTOS_MS, { funcion: claveDeFuncion('directa.ausencias') });
+
+// Los Asistentes a los que se les terminó el plazo para renovar un documento: pide elegir quién los
+// reemplaza, y termina la suspensión cuando el documento queda aprobado.
+programar(revisarSuspensionesPorDocumentos, CINCO_MINUTOS_MS, { conLaPrestadora: true, funcion: claveDeFuncion('directa.ausencias') });
 
 // La cobertura de un turno fijo sigue a la ausencia: si se corre la fecha prevista o se anota la
 // vuelta, cubre lo que entró y le devuelve al titular lo que salió. Si pasó la fecha y nadie dijo

@@ -1,5 +1,5 @@
 import { enLaPrestadora } from '../db/connection.js';
-import { ausenciaQueTapaElTurnoGuardia, finPrevistoDeLaAusencia, ultimoDiaDelTurnoGuardia } from './ausenciaQueTapa.js';
+import { SUSPENSION_POR_DOCUMENTOS, ausenciaQueTapaElTurnoGuardia, finPrevistoDeLaAusencia, ultimoDiaDelTurnoGuardia } from './ausenciaQueTapa.js';
 
 // Durante su licencia, el Asistente no tiene turnos de guardia.
 //
@@ -60,6 +60,7 @@ export async function turnosGuardiaEnLicenciaAdentro(db, prestadoraId, turnos_gu
     .select('asistente_id, fecha_inicio, fecha_fin')
     .eq('prestadora_id', prestadoraId)
     .in('asistente_id', asistentes)
+    .neq('tipo', SUSPENSION_POR_DOCUMENTOS)
     .lte('fecha_inicio', ultimoDia);
   if (error) {
     console.error('[turnoGuardiaDeLicencia] no se pudieron leer las ausencias', error);

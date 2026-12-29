@@ -14,7 +14,7 @@ import { pesosYTopesDe } from './perfilesDeCandidatos.js';
 import { candidatosParaTurnoGuardia, claveDePacientes, ESTADO_ACTIVO, MOTIVO } from './candidatos.js';
 import { ErrorConMotivo } from './errorConMotivo.js';
 import { errorDeDocumentos } from './erroresDeDocumentos.js';
-import { ultimoDiaDelTurnoGuardia } from './ausenciaQueTapa.js';
+import { SUSPENSION_POR_DOCUMENTOS, ultimoDiaDelTurnoGuardia } from './ausenciaQueTapa.js';
 import { esRechazoPorTareaProhibida, motivoDeModalidadDelError, MOTIVO_TAREA_PROHIBIDA } from './modalidades.js';
 import { tomaVigente, TIPOS_DE_ALARMA } from './alarmasTomadas.js';
 import { reglaDeLaToma } from './tomasDeAlarma.js';
@@ -320,6 +320,7 @@ export async function candidatosDelRelevo(db, prestadoraId, turno, { orden = [],
       .from('ausencias')
       .select('id, asistente_id, fecha_inicio, fecha_fin, fecha_vuelta_real')
       .eq('prestadora_id', prestadoraId)
+      .neq('tipo', SUSPENSION_POR_DOCUMENTOS)
       .lte('fecha_inicio', hasta)
       .or(`fecha_fin.gte.${desde},fecha_fin.is.null,fecha_vuelta_real.is.null`)
       .order('id')

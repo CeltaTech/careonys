@@ -510,3 +510,55 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Qué pasó** | el Asistente pidió un Relevo de emergencia y la Prestadora eligió avisarle al Cliente. |
 | **Qué puede hacer después** | comunicarse con el Coordinador. |
 | **Cómo se muestra** | mensaje del sistema. |
+
+### 245. Mensaje al Coordinador: terminó el plazo de un documento
+
+| | |
+|---|---|
+| **Texto actual** | «Elija quién reemplaza a {{nombre}}» · «Terminó el plazo para renovar este documento de {{nombre}}: {{documentos}}. Conserva sus turnos de guardia hasta que haya un reemplazo.» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | el Coordinador. |
+| **Dónde está** | mensaje del sistema. |
+| **Qué estaba haciendo** | nada: el mensaje llega solo. |
+| **Qué pasó** | venció un documento que impide trabajar y terminó el plazo para renovarlo. |
+| **Qué puede hacer después** | elegir el reemplazo en Padrón → Ausencias. |
+| **Cómo se muestra** | mensaje del sistema. |
+
+### 246. Suspensión en el Legajo
+
+| | |
+|---|---|
+| **Texto actual** | «Documento vencido, sin reemplazo» · «Suspensión por documento vencido» · «desde el {fecha}» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración y el Coordinador. |
+| **Dónde está** | Panel → Padrón → Ausencias. |
+| **Qué estaba haciendo** | mirar las ausencias de un Asistente. |
+| **Qué pasó** | terminó el plazo para renovar un documento; el segundo texto aparece cuando otro Asistente aceptó el reemplazo. |
+| **Qué puede hacer después** | elegir el reemplazo. |
+| **Cómo se muestra** | renglón de la lista. |
+
+### 247. Configuración de mensajes: documento vencido con turnos
+
+| | |
+|---|---|
+| **Texto actual** | «Terminó el plazo para renovar un documento de un Asistente que tiene turnos de guardia» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración. |
+| **Dónde está** | Panel → Configuración, lista de mensajes. |
+| **Qué estaba haciendo** | elegir por dónde sale cada mensaje. |
+| **Qué pasó** | nada. |
+| **Qué puede hacer después** | elegir los canales. |
+| **Cómo se muestra** | renglón de la lista. |
+
+### 248. Reemplazo sin fecha de fin
+
+| | |
+|---|---|
+| **Texto actual** | «A partir del {desde}» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | el Asistente que reemplaza. |
+| **Dónde está** | aplicación del Asistente, turnos que cubre. |
+| **Qué estaba haciendo** | mirar los turnos que cubre. |
+| **Qué pasó** | aceptó un reemplazo que no tiene día de fin. |
+| **Qué puede hacer después** | nada. |
+| **Cómo se muestra** | renglón de la lista. |

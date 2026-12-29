@@ -751,3 +751,9 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 - **Antes:** el plan preveía que el Administrador delegara en otra persona la modificación de los turnos con un permiso aparte, y quien tomaba una alarma podía modificar el turno mientras durara la toma, aunque ya estuviera resuelta.
 - **Ahora:** lo modifican el Administrador, el Coordinador del Servicio, su suplente durante la suplencia, y quien tomó una emergencia o una urgencia, hasta que se resuelve. El Administrador delega al asignar el Servicio: para que se ocupe otro Coordinador, le pasa el Servicio.
 - **Motivo:** el Desarrollador: «muchas manos en un plato hacen lio».
+
+## El franquero está entre los posibles reemplazos
+
+- **Antes:** el glosario decía que el franquero cubre sólo los francos y que una ausencia imprevista no era cosa suya.
+- **Ahora:** cubre los francos y, cuando otro Asistente falta, está entre los posibles reemplazos. El sistema ya trabajaba así y no cambia.
+- **Motivo:** el Desarrollador: «no veo que tiene de malo que al franquero se lo considere entre los posibles suplentes (ya tiene a su favor que conoce al paciente)».

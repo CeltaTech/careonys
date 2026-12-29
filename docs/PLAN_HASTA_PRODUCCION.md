@@ -339,13 +339,6 @@ sola Prestadora, sin versión y sin dónde queden guardados.
 
 ## El acto de armar un Servicio
 
-**173.** **Quién modifica un turno asignado.** Si el turno lo asignó el Coordinador del Servicio,
-solo pueden modificarlo él, el administrador o quien el administrador delegue. Excepción: si el
-Coordinador no está disponible, quien lo esté supliendo. En una emergencia, si puede actuar cualquier
-Coordinador y después de cuántos minutos lo elige cada Prestadora. Falta que el
-administrador pueda delegar en otra persona la modificación de los turnos: esa delegación no está
-entre los permisos que se asignan en el Panel.
-
 Un Coordinador de sólo lectura, si se elige esa salida para el Responsable de pagos que sólo
 consulta, nunca queda como responsable de un Servicio.
 

@@ -121,6 +121,13 @@ Contenido trasladado sin cambios desde la sección 5 del `CLAUDE.md` anterior.
   - El turno sin cerrar no está en las listas y conserva su alarma.
   - Los permisos y las listas con las que nace una Prestadora se comprueban contra la base local con
     `node scripts/probar_emergencias_y_urgencias.mjs`.
+- **Quién modifica un turno asignado.** El Administrador, el Coordinador del Servicio, su suplente
+  mientras dura la suplencia (`interno.coordinadores_que_represento`), y quien tomó una emergencia o
+  una urgencia de ese turno, únicamente hasta que se resuelve
+  (`interno.turnos_guardia_que_modifico_por_una_alarma`). Resuelta, todavía ve el turno mientras dure
+  la toma. El Administrador delega la modificación de los turnos al asignarle el Servicio a un
+  Coordinador, y para que se ocupe otro le pasa el Servicio. Lo comprueba
+  `scripts/probar_emergencias_y_urgencias.mjs`.
 - **La búsqueda de reemplazo automática** se enciende o se apaga en cada situación que la admite, y viene
   apagada. `fase_automatica_activa` dice sólo si hay alguna encendida, y lo escribe la ruta de las
   situaciones. Si está encendida, la Prestadora elige cuándo arranca: **siempre**, junto con la alarma; o **sólo si el

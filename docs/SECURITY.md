@@ -452,14 +452,20 @@ ausencia de otro Coordinador que lo alcanza, mientras dura. No se da acceso tota
 
 Esa función está en las policies de las tablas de Asistentes —entre otras `asistentes`,
 `verificaciones_asistente`, `ausencias`, `turnos_guardia_cobertura`, `certificados`, `incidentes_relevo`
-y `reportes`—. Las tablas que cuelgan de una guardia —`turnos_guardia`,
-`series_turnos_guardia`, `extensiones_de_turno_guardia`, `turno_guardia_comprobaciones`,
-`incidentes_turno_guardia_sin_cubrir`, `excepciones_de_relevo` y `consentimientos_paciente_solo`—
-usan `interno.coordinador_alcanza_turno_guardia(asistente_id)`, que además alcanza la guardia que todavía
-no tiene Asistente. Van en policies separadas de las de administración, que Postgres combina con OR
-al ser ambas permisivas. Una alarma que llega a todos los Coordinadores abre una vía más, aparte de
-la zona: en `turnos_guardia` y en `incidentes_relevo`, el Coordinador ve la fila de la alarma que tiene a
-la vista y modifica la de la alarma que tomó (`coordinador_ve_el_turno_guardia_de_una_alarma_que_llego_a_todos`,
+y `reportes`—.
+
+En las guardias el alcance del Coordinador sale de los Servicios que coordina, propios o de otro
+Coordinador al que suple mientras dura la suplencia. `turnos_guardia` y `series_turnos_guardia` usan
+`interno.coordinador_alcanza_el_turno_guardia_de` y `interno.coordinador_alcanza_la_serie_de`, que
+miran el Servicio y, si la fila no tiene Servicio, el Paciente. `extensiones_de_turno_guardia`,
+`turno_guardia_comprobaciones`, `incidentes_turno_guardia_sin_cubrir`, `excepciones_de_relevo` y la
+lectura de `consentimientos_paciente_solo` usan `interno.coordinador_ve_el_turno_guardia`. Van en policies separadas de las de administración, que
+Postgres combina con OR al ser ambas permisivas.
+
+Una alarma que llega a todos los Coordinadores abre una vía más: en `turnos_guardia` y en
+`incidentes_relevo`, el Coordinador ve la fila de la alarma que tiene a la vista y modifica la de la
+alarma que tomó. El turno de guardia lo modifica sólo hasta que esa alarma se resuelve
+(`coordinador_ve_el_turno_guardia_de_una_alarma_que_llego_a_todos`,
 `coordinador_resuelve_el_turno_guardia_de_una_alarma_que_tomo`, `coordinador_ve_la_alarma_que_llego_a_todos`,
 `coordinador_resuelve_la_alarma_que_tomo`).
 

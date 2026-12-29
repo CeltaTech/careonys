@@ -745,3 +745,9 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 - **Antes:** había una sola lista por armar, la de emergencias, y en una emergencia podía actuar cualquier Coordinador.
 - **Ahora:** cada Prestadora tiene dos listas, Emergencias y Urgencias, con las acciones y los tiempos de cada situación. Que en una emergencia actúe cualquier Coordinador es una opción sí o no de cada Prestadora, con los minutos que ella elija. El aviso a la administración sigue fijo.
 - **Motivo:** el Desarrollador: «La lista debe contener todo lo que la prestadora considere una emergencia, asi como debería haber otra con las urgencias. Tambien deberian existir los mecanismos de accion ante cada una de ellas. Todo tiempo sera configurable por la prestadora».
+
+## Quién modifica un turno asignado
+
+- **Antes:** el plan preveía que el Administrador delegara en otra persona la modificación de los turnos con un permiso aparte, y quien tomaba una alarma podía modificar el turno mientras durara la toma, aunque ya estuviera resuelta.
+- **Ahora:** lo modifican el Administrador, el Coordinador del Servicio, su suplente durante la suplencia, y quien tomó una emergencia o una urgencia, hasta que se resuelve. El Administrador delega al asignar el Servicio: para que se ocupe otro Coordinador, le pasa el Servicio.
+- **Motivo:** el Desarrollador: «muchas manos en un plato hacen lio».

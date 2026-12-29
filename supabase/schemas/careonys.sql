@@ -42425,10 +42425,12 @@ GRANT ALL ON FUNCTION "interno"."turno_guardia_nace_interrumpido"() TO "trabajo_
 
 
 REVOKE ALL ON FUNCTION "interno"."alarmas_sin_resolver"("p_tipo" "text", "p_referencias" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."alarmas_sin_resolver"("p_tipo" "text", "p_referencias" "uuid"[]) TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "interno"."turnos_guardia_que_modifico_por_una_alarma"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."turnos_guardia_que_modifico_por_una_alarma"() TO "service_role";
 GRANT ALL ON FUNCTION "interno"."turnos_guardia_que_modifico_por_una_alarma"() TO "authenticated";
 
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useConfirmarDestructivo } from '../../context/ConfirmacionContext';
 import { useMotivosDeResolucion } from '../../hooks/useMotivosDeResolucion';
@@ -54,6 +54,7 @@ export function BarraAccionesMasivas({ seleccionadas = [], onAplicar, onLimpiar 
 
   const [accion, setAccion] = useState(null);
   const [asistenteId, setAsistenteId] = useState('');
+  const refAdvertencias = useRef(null);
   const [minutos, setMinutos] = useState('');
   const [semanas, setSemanas] = useState('1');
   // Quién pidió la cancelación y hasta dónde llega. Se preguntan también acá, y no solo en el
@@ -145,7 +146,7 @@ export function BarraAccionesMasivas({ seleccionadas = [], onAplicar, onLimpiar 
   }
 
   function parametrosDe(cual) {
-    if (cual === 'reasignar') return { asistenteId };
+    if (cual === 'reasignar') return { asistenteId, advertenciasDe: refAdvertencias.current };
     if (cual === 'correr') return { minutos: minutosNumero };
     if (cual === 'duplicar') return { semanas: semanasNumero };
     if (cual === 'cancelar') {
@@ -224,6 +225,7 @@ export function BarraAccionesMasivas({ seleccionadas = [], onAplicar, onLimpiar 
           {accion === 'reasignar' && (
             <ElegirAsistente
               idsHuecos={idsSeleccionadas}
+              refAdvertencias={refAdvertencias}
               label={textos.reasignar_a}
               name="masiva_asistente"
               value={asistenteId}

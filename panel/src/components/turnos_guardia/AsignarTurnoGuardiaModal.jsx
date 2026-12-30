@@ -54,7 +54,8 @@ export function AsignarTurnoGuardiaModal({ turnoGuardia, pacientes = [], onClose
   const advertencias = asistenteId ? sugerencias.advertenciasDe(asistenteId) : [];
   const nombres = pacientes.map((p) => p.nombre).filter(Boolean).join(', ');
 
-  const asignar = (motivoExcepcion = null) => asignarTurnoGuardia(turnoGuardia.id, asistenteId, t, motivoExcepcion);
+  const asignar = (motivoExcepcion = null) =>
+    asignarTurnoGuardia(turnoGuardia.id, asistenteId, t, motivoExcepcion, false, advertencias);
 
   async function guardar() {
     if (!asistenteId) return;

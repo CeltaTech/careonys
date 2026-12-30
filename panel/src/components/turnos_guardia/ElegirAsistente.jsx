@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { textoDelMotivo } from '../../lib/textoDelMotivo';
 import { claseBadgeTono, TONO } from '../../lib/tonos';
@@ -148,6 +148,7 @@ export function ListaDeAsistentes({
  * @param turnoGuardiaId  el turno de guardia, para mirar el lugar y las tareas de ese día.
  * @param turnosSinCubrir suma como huecos los turnos del cronograma de guardias de `servicioId` que nadie cubre.
  * @param exigeLugar  `false` donde la base no exige Lugar: el equipo de un Servicio y la cobertura de una ausencia.
+ * @param refAdvertencias  donde queda `advertenciasDe`, para anotar al asignar las que estaban a la vista.
  * @param onChange   recibe el id elegido —o `valorSinAsignar` si se eligió no asignar— y el candidato.
  */
 export function ElegirAsistente({
@@ -159,6 +160,7 @@ export function ElegirAsistente({
   turnosSinCubrir = false,
   exigeLugar = true,
   excluir = [],
+  refAdvertencias = null,
   ...lista
 }) {
   const sugerencias = useSugerenciasDeAsistentes({
@@ -171,5 +173,7 @@ export function ElegirAsistente({
     exigeLugar,
     excluir,
   });
+  const { advertenciasDe } = sugerencias;
+  useImperativeHandle(refAdvertencias, () => advertenciasDe, [advertenciasDe]);
   return <ListaDeAsistentes sugerencias={sugerencias} {...lista} />;
 }

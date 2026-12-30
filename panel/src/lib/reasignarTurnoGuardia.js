@@ -47,14 +47,15 @@ export function seReasignaPorEmergencia(turno_guardia) {
  * @param {string | null} motivoExcepcion  Por qué se asigna igual con documentos pendientes.
  * @param {boolean} fueraDeLaSugerencia  Si se eligió a quien el sistema no sugirió. La base lo deja
  *                          anotado en la asignación o en el registro de la reasignación.
+ * @param {object[]} advertencias  Las que estaban a la vista al elegirlo. La base las deja anotadas.
  * @returns {Promise<{ error: string | null, documentosPendientes: string[] | null }>}
  */
-export async function reasignarTurnoGuardia(turno_guardia, asistenteId, fecha, t = null, motivo = '', motivoExcepcion = null, fueraDeLaSugerencia = false) {
+export async function reasignarTurnoGuardia(turno_guardia, asistenteId, fecha, t = null, motivo = '', motivoExcepcion = null, fueraDeLaSugerencia = false, advertencias = []) {
   const estabaSinCobertura = seReasignaPorEmergencia(turno_guardia);
 
   // Un turno que ya está en curso y se quedó sin quien lo haga no espera respuesta: quien lo
   // cubre entra ahora. Todo lo demás se asigna y queda esperando que el Asistente acepte.
-  if (!estabaSinCobertura) return asignarConFecha(turno_guardia, asistenteId, fecha, t, motivoExcepcion, fueraDeLaSugerencia);
+  if (!estabaSinCobertura) return asignarConFecha(turno_guardia, asistenteId, fecha, t, motivoExcepcion, fueraDeLaSugerencia, advertencias);
 
   const argumentos = {
     p_turno_guardia_id: turno_guardia.id,
@@ -63,6 +64,7 @@ export async function reasignarTurnoGuardia(turno_guardia, asistenteId, fecha, t
   };
   if (motivoExcepcion) argumentos.p_motivo_excepcion = motivoExcepcion;
   if (fueraDeLaSugerencia === true) argumentos.p_fuera_de_la_sugerencia = true;
+  if (advertencias.length) argumentos.p_avisos = advertencias;
   const { error: errorUpdate } = await supabase.rpc('reasignar_turno_guardia_por_emergencia', argumentos);
   if (errorUpdate) {
     // Los rechazos de la base no se muestran crudos: los documentos pendientes y la modalidad de
@@ -100,7 +102,7 @@ export async function reasignarTurnoGuardia(turno_guardia, asistenteId, fecha, t
  * Elegir a quien ya lo tiene no lo vuelve a asignar: le quitaría el turno aceptado para
  * preguntarle otra vez si lo quiere.
  */
-export async function asignarConFecha(turno_guardia, asistenteId, fecha, t = null, motivoExcepcion = null, fueraDeLaSugerencia = false) {
+export async function asignarConFecha(turno_guardia, asistenteId, fecha, t = null, motivoExcepcion = null, fueraDeLaSugerencia = false, advertencias = []) {
   const cambiaFecha = Boolean(fecha) && fecha !== turno_guardia.fecha;
   const cambiaAsistente = asistenteId !== (turno_guardia.asistente_id ?? null) || Boolean(turno_guardia.pendiente_asistente_id);
   const yaEsSuyo = asistenteId !== null && asistenteId === turno_guardia.asistente_id;
@@ -112,7 +114,7 @@ export async function asignarConFecha(turno_guardia, asistenteId, fecha, t = nul
 
   if (!cambiaAsistente || yaEsSuyo) return { error: null, documentosPendientes: null };
 
-  const { error, documentosPendientes } = await asignarTurnoGuardia(turno_guardia.id, asistenteId, t, motivoExcepcion, fueraDeLaSugerencia);
+  const { error, documentosPendientes } = await asignarTurnoGuardia(turno_guardia.id, asistenteId, t, motivoExcepcion, fueraDeLaSugerencia, advertencias);
   if (error && cambiaFecha) {
     await supabase.from('turnos_guardia').update({ fecha: turno_guardia.fecha }).eq('id', turno_guardia.id);
   }

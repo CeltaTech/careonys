@@ -360,6 +360,23 @@ describe('asignar un turno', () => {
     assert.equal(asignacionPedida(), undefined);
   });
 
+  it('las advertencias que estaban a la vista viajan a la base para quedar anotadas', async () => {
+    respuestas.set('POST /rest/v1/rpc/asignar_turno_guardia', () => ({ sin_cambios: true }));
+    const advertencias = [{ clave: 'superposicion', valores: { desde: '14:00', hasta: '20:00' }, grave: true }];
+    await pedir('POST', `/${TURNO_GUARDIA}/asignar`, { asistente_id: OTRO, advertencias });
+    assert.deepEqual(asignacionPedida().cuerpo, {
+      p_turno_guardia_id: TURNO_GUARDIA, p_asistente_id: OTRO, p_avisos: advertencias,
+    });
+  });
+
+  it('una advertencia que no es de las conocidas no llega a la base', async () => {
+    for (const advertencias of ['superposicion', [{ clave: 'inventada', valores: {} }], [{ clave: 'ausencia', valores: { tipo: 'enfermedad' } }]]) {
+      const { estado } = await pedir('POST', `/${TURNO_GUARDIA}/asignar`, { asistente_id: OTRO, advertencias });
+      assert.equal(estado, 400);
+    }
+    assert.equal(asignacionPedida(), undefined);
+  });
+
   it('un motivo de excepción vacío no llega a la base', async () => {
     const { estado, cuerpo } = await pedir('POST', `/${TURNO_GUARDIA}/asignar`, { asistente_id: OTRO, motivo_excepcion: '   ' });
     assert.equal(estado, 400);
@@ -406,6 +423,13 @@ describe('asignar un turno fijo', () => {
     assert.notEqual(llamada.credencial, 'Bearer clave-de-mentira');
     const lectura = llamadas.find((l) => l.clave === 'GET /rest/v1/series_turnos_guardia');
     assert.notEqual(lectura.credencial, 'Bearer clave-de-mentira');
+  });
+
+  it('las advertencias que estaban a la vista viajan también con el turno fijo', async () => {
+    respuestas.set('POST /rest/v1/rpc/asignar_serie', () => ({ sin_cambios: true }));
+    const advertencias = [{ clave: 'horas_extra', valores: { horas: 52, tope: 48 }, grave: false }];
+    await pedir('POST', `/series/${SERIE}/asignar`, { asistente_id: OTRO, advertencias });
+    assert.deepEqual(asignacionPedida().cuerpo, { p_serie_id: SERIE, p_asistente_id: OTRO, p_avisos: advertencias });
   });
 
   it('si no cambió nada no se lee la serie ni se avisa', async () => {

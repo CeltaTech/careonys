@@ -12,6 +12,7 @@ import { hastaDondeCubrir } from '../utils/coberturaDeAusencia.js';
 import { leerViaticos, motivosDelCatalogo } from '../utils/viaticosDeCobertura.js';
 import { avisarAsignacionDeAusencia } from '../utils/avisoAsignacionDeTurnoGuardia.js';
 import { hoyEnLaPrestadora } from '../utils/relojDeLaPrestadora.js';
+import { leerAdvertencias } from '../utils/advertenciasDeLaAsignacion.js';
 
 // CON LA CREDENCIAL DE QUIEN PIDE. La base decide qué ausencias alcanza: el Administrador, todas
 // las de su Prestadora; quien coordina, las de los Asistentes de su zona
@@ -174,10 +175,13 @@ panelAusenciasRouter.post('/:id/cobertura', requiereRolPanel, exigirOrganizacion
     motivo = null,
     motivo_detalle: motivoDetalle = null,
     viaticos: viaticosPedidos = null,
+    advertencias: advertenciasPedidas = null,
   } = req.body ?? {};
   if (!asistenteSustitutoId) return res.status(400).json({ error: 'Falta el Asistente que cubre' });
   const { ok: viaticosBien, viaticos } = leerViaticos(viaticosPedidos);
   if (!viaticosBien) return responderError(res, new ErrorConMotivo('dato_invalido', 'Viáticos mal cargados'));
+  const { ok: advertenciasBien, advertencias } = leerAdvertencias(advertenciasPedidas);
+  if (!advertenciasBien) return responderError(res, new ErrorConMotivo('dato_invalido', 'Advertencias mal cargadas'));
 
   const db = clienteDelPedido(req);
   const { data: ausencia, error } = await db
@@ -289,6 +293,22 @@ panelAusenciasRouter.post('/:id/cobertura', requiereRolPanel, exigirOrganizacion
     if (errorViaticos) {
       await db.from('coberturas_de_ausencia').delete().in('id', (altas ?? []).map((c) => c.id));
       return responderError(res, errorViaticos);
+    }
+  }
+
+  // Las advertencias que estaban a la vista al elegir a quien cubre. Las anota la credencial de quien
+  // pide, y si no se pueden anotar la cobertura tampoco queda.
+  if (advertencias.length) {
+    const { error: errorAdvertencias } = await db.from('auditoria_asignaciones_con_aviso').insert({
+      prestadora_id: ausencia.prestadora_id,
+      usuario_id: req.usuarioPanel.id,
+      ausencia_id: ausencia.id,
+      asistente_id: asistenteSustitutoId,
+      avisos: advertencias,
+    });
+    if (errorAdvertencias) {
+      await db.from('coberturas_de_ausencia').delete().in('id', (altas ?? []).map((c) => c.id));
+      return responderError(res, errorAdvertencias);
     }
   }
 

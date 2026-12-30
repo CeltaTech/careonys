@@ -347,7 +347,7 @@ export async function cargarSugerencias(prestadoraId, {
  *   estado: 'cargando' | 'error' | 'vacio' | 'listo',
  *   error: string | null,
  *   candidatos: object[],
- *   advertenciasDe: (asistenteId: string) => { clave: string, valores: object, grave: boolean }[],
+ *   advertenciasDe: (asistenteId: string, turnoGuardiaId?: string) => { clave: string, valores: object, grave: boolean }[],
  *   recargar: () => void,
  * }}
  */
@@ -400,8 +400,11 @@ export function useSugerenciasDeAsistentes({
   }, [carga, claveExcluidos]);
 
   const advertenciasDe = useCallback(
-    (asistenteId) =>
-      carga.datos ? advertenciasPara(carga.huecos, asistenteId, carga.datos, { topes: carga.configuracion?.topes }) : [],
+    (asistenteId, turnoGuardiaId = null) => {
+      if (!carga.datos) return [];
+      const huecos = turnoGuardiaId ? carga.huecos.filter((h) => h.id === turnoGuardiaId) : carga.huecos;
+      return advertenciasPara(huecos, asistenteId, carga.datos, { topes: carga.configuracion?.topes });
+    },
     [carga]
   );
 

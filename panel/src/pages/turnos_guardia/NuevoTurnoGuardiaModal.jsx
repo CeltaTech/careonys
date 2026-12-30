@@ -70,6 +70,7 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
   const [estadoListas, setEstadoListas] = useState('cargando');
   const [errorListas, setErrorListas] = useState(null);
   const [asistenteId, setAsistenteId] = useState(inicial?.asistenteId ?? '');
+  const refAdvertencias = useRef(null);
   // De qué Servicio es el turno. Es lo que hace que después se pueda facturar y que la pantalla
   // del Servicio muestre sus turnos de guardia.
   const [servicioId, setServicioId] = useState(servicioInicial);
@@ -277,6 +278,8 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
     // El primero de la lista es el Paciente principal del turno de guardia.
     const [principal, ...resto] = pacienteIds;
     const asignarA = asistenteId && asistenteId !== SIN_ASIGNAR ? asistenteId : null;
+    // Las que se ven ahora, antes de crear el turno.
+    const advertencias = asignarA ? refAdvertencias.current?.(asignarA) ?? [] : [];
 
     if (esSerie) {
       // La serie, sus Pacientes y sus turnos de guardia los arma la base, todo junto o nada.
@@ -298,7 +301,7 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
       }
       // El turno recurrente ya existe, sin nadie. Se le asigna igual que un turno: queda
       // esperando que el Asistente lo acepte, una sola vez para todos sus días.
-      const { error: errorAsignarSerie } = asignarA ? await asignarSerie(serieId, asignarA, t) : { error: null };
+      const { error: errorAsignarSerie } = asignarA ? await asignarSerie(serieId, asignarA, t, advertencias) : { error: null };
       setGuardando(false);
       onCreada(errorAsignarSerie);
       return;
@@ -345,14 +348,14 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
     // El turno ya existe. Si la asignación no pasa, queda sin asignar y se dice por qué: volver a
     // guardar crearía otro igual. Si la frenaron los documentos, se devuelve cómo repetirla.
     const { error: errorAsignar, documentosPendientes } = asignarA
-      ? await asignarTurnoGuardia(turnoGuardia.id, asignarA, t)
+      ? await asignarTurnoGuardia(turnoGuardia.id, asignarA, t, null, false, advertencias)
       : { error: null, documentosPendientes: null };
 
     setGuardando(false);
     onCreada(
       errorAsignar,
       documentosPendientes
-        ? { documentos: documentosPendientes, reintentar: (motivo) => asignarTurnoGuardia(turnoGuardia.id, asignarA, t, motivo) }
+        ? { documentos: documentosPendientes, reintentar: (motivo) => asignarTurnoGuardia(turnoGuardia.id, asignarA, t, motivo, false, advertencias) }
         : null,
     );
   }
@@ -529,6 +532,7 @@ export function NuevoTurnoGuardiaModal({ onClose, onCreada, servicioId: servicio
                 Paciente antes de saber quién lo va a hacer. */}
             <ElegirAsistente
               huecos={huecoQueSeCrea}
+              refAdvertencias={refAdvertencias}
               servicioId={servicioId || null}
               label={textos.asistente}
               name="asistente_id"

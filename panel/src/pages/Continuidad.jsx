@@ -642,10 +642,14 @@ function ResolverIncidente({ incidente, onClose, onResuelto }) {
   const idsHuecos = useMemo(() => (turno_guardia?.id ? [turno_guardia.id] : []), [turno_guardia?.id]);
   const excluir = useMemo(() => (turno_guardia?.asistente_id ? [turno_guardia.asistente_id] : []), [turno_guardia?.asistente_id]);
 
+  // Las advertencias se leen al mandarlo: al repetir con el motivo, la lista ya no está a la vista.
+  const refAdvertencias = useRef(null);
+  const advertencias = useRef([]);
   const reasignar = (motivoExcepcion = null) =>
-    reasignarTurnoGuardia(turno_guardia, asistenteId, turno_guardia.fecha, t, motivo.trim(), motivoExcepcion);
+    reasignarTurnoGuardia(turno_guardia, asistenteId, turno_guardia.fecha, t, motivo.trim(), motivoExcepcion, false, advertencias.current);
 
   async function mandarAsistente() {
+    advertencias.current = refAdvertencias.current?.(asistenteId) ?? [];
     setGuardando(true);
     setError(null);
     setDocumentosPendientes(null);
@@ -800,6 +804,7 @@ function ResolverIncidente({ incidente, onClose, onResuelto }) {
           servicioId={turno_guardia?.servicio_id ?? null}
           turnoGuardiaId={turno_guardia?.id ?? null}
           excluir={excluir}
+          refAdvertencias={refAdvertencias}
           label={t.continuidad.resolver_asistente}
           name="asistente_id"
           value={asistenteId}

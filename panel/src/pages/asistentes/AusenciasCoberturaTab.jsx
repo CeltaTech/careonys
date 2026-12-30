@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useEmpresa } from '../../context/EmpresaContext';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
@@ -404,6 +404,7 @@ export function AusenciasCoberturaTab({ asistente }) {
   // turnos pasan a su nombre al aceptar, y ahí avisa el backend.
   //
   // Un turno de guardia sola, fuera de esto, se sigue cubriendo desde el turno de guardia mismo.
+  const refsAdvertencias = useRef({});
   async function asignarCobertura(ausencia) {
     const formulario = coberturaForm[ausencia.id] ?? {};
     const sustitutoId = formulario.asistente_sustituto_id;
@@ -415,6 +416,7 @@ export function AusenciasCoberturaTab({ asistente }) {
       document.getElementById(`field-viatico-${ausencia.id}-${primero.indice}-${primero.casillero}`)?.focus();
       return;
     }
+    const advertencias = refsAdvertencias.current[ausencia.id]?.(sustitutoId) ?? [];
     setGuardando(true);
     setError(null);
 
@@ -430,6 +432,7 @@ export function AusenciasCoberturaTab({ asistente }) {
           motivo: formulario.motivo || null,
           motivo_detalle: formulario.motivo_detalle || null,
           viaticos: viaticosParaEnviar(renglones),
+          advertencias,
         }),
       });
     } catch (err) {
@@ -687,6 +690,7 @@ export function AusenciasCoberturaTab({ asistente }) {
                           idsHuecos={sinCubrir ?? sinCubrirAveriguados[a.id] ?? []}
                           serieId={coberturaForm[a.id]?.serie_id || null}
                           exigeLugar={false}
+                          refAdvertencias={(advertenciasDe) => { refsAdvertencias.current[a.id] = advertenciasDe; }}
                           excluir={[asistente.id]}
                           label={a.tipo === 'otra_licencia' ? t.asistentes.ausencias.asignar_suplente : t.asistentes.ausencias.asignar_reemplazo}
                           name={`sustituto-${a.id}`}

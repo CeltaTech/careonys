@@ -65,6 +65,7 @@ const { asignarSerie, asignarTurnoGuardia, cargarAsignacionesPendientes, pedidoD
   await import('../asignarTurnoGuardia');
 const { moverTurnoGuardia, seArrastra } = await import('../moverTurnoGuardia');
 const { reasignarTurnoGuardia } = await import('../reasignarTurnoGuardia');
+const { aplicarAccionesMasivas } = await import('../aplicarAccionesMasivas');
 
 const t = T['es-AR'];
 const ANA = 'a1';
@@ -100,6 +101,41 @@ describe('asignarSerie', () => {
     const { error } = await asignarSerie('s1', ANA, t);
     expect(error).toBeNull();
     expect(llamadasAlBackend).toEqual([{ ruta: '/turnos-guardia/series/s1/asignar', cuerpo: { asistente_id: ANA } }]);
+  });
+});
+
+describe('las advertencias que estaban a la vista', () => {
+  const ADVERTENCIAS = [{ clave: 'superposicion', valores: { desde: '14:00', hasta: '20:00' }, grave: true }];
+
+  it('viajan al asignar un turno y al asignar un turno fijo', async () => {
+    await asignarTurnoGuardia('g1', ANA, t, null, false, ADVERTENCIAS);
+    await asignarSerie('s1', ANA, t, ADVERTENCIAS);
+    expect(llamadasAlBackend.map((l) => l.cuerpo)).toEqual([
+      { asistente_id: ANA, advertencias: ADVERTENCIAS },
+      { asistente_id: ANA, advertencias: ADVERTENCIAS },
+    ]);
+  });
+
+  it('al dejar el turno sin asignar no viaja ninguna', async () => {
+    await asignarTurnoGuardia('g1', null, t, null, false, ADVERTENCIAS);
+    expect(llamadasAlBackend[0].cuerpo).toEqual({ asistente_id: null });
+  });
+
+  it('viajan al cubrir un turno ausente', async () => {
+    await reasignarTurnoGuardia(turno_guardia({ estado: 'ausente', asistente_id: ANA }), BRUNO, '2026-10-25', t, 'No llegó', null, false, ADVERTENCIAS);
+    expect(funcionesLlamadas[0].argumentos.p_avisos).toEqual(ADVERTENCIAS);
+  });
+
+  it('al reasignar varios turnos, cada uno lleva las suyas', async () => {
+    const advertenciasDe = (_asistente, turno) => (turno === 'g1' ? ADVERTENCIAS : []);
+    await aplicarAccionesMasivas(
+      [turno_guardia({ id: 'g1', asistente_id: null }), turno_guardia({ id: 'g2', asistente_id: null })],
+      { accion: 'reasignar', asistenteId: BRUNO, advertenciasDe }, t, 'p1',
+    );
+    expect(llamadasAlBackend.map((l) => l.cuerpo)).toEqual([
+      { asistente_id: BRUNO, advertencias: ADVERTENCIAS },
+      { asistente_id: BRUNO },
+    ]);
   });
 });
 

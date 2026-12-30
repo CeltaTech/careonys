@@ -70,21 +70,22 @@ export function PanelDelTurnoGuardia({
     turnoGuardiaId: turno_guardia.id,
     excluir,
   });
+  const { candidatos, advertenciasDe } = sugerencias;
   const [asignandoA, setAsignandoA] = useState(null);
   const historial = useHistorialDelTurno(turno_guardia.id);
   const recargarHistorial = historial.cargar;
   const fueraDeSugerencia = asignacionVigenteFueraDeLaSugerencia(historial.eventos);
 
-  // La misma reasignación de la página, con la marca de si salió de la sugerencia, que la base
-  // guarda. Después, la historia se vuelve a leer para mostrar la asignación nueva.
+  // La misma reasignación de la página, con la marca de si salió de la sugerencia y con las
+  // advertencias que se veían, que la base guarda. Después, la historia se vuelve a leer para mostrar la asignación nueva.
   const reasignar = useCallback(
     async (turnoGuardiaId, asistenteId, fecha, motivo) => {
-      const fuera = fueraDeLaSugerencia(sugerencias.candidatos, asistenteId);
-      const salioBien = await onReasignar(turnoGuardiaId, asistenteId, fecha, motivo, fuera);
+      const fuera = fueraDeLaSugerencia(candidatos, asistenteId);
+      const salioBien = await onReasignar(turnoGuardiaId, asistenteId, fecha, motivo, fuera, advertenciasDe(asistenteId));
       if (salioBien) recargarHistorial();
       return salioBien;
     },
-    [sugerencias.candidatos, onReasignar, recargarHistorial],
+    [candidatos, advertenciasDe, onReasignar, recargarHistorial],
   );
 
   async function asignar(asistenteId) {

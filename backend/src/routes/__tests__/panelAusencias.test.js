@@ -289,11 +289,11 @@ describe('los viáticos al cubrir una ausencia', () => {
   const SUSTITUTO = '55555555-5555-5555-5555-555555555555';
   const COBERTURA = '66666666-6666-6666-6666-666666666666';
 
-  async function cubrir(viaticos) {
+  async function cubrir(viaticos, advertencias) {
     const respuesta = await fetch(`${DIRECCION}/${AUSENCIA}/cobertura`, {
       method: 'POST',
       headers: { Authorization: sesionDePrueba(USUARIO), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ asistente_sustituto_id: SUSTITUTO, viaticos }),
+      body: JSON.stringify({ asistente_sustituto_id: SUSTITUTO, viaticos, advertencias }),
     });
     return { estado: respuesta.status };
   }
@@ -345,6 +345,21 @@ describe('los viáticos al cubrir una ausencia', () => {
     const { estado } = await cubrir([{ motivo: 'comida', importe: 100 }]);
     assert.equal(estado, 400);
     assert.equal(llamadas.some((l) => l.clave.startsWith('POST /rest/v1/') && !esLaLecturaDeFunciones(l)), false);
+  });
+
+  it('las advertencias que estaban a la vista quedan anotadas, con la ausencia y quien la cubre', async () => {
+    const REGISTRO = 'POST /rest/v1/auditoria_asignaciones_con_aviso';
+    respuestas.set(REGISTRO, grabar(REGISTRO, []));
+    const advertencias = [{ clave: 'descanso', valores: { horas: 6 }, grave: false }];
+    await cubrir(undefined, advertencias);
+    assert.deepEqual(cuerpoDe(REGISTRO), {
+      prestadora_id: PRESTADORA, usuario_id: USUARIO, ausencia_id: AUSENCIA, asistente_id: SUSTITUTO, avisos: advertencias,
+    });
+  });
+
+  it('sin advertencias no se anota nada', async () => {
+    await cubrir(undefined);
+    assert.equal(llamadas.some((l) => l.clave === 'POST /rest/v1/auditoria_asignaciones_con_aviso'), false);
   });
 
   it('sin viáticos no se consulta el catálogo ni se graba ninguno', async () => {

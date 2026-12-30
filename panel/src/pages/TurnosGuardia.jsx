@@ -418,14 +418,14 @@ export function TurnosGuardia() {
 
   // Los tres pasos de una reasignación viven en `lib/reasignarTurnoGuardia.js`, no acá: el
   // Estado actual hace exactamente lo mismo y no puede haber dos versiones de esta operación.
-  async function handleReasignar(turnoGuardiaId, asistenteId, fecha, motivo = '', fueraDeLaSugerencia = false) {
+  async function handleReasignar(turnoGuardiaId, asistenteId, fecha, motivo = '', fueraDeLaSugerencia = false, advertencias = []) {
     const turnoGuardiaActual = filas.find((g) => g.id === turnoGuardiaId);
     if (!turnoGuardiaActual) return false;
     if (!(await confirmaElCambio(turnoGuardiaActual, asistenteId))) return false;
 
-    const resultado = await reasignarTurnoGuardia(turnoGuardiaActual, asistenteId, fecha, t, motivo, null, fueraDeLaSugerencia);
+    const resultado = await reasignarTurnoGuardia(turnoGuardiaActual, asistenteId, fecha, t, motivo, null, fueraDeLaSugerencia, advertencias);
     avisarResultado(resultado, (motivoExcepcion) =>
-      reasignarTurnoGuardia(turnoGuardiaActual, asistenteId, fecha, t, motivo, motivoExcepcion, fueraDeLaSugerencia),
+      reasignarTurnoGuardia(turnoGuardiaActual, asistenteId, fecha, t, motivo, motivoExcepcion, fueraDeLaSugerencia, advertencias),
     );
     return !resultado.error;
   }

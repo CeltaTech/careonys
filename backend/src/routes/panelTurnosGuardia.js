@@ -20,6 +20,7 @@ import {
 } from '../utils/cierreDelTurnoGuardia.js';
 import { pacientesDelTurnoGuardia, turnosGuardiaSalientes } from '../utils/comprobacionDePresencia.js';
 import { documentosDelBloqueo } from '../utils/erroresDeDocumentos.js';
+import { leerAdvertencias } from '../utils/advertenciasDeLaAsignacion.js';
 
 export const panelTurnosGuardiaRouter = Router();
 
@@ -273,6 +274,9 @@ panelTurnosGuardiaRouter.post('/:id/asignar', requiereRolPanel, exigirOrganizaci
     return res.status(400).json({ error: 'motivo_excepcion_invalido', motivo: 'motivo_excepcion_invalido' });
   }
 
+  const { ok: advertenciasBien, advertencias } = leerAdvertencias(req.body?.advertencias);
+  if (!advertenciasBien) return res.status(400).json({ error: 'Dato no reconocido' });
+
   const db = clienteDelPedido(req);
   // Se lee antes de asignar lo que la asignación no cambia: después, si quedó en manos de un
   // Asistente de otra zona, quien coordina ya no la ve.
@@ -287,6 +291,8 @@ panelTurnosGuardiaRouter.post('/:id/asignar', requiereRolPanel, exigirOrganizaci
   if (typeof motivoExcepcion === 'string') parametros.p_motivo_excepcion = motivoExcepcion.trim();
   // Elegir a quien el sistema no sugirió queda anotado en la asignación.
   if (fueraDeLaSugerencia === true) parametros.p_fuera_de_la_sugerencia = true;
+  // Y las advertencias que estaban a la vista: la base las anota en el mismo paso.
+  if (advertencias.length) parametros.p_avisos = advertencias;
   const { data: resultado, error } = await db.rpc('asignar_turno_guardia', parametros);
 
   if (error) return responderRechazo(req, res, error);
@@ -314,11 +320,13 @@ panelTurnosGuardiaRouter.post('/series/:id/asignar', requiereRolPanel, exigirOrg
     return res.status(400).json({ error: 'Asistente no reconocido' });
   }
 
+  const { ok: advertenciasBien, advertencias } = leerAdvertencias(req.body?.advertencias);
+  if (!advertenciasBien) return res.status(400).json({ error: 'Dato no reconocido' });
+
   const db = clienteDelPedido(req);
-  const { data: resultado, error } = await db.rpc('asignar_serie', {
-    p_serie_id: req.params.id,
-    p_asistente_id: asistenteId,
-  });
+  const parametros = { p_serie_id: req.params.id, p_asistente_id: asistenteId };
+  if (advertencias.length) parametros.p_avisos = advertencias;
+  const { data: resultado, error } = await db.rpc('asignar_serie', parametros);
 
   if (error) return responderRechazo(req, res, error);
 

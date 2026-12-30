@@ -26,12 +26,14 @@ import { con } from './textos';
  * @param {object} t  Los textos del idioma en que está el Panel.
  * @param {string | null} motivoExcepcion  Por qué se asigna igual con documentos pendientes.
  * @param {boolean} fueraDeLaSugerencia  Si se eligió a quien el sistema no sugirió. Queda anotado.
+ * @param {object[]} advertencias  Las que estaban a la vista al elegirlo. Quedan anotadas.
  * @returns {Promise<{ error: string | null, documentosPendientes: string[] | null }>}
  */
-export async function asignarTurnoGuardia(turnoGuardiaId, asistenteId, t = null, motivoExcepcion = null, fueraDeLaSugerencia = false) {
+export async function asignarTurnoGuardia(turnoGuardiaId, asistenteId, t = null, motivoExcepcion = null, fueraDeLaSugerencia = false, advertencias = []) {
   const cuerpo = { asistente_id: asistenteId ?? null };
   if (motivoExcepcion) cuerpo.motivo_excepcion = motivoExcepcion;
   if (fueraDeLaSugerencia === true) cuerpo.fuera_de_la_sugerencia = true;
+  if (asistenteId && advertencias.length) cuerpo.advertencias = advertencias;
   try {
     await llamarApiPanel(`/turnos-guardia/${turnoGuardiaId}/asignar`, {
       method: 'POST',
@@ -50,13 +52,16 @@ export async function asignarTurnoGuardia(turnoGuardiaId, asistenteId, t = null,
  * @param {string} serieId
  * @param {string | null} asistenteId  A quién se le asigna, o `null` para dejarlo sin asignar.
  * @param {object} t  Los textos del idioma en que está el Panel.
+ * @param {object[]} advertencias  Las que estaban a la vista al elegirlo. Quedan anotadas.
  * @returns {Promise<{ error: string | null }>}
  */
-export async function asignarSerie(serieId, asistenteId, t = null) {
+export async function asignarSerie(serieId, asistenteId, t = null, advertencias = []) {
+  const cuerpo = { asistente_id: asistenteId ?? null };
+  if (asistenteId && advertencias.length) cuerpo.advertencias = advertencias;
   try {
     await llamarApiPanel(`/turnos-guardia/series/${serieId}/asignar`, {
       method: 'POST',
-      body: JSON.stringify({ asistente_id: asistenteId ?? null }),
+      body: JSON.stringify(cuerpo),
     });
     return { error: null };
   } catch (e) {

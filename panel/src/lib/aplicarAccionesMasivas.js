@@ -17,8 +17,9 @@ import { asignarTurnoGuardia } from './asignarTurnoGuardia';
 import { correspondeLaAccion, fechaDuplicada, horarioCorrido } from './accionesMasivasTurnosGuardia';
 
 /** Cambiar el Asistente. Queda esperando que el nuevo acepte, igual que desde el turno. */
-async function reasignar(turno_guardia, { asistenteId }, t) {
-  const { error } = await reasignarTurnoGuardia(turno_guardia, asistenteId ?? null, turno_guardia.fecha, t);
+async function reasignar(turno_guardia, { asistenteId, advertenciasDe }, t) {
+  const advertencias = asistenteId ? advertenciasDe?.(asistenteId, turno_guardia.id) ?? [] : [];
+  const { error } = await reasignarTurnoGuardia(turno_guardia, asistenteId ?? null, turno_guardia.fecha, t, '', null, false, advertencias);
   return error;
 }
 

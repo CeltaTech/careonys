@@ -89,10 +89,62 @@ beforeEach(() => {
   respuestas.clear();
   respuestas.set('GET /auth/v1/user', () => ({ id: USUARIO, aud: 'authenticated' }));
   respuestas.set('GET /rest/v1/usuarios', () => [{ rol: 'admin_prestadora', prestadora_id: PRESTADORA }]);
-  respuestas.set('GET /rest/v1/prestadoras', () => [{ id: PRESTADORA }]);
+  respuestas.set('GET /rest/v1/prestadoras', () => [{ id: PRESTADORA, pais: 'AR' }]);
   respuestas.set('GET /rest/v1/configuracion_pago_asistentes', () => [guardado]);
   respuestas.set('POST /rest/v1/configuracion_pago_asistentes', () => []);
   respuestas.set('POST /rest/v1/registro_actividad', () => []);
+  respuestas.set('GET /rest/v1/advertencias_legales', () => [
+    { funcion_clave: 'penalizacion_inasistencias', texto_advertencia: 'Texto inventado.' },
+  ]);
+  respuestas.set('POST /rest/v1/auditoria_advertencias_legales', () => []);
+});
+
+describe('la advertencia legal del descuento al titular', () => {
+  const registros = () => llamadas.filter((l) => l.clave === 'POST /rest/v1/auditoria_advertencias_legales');
+  const ENCENDER = { penalizar_titular_modo: 'suma_fija', penalizar_titular_valor: 1000, penalizar_titular_activa: true };
+
+  it('al encenderlo queda registrado quién fue y qué texto se le mostró', async () => {
+    const { estado } = await guardar(ENCENDER);
+    assert.equal(estado, 200);
+    assert.deepEqual(registros().map((l) => l.cuerpo), [{
+      prestadora_id: PRESTADORA,
+      usuario_id: USUARIO,
+      funcion_clave: 'penalizacion_inasistencias',
+      jurisdiccion: 'AR',
+      texto_mostrado: 'Texto inventado.',
+    }]);
+    const consulta = llamadas.find((l) => l.clave === 'GET /rest/v1/advertencias_legales');
+    assert.equal(consulta.filtros.get('funcion_clave'), 'in.(penalizacion_inasistencias)');
+  });
+
+  it('apagarlo, cambiar su importe o encender otra decisión no registra ninguna', async () => {
+    await guardar({ penalizar_titular_activa: false });
+    await guardar({ penalizar_titular_modo: 'suma_fija', penalizar_titular_valor: 2000 });
+    await guardar({ compensar_suplente_modo: 'suma_fija', compensar_suplente_valor: 5000, compensar_suplente_activa: true });
+    assert.equal(escrituras().length, 3);
+    assert.equal(registros().length, 0);
+  });
+
+  it('en un país sin documento legal se enciende y no registra ninguna', async () => {
+    respuestas.set('GET /rest/v1/advertencias_legales', () => []);
+    const { estado } = await guardar(ENCENDER);
+    assert.equal(estado, 200);
+    assert.equal(registros().length, 0);
+  });
+
+  it('si el descuento no se guarda, no registra ninguna', async () => {
+    respuestas.delete('POST /rest/v1/configuracion_pago_asistentes');
+    const { estado } = await guardar(ENCENDER);
+    assert.notEqual(estado, 200);
+    assert.equal(registros().length, 0);
+  });
+
+  it('si el registro falla, el descuento se guarda igual', async () => {
+    respuestas.delete('POST /rest/v1/auditoria_advertencias_legales');
+    const { estado } = await guardar(ENCENDER);
+    assert.equal(estado, 200);
+    assert.equal(escrituras().length, 1);
+  });
 });
 
 describe('el pago de las suplencias en la configuración', () => {

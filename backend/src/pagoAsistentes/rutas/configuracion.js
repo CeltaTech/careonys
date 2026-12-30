@@ -47,6 +47,9 @@ const MODOS_DEL_IMPORTE_DE_LA_SUPLENCIA = ['suma_fija', 'porcentaje'];
 const TOPE_DEL_PORCENTAJE = 100;
 // Si el descuento al titular alcanza también al que avisó que llegaba tarde. De fábrica, sí.
 const CAMPO_DEL_TITULAR_QUE_AVISO = 'penalizar_titular_que_aviso';
+// La función del documento legal que se advierte al encender el descuento al titular. Es la misma
+// que consulta el Panel para mostrar la advertencia (`panel/src/pagoAsistentes/suplencias.js`).
+const ADVERTENCIA_DEL_DESCUENTO_AL_TITULAR = 'penalizacion_inasistencias';
 
 /**
  * Lo que el envío cambia de las tres decisiones, o el motivo por el que no se acepta.
@@ -234,6 +237,12 @@ export function crearRutasDeConfiguracion(producto) {
       return responderError(res, new producto.ErrorConMotivo('faltan_datos', `${incompleta}: encendida sin forma de cálculo o sin importe`));
     }
 
+    // Lo que el documento legal advierte es de encender el descuento: ni cambiar su importe ni
+    // apagarlo llevan advertencia. Un país sin documento no tiene ninguna.
+    const advertencia = cambios.penalizar_titular_activa === true
+      ? await producto.advertenciaVigente(prestadoraId, ADVERTENCIA_DEL_DESCUENTO_AL_TITULAR)
+      : null;
+
     // Con el trabajo de la Prestadora, por lo mismo que la regla de pago: con la credencial de
     // quien pide, la base rechaza la escritura sobre esta tabla.
     const { error } = await enLaPrestadora(prestadoraId, 'pago a los Asistentes', (dbDelTrabajo) =>
@@ -242,6 +251,17 @@ export function crearRutasDeConfiguracion(producto) {
         .upsert({ prestadora_id: prestadoraId, ...cambios, updated_at: new Date().toISOString() }, { onConflict: 'prestadora_id' })
     );
     if (error) return responderError(res, error);
+
+    // Se anota después de guardar, como en las demás funciones con riesgo legal: que el registro
+    // falle nunca hace fallar el encendido.
+    if (advertencia) {
+      await producto.registrarAdvertencia({
+        prestadoraId,
+        usuarioId: req.usuarioPanel.id,
+        funcionClave: ADVERTENCIA_DEL_DESCUENTO_AL_TITULAR,
+        advertencia,
+      });
+    }
 
     await producto.registrarActividad(req.usuarioPanel, producto.ACCION_MODIFICACION_CRITICA, {
       tablaAfectada: 'configuracion_pago_asistentes',

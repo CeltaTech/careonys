@@ -18,6 +18,7 @@ import {
   camposQueCambiaron,
   registrarActividad,
 } from '../utils/registroDeActividad.js';
+import { advertenciaVigente, registrarAdvertencia } from '../utils/advertenciaLegal.js';
 import { clavesCargadas, frase } from '../i18n/mensajesDelSistema.js';
 import { idiomaDePais } from '../i18n/idiomas.js';
 import {
@@ -481,6 +482,8 @@ export function puertoDelProducto() {
     ErrorConMotivo,
     prestadoraVisibleOContestar,
     registrarActividad,
+    advertenciaVigente,
+    registrarAdvertencia,
     camposQueCambiaron,
     ACCION_MODIFICACION_CRITICA,
     ACCION_CAMBIO_DE_DATOS_BANCARIOS,

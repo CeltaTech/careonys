@@ -80,6 +80,12 @@ jobs:
         if: always()
         run: node scripts/probar_cobertura_de_turnos_guardia.mjs
 
+      # Un Legajo, un Cliente y un Servicio no se borran; el alta que no llegó a terminar sí se
+      # deshace. Ver el encabezado de `scripts/probar_lo_que_no_se_borra.mjs`.
+      - name: Probar que un Legajo, un Cliente y un Servicio no se borran
+        if: always()
+        run: node scripts/probar_lo_que_no_se_borra.mjs
+
       # Los textos que escribió la plataforma en la base —advertencias legales, consentimientos,
       # catálogos generales— no están en ningún archivo de pantalla. Se revisan acá, sobre la
       # base recién levantada, porque es la única que no pide entrar a la de verdad.

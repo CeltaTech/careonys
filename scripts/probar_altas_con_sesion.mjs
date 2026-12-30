@@ -123,6 +123,19 @@ function consultarBase(sql) {
   return salida.trim().split('\n').filter(Boolean).map((l) => l.split('|'));
 }
 
+// Un Legajo y un Servicio no se borran: lo impide un disparador. El que dio de alta la prueba se
+// saca igual, con ese disparador apagado sólo para esta limpieza y con los demás prendidos, para que
+// se vaya también todo lo que cuelga de él.
+const FRENO_DEL_BORRADO = { asistentes: 'el_legajo_no_se_borra', servicios: 'el_servicio_no_se_borra' };
+function borrarLoDeLaPrueba(tabla, condicion) {
+  const freno = FRENO_DEL_BORRADO[tabla];
+  consultarBase(`BEGIN;
+    ALTER TABLE public.${tabla} DISABLE TRIGGER ${freno};
+    DELETE FROM public.${tabla} WHERE ${condicion};
+    ALTER TABLE public.${tabla} ENABLE TRIGGER ${freno};
+    COMMIT;`);
+}
+
 // Un turno de guardia sólo se programa adentro del cronograma del Servicio. A un Servicio que nace
 // para una prueba se le siembra una Prestación con guardias de 08:00 a 12:00 todos los días, y se
 // la saca al terminar. Datos inventados.
@@ -1337,7 +1350,7 @@ async function probarElCoordinadorDelServicio({ base, llavePublica }, d) {
   } finally {
     consultarBase(`DELETE FROM public.turnos_guardia WHERE servicio_id = '${servicio}';`);
     borrarCronogramaDelServicio(servicio);
-    consultarBase(`DELETE FROM public.servicios WHERE id = '${servicio}';`);
+    borrarLoDeLaPrueba('servicios', `id = '${servicio}'`);
   }
 
   return problemas;
@@ -1464,7 +1477,7 @@ async function probarLaFirmaDelResponsableDePagos({ base, llavePublica }, d) {
     consultarBase(`DELETE FROM public.pagadores_del_servicio WHERE servicio_id = '${servicio}';`);
     consultarBase(`DELETE FROM public.condiciones_comerciales_servicio WHERE servicio_id = '${servicio}';`);
     borrarCronogramaDelServicio(servicio);
-    consultarBase(`DELETE FROM public.servicios WHERE id = '${servicio}';`);
+    borrarLoDeLaPrueba('servicios', `id = '${servicio}'`);
   }
 
   return problemas;
@@ -2070,7 +2083,7 @@ function limpiar(creado, idAsistente) {
     consultarBase(`DELETE FROM public.${tabla} WHERE id = ${comilla};`);
     borrados.push(tabla);
   }
-  if (idAsistente) consultarBase(`DELETE FROM public.asistentes WHERE id = '${idAsistente}';`);
+  if (idAsistente) borrarLoDeLaPrueba('asistentes', `id = '${idAsistente}'`);
   return borrados;
 }
 
@@ -2084,7 +2097,7 @@ async function main() {
     resultado = await probarLasAltas(entorno, token, d);
   } finally {
     const borrados = limpiar(resultado.creado);
-    consultarBase("DELETE FROM public.asistentes WHERE nombre = 'Prueba de altas con sesión';");
+    borrarLoDeLaPrueba('asistentes', "nombre = 'Prueba de altas con sesión'");
     consultarBase("DELETE FROM public.prestaciones WHERE tipo_servicio = 'Prueba de altas con sesión';");
     if (borrados.length) console.log(gris(`\n  (se borró lo que se dio de alta: ${borrados.join(', ')})`));
   }

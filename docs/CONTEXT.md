@@ -266,7 +266,9 @@ cosa que se agregue acá:
   apretarlo fallaría igual. Lo que desaconseja la pantalla —que se pise con otra guardia, que haya
   una ausencia registrada— deja el botón encendido: la base lo acepta, y quien coordina puede
   saber algo que el sistema no sabe. Cuando se asigna con una alerta delante, la decisión queda
-  escrita en `auditoria_asignaciones_con_aviso`, que no se puede corregir ni borrar. Vive en
+  escrita en `auditoria_asignaciones_con_aviso`, que no se puede corregir ni borrar. La anota la base
+  en el mismo paso que la asignación, sea de un turno de guardia, de un turno fijo o de la cobertura
+  de una ausencia; si la asignación no sale, no se anota nada. Vive en
   `panel/src/lib/candidatos.js` y `panel/src/lib/avisosAsignacion.js`.
 - **El equipo de un Servicio** son las Asistentes que habitualmente trabajan en él más la persona
   que lo coordina; un Servicio con varios Pacientes tiene un solo equipo. Dentro del equipo puede haber una franquera, que cubre los días francos y las

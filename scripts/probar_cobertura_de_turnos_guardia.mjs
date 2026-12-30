@@ -20,6 +20,9 @@
 //      pedido resuelto no cambia.
 //   4. El equipo del Servicio. La Coordinadora suma y retira a un Asistente; un Asistente no puede.
 //   5. El egreso sin relevo. Se anota una sola vez por turno, y sólo en un turno con llegada.
+//   6. Las advertencias al asignar. Quedan anotadas junto con la asignación de un turno, de un turno
+//      ausente y de un turno fijo; sin advertencias o sin asignación no se anota nada, y nadie las
+//      corrige ni las borra.
 // En cada uno se comprueba además que la otra Prestadora no ve ni cambia nada, y que la que no
 // puede tocar lo ajeno sí puede trabajar con lo suyo.
 //
@@ -56,7 +59,8 @@ const ADMINISTRADOR_DE_LA_OTRA = '50000000-0000-4000-8000-000000000001';
 const SERVICIO_DE_LA_OTRA = '70000000-0000-4000-8000-000000000001';
 const ASISTENTE_DE_LA_OTRA = '50000000-0000-4000-8000-000000000003';
 
-// Los que arma la prueba: cuatro turnos y tres pedidos de reemplazo.
+// Los que arma la prueba: seis turnos, un turno fijo y tres pedidos de reemplazo.
+const TURNO_FIJO = 'f3000000-0000-4000-8000-000000000001';
 const turno = (n) => `f1000000-0000-4000-8000-00000000000${n}`;
 const pedido = (n) => `f2000000-0000-4000-8000-00000000000${n}`;
 
@@ -99,6 +103,12 @@ const alEquipo = (servicio, asistente, situacion, francos, prestadora = PRESTADO
   DO UPDATE SET situacion = EXCLUDED.situacion, cubre_francos = EXCLUDED.cubre_francos`);
 const anotarEgreso = (n, origen) => `
   SELECT public.anotar_egreso_sin_relevo('${turno(n)}', '${origen}', now())->>'nuevo'`;
+const ADVERTENCIAS = `'[{"clave": "superposicion", "valores": {"desde": "14:00", "hasta": "20:00"}, "grave": true}]'::jsonb`;
+const asignar = (n, asistente, advertencias = ADVERTENCIAS) => `
+  SELECT public.asignar_turno_guardia('${turno(n)}', '${asistente}', p_avisos => ${advertencias})->>'sin_cambios'`;
+const anotadas = (donde) => `
+  SELECT concat_ws('/', count(*), min(usuario_id::text), min(asistente_id::text), min(avisos->0->>'clave'))
+    FROM public.auditoria_asignaciones_con_aviso WHERE ${donde}`;
 const cuantos = (tabla, donde) => `SELECT count(*) FROM public.${tabla} WHERE ${donde}`;
 
 const PASOS = [
@@ -167,6 +177,27 @@ const PASOS = [
     SELECT string_agg(concat_ws('/', origen, asistente_id), ',') FROM public.egresos_sin_relevo WHERE turno_guardia_id = '${turno(4)}'`, `relevo_sin_nadie/${TITULAR}`],
   ['la Coordinadora ve el egreso', PERSONA(COORDINADORA), cuantos('egresos_sin_relevo', `turno_guardia_id = '${turno(4)}'`), '1'],
   ['la otra Prestadora ve el egreso', PERSONA(ADMINISTRADOR_DE_LA_OTRA), cuantos('egresos_sin_relevo', `turno_guardia_id = '${turno(4)}'`), '0'],
+
+  // 6. Las advertencias al asignar.
+  ['la Coordinadora asigna el turno con una advertencia a la vista', PERSONA(COORDINADORA), asignar(5, REEMPLAZO), 'false'],
+  ['la advertencia de ese turno', LA_BASE, anotadas(`turno_guardia_id = '${turno(5)}'`), `1/${COORDINADORA}/${REEMPLAZO}/superposicion`],
+  ['la Coordinadora vuelve a asignarlo a quien ya lo espera', PERSONA(COORDINADORA), asignar(5, REEMPLAZO), 'true'],
+  ['la asignación que no cambió nada no anota otra', LA_BASE, anotadas(`turno_guardia_id = '${turno(5)}'`), `1/${COORDINADORA}/${REEMPLAZO}/superposicion`],
+  ['la Coordinadora lo asigna sin advertencias', PERSONA(COORDINADORA), asignar(5, TITULAR, "'[]'::jsonb"), 'false'],
+  ['sin advertencias no se anota nada', LA_BASE, cuantos('auditoria_asignaciones_con_aviso', `turno_guardia_id = '${turno(5)}'`), '1'],
+  ['la otra Prestadora asigna este turno', PERSONA(ADMINISTRADOR_DE_LA_OTRA), asignar(5, ASISTENTE_DE_LA_OTRA), 'turno_guardia_no_encontrado'],
+  ['la asignación rechazada no anota nada', LA_BASE, cuantos('auditoria_asignaciones_con_aviso', `turno_guardia_id = '${turno(5)}'`), '1'],
+  ['la Coordinadora cubre un turno ausente con una advertencia', PERSONA(COORDINADORA), `
+    SELECT public.reasignar_turno_guardia_por_emergencia('${turno(6)}', '${REEMPLAZO}', 'Reemplazo inventado', p_avisos => ${ADVERTENCIAS})::text`, ''],
+  ['la advertencia del turno ausente', LA_BASE, anotadas(`turno_guardia_id = '${turno(6)}'`), `1/${COORDINADORA}/${REEMPLAZO}/superposicion`],
+  ['la Coordinadora asigna el turno fijo con una advertencia', PERSONA(COORDINADORA), `
+    SELECT public.asignar_serie('${TURNO_FIJO}', '${REEMPLAZO}', ${ADVERTENCIAS})->>'sin_cambios'`, 'false'],
+  ['la advertencia del turno fijo', LA_BASE, anotadas(`serie_id = '${TURNO_FIJO}'`), `1/${COORDINADORA}/${REEMPLAZO}/superposicion`],
+  ['la Coordinadora borra una advertencia anotada', PERSONA(COORDINADORA), tocadas('DELETE FROM public.auditoria_asignaciones_con_aviso'),
+    'permission denied for table auditoria_asignaciones_con_aviso'],
+  ['la Coordinadora corrige una advertencia anotada', PERSONA(COORDINADORA), tocadas("UPDATE public.auditoria_asignaciones_con_aviso SET created_at = now()"),
+    'permission denied for table auditoria_asignaciones_con_aviso'],
+  ['la otra Prestadora ve las advertencias', PERSONA(ADMINISTRADOR_DE_LA_OTRA), cuantos('auditoria_asignaciones_con_aviso', `prestadora_id = '${PRESTADORA}'`), '0'],
 ];
 
 const texto = (v) => (v == null ? 'NULL' : `'${v}'`);
@@ -199,8 +230,8 @@ BEGIN
 END; $f$;
 
 -- Los turnos, todos del mismo Servicio y en días en que la siembra no tiene ninguno: el 1 es el
--- que se cubre con un reemplazo, el 2 lo cubre la Coordinadora, el 3 sigue sin nadie y el 4 tiene
--- la llegada marcada.
+-- que se cubre con un reemplazo, el 2 lo cubre la Coordinadora, el 3 sigue sin nadie, el 4 tiene
+-- la llegada marcada, y el 5 y el 6 se asignan con advertencias.
 INSERT INTO public.turnos_guardia
   (id, prestadora_id, servicio_id, asistente_id, paciente_id, coordinador_id, fecha, hora_inicio,
    hora_fin, dias_hasta_el_fin, modalidad, estado, canal_modalidad, checkin_at)
@@ -210,8 +241,15 @@ SELECT t.id::uuid, '${PRESTADORA}', '${SERVICIO}', '${TITULAR}', '${PACIENTE}', 
     ('${turno(1)}', 60, 'programada', NULL::timestamptz),
     ('${turno(2)}', -20, 'ausente', NULL),
     ('${turno(3)}', -18, 'ausente', NULL),
-    ('${turno(4)}', -16, 'activa', (current_date - 16 + time '07:00') AT TIME ZONE 'America/Argentina/Buenos_Aires')
+    ('${turno(4)}', -16, 'activa', (current_date - 16 + time '07:00') AT TIME ZONE 'America/Argentina/Buenos_Aires'),
+    ('${turno(5)}', 62, 'programada', NULL),
+    ('${turno(6)}', -14, 'ausente', NULL)
   ) AS t(id, dias, estado, llegada);
+
+-- El turno fijo, sin nadie asignado y sin ningún día generado.
+INSERT INTO public.series_turnos_guardia
+  (id, prestadora_id, servicio_id, paciente_id, dias_semana, hora_inicio, hora_fin, modalidad, vigente_desde)
+VALUES ('${TURNO_FIJO}', '${PRESTADORA}', '${SERVICIO}', '${PACIENTE}', ARRAY['lunes'], '07:00', '13:00', 'presencial', current_date + 70);
 
 -- El equipo de los dos Servicios arranca sin correcciones para los Asistentes de la prueba.
 DELETE FROM public.equipo_servicio
@@ -246,4 +284,4 @@ if (fallas.length) {
   for (const f of fallas) console.error(f);
   process.exit(1);
 }
-console.log(`La base cubre un turno de guardia como dice la regla (${PASOS.length} pasos): la consulta de reemplazo, la elección, el cierre del pedido, el equipo del Servicio y el egreso sin relevo; la otra Prestadora no ve ni cambia nada.`);
+console.log(`La base cubre un turno de guardia como dice la regla (${PASOS.length} pasos): la consulta de reemplazo, la elección, el cierre del pedido, el equipo del Servicio, el egreso sin relevo y las advertencias al asignar; la otra Prestadora no ve ni cambia nada.`);

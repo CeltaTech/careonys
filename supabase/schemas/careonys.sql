@@ -5339,6 +5339,27 @@ COMMENT ON FUNCTION "interno"."escribe_el_catalogo"("p_prestadora" "uuid") IS 'E
 
 
 
+CREATE OR REPLACE FUNCTION "interno"."anotar_advertencias_de_la_asignacion"("p_prestadora_id" "uuid", "p_turno_guardia_id" "uuid", "p_serie_id" "uuid", "p_asistente_id" "uuid", "p_avisos" "jsonb") RETURNS "void"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+BEGIN
+  -- Sin advertencias a la vista no hay nada que anotar.
+  IF p_avisos IS NULL OR p_avisos = '[]'::jsonb THEN
+    RETURN;
+  END IF;
+
+  INSERT INTO public.auditoria_asignaciones_con_aviso
+    (prestadora_id, usuario_id, turno_guardia_id, serie_id, asistente_id, avisos)
+  VALUES
+    (p_prestadora_id, interno.usuario_de_la_sesion(), p_turno_guardia_id, p_serie_id, p_asistente_id, p_avisos);
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."anotar_advertencias_de_la_asignacion"("p_prestadora_id" "uuid", "p_turno_guardia_id" "uuid", "p_serie_id" "uuid", "p_asistente_id" "uuid", "p_avisos" "jsonb") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "interno"."excepcion_por_documentos"("p_prestadora_id" "uuid", "p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_bloquean" "text"[], "p_motivo" "text") RETURNS "void"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
@@ -11809,7 +11830,7 @@ $$;
 ALTER FUNCTION "public"."aplicar_aviso_comercial"("p_aviso" "uuid", "p_tipo" "text", "p_emitido_en" timestamp with time zone, "p_suscripcion" "text", "p_funciones" "jsonb") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."asignar_serie"("p_serie_id" "uuid", "p_asistente_id" "uuid") RETURNS "jsonb"
+CREATE OR REPLACE FUNCTION "public"."asignar_serie"("p_serie_id" "uuid", "p_asistente_id" "uuid", "p_avisos" "jsonb" DEFAULT NULL::"jsonb") RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
     AS $$
@@ -11892,6 +11913,8 @@ BEGIN
     INSERT INTO asignaciones_de_turno_guardia (prestadora_id, serie_id, asistente_id, asistente_anterior_id)
     VALUES (v_prestadora, v_serie.id, p_asistente_id, v_anterior)
     RETURNING id INTO v_nueva;
+
+    PERFORM interno.anotar_advertencias_de_la_asignacion(v_prestadora, NULL, v_serie.id, p_asistente_id, p_avisos);
   END IF;
 
   RETURN jsonb_build_object(
@@ -11905,7 +11928,7 @@ END;
 $$;
 
 
-ALTER FUNCTION "public"."asignar_serie"("p_serie_id" "uuid", "p_asistente_id" "uuid") OWNER TO "postgres";
+ALTER FUNCTION "public"."asignar_serie"("p_serie_id" "uuid", "p_asistente_id" "uuid", "p_avisos" "jsonb") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."asignar_serie_en_curso"("p_serie_id" "uuid", "p_asistente_id" "uuid") RETURNS "jsonb"
@@ -11955,7 +11978,7 @@ COMMENT ON FUNCTION "public"."asignar_serie_en_curso"("p_serie_id" "uuid", "p_as
 
 
 
-CREATE OR REPLACE FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text" DEFAULT NULL::"text", "p_fuera_de_la_sugerencia" boolean DEFAULT false) RETURNS "jsonb"
+CREATE OR REPLACE FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text" DEFAULT NULL::"text", "p_fuera_de_la_sugerencia" boolean DEFAULT false, "p_avisos" "jsonb" DEFAULT NULL::"jsonb") RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
     AS $$
@@ -12054,6 +12077,8 @@ BEGIN
     INSERT INTO asignaciones_de_turno_guardia (prestadora_id, turno_guardia_id, asistente_id, asistente_anterior_id, fuera_de_la_sugerencia)
     VALUES (v_prestadora, v_turno_guardia.id, p_asistente_id, v_anterior, COALESCE(p_fuera_de_la_sugerencia, false))
     RETURNING id INTO v_nueva;
+
+    PERFORM interno.anotar_advertencias_de_la_asignacion(v_prestadora, v_turno_guardia.id, NULL, p_asistente_id, p_avisos);
   END IF;
 
   -- Alguien perdió el turno: la alarma se abre ya. Si había una abierta, sigue la misma.
@@ -12074,7 +12099,7 @@ END;
 $$;
 
 
-ALTER FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) OWNER TO "postgres";
+ALTER FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean, "p_avisos" "jsonb") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."asistente_asignado_a_cliente"("p_asistente_id" "uuid") RETURNS boolean
@@ -16630,7 +16655,7 @@ $$;
 ALTER FUNCTION "public"."reaplicar_borrados_de_historia_clinica"() OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text" DEFAULT NULL::"text", "p_fuera_de_la_sugerencia" boolean DEFAULT false) RETURNS "void"
+CREATE OR REPLACE FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text" DEFAULT NULL::"text", "p_fuera_de_la_sugerencia" boolean DEFAULT false, "p_avisos" "jsonb" DEFAULT NULL::"jsonb") RETURNS "void"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'interno'
     AS $$
@@ -16638,11 +16663,13 @@ BEGIN
   PERFORM interno.reasignar_turno_guardia_sin_llegada(
     p_turno_guardia_id, p_asistente_id, p_motivo, p_motivo_excepcion, ARRAY['ausente']::text[], COALESCE(p_fuera_de_la_sugerencia, false)
   );
+
+  PERFORM interno.anotar_advertencias_de_la_asignacion(interno.prestadora_actual(), p_turno_guardia_id, NULL, p_asistente_id, p_avisos);
 END;
 $$;
 
 
-ALTER FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) OWNER TO "postgres";
+ALTER FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean, "p_avisos" "jsonb") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."reemplazar_contactos_de_emergencia"("p_cliente" "uuid", "p_contactos" "jsonb", "p_usuario" "uuid" DEFAULT NULL::"uuid") RETURNS "void"
@@ -20009,10 +20036,13 @@ CREATE TABLE IF NOT EXISTS "public"."auditoria_asignaciones_con_aviso" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "prestadora_id" "uuid" NOT NULL,
     "usuario_id" "uuid" NOT NULL,
-    "turno_guardia_id" "uuid" NOT NULL,
+    "turno_guardia_id" "uuid",
     "asistente_id" "uuid" NOT NULL,
     "avisos" "jsonb" NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "serie_id" "uuid",
+    "ausencia_id" "uuid",
+    CONSTRAINT "auditoria_asignaciones_con_aviso_apunta_a_una_sola_cosa" CHECK (("num_nonnulls"("turno_guardia_id", "serie_id", "ausencia_id") = 1)),
     CONSTRAINT "auditoria_asignaciones_con_aviso_hay_algo" CHECK ((("jsonb_typeof"("avisos") = 'array'::"text") AND ("jsonb_array_length"("avisos") > 0)))
 );
 
@@ -20020,7 +20050,7 @@ CREATE TABLE IF NOT EXISTS "public"."auditoria_asignaciones_con_aviso" (
 ALTER TABLE "public"."auditoria_asignaciones_con_aviso" OWNER TO "postgres";
 
 
-COMMENT ON TABLE "public"."auditoria_asignaciones_con_aviso" IS 'Quien asigno un turno de guardia teniendo avisos delante, y cuales eran. Registra la decision, no el resultado: se escribe antes de asignar.';
+COMMENT ON TABLE "public"."auditoria_asignaciones_con_aviso" IS 'Quien asigno un turno de guardia, un turno fijo o la cobertura de una ausencia teniendo advertencias delante, y cuales eran. Se escribe en el mismo paso que la asignacion: si la asignacion no sale, no queda nada anotado.';
 
 
 
@@ -32040,6 +32070,16 @@ ALTER TABLE ONLY "public"."auditoria_asignaciones_con_aviso"
 
 
 ALTER TABLE ONLY "public"."auditoria_asignaciones_con_aviso"
+    ADD CONSTRAINT "auditoria_asignaciones_con_aviso_ausencia_id_fkey" FOREIGN KEY ("ausencia_id") REFERENCES "public"."ausencias"("id");
+
+
+
+ALTER TABLE ONLY "public"."auditoria_asignaciones_con_aviso"
+    ADD CONSTRAINT "auditoria_asignaciones_con_aviso_serie_tenant_fk" FOREIGN KEY ("serie_id", "prestadora_id") REFERENCES "public"."series_turnos_guardia"("id", "prestadora_id");
+
+
+
+ALTER TABLE ONLY "public"."auditoria_asignaciones_con_aviso"
     ADD CONSTRAINT "auditoria_asignaciones_con_aviso_turno_guardia_tenant_fk" FOREIGN KEY ("turno_guardia_id", "prestadora_id") REFERENCES "public"."turnos_guardia"("id", "prestadora_id");
 
 
@@ -41469,6 +41509,12 @@ GRANT ALL ON FUNCTION "interno"."escribe_el_catalogo"("p_prestadora" "uuid") TO 
 
 
 
+REVOKE ALL ON FUNCTION "interno"."anotar_advertencias_de_la_asignacion"("p_prestadora_id" "uuid", "p_turno_guardia_id" "uuid", "p_serie_id" "uuid", "p_asistente_id" "uuid", "p_avisos" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."anotar_advertencias_de_la_asignacion"("p_prestadora_id" "uuid", "p_turno_guardia_id" "uuid", "p_serie_id" "uuid", "p_asistente_id" "uuid", "p_avisos" "jsonb") TO "service_role";
+GRANT ALL ON FUNCTION "interno"."anotar_advertencias_de_la_asignacion"("p_prestadora_id" "uuid", "p_turno_guardia_id" "uuid", "p_serie_id" "uuid", "p_asistente_id" "uuid", "p_avisos" "jsonb") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "interno"."excepcion_por_documentos"("p_prestadora_id" "uuid", "p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_bloquean" "text"[], "p_motivo" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."excepcion_por_documentos"("p_prestadora_id" "uuid", "p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_bloquean" "text"[], "p_motivo" "text") TO "service_role";
 GRANT ALL ON FUNCTION "interno"."excepcion_por_documentos"("p_prestadora_id" "uuid", "p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_bloquean" "text"[], "p_motivo" "text") TO "authenticated";
@@ -42727,9 +42773,9 @@ GRANT ALL ON FUNCTION "public"."aplicar_aviso_comercial"("p_aviso" "uuid", "p_ti
 
 
 
-REVOKE ALL ON FUNCTION "public"."asignar_serie"("p_serie_id" "uuid", "p_asistente_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."asignar_serie"("p_serie_id" "uuid", "p_asistente_id" "uuid") TO "service_role";
-GRANT ALL ON FUNCTION "public"."asignar_serie"("p_serie_id" "uuid", "p_asistente_id" "uuid") TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."asignar_serie"("p_serie_id" "uuid", "p_asistente_id" "uuid", "p_avisos" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."asignar_serie"("p_serie_id" "uuid", "p_asistente_id" "uuid", "p_avisos" "jsonb") TO "service_role";
+GRANT ALL ON FUNCTION "public"."asignar_serie"("p_serie_id" "uuid", "p_asistente_id" "uuid", "p_avisos" "jsonb") TO "authenticated";
 
 
 
@@ -42739,9 +42785,9 @@ GRANT ALL ON FUNCTION "public"."asignar_serie_en_curso"("p_serie_id" "uuid", "p_
 
 
 
-REVOKE ALL ON FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) TO "service_role";
-GRANT ALL ON FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean, "p_avisos" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean, "p_avisos" "jsonb") TO "service_role";
+GRANT ALL ON FUNCTION "public"."asignar_turno_guardia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean, "p_avisos" "jsonb") TO "authenticated";
 
 
 
@@ -43516,9 +43562,9 @@ GRANT ALL ON FUNCTION "public"."reaplicar_borrados_de_historia_clinica"() TO "tr
 
 
 
-REVOKE ALL ON FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) TO "service_role";
-GRANT ALL ON FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean) TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean, "p_avisos" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean, "p_avisos" "jsonb") TO "service_role";
+GRANT ALL ON FUNCTION "public"."reasignar_turno_guardia_por_emergencia"("p_turno_guardia_id" "uuid", "p_asistente_id" "uuid", "p_motivo" "text", "p_motivo_excepcion" "text", "p_fuera_de_la_sugerencia" boolean, "p_avisos" "jsonb") TO "authenticated";
 
 
 

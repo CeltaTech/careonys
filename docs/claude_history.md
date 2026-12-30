@@ -763,3 +763,9 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 - **Antes:** al vencer la matrícula, el Asistente no podía atender a ningún Paciente y sus turnos de guardia futuros quedaban descubiertos. En el sistema, además, la matrícula estaba cargada como un documento que no vence.
 - **Ahora:** la matrícula lleva fecha de vencimiento. Al vencer corre el plazo en días que fija cada Prestadora. Terminado el plazo, el Coordinador recibe el mensaje de elegir un reemplazo, y el Asistente conserva sus turnos hasta que otro acepte: ahí queda suspendido. La suspensión termina cuando la Prestadora aprueba la matrícula renovada o da más plazo. Mientras la matrícula siga vencida no se le asignan turnos nuevos. Al documento que no vence no se le pone una fecha lejana: se deja sin fecha, porque una fecha inventada se leería como cierta en el Legajo.
 - **Motivo:** el Desarrollador, textual: «Creo que no es prudente dejar descubierto un turno por ese motivo», «antes de sacar a la asistente del servicio (sugiero suspenderla en primera instancia) hay que tener ya elegida a quien la reemplazara».
+
+## La matrícula depende sólo del tipo de Asistente
+
+- **Antes:** una Especialidad podía pedir su propia matrícula. En Configuración se escribía como texto y el sistema nunca la pedía ni la controlaba.
+- **Ahora:** la matrícula es un documento del tipo de Asistente. La Especialidad dice en qué se especializa, sirve para elegir al Asistente adecuado y no pide ningún documento. Si la ley de un país exige un título de especialista para un trabajo, ese título se pide como un documento más del tipo que corresponda, que puede ser uno que agregue la Prestadora.
+- **Motivo:** el Desarrollador: «la mayoria de las especialidades no requieren matricula, este es un tema legal en cada pais» y «tenemos un tema que se presta a confusion entre tipo y especialidad».

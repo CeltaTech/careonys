@@ -43,11 +43,3 @@ export function especialidadPorTarea(renglones) {
   }
   return mapa;
 }
-
-// El nombre de la matrícula que exige una especialidad. Las de fábrica están
-// traducidas; una Prestadora puede escribir cualquier otra, y en ese caso se
-// muestra tal cual la escribió.
-export function nombreMatricula(tipoMatricula, t) {
-  if (!tipoMatricula) return null;
-  return t.tipos_asistente?.[`matricula_${tipoMatricula}`] || tipoMatricula;
-}

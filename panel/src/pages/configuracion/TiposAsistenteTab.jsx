@@ -11,7 +11,6 @@ import {
   CLASES_TAREA,
   esTipoGeneral,
   nombreTipo,
-  nombreMatricula,
   clasePideEspecialidad,
   especialidadPorTarea,
   motivoDeLaEspecialidadDeLaTarea,
@@ -31,7 +30,7 @@ import '../../styles/molde-paginas.css';
      Tipo         → qué ES el Asistente (cuidador/a, enfermero/a…)
      Especialidad → en qué se especializa adentro de su tipo
      Tareas       → qué hace, qué no le toca y qué tiene prohibido
-     Matrícula    → qué lo autoriza a ejercer
+     Matrícula    → qué lo autoriza a ejercer: es un documento del tipo, nunca de la especialidad
 
    Los tipos de fábrica y sus tareas los trae el producto y llevan candado: ninguna Prestadora
    los renombra ni los borra, porque son la definición del oficio. Lo demás es de cada
@@ -265,7 +264,7 @@ function TipoModal({ tipo, prestadoraId, onClose, onGuardado }) {
 }
 
 /* Las especialidades de un tipo son de cada Prestadora, también las de los tipos de fábrica:
-   ella las agrega, las renombra y las borra. Una especialidad puede pedir su propia matrícula.
+   ella las agrega, las renombra y las borra. Una especialidad no pide ningún documento.
    Borrarla se la quita a los Asistentes que la tenían. */
 function EspecialidadesDelTipo({ tipo, prestadoraId, onCambio }) {
   const { t } = useLocale();
@@ -282,7 +281,7 @@ function EspecialidadesDelTipo({ tipo, prestadoraId, onCambio }) {
     setError(null);
     const { data, error: errorConsulta } = await supabase
       .from('especialidades')
-      .select('id, nombre, tipo_matricula, orden')
+      .select('id, nombre, orden')
       .eq('tipo_asistente_id', tipo.id)
       .order('orden')
       .order('nombre');
@@ -366,14 +365,7 @@ function EspecialidadesDelTipo({ tipo, prestadoraId, onCambio }) {
                 key={especialidad.id}
                 {...propsDelRenglonQueActua(ocupado ? null : () => setEditandoId(especialidad.id), 'panel-fila-alerta')}
               >
-                <div>
-                  <b>{especialidad.nombre}</b>
-                  {especialidad.tipo_matricula && (
-                    <div className="panel-mini">
-                      {t.configuracion.tipos_col_matricula}: {nombreMatricula(especialidad.tipo_matricula, t)}
-                    </div>
-                  )}
-                </div>
+                <b>{especialidad.nombre}</b>
                 <div className="panel-fila-acciones">
                   <Button variant="secondary" onClick={() => borrar(especialidad)} disabled={ocupado}>
                     {t.comun.borrar}
@@ -397,14 +389,10 @@ function EspecialidadesDelTipo({ tipo, prestadoraId, onCambio }) {
 function FormularioDeEspecialidad({ nombre, inicial, ocupado, etiquetaBoton, onGuardar, onCancelar }) {
   const { t } = useLocale();
   const [texto, setTexto] = useState(inicial?.nombre ?? '');
-  const [matricula, setMatricula] = useState(inicial?.tipo_matricula ?? '');
 
   async function guardar() {
-    const listo = await onGuardar({ nombre: texto.trim(), tipo_matricula: matricula.trim() || null });
-    if (listo && !inicial) {
-      setTexto('');
-      setMatricula('');
-    }
+    const listo = await onGuardar({ nombre: texto.trim() });
+    if (listo && !inicial) setTexto('');
   }
 
   return (
@@ -416,12 +404,6 @@ function FormularioDeEspecialidad({ nombre, inicial, ocupado, etiquetaBoton, onG
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           required
-        />
-        <FormField
-          label={t.configuracion.especialidades_matricula}
-          name={`${nombre}_matricula`}
-          value={matricula}
-          onChange={(e) => setMatricula(e.target.value)}
         />
       </div>
       <div className="molde-acciones">

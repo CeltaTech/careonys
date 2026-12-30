@@ -22640,13 +22640,11 @@ CREATE TABLE IF NOT EXISTS "public"."especialidades" (
     "prestadora_id" "uuid" NOT NULL,
     "tipo_asistente_id" "uuid" NOT NULL,
     "nombre" "text" NOT NULL,
-    "tipo_matricula" "text",
     "activo" boolean DEFAULT true NOT NULL,
     "orden" integer DEFAULT 0 NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "especialidades_nombre_check" CHECK (("length"("btrim"("nombre")) > 0)),
-    CONSTRAINT "especialidades_tipo_matricula_check" CHECK ((("tipo_matricula" IS NULL) OR ("length"("btrim"("tipo_matricula")) > 0)))
+    CONSTRAINT "especialidades_nombre_check" CHECK (("length"("btrim"("nombre")) > 0))
 );
 
 

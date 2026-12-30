@@ -135,7 +135,7 @@ export async function emitirElEnlaceYAvisar(usuario, email) {
       producto: IDENTIDAD.nombre,
     },
   );
-  await enviarEmail({ to: email, asunto: textos.asunto, texto: textos.texto, formato: textos.html });
+  await enviarEmail({ to: email, asunto: textos.asunto, texto: textos.texto, formato: textos.html, prestadoraId: usuario.prestadora_id });
 }
 
 /**

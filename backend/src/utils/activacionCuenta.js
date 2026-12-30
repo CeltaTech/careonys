@@ -101,7 +101,7 @@ export async function enviarActivacionCuenta({ usuarioId, email, nombre, rol, pr
     empresa: marca?.nombre || IDENTIDAD.nombre,
     producto: IDENTIDAD.nombre,
   });
-  await enviarEmail({ to: email, asunto: textos.asunto, texto: textos.texto, formato: textos.html });
+  await enviarEmail({ to: email, asunto: textos.asunto, texto: textos.texto, formato: textos.html, prestadoraId });
 }
 
 // Un enlace nuevo a una cuenta que ya existe, al correo que tiene cargado. Lo usan el pedido de la

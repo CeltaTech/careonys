@@ -769,3 +769,9 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 - **Antes:** una Especialidad podía pedir su propia matrícula. En Configuración se escribía como texto y el sistema nunca la pedía ni la controlaba.
 - **Ahora:** la matrícula es un documento del tipo de Asistente. La Especialidad dice en qué se especializa, sirve para elegir al Asistente adecuado y no pide ningún documento. Si la ley de un país exige un título de especialista para un trabajo, ese título se pide como un documento más del tipo que corresponda, que puede ser uno que agregue la Prestadora.
 - **Motivo:** el Desarrollador: «la mayoria de las especialidades no requieren matricula, este es un tema legal en cada pais» y «tenemos un tema que se presta a confusion entre tipo y especialidad».
+
+## El nombre «Sandbox» no está reservado
+
+- **Antes:** el nombre `Sandbox` quedaba reservado y ninguna Prestadora real podía usarlo.
+- **Ahora:** es sólo el nombre de la organización ficticia de pruebas, y no se reserva.
+- **Motivo:** el Desarrollador: «Sandbox es uno que te inventaste vos para hacer pruebas, yo no le veo ninguna otra utilidad».

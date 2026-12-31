@@ -39,13 +39,15 @@ import { USO, secretoParaComprobar } from '../utils/secretosDeTerceros.js';
 import {
   resolverRespuestaAutomatica,
   laConversacionSigueConUnaPersona,
-  avisarAlServicioDeEmergencias,
   registrarRespuestaAutomatica,
   RESULTADO_RESPONDIDA,
   RESULTADO_DERIVADA,
   RESULTADO_EMERGENCIA_AVISADA,
+  MOTIVO_EMERGENCIA,
   MOTIVO_ENVIO_FALLIDO,
+  MOTIVO_SIN_TELEFONO_DE_EMERGENCIA,
 } from '../utils/respuestaAutomaticaWhatsapp.js';
+import { abrirEmergenciaPorWhatsapp } from '../utils/emergenciaPorWhatsapp.js';
 // Cómo se dice del lado de acá lo que Meta contesta sobre una plantilla. Vive junto al alta, y no
 // escrito otra vez acá: es la misma cuenta, y dos copias se despegan el día que Meta agregue una
 // situación nueva.
@@ -371,16 +373,26 @@ async function procesarEventoEntrante(payload, { db, prestadoraId, phoneNumberId
       .eq('prestadora_id', prestadoraId)
       .eq('id', conversacion.id);
 
-  // Una emergencia se deriva igual, y además se resuelve a qué número corresponde llamar: el de
-  // la provincia del Paciente de quien escribe, el de la provincia de la Prestadora o el del país.
-  // Sin número configurado no se inventa ninguno: queda la constancia de que se derivó por eso.
+  // Una emergencia se deriva igual, y además abre una alarma que le llega en el momento al
+  // Coordinador que corresponde y a la administración. Queda anotado que se avisó sólo si algún
+  // mensaje salió de verdad; si no salió ninguno, queda anotado eso, y la alarma lo vuelve a intentar.
   if (decision.accion === 'emergencia') {
-    const servicioDeEmergencias = await avisarAlServicioDeEmergencias({ prestadoraId, telefonoDeQuienEscribe: telefono });
     await derivarAUnaPersona();
-    await anotar(
-      servicioDeEmergencias.telefono ? RESULTADO_EMERGENCIA_AVISADA : RESULTADO_DERIVADA,
-      servicioDeEmergencias.motivo,
-    );
+    let aviso = { salio: false, yaEstabaAbierta: false, telefono: null };
+    try {
+      aviso = await abrirEmergenciaPorWhatsapp({
+        prestadoraId,
+        conversacionId: conversacion.id,
+        telefonoDeQuienEscribe: telefono,
+      });
+    } catch (err) {
+      console.error('Error avisando una emergencia por WhatsApp:', err.message);
+    }
+    if (aviso.salio) {
+      await anotar(RESULTADO_EMERGENCIA_AVISADA, aviso.telefono ? MOTIVO_EMERGENCIA : MOTIVO_SIN_TELEFONO_DE_EMERGENCIA);
+    } else {
+      await anotar(RESULTADO_DERIVADA, aviso.yaEstabaAbierta ? MOTIVO_EMERGENCIA : MOTIVO_ENVIO_FALLIDO);
+    }
     return;
   }
 

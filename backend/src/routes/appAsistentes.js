@@ -420,6 +420,7 @@ appAsistentesRouter.get('/perfil', requiereRolAsistente, async (req, res) => {
       .select('activo, fecha_emision, fecha_vencimiento')
       .eq('asistente_id', req.usuarioAsistente.asistenteId)
       .order('fecha_emision', { ascending: false })
+      .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
     db.from('prestadoras').select('dias_aviso_vencimiento_documentos').maybeSingle(),

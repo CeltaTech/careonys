@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabaseClient';
 import { Button } from '../components/ui/Button';
 import { FormField } from '../components/ui/FormField';
 import { Alert } from '../components/ui/Alert';
+import { EnlaceWhatsapp } from '../components/ui/EnlaceWhatsapp';
 import { avisar } from '../lib/mensajeEmergente';
 import { Cabecera } from '../components/ui/Cabecera';
 import { EstadoLista } from '../components/layout/EstadoLista';
@@ -128,7 +129,7 @@ function CuentasActivas({ filtro }) {
                     {u.nombre_de_usuario && <span className="adm-segunda-linea">{u.nombre_de_usuario}</span>}
                   </td>
                   <td>{t.usuarios_panel[`rol_${u.rol}`] || '—'}</td>
-                  <td>{u.telefono || '—'}</td>
+                  <td>{u.telefono ? <EnlaceWhatsapp telefono={u.telefono} /> : '—'}</td>
                   {/* Quien administra alcanza a toda la Organización, así que el alcance por lugares
                       no le dice nada: es la coordinación la que se acota. */}
                   <td>{u.rol === 'coordinador' ? (u.lugares === 1 ? t.configuracion.lugares_elegidos_uno : con(t.configuracion.lugares_elegidos, { cantidad: u.lugares ?? 0 })) : '—'}</td>
@@ -513,7 +514,7 @@ export function VerCuentaDesactivada({ cuenta, rol = null, onClose, onReactivada
                 <dt>{t.usuarios_panel.col_email}</dt>
                 <dd>{c.email || '—'}</dd>
                 <dt>{t.usuarios_panel.col_telefono}</dt>
-                <dd>{c.telefono || '—'}</dd>
+                <dd>{c.telefono ? <EnlaceWhatsapp telefono={c.telefono} /> : '—'}</dd>
                 <dt>{t.usuarios_panel.col_rol}</dt>
                 <dd>{t.usuarios_panel[`rol_${c.rol}`] || '—'}</dd>
                 <dt>{t.usuarios_panel.col_alta}</dt>

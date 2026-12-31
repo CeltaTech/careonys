@@ -16,8 +16,9 @@ import { provinciaDeLaEmergencia } from './jurisdiccionDeLaEmergencia.js';
 
    LOS SEIS CAMINOS POSIBLES, y no hay un séptimo:
 
-     1. `emergencia`  — el mensaje habla de una emergencia. Se avisa al servicio de emergencias
-                        de esa jurisdicción y se deriva igual a una persona.
+     1. `emergencia`  — el mensaje habla de una emergencia. Se deriva a una persona, como
+                        cualquier otro, y además es una alarma: le llega en el momento al
+                        Coordinador y a la administración (`emergenciaPorWhatsapp.js`).
      2. `derivar`     — el mensaje toca la salud del Paciente. Siempre, aunque haya una
                         respuesta preparada que parezca servir.
      3. `derivar`     — quien escribe pide hablar con una persona. Se le da, aunque haya una
@@ -357,25 +358,25 @@ export async function resolverRespuestaAutomatica({ prestadoraId, texto, idioma 
 }
 
 /**
- * Qué hace falta para avisar al servicio de emergencias del lugar donde está el Paciente.
+ * El servicio de emergencias del lugar donde está el Paciente, para que lo llame una persona.
  *
- * QUÉ HACE HOY. Resuelve el número que corresponde (`telefonoDeEmergencia`) y contesta con él. Si no hay ninguno
- * configurado contesta `null`, **y no inventa ninguno**: quien llama deriva a una persona y lo
- * deja registrado. Es el mismo criterio de la advertencia legal: sin documento no hay advertencia.
+ * QUÉ HACE. Resuelve el número que corresponde (`telefonoDeEmergencia`) y contesta con él. Si no hay ninguno
+ * configurado contesta `null`, **y no inventa ninguno**: el aviso al Coordinador sale igual, sin
+ * número. Es el mismo criterio de la advertencia legal: sin documento no hay advertencia.
  *
  * EL HUECO, ESCRITO ACÁ PARA QUE NO SE PIERDA. Lo que corresponde ante una emergencia es una
  * llamada de voz, y este producto no tiene por dónde hacerla: las tres vías que tiene —WhatsApp,
  * mensaje de texto y correo— son de mensaje, y además WhatsApp sólo entrega texto libre adentro
  * de una conversación que abrió la otra persona, cosa que un servicio de emergencias nunca hizo.
  * Hasta que exista una vía de voz, lo que pasa con una emergencia es lo único honesto que se
- * puede hacer: se deriva a una persona, con el número ya resuelto para que llame, y queda
- * registrado que se derivó por eso.
+ * puede hacer: se avisa al Coordinador y a la administración, con el número ya resuelto para que
+ * llamen.
  *
  * Y NO SE MANDA EL DETALLE POR NINGÚN MENSAJE. Lo que la persona escribió es información
  * clínica, y eso no viaja en un mensaje (`docs/REGLAS_PRODUCTOS_CAREONYS.md`). El detalle queda
  * en el hilo, que es donde la RLS ya lo cuida, y ahí lo lee quien atiende.
  */
-export async function avisarAlServicioDeEmergencias({ prestadoraId, telefonoDeQuienEscribe = null }) {
+export async function buscarElServicioDeEmergencias({ prestadoraId, telefonoDeQuienEscribe = null }) {
   const telefono = await telefonoDeEmergencia(prestadoraId, { telefonoDeQuienEscribe });
 
   if (!telefono) {

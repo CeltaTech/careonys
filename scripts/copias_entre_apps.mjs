@@ -187,6 +187,11 @@ export const GRUPOS = [
     copias: ['panel/src/lib/fichaDelPaciente.js'],
   },
   {
+    que: 'cómo se lee el nombre visible del Cliente',
+    original: 'backend/src/utils/nombresDeClientes.js',
+    copias: ['panel/src/lib/nombresDeClientes.js'],
+  },
+  {
     que: 'con qué se mide el trabajo de cada Asistente, y qué es una hora extra',
     original: 'panel/src/lib/formaDePago.js',
     copias: [
@@ -473,6 +478,11 @@ export const GRUPOS = [
     que: 'el mensaje emergente que avisa que algo salió bien y se va solo',
     original: 'panel/src/lib/mensajeEmergente.js',
     copias: ['pwa-asistentes/src/lib/mensajeEmergente.js', 'pwa-clientes/src/lib/mensajeEmergente.js'],
+  },
+  {
+    que: 'el enlace de WhatsApp de un teléfono',
+    original: 'panel/src/lib/telefono.js',
+    copias: ['pwa-clientes/src/lib/telefono.js'],
   },
   {
     que: 'cuándo se tocó la pantalla por última vez, y si la sesión se cerró por inactividad',

@@ -12,6 +12,9 @@ import { Alert } from '../../components/ui/Alert';
 import { mensajeDeError } from '../../lib/errores';
 import { fechaVisible } from '../../lib/fechaVisible';
 import { CronogramaDeGuardias } from './CronogramaDeGuardias';
+import { AlcanceDeLaPrestacion } from './AlcanceDeLaPrestacion';
+import { ListasDelAlcance } from '../../components/ui/ListasDelAlcance';
+import { alcanceParaCargar, columnasDelAlcance, faltaQueIncluye } from '../../lib/alcanceDeLaPrestacion';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { hoyISO } from '../../lib/horarios';
@@ -53,6 +56,7 @@ const ORDEN_DE_LOS_CASILLEROS = [
   'valor_del_ajuste',
   'precio_turno_guardia_adicional',
   'precio_hora_adicional',
+  'alcance_incluye',
   'vigente_desde',
   'vigente_hasta',
 ];
@@ -108,6 +112,7 @@ export function PrestacionesPaciente({ paciente, onClose }) {
   const [hospitalizacion, setHospitalizacion] = useState(false);
   const [tipoDescuento, setTipoDescuento] = useState('');
   const [valorDescuento, setValorDescuento] = useState('');
+  const [alcance, setAlcance] = useState(() => alcanceParaCargar(null));
   const [nota, setNota] = useState('');
   // Lo pactado casi siempre arranca el día en que se carga, así que la fecha viene puesta; y
   // casi nunca tiene fecha de fin acordada de antemano, así que ésa viene vacía y quiere decir
@@ -121,6 +126,9 @@ export function PrestacionesPaciente({ paciente, onClose }) {
 
   // La Prestación cuyo cronograma de guardias está abierto, o null.
   const [cronogramaDe, setCronogramaDe] = useState(null);
+
+  // La Prestación cuyo alcance está abierto, o null.
+  const [prestacionDelAlcance, setPrestacionDelAlcance] = useState(null);
 
   const [marcandoRevisado, setMarcandoRevisado] = useState(null);
   const [errorRevision, setErrorRevision] = useState(null);
@@ -246,6 +254,11 @@ export function PrestacionesPaciente({ paciente, onClose }) {
   } else if (!tipoServicioEscrito) {
     avisos.tipo_servicio = t.formularios.falta_un_dato_obligatorio;
   }
+  // Toda Prestación nueva dice qué incluye. El cambio de precio de una que se cargó sin alcance se
+  // guarda igual.
+  if (!reemplazaA && !ponerPrecioA && faltaQueIncluye(alcance)) {
+    avisos.alcance_incluye = t.formularios.falta_un_dato_obligatorio;
+  }
   // Al poner el precio no se tocan las fechas: siguen las de la Prestación.
   if (!ponerPrecioA) {
     if (!vigenteDesde) avisos.vigente_desde = t.formularios.falta_un_dato_obligatorio;
@@ -320,6 +333,7 @@ export function PrestacionesPaciente({ paciente, onClose }) {
     setFeriados(Boolean(c.feriados));
     setViajes(Boolean(c.viajes));
     setHospitalizacion(Boolean(c.hospitalizacion));
+    setAlcance(alcanceParaCargar(anterior));
     setNota(anterior.nota ?? '');
     setPrecioTurnoGuardiaAdicional(anterior.precio_turno_guardia_adicional ?? '');
     setPrecioHoraAdicional(anterior.precio_hora_adicional ?? '');
@@ -335,6 +349,8 @@ export function PrestacionesPaciente({ paciente, onClose }) {
   }
 
   function limpiarForm() {
+    setPrestacionDelAlcance(null);
+    setAlcance(alcanceParaCargar(null));
     setReemplazaA(null);
     setPonerPrecioA(null);
     setForma('');
@@ -413,6 +429,7 @@ export function PrestacionesPaciente({ paciente, onClose }) {
         hospitalizacion,
       },
       nota,
+      ...columnasDelAlcance(alcance),
       ...adicionales,
       estado: 'vigente',
       vigente_desde: vigenteDesde,
@@ -539,6 +556,11 @@ export function PrestacionesPaciente({ paciente, onClose }) {
                                 {t.prestaciones.poner_precio}
                               </Button>
                             )}
+                            {!mostrandoForm && prestacionDelAlcance?.id !== p.id && (
+                              <Button variant="secondary" onClick={() => setPrestacionDelAlcance(p)}>
+                                {t.prestaciones.alcance.titulo}
+                              </Button>
+                            )}
                             {sigueEnPie(p) && cronogramaDe?.id !== p.id && (
                               <Button variant="secondary" onClick={() => setCronogramaDe(p)}>
                                 {t.prestaciones.cronograma.titulo}
@@ -552,6 +574,19 @@ export function PrestacionesPaciente({ paciente, onClose }) {
                 </table>
               )}
             </section>
+
+            {prestacionDelAlcance && (
+              <AlcanceDeLaPrestacion
+                key={prestacionDelAlcance.id}
+                prestacion={prestacionDelAlcance}
+                editable={veLosPrecios && sigueEnPie(prestacionDelAlcance)}
+                onCerrar={() => setPrestacionDelAlcance(null)}
+                onGuardado={() => {
+                  setPrestacionDelAlcance(null);
+                  recargar();
+                }}
+              />
+            )}
 
             {cronogramaDe && (
               <CronogramaDeGuardias
@@ -771,6 +806,12 @@ export function PrestacionesPaciente({ paciente, onClose }) {
 
                   {!ponerPrecioA && (
                     <>
+                      <ListasDelAlcance
+                        alcance={alcance}
+                        onCambio={setAlcance}
+                        ocupado={guardando}
+                        error={avisoDe('alcance_incluye')}
+                      />
                       <FormField
                         label={t.prestaciones.vigente_desde}
                         name="vigente_desde"

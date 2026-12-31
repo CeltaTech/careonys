@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { FICHA_NOMBRE, conSusFichas } from '../lib/fichaDelPaciente';
+import { nombresDeClientes } from '../lib/nombresDeClientes';
 import { usePrestadoraActual } from './usePrestadoraActual';
 
 /* Las personas de la Prestadora que se pueden elegir en una lista.
@@ -11,7 +12,7 @@ import { usePrestadoraActual } from './usePrestadoraActual';
    ordenadas por nombre. Cada lista se pide sólo si se la nombra en `clases`, y la base decide qué
    filas ve quien consulta.
 
-   El Cliente se nombra por quien contrata, como en su Ficha. */
+   El Cliente se nombra con su nombre visible, como en su Ficha. */
 
 function porNombre(a, b) {
   return a.nombre.localeCompare(b.nombre);
@@ -35,13 +36,10 @@ async function leerAsistentes(prestadoraId) {
   return (data ?? []).map((a) => ({ id: a.id, nombre: a.nombre || '—' })).sort(porNombre);
 }
 
-async function leerClientes(prestadoraId) {
-  const { data, error } = await supabase
-    .from('clientes')
-    .select('id, personas!clientes_contratante_de_la_misma_prestadora(nombre_visible)')
-    .eq('prestadora_id', prestadoraId);
+async function leerClientes() {
+  const { nombres, error } = await nombresDeClientes(supabase);
   if (error) throw error;
-  return (data ?? []).map((c) => ({ id: c.id, nombre: c.personas?.nombre_visible || '—' })).sort(porNombre);
+  return [...nombres].map(([id, nombre]) => ({ id, nombre: nombre || '—' })).sort(porNombre);
 }
 
 const LECTORES = { paciente: leerPacientes, asistente: leerAsistentes, cliente: leerClientes };

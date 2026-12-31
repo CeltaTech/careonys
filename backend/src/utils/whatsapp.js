@@ -211,7 +211,7 @@ export async function telefonoDeMensajes(prestadoraId) {
 // `sinCorreo` corta ahí.
 export async function notificarCoordinador({ evento, prestadoraId, asunto, texto, telefono, sinCorreo = false }) {
   const config = await configuracionEvento(evento, prestadoraId);
-  if (config && config.activo === false) return;
+  if (config && config.activo === false) return false;
 
   // El número sólo se busca si alguna de las dos vías que lo necesitan está encendida:
   // preguntárselo a la base en cada mensaje que igual va a salir por correo sería una consulta por
@@ -226,7 +226,7 @@ export async function notificarCoordinador({ evento, prestadoraId, asunto, texto
       telefono: destino,
       valores: [asunto, texto],
     });
-    if (salio) return;
+    if (salio) return true;
   } catch (err) {
     console.error(`Error enviando WhatsApp de notificación (${evento}), cae a la vía siguiente:`, err.message);
   }
@@ -238,11 +238,11 @@ export async function notificarCoordinador({ evento, prestadoraId, asunto, texto
       telefono: destino,
       texto: `${asunto}: ${texto}`,
     });
-    if (salio) return;
+    if (salio) return true;
   } catch (err) {
     console.error(`Error enviando mensaje de texto (${evento}), cae a email:`, err.message);
   }
 
-  if (sinCorreo) return;
-  await enviarEmailCoordinador({ evento, prestadoraId, asunto, texto });
+  if (sinCorreo) return false;
+  return enviarEmailCoordinador({ evento, prestadoraId, asunto, texto });
 }

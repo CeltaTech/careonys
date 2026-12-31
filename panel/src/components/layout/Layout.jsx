@@ -146,7 +146,9 @@ export function Layout() {
   // Lo que hace sonar el Panel: la misma lista alimenta el sonido y el contador de Continuidad,
   // para que el Panel nunca suene sin mostrar por qué en cualquier pantalla.
   const alarmas = useAlarmasQueSuenan();
-  const suenanEnContinuidad = alarmas.suenan.filter((a) => a.tipo !== TIPOS_DE_ALARMA.EMERGENCIA).length;
+  const suenanEnContinuidad = alarmas.suenan.filter(
+    (a) => a.tipo !== TIPOS_DE_ALARMA.EMERGENCIA && a.tipo !== TIPOS_DE_ALARMA.EMERGENCIA_POR_WHATSAPP,
+  ).length;
   const ubicacion = useLocation();
   const navegar = useNavigate();
 

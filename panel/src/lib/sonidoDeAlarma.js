@@ -1,10 +1,11 @@
 /* El sonido del Panel mientras una alarma grave sigue abierta y nadie la tomó.
    ==========================================================================
 
-   QUÉ ALARMAS SUENAN. Seis, y ninguna otra: el relevo que no llega, el turno de guardia sin
-   cubrir, el relevo de emergencia, el Egreso sin relevo, la alarma de presencia y el Asistente que
-   espera en la puerta porque no pudo leer el código QR. Son las seis en las que hay un Paciente
-   que se puede quedar solo ahora mismo, o una persona parada en la puerta esperando. Del Egreso
+   QUÉ ALARMAS SUENAN. Siete, y ninguna otra: el relevo que no llega, el turno de guardia sin
+   cubrir, el relevo de emergencia, la emergencia que llega por WhatsApp, el Egreso sin relevo, la
+   alarma de presencia y el Asistente que espera en la puerta porque no pudo leer el código QR. Son
+   las siete en las que hay un Paciente en riesgo o que se puede quedar solo ahora mismo, o una
+   persona parada en la puerta esperando. Del Egreso
    sin relevo no suena el que anotó el relevo al entrar con el código del Cliente: ese relevo ya
    está en el domicilio.
 
@@ -40,13 +41,14 @@ export const ALARMA_DE_PRESENCIA = TIPOS_DE_ALARMA.ALARMA_DE_PRESENCIA;
 /** El Asistente que espera en la puerta: pidió autorización porque no pudo leer el código QR. */
 export const PERSONA_EN_LA_PUERTA = 'persona_en_la_puerta';
 
-/** Las seis clases de alarma que suenan. */
+/** Las siete clases de alarma que suenan. */
 export const ALARMAS_QUE_SUENAN = [
   TIPOS_DE_ALARMA.INCIDENTE_RELEVO,
   TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR,
   TIPOS_DE_ALARMA.EMERGENCIA,
   EGRESO_SIN_RELEVO,
   ALARMA_DE_PRESENCIA,
+  TIPOS_DE_ALARMA.EMERGENCIA_POR_WHATSAPP,
   PERSONA_EN_LA_PUERTA,
 ];
 
@@ -55,6 +57,7 @@ const SE_TOMAN = new Set([
   TIPOS_DE_ALARMA.INCIDENTE_RELEVO,
   TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR,
   TIPOS_DE_ALARMA.EMERGENCIA,
+  TIPOS_DE_ALARMA.EMERGENCIA_POR_WHATSAPP,
   ALARMA_DE_PRESENCIA,
 ]);
 
@@ -85,14 +88,14 @@ export function tiemposDelSonido(fila) {
  * Todas las alarmas en pie, tomadas o no, de la más vieja a la más nueva. Es la lista única que
  * alimenta el sonido, el contador de la barra de arriba y los renglones de alarmas.
  *
- * @param {object} abiertas `{ incidentesRelevo, sinCubrir, emergencias, egresosSinRelevo, presencia, pedidos }`,
+ * @param {object} abiertas `{ incidentesRelevo, sinCubrir, emergencias, emergenciasPorWhatsapp, egresosSinRelevo, presencia, pedidos }`,
  *   cada una una lista de filas con `id` y su momento de apertura (`iniciado_at`, `abierto_at`,
  *   `reportado_at`, `detectado_at`, `abierta_at` o `pedidoEn`). Las emergencias entran todas las
  *   que siguen sin atender, pero suenan sólo las del relevo de emergencia. De los Egresos sin
  *   relevo entran todos menos los que anotó el relevo al entrar.
  * @returns {{ tipo: string, id: string, desde: string, turno?: string, suena: boolean, seToma: boolean, situacion?: { id?: string, clave: string|null }, pedido?: object, esperaLaDecision?: boolean }[]}
  */
-export function alarmasEnPie({ incidentesRelevo = [], sinCubrir = [], emergencias = [], egresosSinRelevo = [], presencia = [], pedidos = [] }) {
+export function alarmasEnPie({ incidentesRelevo = [], sinCubrir = [], emergencias = [], emergenciasPorWhatsapp = [], egresosSinRelevo = [], presencia = [], pedidos = [] }) {
   const alarma = (tipo, fila, desde, turno, extra = {}) => ({
     tipo,
     id: fila.id,
@@ -116,6 +119,8 @@ export function alarmasEnPie({ incidentesRelevo = [], sinCubrir = [], emergencia
         suena: f.relevo_de_emergencia === true,
         situacion: { id: f.situacion_id, clave: f.relevo_de_emergencia ? SITUACIONES.RELEVO_DE_EMERGENCIA : null },
       })),
+    ...emergenciasPorWhatsapp.map((f) =>
+      alarma(TIPOS_DE_ALARMA.EMERGENCIA_POR_WHATSAPP, f, f.reportado_at, undefined, { conversacion: f.conversacion_id })),
     ...presencia.filter((f) => !f.resuelta_at).map((f) => alarma(ALARMA_DE_PRESENCIA, f, f.abierta_at, f.turno_guardia_id)),
     ...egresosSinRelevo
       .filter((f) => !f.atendido_at && f.origen !== ORIGEN_QUE_NO_SUENA)
@@ -136,7 +141,7 @@ export function alarmasEnPie({ incidentesRelevo = [], sinCubrir = [], emergencia
 export function alarmasQueSuenan(abiertas, tomaDe) {
   return alarmasEnPie(abiertas)
     .filter((a) => a.suena && !(a.seToma && tomaDe(a.tipo, a.id)))
-    .map(({ tipo, id, desde, turno }) => ({ tipo, id, desde, turno }));
+    .map(({ tipo, id, desde, turno, conversacion }) => ({ tipo, id, desde, turno, conversacion }));
 }
 
 /** Cuántos minutos lleva abierta la alarma más vieja. Sin alarmas, `null`. */

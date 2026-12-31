@@ -13,6 +13,7 @@ import { nombreDelTipo } from '../lib/documentoDeIdentidad';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { Button } from '../components/ui/Button';
 import { Cabecera } from '../components/ui/Cabecera';
+import { EnlaceWhatsapp } from '../components/ui/EnlaceWhatsapp';
 import { PersonaModal } from './personas/PersonaModal';
 import { mensajeDeError } from '../lib/errores';
 import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
@@ -230,7 +231,7 @@ export function Personas() {
                       : (telefonosPorPersona.get(fila.id) ?? []).map((uno, indice) => (
                         <span key={uno.id}>
                           {indice > 0 && ' · '}
-                          {uno.telefono}
+                          <EnlaceWhatsapp telefono={uno.telefono} />
                           {uno.preferido && ` (${t.personas.telefonos.preferido})`}
                         </span>
                       ))}

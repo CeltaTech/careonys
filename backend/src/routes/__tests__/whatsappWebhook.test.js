@@ -720,3 +720,42 @@ describe('sin la respuesta automática contratada', () => {
     assert.equal(escrituras().some((l) => l.clave === 'POST /rest/v1/mensajes_whatsapp' && l.cuerpo.direccion === 'saliente'), false);
   });
 });
+
+describe('un mensaje de emergencia', () => {
+  const EMERGENCIA = '44444444-4444-4444-4444-444444444444';
+  const TABLA = '/rest/v1/emergencias_por_whatsapp';
+  const crudo = Buffer.from(JSON.stringify(EVENTO).replace('Buenas, consulto por la guardia de mañana.', 'Mi papá no respira'), 'utf8');
+  const auditoria = () => escrituras().find((l) => l.clave === 'POST /rest/v1/auditoria_respuesta_automatica_whatsapp');
+
+  beforeEach(() => {
+    respuestas.set(`POST ${TABLA}`, () => [{ id: EMERGENCIA }]);
+    respuestas.set(`PATCH ${TABLA}`, () => []);
+  });
+
+  it('abre la alarma sin lo que escribió ni su teléfono', async () => {
+    await avisar({ cuerpo: crudo });
+    await esperarA(auditoria);
+    const alta = escrituras().find((l) => l.clave === `POST ${TABLA}`);
+    assert.equal(alta.cuerpo.prestadora_id, PRESTADORA);
+    assert.equal(alta.cuerpo.conversacion_id, CONVERSACION);
+    assert.equal(JSON.stringify(alta.cuerpo).includes('respira'), false);
+    assert.equal(JSON.stringify(alta.cuerpo).includes('5490000000002'), false);
+  });
+
+  it('si no salió ningún mensaje, no queda anotado que se avisó, y la alarma vuelve a intentarlo', async () => {
+    await avisar({ cuerpo: crudo });
+    await esperarA(auditoria);
+    assert.equal(auditoria().cuerpo.resultado, 'derivada_a_una_persona');
+    assert.equal(auditoria().cuerpo.motivo, 'envio_fallido');
+    const deshecho = escrituras().find((l) => l.clave === `PATCH ${TABLA}`);
+    assert.equal(deshecho.cuerpo.ultima_notificacion_at, null);
+    assert.equal(deshecho.cuerpo.veces_notificado, 0);
+  });
+
+  it('la conversación pasa igual a una persona', async () => {
+    await avisar({ cuerpo: crudo });
+    await esperarA(auditoria);
+    const cambio = escrituras().find((l) => l.clave === 'PATCH /rest/v1/conversaciones_whatsapp' && l.cuerpo.requiere_atencion_coordinador);
+    assert.ok(cambio);
+  });
+});

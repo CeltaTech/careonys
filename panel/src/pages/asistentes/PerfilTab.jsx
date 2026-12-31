@@ -22,6 +22,7 @@ import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { Interruptor } from '../configuracion/Interruptor';
+import { DatosDeLaPostulacion, DistanciaMaxima, TipoDeServicioAceptado } from './DatosDeLaPostulacion';
 import { DocumentosDelAsistente } from './DocumentosDelAsistente';
 import { ElegirLugares } from '../../components/lugares/ElegirLugares';
 import { CamposDeDomicilio } from '../../components/domicilio/CamposDeDomicilio';
@@ -90,7 +91,7 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
   const prestadoraId = usePrestadoraActual();
   const { porClase } = useTiposDeDocumento(prestadoraId);
   const { generos } = useGeneros(prestadoraId);
-  const { paises } = usePaises();
+  const { paises, nombreDe: nombreDelPais } = usePaises();
   /* En qué horarios suele estar disponible: las opciones de la misma lista que usa la postulación.
      La carga el Asistente desde su aplicación y quien coordina la ve al asignar guardias. */
   const disponibilidadPosible = useListaDeOpciones('disponibilidad');
@@ -693,6 +694,7 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
             <div className="panel-mini">{t.asistentes.fecha_alta}</div>
             <b>{fechaVisible(asistente.fecha_alta, locale)}</b>
           </div>
+          {esAdmin && <DatosDeLaPostulacion asistente={asistente} nombreDelPais={nombreDelPais} />}
         </div>
       </section>
 
@@ -738,6 +740,7 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
             ))}
           </div>
         </EstadoLista>
+        {esAdmin && <TipoDeServicioAceptado asistente={asistente} />}
         {/* Se guarda al tocarlo, aparte del botón Guardar del Legajo. Lo ve sólo quien puede
             cambiarlo: la vista del Coordinador sin ese permiso no trae el dato. */}
         {puedeEditarIdentidad && (
@@ -761,6 +764,7 @@ export function PerfilTab({ asistente, onActualizado, documentosDelAsistente }) 
             deshabilitado={guardando || !puedeEditarIdentidad}
           />
         </EstadoLista>
+        {esAdmin && <DistanciaMaxima asistente={asistente} />}
       </section>
 
       {veRelacion && (

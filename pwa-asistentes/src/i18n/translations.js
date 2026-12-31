@@ -91,7 +91,6 @@ export const T = {
         identificador_invalido: 'El número de la cuenta no es válido. Escríbalo tal como lo da el banco, sin espacios.',
         nombre_del_banco_invalido: 'El nombre del banco no es válido.',
         titular_invalido: 'El nombre del titular no es válido.',
-        clase_de_cuenta_invalida: 'Esa manera de identificar la cuenta no se usa en este país.',
         pais_sin_configurar: 'Todavía no se pueden cargar cuentas.',
         cuenta_no_encontrada: 'No tiene cuentas de ese tipo.',
       },
@@ -822,7 +821,6 @@ export const T = {
       identificador_invalido: 'Ingrese entre 4 y 64 letras o números, sin espacios.',
       nombre_largo: 'Ingrese hasta 120 caracteres.',
       pais_sin_configurar: 'Todavía no se pueden cargar cuentas.',
-      clase_de_cuenta_invalida: 'Esa cuenta no se usa en este país. Elija otra.',
       cuenta_no_encontrada: 'Esa cuenta ya no existe.',
     },
     // La seguridad de la propia cuenta: el teléfono con que se verifica la identidad y la salida
@@ -927,7 +925,6 @@ export const T = {
         identificador_invalido: 'That account number is not valid. Enter it exactly as the bank gives it, with no spaces.',
         nombre_del_banco_invalido: 'That bank name is not valid.',
         titular_invalido: 'That account holder name is not valid.',
-        clase_de_cuenta_invalida: 'That way of identifying an account is not used in this country.',
         pais_sin_configurar: 'Accounts cannot be added yet.',
         cuenta_no_encontrada: 'You have no accounts of that type.',
       },
@@ -1577,7 +1574,6 @@ export const T = {
       identificador_invalido: 'Enter 4 to 64 letters or numbers, without spaces.',
       nombre_largo: 'Enter up to 120 characters.',
       pais_sin_configurar: 'Accounts cannot be added yet.',
-      clase_de_cuenta_invalida: 'That account type is not used in this country. Choose another one.',
       cuenta_no_encontrada: 'That account no longer exists.',
     },
     cuenta_segura: {
@@ -1680,7 +1676,6 @@ export const T = {
         identificador_invalido: 'O número da conta não é válido. Escreva-o exatamente como o banco informa, sem espaços.',
         nombre_del_banco_invalido: 'O nome do banco não é válido.',
         titular_invalido: 'O nome do titular não é válido.',
-        clase_de_cuenta_invalida: 'Essa maneira de identificar a conta não se usa neste país.',
         pais_sin_configurar: 'Ainda não é possível cadastrar contas.',
         cuenta_no_encontrada: 'Você não tem contas desse tipo.',
       },
@@ -2330,7 +2325,6 @@ export const T = {
       identificador_invalido: 'Informe de 4 a 64 letras ou números, sem espaços.',
       nombre_largo: 'Informe até 120 caracteres.',
       pais_sin_configurar: 'Ainda não é possível cadastrar contas.',
-      clase_de_cuenta_invalida: 'Essa conta não é usada neste país. Escolha outra.',
       cuenta_no_encontrada: 'Essa conta não existe mais.',
     },
     cuenta_segura: {

@@ -81,7 +81,10 @@ administración (`panel/src/pages/RespuestasPreparadas.jsx`), y nunca redacta. E
 «Mensajes», la tarjeta del mismo nombre fija las horas sin mensajes después de las cuales la
 conversación se cierra. Lo que toca la salud, quien pide hablar con una persona,
 la conversación que ya atiende una persona y el mensaje sin respuesta aprobada pasan a una
-persona; una emergencia, además, se avisa al servicio de emergencias de esa jurisdicción. Ante la
+persona. Una emergencia, además, abre una alarma en el Panel y le llega en el momento al
+Coordinador de los Servicios de ese Cliente y a la administración, con el teléfono de emergencias
+médicas del lugar, y se repite hasta que alguien la atiende. Si no se sabe quién la coordina, la
+ven todos los Coordinadores. El sistema no llama al servicio de emergencias: llama una persona. Ante la
 duda no contesta y deriva. La pieza que le pedía a la IA proponer respuestas está en el estante,
 en `celtatech/Codigos-utiles/respuestas-de-whatsapp-propuestas-por-ia/`.
 
@@ -96,11 +99,11 @@ administración de esa Prestadora.
 
 ### D. Los mensajes del sistema
 
-El sistema manda veinte mensajes (`backend/src/utils/catalogoAvisos.js:72-239`): turnos sin cubrir
+El sistema manda los mensajes de `backend/src/utils/catalogoAvisos.js`: turnos sin cubrir
 o sin cerrar, ausencias, alertas tempranas, relevos, emergencias, documentos por vencer, cambios de
 Asistente, entre otros. En Configuración → «Mensajes» del Panel, tarjeta «Notificaciones», cada Prestadora enciende o apaga cada uno, elige a quién le llega y
-si sale también por WhatsApp. Tres no se pueden apagar, porque hay alguien esperándolos en ese
-momento: la emergencia en una guardia, el pedido de relevo de emergencia y el código con el que
+si sale también por WhatsApp. Cuatro no se pueden apagar, porque hay alguien esperándolos en ese
+momento: la emergencia en una guardia, la emergencia que llega por WhatsApp, el pedido de relevo de emergencia y el código con el que
 el Cliente firma una instrucción.
 
 ### E. Insistencia si el Coordinador no responde a la notificación de una alerta temprana/incidente

@@ -45,6 +45,8 @@ export const TIPOS_DE_ALARMA = {
   ALARMA_DE_PRESENCIA: 'alarma_de_presencia',
   /** El Asistente se fue, o nunca llegó, y el Paciente quedó sin nadie. */
   EGRESO_SIN_RELEVO: 'egreso_sin_relevo',
+  /** Un mensaje de emergencia que llegó por WhatsApp. */
+  EMERGENCIA_POR_WHATSAPP: 'emergencia_por_whatsapp',
 };
 
 export const TIPOS_DE_ALARMA_POSIBLES = Object.values(TIPOS_DE_ALARMA);

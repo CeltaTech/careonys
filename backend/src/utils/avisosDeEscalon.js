@@ -76,6 +76,9 @@ export async function escalonesYaAvisados({ prestadoraId, tipo }) {
  * tiene: la mayoría de las vueltas no escala nada, y armar un cuerpo que nadie va a mandar cuesta
  * consultas. Si es función, se la llama una sola vez y recién cuando hay a quién escribirle.
  *
+ * `url` es dónde se abre el Panel al tocar el aviso al teléfono. `alLlegar` se llama cada vez que un
+ * correo o un aviso al teléfono salió de verdad.
+ *
  * @returns {Promise<string[]>} Los escalones que salieron en esta vuelta.
  */
 export async function escalarSiCorresponde({
@@ -88,6 +91,8 @@ export async function escalarSiCorresponde({
   texto,
   yaSalieron,
   ahora = new Date(),
+  url = URL_DE_CONTINUIDAD,
+  alLlegar = () => {},
 }) {
   // Sin la lista de lo ya avisado no se escala. Ver el comentario de `escalonesYaAvisados`.
   if (!yaSalieron) return [];
@@ -142,14 +147,14 @@ export async function escalarSiCorresponde({
 
     for (const to of destinatarios) {
       try {
-        await enviarEmail({ to, asunto, texto: cuerpo, prestadoraId });
+        if (await enviarEmail({ to, asunto, texto: cuerpo, prestadoraId })) alLlegar();
       } catch (e) {
         console.error(`Error escalando la alarma ${tipo}/${referenciaId} al escalón "${escalon}":`, e.message);
       }
     }
     for (const usuarioId of usuarioIds) {
       try {
-        await enviarPushUsuarioPanel(prestadoraId, usuarioId, { titulo: asunto, cuerpo, url: URL_DE_CONTINUIDAD });
+        if (await enviarPushUsuarioPanel(prestadoraId, usuarioId, { titulo: asunto, cuerpo, url })) alLlegar();
       } catch (e) {
         console.error(`Error avisando al teléfono la alarma ${tipo}/${referenciaId} en el escalón "${escalon}":`, e.message);
       }

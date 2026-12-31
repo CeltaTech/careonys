@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabaseClient';
 import { informacionDeSalud } from '../../lib/informacionDeSalud';
 import { soloSinResolver } from '../../lib/alertaSinResolver';
 import { documentosQueVencen } from '../../lib/documentosQueVencen';
+import { diasDePreavisoDeLaPrestadora } from '../../lib/plazoDeAviso';
 import { contarPorModalidad, MODALIDADES } from '../../lib/modalidades';
 import { hoyISO, sumarDias } from '../../lib/horarios';
 import { fechaVisible } from '../../lib/fechaVisible';
@@ -22,8 +23,6 @@ import './saludDelPaciente.css';
 
 // Ocho semanas para la evolución; los números de las tarjetas son de los últimos siete días.
 const SEMANAS = 8;
-// Hasta cuántos días adelante un documento cuenta como «por vencer».
-const DIAS_POR_VENCER = 30;
 
 const NOMBRE_MODALIDAD = {
   directa: (t) => t.configuracion.modalidades_directa,
@@ -57,7 +56,9 @@ export function IndicadoresDeSalud() {
         .gte('fecha', desdeSerie)
         .lte('fecha', hoy),
       soloSinResolver(informacionDeSalud.from('alertas').select('nivel')),
-      documentosQueVencen({ prestadoraId, hasta: sumarDias(hoy, DIAS_POR_VENCER) }),
+      // «Por vencer» se cuenta con los días de anticipación que la Prestadora fijó en Configuración.
+      diasDePreavisoDeLaPrestadora(prestadoraId).then((dias) =>
+        documentosQueVencen({ prestadoraId, hasta: sumarDias(hoy, dias) })),
     ]);
 
     if (turnos.error || alertas.error || documentos.error) {

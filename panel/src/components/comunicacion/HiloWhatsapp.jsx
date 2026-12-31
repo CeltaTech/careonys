@@ -4,6 +4,8 @@ import { supabase } from '../../lib/supabaseClient';
 import { Button } from '../ui/Button';
 import { Alert } from '../ui/Alert';
 import { EstadoLista } from '../layout/EstadoLista';
+import { useAlarmasQueSuenan } from '../../context/AlarmasQueSuenanContext';
+import { TIPOS_DE_ALARMA } from '../../lib/alarmasTomadas';
 import { mensajeDeError, errorDeLaRespuesta } from '../../lib/errores';
 import { fechaYHoraDelMomento } from '../../lib/horarios';
 
@@ -50,6 +52,11 @@ export function HiloWhatsapp({ conversacionId, onCambio }) {
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [descartando, setDescartando] = useState(false);
+  const [atendiendo, setAtendiendo] = useState(false);
+  const { enPie, recargar: recargarAlarmas } = useAlarmasQueSuenan();
+  const emergencia = enPie.find(
+    (a) => a.tipo === TIPOS_DE_ALARMA.EMERGENCIA_POR_WHATSAPP && a.conversacion === conversacionId,
+  );
 
   const recargar = useCallback(async () => {
     setEstado('cargando');
@@ -89,6 +96,7 @@ export function HiloWhatsapp({ conversacionId, onCambio }) {
         body: JSON.stringify({ texto: texto.trim() }),
       });
       recargar();
+      recargarAlarmas();
       onCambio?.();
     } catch (err) {
       setError(
@@ -112,6 +120,20 @@ export function HiloWhatsapp({ conversacionId, onCambio }) {
       setError(t.comun.error_generico);
     } finally {
       setDescartando(false);
+    }
+  }
+
+  async function marcarAtendida() {
+    setAtendiendo(true);
+    setError(null);
+    try {
+      await llamarApi(`/conversaciones/${conversacionId}/emergencia-atendida`, { method: 'POST' });
+      onCambio?.();
+    } catch (err) {
+      setError(mensajeDeError(err, t));
+    } finally {
+      setAtendiendo(false);
+      recargarAlarmas();
     }
   }
 
@@ -163,6 +185,11 @@ export function HiloWhatsapp({ conversacionId, onCambio }) {
         {hayBorrador && (
           <Button variant="secondary" onClick={descartar} disabled={descartando}>
             {t.comunicacion.descartar_borrador}
+          </Button>
+        )}
+        {emergencia && (
+          <Button variant="secondary" onClick={marcarAtendida} disabled={atendiendo}>
+            {t.emergencias.marcar_atendida}
           </Button>
         )}
       </div>

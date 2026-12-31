@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { supabase } from '../../lib/supabaseClient';
+import { nombresDeClientes } from '../../lib/nombresDeClientes';
 import { useAuth } from '../../context/AuthContext';
 import { usePermisos } from '../../context/PermisosContext';
 import { esAdminOSuperior } from '../../lib/roles';
@@ -61,18 +62,18 @@ export function NuevoServicioModal({ onClose, onCreado, importacionId = null }) 
   const cargarClientes = useCallback(async () => {
     if (!prestadoraId) return;
     setEstadoClientes('cargando');
-    const { data, error: errorConsulta } = await supabase
-      .from('clientes')
-      .select('id, personas!clientes_contratante_de_la_misma_prestadora(nombre_visible)')
-      .eq('prestadora_id', prestadoraId)
-      .is('deleted_at', null);
-    if (errorConsulta) {
-      setError(mensajeDeError(errorConsulta, t));
+    const [{ data, error: errorConsulta }, { nombres, error: errorNombres }] = await Promise.all([
+      supabase.from('clientes').select('id').eq('prestadora_id', prestadoraId).is('deleted_at', null),
+      nombresDeClientes(supabase),
+    ]);
+    const falla = errorConsulta ?? errorNombres;
+    if (falla) {
+      setError(mensajeDeError(falla, t));
       setEstadoClientes('error');
       return;
     }
     const ordenados = (data ?? [])
-      .map((fila) => ({ id: fila.id, nombre: fila.personas?.nombre_visible ?? '—' }))
+      .map((fila) => ({ id: fila.id, nombre: nombres.get(fila.id) ?? '—' }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre));
     setClientes(ordenados);
     setEstadoClientes('listo');

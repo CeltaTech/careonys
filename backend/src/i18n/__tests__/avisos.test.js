@@ -130,6 +130,7 @@ const DATOS = {
   // El mensaje no lleva el detalle a propósito: lo que escribió el Asistente es información sensible
   // y se lee entrando al Panel (`celtatech/CLAUDE.md` §6).
   emergencia_en_turno_guardia: { fecha: '2026-10-07', horaInicio: '08:00' },
+  emergencia_por_whatsapp: { telefono: '107' },
   // Tampoco lleva el detalle, por lo mismo: el mensaje dice de qué turno se trata y nada más.
   relevo_de_emergencia: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
   alerta_ia_coordinador: { esRoja: true },

@@ -26,6 +26,7 @@ const {
   MINUTOS_DE_ANTICIPO,
   MINUTOS_DE_TOLERANCIA,
   MINUTOS_QUE_VALE_UNA_SALA,
+  direccionDeVideollamadaQueSePuedeGuardar,
   momentoDeLaCita,
   nombreDeSalaNuevo,
   salaAbiertaSigueValiendo,
@@ -34,6 +35,23 @@ const {
 
 const AHORA = new Date('2026-10-07T12:00:00.000Z').getTime();
 const minutos = (n) => n * 60 * 1000;
+
+describe('la dirección de videollamada que se guarda', () => {
+  it('vacía se guarda como nula', () => {
+    for (const vacia of ['', '   ', null, undefined]) assert.equal(direccionDeVideollamadaQueSePuedeGuardar(vacia), null);
+  });
+
+  it('se guarda sin barra final ni agregados, lista para pegarle la sala', () => {
+    assert.equal(direccionDeVideollamadaQueSePuedeGuardar(' https://salas.ejemplo.com/ '), 'https://salas.ejemplo.com');
+    assert.equal(direccionDeVideollamadaQueSePuedeGuardar('https://salas.ejemplo.com/equipo/?a=1#b'), 'https://salas.ejemplo.com/equipo');
+  });
+
+  it('rechaza lo que no es una dirección https limpia', () => {
+    for (const mala of ['salas.ejemplo.com', 'http://salas.ejemplo.com', 'javascript:alert(1)', 'https://alguien:algo@salas.ejemplo.com']) {
+      assert.throws(() => direccionDeVideollamadaQueSePuedeGuardar(mala), { motivo: 'enlace_invalido' }, mala);
+    }
+  });
+});
 
 describe('la sala que alguien abrió en un chat', () => {
   it('vale mientras no se pase de su ventana', () => {

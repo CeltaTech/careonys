@@ -128,6 +128,7 @@ const CAMPOS = [
   campo('s1', 6, 'genero', 'lista', { obligatorio: true, lista: 'generos' }),
   campo('s1', 7, 'nacionalidad', 'lista', { obligatorio: true, lista: 'paises' }),
   campo('s1', 8, 'telefono', 'telefono', { obligatorio: true }),
+  campo('s1', 10, 'fecha_nacimiento', 'fecha'),
   campo('s1', 9, 'foto', 'archivo', { formatos: ['jpg', 'jpeg', 'png'] }),
   campo('s2', 1, 'especialidades', 'lista_multiple', { obligatorio: true, lista: 'especialidades' }),
   campo('s3', 1, 'zonas', 'lista_multiple', { obligatorio: true, lista: 'zonas' }),
@@ -135,6 +136,22 @@ const CAMPOS = [
   campo('s4', 2, 'honorario_pretendido', 'importe', { obligatorio: true }),
   campo('s4', 3, 'mensaje', 'texto_largo'),
 ];
+
+const EDAD_MINIMA = {
+  tipo: 'edad_minima_para_trabajar', categoria: 'general', valor: 18,
+  vigencia_desde: '2000-01-01', vigencia_hasta: null, jurisdiccion: 'AR',
+};
+
+/** La postulación de alguien que nació hace esa cantidad de años y un mes. */
+function conEdad(anios) {
+  const nacimiento = new Date();
+  nacimiento.setUTCDate(1);
+  nacimiento.setUTCMonth(nacimiento.getUTCMonth() - 1);
+  nacimiento.setUTCFullYear(nacimiento.getUTCFullYear() - anios);
+  const respuesta = structuredClone(RESPUESTA_VALIDA);
+  respuesta.datos_personales.fecha_nacimiento = nacimiento.toISOString().slice(0, 10);
+  return respuesta;
+}
 
 const RESPUESTA_VALIDA = {
   datos_personales: {
@@ -166,7 +183,8 @@ beforeEach(() => {
   ]);
   respuestas.set('GET /rest/v1/formulario_secciones', () => SECCIONES);
   respuestas.set('GET /rest/v1/formulario_campos', () => CAMPOS);
-  respuestas.set('GET /rest/v1/prestadoras', () => [{ pais: 'AR' }]);
+  respuestas.set('GET /rest/v1/prestadoras', () => [{ pais: 'AR', zona_horaria: 'America/Argentina/Buenos_Aires' }]);
+  respuestas.set('GET /rest/v1/escalas_legales', () => [EDAD_MINIMA]);
   respuestas.set('GET /rest/v1/especialidades', () => [{ id: ESPECIALIDAD, nombre: 'Cuidado de adultos' }]);
   respuestas.set('GET /rest/v1/zonas_cobertura', () => [{ id: ZONA, nombre: 'Zona inventada' }]);
   respuestas.set('GET /rest/v1/catalogo_paises', () => [{ codigo: 'AR' }, { codigo: 'UY' }]);
@@ -253,6 +271,38 @@ describe('la postulación pública', () => {
     const credencial = credencialDe(alta);
     assert.equal(credencial.role, 'trabajo_sin_persona', 'se guardó con otra credencial');
     assert.equal(credencial.prestadora_id, PRESTADORA, 'se guardó fuera de la Prestadora');
+  });
+
+  it('quien no alcanza la edad mínima recibe la frase con la edad, en su idioma, y no se guarda', async () => {
+    for (const idioma of ['es-AR', 'en', 'pt-BR']) {
+      const respuesta = await enviar({ respuesta: conEdad(16), idioma });
+      assert.equal(respuesta.status, 400);
+      const cuerpo = await respuesta.json();
+      assert.equal(cuerpo.motivo, 'edad_minima_no_alcanzada');
+      assert.equal(cuerpo.mensaje, fraseSembrada('edad_minima_no_alcanzada', idioma).replace('{{edad}}', '18'));
+    }
+    assert.equal(llamadas.some((l) => l.clave === 'POST /rest/v1/postulaciones'), false);
+  });
+
+  it('quien alcanza la edad mínima entra', async () => {
+    assert.equal((await enviar({ respuesta: conEdad(18) })).status, 201);
+    const escala = llamadas.find((l) => l.clave === 'GET /rest/v1/escalas_legales');
+    assert.match(escala.busqueda, /jurisdiccion=eq\.AR/);
+  });
+
+  it('sin escala vigente no se rechaza a nadie por la edad', async () => {
+    for (const escalas of [[], [{ ...EDAD_MINIMA, vigencia_hasta: '2001-01-01' }]]) {
+      respuestas.set('GET /rest/v1/escalas_legales', () => escalas);
+      assert.equal((await enviar({ respuesta: conEdad(16) })).status, 201);
+    }
+  });
+
+  it('si la escala no se pudo leer, la postulación no se guarda', async () => {
+    respuestas.set('GET /rest/v1/escalas_legales', () => ({ estado: 403, cuerpo: { message: 'permission denied' } }));
+    const respuesta = await enviar({ respuesta: conEdad(16) });
+    assert.ok(respuesta.status >= 400);
+    assert.doesNotMatch(JSON.stringify(await respuesta.json()), /permission denied/);
+    assert.equal(llamadas.some((l) => l.clave === 'POST /rest/v1/postulaciones'), false);
   });
 
   it('sin canal se guarda como web y sin campaña', async () => {

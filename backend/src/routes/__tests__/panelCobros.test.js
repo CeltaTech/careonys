@@ -251,8 +251,8 @@ function todoConLaCredencialDeQuienPide(minimo, { salvo = [] } = {}) {
 }
 
 /** Los Clientes se leyeron, y con la credencial de quien pide: los pendientes de conformidad los esconde la base. */
-function clientesConLaCredencialDeQuienPide() {
-  const lecturas = llamadas.filter((l) => l.clave === 'GET /rest/v1/clientes');
+function clientesConLaCredencialDeQuienPide(lectura = 'POST /rest/v1/rpc/nombres_de_los_clientes') {
+  const lecturas = llamadas.filter((l) => l.clave === lectura);
   assert.ok(lecturas.length > 0, 'la ruta tiene que haber leído los Clientes');
   for (const lectura of lecturas) {
     assert.equal(lectura.credencial, credencialEnviada, 'los Clientes no fueron con la credencial de quien pide');
@@ -375,7 +375,7 @@ describe('con un software de cobranzas conectado, acá no se calcula', () => {
 
   it('sin nada conectado no cambia nada: el saldo calculado sigue saliendo', async () => {
     respuestas.set('GET /rest/v1/saldos_cliente', () => [saldoConCobrado(40000)]);
-    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, personas: { nombre_visible: 'Prueba, Ana' } }]);
+    respuestas.set('POST /rest/v1/rpc/nombres_de_los_clientes', () => [{ cliente_id: CLIENTE, nombre: 'Prueba, Ana' }]);
 
     const { estado, cuerpo } = await pedir('GET', '/saldos?periodo=2026-08');
     assert.equal(estado, 200);
@@ -397,7 +397,7 @@ describe('el estado de cuenta que llegó de afuera', () => {
 
   it('se entrega tal como llegó, con el nombre del Cliente al lado', async () => {
     respuestas.set('GET /rest/v1/estado_de_cuenta_externo_vigente', () => [ESTADO_QUE_LLEGO]);
-    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, personas: { nombre_visible: 'Prueba, Ana' } }]);
+    respuestas.set('POST /rest/v1/rpc/nombres_de_los_clientes', () => [{ cliente_id: CLIENTE, nombre: 'Prueba, Ana' }]);
 
     const { estado, cuerpo } = await pedir('GET', '/estados-de-cuenta');
     assert.equal(estado, 200);
@@ -411,7 +411,7 @@ describe('el estado de cuenta que llegó de afuera', () => {
 
   it('no se mezcla con la resta de este sistema: esa vista no se consulta', async () => {
     respuestas.set('GET /rest/v1/estado_de_cuenta_externo_vigente', () => [ESTADO_QUE_LLEGO]);
-    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, personas: { nombre_visible: 'Prueba, Ana' } }]);
+    respuestas.set('POST /rest/v1/rpc/nombres_de_los_clientes', () => [{ cliente_id: CLIENTE, nombre: 'Prueba, Ana' }]);
 
     await pedir('GET', '/estados-de-cuenta');
 
@@ -432,7 +432,7 @@ describe('el estado de cuenta que llegó de afuera', () => {
         informado_at: '2026-09-17T10:00:00Z',
       },
     ]);
-    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, personas: { nombre_visible: 'Prueba, Ana' } }]);
+    respuestas.set('POST /rest/v1/rpc/nombres_de_los_clientes', () => [{ cliente_id: CLIENTE, nombre: 'Prueba, Ana' }]);
 
     const { cuerpo } = await pedir('GET', '/estados-de-cuenta');
     assert.equal(cuerpo[0].dias_de_atraso, null);
@@ -444,7 +444,7 @@ describe('el estado de cuenta que llegó de afuera', () => {
 
   it('todo se pide con la credencial de quien llama, y nada con la llave maestra', async () => {
     respuestas.set('GET /rest/v1/estado_de_cuenta_externo_vigente', () => [ESTADO_QUE_LLEGO]);
-    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, personas: { nombre_visible: 'Prueba, Ana' } }]);
+    respuestas.set('POST /rest/v1/rpc/nombres_de_los_clientes', () => [{ cliente_id: CLIENTE, nombre: 'Prueba, Ana' }]);
 
     await pedir('GET', '/estados-de-cuenta');
 
@@ -530,7 +530,7 @@ describe('el estado de cuenta lo ve solamente quien tiene la acción habilitada'
       { id: 'r1', cliente_id: CLIENTE, restringida: true, motivo: 'atraso', origen: 'api', created_at: '2026-08-02' },
       { id: 'r2', cliente_id: OTRO, restringida: true, motivo: 'atraso', origen: 'api', created_at: '2026-08-01' },
     ]);
-    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, personas: { nombre_visible: 'Prueba, Ana' } }]);
+    respuestas.set('POST /rest/v1/rpc/nombres_de_los_clientes', () => [{ cliente_id: CLIENTE, nombre: 'Prueba, Ana' }]);
 
     const { estado, cuerpo } = await pedir('GET', '/restricciones');
     assert.equal(estado, 200);
@@ -539,7 +539,7 @@ describe('el estado de cuenta lo ve solamente quien tiene la acción habilitada'
 
   it('con la acción habilitada, se entrega como siempre', async () => {
     respuestas.set('GET /rest/v1/saldos_cliente', () => [saldoConCobrado(40000)]);
-    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, personas: { nombre_visible: 'Prueba, Ana' } }]);
+    respuestas.set('POST /rest/v1/rpc/nombres_de_los_clientes', () => [{ cliente_id: CLIENTE, nombre: 'Prueba, Ana' }]);
 
     const { estado, cuerpo } = await pedir('GET', '/saldos?periodo=2026-08');
     assert.equal(estado, 200);
@@ -555,7 +555,7 @@ describe('la lista de saldos', () => {
 
   it('trae la resta ya hecha, y de qué orígenes salió', async () => {
     respuestas.set('GET /rest/v1/saldos_cliente', () => [saldoConCobrado(40000, 'pendiente', ['api'])]);
-    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, personas: { nombre_visible: 'Prueba, Ana' } }]);
+    respuestas.set('POST /rest/v1/rpc/nombres_de_los_clientes', () => [{ cliente_id: CLIENTE, nombre: 'Prueba, Ana' }]);
 
     const { estado, cuerpo } = await pedir('GET', '/saldos?periodo=2026-08');
     assert.equal(estado, 200);
@@ -568,7 +568,7 @@ describe('la lista de saldos', () => {
 
   it('todo se pide con la credencial de quien llama, y nada con la llave maestra', async () => {
     respuestas.set('GET /rest/v1/saldos_cliente', () => [saldoConCobrado(40000)]);
-    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, personas: { nombre_visible: 'Prueba, Ana' } }]);
+    respuestas.set('POST /rest/v1/rpc/nombres_de_los_clientes', () => [{ cliente_id: CLIENTE, nombre: 'Prueba, Ana' }]);
 
     await pedir('GET', '/saldos?periodo=2026-08');
 
@@ -592,7 +592,7 @@ describe('el detalle de una factura', () => {
 
   it('trae los cobros, incluidos los anulados: anular no es borrar', async () => {
     respuestas.set('GET /rest/v1/saldos_cliente', () => [saldoConCobrado(40000)]);
-    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, personas: { nombre_visible: 'Prueba, Ana' } }]);
+    respuestas.set('POST /rest/v1/rpc/nombres_de_los_clientes', () => [{ cliente_id: CLIENTE, nombre: 'Prueba, Ana' }]);
     respuestas.set('GET /rest/v1/correcciones_factura_cliente', () => []);
     respuestas.set('GET /rest/v1/cobros_cliente', () => [
       { id: 'c-1', monto: '40000.00', estado: 'registrado', origen: 'panel' },
@@ -608,7 +608,7 @@ describe('el detalle de una factura', () => {
 
   it('trae también las correcciones, que no son cobros y van aparte', async () => {
     respuestas.set('GET /rest/v1/saldos_cliente', () => [saldoConCobrado(0)]);
-    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, personas: { nombre_visible: 'Prueba, Ana' } }]);
+    respuestas.set('POST /rest/v1/rpc/nombres_de_los_clientes', () => [{ cliente_id: CLIENTE, nombre: 'Prueba, Ana' }]);
     respuestas.set('GET /rest/v1/cobros_cliente', () => []);
     respuestas.set('GET /rest/v1/correcciones_factura_cliente', () => [
       { id: 'k-1', sentido: 'resta', monto: '6050.00', comprobante_tipo: 'Nota de crédito A', motivo: 'se facturaron cuatro horas de más' },
@@ -622,7 +622,7 @@ describe('el detalle de una factura', () => {
 
   it('trae los ítems, y cada descuento con su clase y su valor', async () => {
     respuestas.set('GET /rest/v1/saldos_cliente', () => [saldoConCobrado(0)]);
-    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, personas: { nombre_visible: 'Prueba, Ana' } }]);
+    respuestas.set('POST /rest/v1/rpc/nombres_de_los_clientes', () => [{ cliente_id: CLIENTE, nombre: 'Prueba, Ana' }]);
     respuestas.set('GET /rest/v1/cobros_cliente', () => []);
     respuestas.set('GET /rest/v1/correcciones_factura_cliente', () => []);
     respuestas.set('GET /rest/v1/facturas_cliente_items', () => ITEMS_DE_LA_FACTURA);
@@ -650,7 +650,7 @@ describe('el detalle de una factura', () => {
 
   it('sin descuentos, ni siquiera se consultan', async () => {
     respuestas.set('GET /rest/v1/saldos_cliente', () => [saldoConCobrado(0)]);
-    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, personas: { nombre_visible: 'Prueba, Ana' } }]);
+    respuestas.set('POST /rest/v1/rpc/nombres_de_los_clientes', () => [{ cliente_id: CLIENTE, nombre: 'Prueba, Ana' }]);
     respuestas.set('GET /rest/v1/cobros_cliente', () => []);
     respuestas.set('GET /rest/v1/correcciones_factura_cliente', () => []);
     respuestas.set('GET /rest/v1/facturas_cliente_items', () => ITEMS_DE_LA_FACTURA.slice(0, 2));
@@ -1664,7 +1664,7 @@ describe('generar las facturas de un período', () => {
     // Quién pagaba cada día también es lo comercial.
     const LOS_PAGADORES = 'GET /rest/v1/tramos_de_la_factura_del_servicio';
     todoConLaCredencialDeQuienPide(5, { salvo: [LO_COMERCIAL, LOS_DESCUENTOS, LOS_PAGADORES] });
-    clientesConLaCredencialDeQuienPide();
+    clientesConLaCredencialDeQuienPide('GET /rest/v1/clientes');
     for (const clave of [LO_COMERCIAL, LOS_DESCUENTOS, LOS_PAGADORES]) {
       const lectura = llamadas.find((l) => l.clave === clave);
       assert.ok(lectura, `${clave} tiene que haberse consultado`);
@@ -2467,7 +2467,7 @@ describe('la facturación del Cliente la ve y la mueve solamente quien tiene la 
   it('sin la acción, el estado de cuenta se sigue entregando', async () => {
     sinLaFacturacion();
     respuestas.set('GET /rest/v1/saldos_cliente', () => [saldoConCobrado(40000)]);
-    respuestas.set('GET /rest/v1/clientes', () => [{ id: CLIENTE, personas: { nombre_visible: 'Prueba, Ana' } }]);
+    respuestas.set('POST /rest/v1/rpc/nombres_de_los_clientes', () => [{ cliente_id: CLIENTE, nombre: 'Prueba, Ana' }]);
     const { estado } = await pedir('GET', '/saldos?periodo=2026-08');
     assert.equal(estado, 200);
   });

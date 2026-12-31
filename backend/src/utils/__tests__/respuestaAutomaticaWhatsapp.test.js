@@ -64,7 +64,7 @@ prepararCredencialDePrueba();
 // El import va después de las variables de entorno: la conexión se arma al importar.
 const {
   resolverRespuestaAutomatica,
-  avisarAlServicioDeEmergencias,
+  buscarElServicioDeEmergencias,
   telefonoDeEmergencia,
   telefonosDeEmergencia,
   registrarRespuestaAutomatica,
@@ -470,7 +470,7 @@ describe('la emergencia', () => {
   it('el número sale de la jurisdicción configurada de la Prestadora', async () => {
     respuestas.set('GET /rest/v1/telefonos_de_emergencia', () => [{ jurisdiccion: 'AR', clase: 'salud', telefono: '911' }]);
 
-    const derivacion = await avisarAlServicioDeEmergencias({ prestadoraId: PRESTADORA });
+    const derivacion = await buscarElServicioDeEmergencias({ prestadoraId: PRESTADORA });
 
     assert.equal(derivacion.telefono, '911');
     assert.equal(derivacion.motivo, MOTIVO_EMERGENCIA);
@@ -479,7 +479,7 @@ describe('la emergencia', () => {
   });
 
   it('sin número configurado no se inventa ninguno, y queda dicho el motivo', async () => {
-    const derivacion = await avisarAlServicioDeEmergencias({ prestadoraId: PRESTADORA });
+    const derivacion = await buscarElServicioDeEmergencias({ prestadoraId: PRESTADORA });
 
     assert.equal(derivacion.telefono, null);
     assert.equal(derivacion.motivo, MOTIVO_SIN_TELEFONO_DE_EMERGENCIA);
@@ -561,7 +561,7 @@ describe('con qué credencial', () => {
   it('el teléfono de emergencias y el registro, también', async () => {
     respuestas.set('GET /rest/v1/telefonos_de_emergencia', () => [{ jurisdiccion: 'AR', clase: 'salud', telefono: '911' }]);
 
-    await avisarAlServicioDeEmergencias({ prestadoraId: PRESTADORA });
+    await buscarElServicioDeEmergencias({ prestadoraId: PRESTADORA });
     await registrarRespuestaAutomatica({
       prestadoraId: PRESTADORA,
       resultado: RESULTADO_DERIVADA,
@@ -644,7 +644,7 @@ describe('el número de emergencias de la provincia', () => {
     respuestas.set('GET /rest/v1/zona_lugares', () => lugares.map((lugar_id) => ({ lugar_id })));
   }
 
-  const avisar = () => avisarAlServicioDeEmergencias({ prestadoraId: PRESTADORA, telefonoDeQuienEscribe: TELEFONO });
+  const avisar = () => buscarElServicioDeEmergencias({ prestadoraId: PRESTADORA, telefonoDeQuienEscribe: TELEFONO });
 
   beforeEach(() => {
     respuestas.set('GET /rest/v1/prestadoras', () => [{ pais: 'AR', zona_horaria: 'America/Argentina/Buenos_Aires' }]);
@@ -706,7 +706,7 @@ describe('el número de emergencias de la provincia', () => {
   it('sin el teléfono de quien escribe no se busca Paciente, y manda la provincia de la Prestadora', async () => {
     laPrestadoraCubre([LUGAR_SANTA_FE]);
 
-    const derivacion = await avisarAlServicioDeEmergencias({ prestadoraId: PRESTADORA });
+    const derivacion = await buscarElServicioDeEmergencias({ prestadoraId: PRESTADORA });
 
     assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/usuarios'), false);
     assert.equal(derivacion.telefono, '107');

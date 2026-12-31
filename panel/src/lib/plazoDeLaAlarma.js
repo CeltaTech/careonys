@@ -8,7 +8,8 @@
 
    Qué clases de alarma tienen escalada lo decide el backend, y acá se repite tal cual:
      * el relevo que no llegó pasa al respaldo (si la Prestadora eligió uno) y después a todos;
-     * el turno sin cubrir, la emergencia y el egreso sin relevo pasan a todos;
+     * el turno sin cubrir, la emergencia, la que llega por WhatsApp y el egreso sin relevo pasan a
+       todos;
      * a los cuántos minutos pasan a todos, o si no pasan, lo dice la situación de la alarma en las
        listas de emergencias y urgencias de la Prestadora (`minutosDeLosDemasCoordinadores`);
      * la alarma de presencia y el Asistente en la puerta no escalan: muestran cuánto hace que
@@ -68,6 +69,7 @@ const PASAN_A_TODOS = new Set([
   TIPOS_DE_ALARMA.TURNO_GUARDIA_SIN_CUBRIR,
   TIPOS_DE_ALARMA.EMERGENCIA,
   TIPOS_DE_ALARMA.EGRESO_SIN_RELEVO,
+  TIPOS_DE_ALARMA.EMERGENCIA_POR_WHATSAPP,
 ]);
 
 /** El primer minuto en que esta clase de alarma deja de ser sólo de quien coordina. Sin escalada, `null`. */

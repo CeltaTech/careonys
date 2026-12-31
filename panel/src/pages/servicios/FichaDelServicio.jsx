@@ -13,6 +13,8 @@ import { esAdminOSuperior } from '../../lib/roles';
 import { armarBuscadorDeRangos, tieneSignoFueraDeRango } from '../../lib/signosVitales';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
+import { EnlaceWhatsapp } from '../../components/ui/EnlaceWhatsapp';
+import { RenglonesDelAlcance } from '../../components/ui/ListasDelAlcance';
 import { mensajeDeError } from '../../lib/errores';
 import { fechaVisible } from '../../lib/fechaVisible';
 import { useVistaRecordada } from '../../hooks/useVistaRecordada';
@@ -145,8 +147,8 @@ export function FichaDelServicio({ id, onCerrar }) {
     // únicamente su propia cuenta, que es la del Servicio que está mirando.
     const [pr, gu, rep, rangos, coord, firma] = await Promise.all([
       (veLosPrecios
-        ? supabase.from('prestaciones').select('id, tipo_servicio, precio_final, moneda, estado, nota, paciente_id, created_at')
-        : supabase.from('prestaciones_sin_importes').select('id, tipo_servicio, estado, nota, paciente_id, created_at'))
+        ? supabase.from('prestaciones').select('id, tipo_servicio, precio_final, moneda, estado, incluye, no_incluye, nota, paciente_id, created_at')
+        : supabase.from('prestaciones_sin_importes').select('id, tipo_servicio, estado, incluye, no_incluye, nota, paciente_id, created_at'))
         .eq('servicio_id', id)
         .order('created_at', { ascending: false }),
       supabase
@@ -342,6 +344,7 @@ export function FichaDelServicio({ id, onCerrar }) {
   const contacto = cliente.contacto;
   const nombrePacientes = pacientesDelServicio.length ? pacientesDelServicio.join(', ') : '—';
   const nombreCliente = contacto?.nombre || '—';
+  const nombreContratante = contacto?.contratante || '—';
   const puedeAgregarPrestacion = servicio.estado === ESTADO_ACTIVO && Boolean(cliente.ruta);
   const nombreCoordinador = coordinadores.find((c) => c.id === servicio.coordinador_id)?.nombre || '—';
   // Pausar, suspender y cancelar la cobertura: la administración, el Coordinador de este Servicio o
@@ -370,7 +373,7 @@ export function FichaDelServicio({ id, onCerrar }) {
       <div className="ficha-cabecera">
         <div className="ficha-cabecera-titulo">
           <h2>{servicio.etiqueta || '—'}</h2>
-          <span className="panel-mini">{[nombrePacientes, nombreCliente].join(' · ')}</span>
+          <span className="panel-mini">{[...new Set([nombrePacientes, nombreCliente])].join(' · ')}</span>
         </div>
         <div className="ficha-cabecera-acciones">
           <span className={claseBadge(servicio.estado)}>
@@ -497,7 +500,9 @@ export function FichaDelServicio({ id, onCerrar }) {
                         {nombreCliente}
                         {contacto && (
                           <span className="panel-mini">
-                            {[contacto.telefono, contacto.email, contacto.localidad].filter(Boolean).join(' · ')}
+                            <EnlaceWhatsapp telefono={contacto.telefono} />
+                            {contacto.telefono && (contacto.email || contacto.localidad) && ' · '}
+                            {[contacto.email, contacto.localidad].filter(Boolean).join(' · ')}
                           </span>
                         )}
                       </dd>
@@ -565,6 +570,8 @@ export function FichaDelServicio({ id, onCerrar }) {
                       <th>{d.col_para_quien}</th>
                       {veLosPrecios && <th>{d.col_precio}</th>}
                       <th>{d.col_estado}</th>
+                      <th>{t.prestaciones.alcance.incluye}</th>
+                      <th>{t.prestaciones.alcance.no_incluye}</th>
                       <th>{d.col_nota}</th>
                       {coberturaEditable && <th>{t.servicios.cobertura.col_cobertura}</th>}
                     </tr>
@@ -578,6 +585,8 @@ export function FichaDelServicio({ id, onCerrar }) {
                         <td>
                           <span className={claseBadge(p.estado)}>{traducirValor(t.servicios, `estado_${p.estado}`)}</span>
                         </td>
+                        <td><RenglonesDelAlcance renglones={p.incluye} /></td>
+                        <td><RenglonesDelAlcance renglones={p.no_incluye} /></td>
                         <td>{p.nota || '—'}</td>
                         {coberturaEditable && (
                           <td>
@@ -734,7 +743,7 @@ export function FichaDelServicio({ id, onCerrar }) {
                   )}
             </dd>
             <dt>{d.contratante}</dt>
-            <dd>{cliente.ruta ? <Link to={cliente.ruta}>{nombreCliente}</Link> : nombreCliente}</dd>
+            <dd>{cliente.ruta ? <Link to={cliente.ruta}>{nombreContratante}</Link> : nombreContratante}</dd>
             {veLosPagos && (
               <>
                 <dt>{t.clientes.responsables_de_pagos.titulo}</dt>

@@ -37,6 +37,8 @@ const FUNCIONES_ENCENDIDAS = {
   [claveDeFuncion('directa.ausente_sin_relevo')]: true,
 };
 let funciones = FUNCIONES_ENCENDIDAS;
+// La base rechaza el nombre de fantasía: lo usa otra Prestadora.
+let elNombreTieneDueno = false;
 
 function leerCredencial(autorizacion) {
   try {
@@ -68,6 +70,12 @@ const baseFalsa = createServer((req, res) => {
       res.end(JSON.stringify({ id: QUIEN_LLAMA, aud: 'authenticated' }));
       return;
     }
+    if (clave === 'PATCH /rest/v1/prestadoras' && elNombreTieneDueno) {
+      res.writeHead(409, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ code: '23505', message: 'violates prestadoras_nombre_fantasia_unico' }));
+      return;
+    }
+    if (clave === 'PATCH /rest/v1/configuracion_prestadora') filas = [{ prestadora_id: PRESTADORA }];
     if (clave === 'GET /rest/v1/usuarios') {
       filas = credencial?.role === 'trabajo_sin_persona'
         ? [{ id: COORDINADOR, nombre: 'Coordinador inventado' }]
@@ -105,6 +113,7 @@ after(() => {
 beforeEach(() => {
   llamadas = [];
   funciones = FUNCIONES_ENCENDIDAS;
+  elNombreTieneDueno = false;
 });
 
 async function pedir(metodo, ruta, cuerpo) {
@@ -286,5 +295,19 @@ describe('la configuración de una función que la Prestadora no contrató', () 
     const { estado, cuerpo } = await pedir('GET', '/ausencia-automatica');
     assert.equal(estado, 403);
     assert.equal(cuerpo.motivo, 'funcion_no_contratada');
+  });
+
+  it('un nombre de fantasía que la base rechaza se contesta con su motivo, sin nada de la base', async () => {
+    elNombreTieneDueno = true;
+    const { estado, cuerpo } = await pedir('PATCH', '/empresa', { nombre: 'Nombre repetido' });
+    assert.equal(estado, 409);
+    assert.deepEqual(cuerpo, { error: 'nombre_en_uso', motivo: 'nombre_en_uso' });
+    conElTrabajoDeLaPrestadora(unaSola('PATCH /rest/v1/prestadoras'));
+  });
+
+  it('un nombre de fantasía libre se guarda', async () => {
+    const { estado } = await pedir('PATCH', '/empresa', { nombre: 'Nombre inventado' });
+    assert.equal(estado, 200);
+    assert.deepEqual(JSON.parse(unaSola('PATCH /rest/v1/prestadoras').cuerpo), { nombre_fantasia: 'Nombre inventado' });
   });
 });

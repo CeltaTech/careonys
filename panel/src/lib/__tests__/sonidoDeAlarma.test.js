@@ -41,6 +41,15 @@ describe('qué alarmas suenan', () => {
     expect(suenan.some((a) => a.id === 'e2')).toBe(false);
   });
 
+  it('suena la emergencia que llega por WhatsApp, con su conversación, y calla cuando alguien la toma', () => {
+    const emergenciasPorWhatsapp = [{ id: 'w1', reportado_at: '2026-11-29T10:15:00Z', conversacion_id: 'c1' }];
+    const tipo = TIPOS_DE_ALARMA.EMERGENCIA_POR_WHATSAPP;
+    expect(alarmasQueSuenan({ emergenciasPorWhatsapp }, nadieLaTomo)).toEqual([
+      { tipo, id: 'w1', desde: '2026-11-29T10:15:00Z', turno: undefined, conversacion: 'c1' },
+    ]);
+    expect(alarmasQueSuenan({ emergenciasPorWhatsapp }, () => ({ tomada_por: 'x' }))).toEqual([]);
+  });
+
   it('calla la alarma que alguien tomó, y sólo esa', () => {
     const tomaDe = (tipo, id) => (tipo === TIPOS_DE_ALARMA.INCIDENTE_RELEVO && id === 'r1' ? { tomada_por: 'x' } : null);
     const suenan = alarmasQueSuenan(abiertas, tomaDe);
@@ -89,7 +98,7 @@ describe('qué alarmas suenan', () => {
 
   it('la alarma de presencia es una de las que suenan', () => {
     expect(ALARMAS_QUE_SUENAN).toContain(ALARMA_DE_PRESENCIA);
-    expect(ALARMAS_QUE_SUENAN).toHaveLength(6);
+    expect(ALARMAS_QUE_SUENAN).toHaveLength(7);
   });
 
   it('el Asistente que espera en la puerta suena hasta que alguien autoriza su pedido, y no se toma', () => {

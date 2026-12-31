@@ -135,3 +135,25 @@ describe('sin WhatsApp contratado', () => {
     assert.equal(escrituras().length, 0);
   });
 });
+
+describe('la emergencia de una conversación', () => {
+  const CLAVE = 'PATCH /rest/v1/emergencias_por_whatsapp';
+
+  it('queda atendida a nombre de quien la marcó, y la conversación deja de pedir atención', async () => {
+    respuestas.set(CLAVE, () => [{ id: 'una' }]);
+    const { estado } = await enviar(`/conversaciones/${CONVERSACION}/emergencia-atendida`);
+    assert.equal(estado, 200);
+    const cierre = llamadas.find((l) => l.clave === CLAVE);
+    assert.equal(cierre.cuerpo.atendida_por, USUARIO);
+    assert.ok(cierre.cuerpo.atendida_at);
+    const cambio = llamadas.find((l) => l.clave === 'PATCH /rest/v1/conversaciones_whatsapp');
+    assert.equal(cambio.cuerpo.requiere_atencion_coordinador, false);
+  });
+
+  it('si no hay ninguna abierta a su alcance, no toca la conversación', async () => {
+    respuestas.set(CLAVE, () => []);
+    const { estado } = await enviar(`/conversaciones/${CONVERSACION}/emergencia-atendida`);
+    assert.equal(estado, 404);
+    assert.equal(llamadas.some((l) => l.clave === 'PATCH /rest/v1/conversaciones_whatsapp'), false);
+  });
+});

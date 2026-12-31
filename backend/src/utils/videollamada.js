@@ -26,6 +26,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { enLaPrestadora } from '../db/connection.js';
+import { ErrorConMotivo } from './errorConMotivo.js';
 
 /** Cuánto vale una sala que se abrió recién, en minutos. Alcanza para una conversación larga y le
  *  pone un final a la dirección. */
@@ -62,6 +63,25 @@ export async function direccionDeVideollamada(prestadoraId) {
   }
   const base = String(data?.videollamada_base_url || '').trim();
   return base ? base.replace(/\/+$/, '') : null;
+}
+
+/**
+ * La dirección base tal como se guarda, o nulo si se dejó vacía. Tiene que ser `https` y no llevar
+ * datos de entrada adentro. Se le quita lo que sigue a la ruta y la barra final, porque el nombre de
+ * la sala se pega detrás.
+ */
+export function direccionDeVideollamadaQueSePuedeGuardar(valor) {
+  const escrita = String(valor ?? '').trim();
+  if (!escrita) return null;
+  const noSirve = () => new ErrorConMotivo('enlace_invalido', 'La dirección de videollamada no es una dirección https');
+  let direccion;
+  try {
+    direccion = new URL(escrita);
+  } catch {
+    throw noSirve();
+  }
+  if (direccion.protocol !== 'https:' || direccion.username || direccion.password) throw noSirve();
+  return `${direccion.origin}${direccion.pathname}`.replace(/\/+$/, '');
 }
 
 /** Un nombre de sala nuevo, imposible de adivinar. */

@@ -210,6 +210,8 @@ const ESTADO_POR_MOTIVO = {
   // cuenta activa. Es 409 por lo mismo: el pedido está bien armado y choca con algo que ya existe.
   reactivacion_usuario_en_uso: 409,
   reactivacion_correo_en_uso: 409,
+  // El nombre de fantasía que ya usa otra Prestadora.
+  nombre_en_uso: 409,
   // Desactivar una cuenta con turnos de guardia por delante: primero se le quitan los turnos.
   desactivacion_con_turnos_guardia_por_delante: 409,
   desactivacion_con_turnos_guardia_sin_cerrar: 409,

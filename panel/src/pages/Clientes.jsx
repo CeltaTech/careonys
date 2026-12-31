@@ -23,6 +23,7 @@ import { FichaDelCliente } from './clientes/FichaDelCliente';
 import { propsDeFilaQueAbre } from '../lib/filaQueAbre';
 import './listadosMaqueta.css';
 import { conSusFichas, fichaCon } from '../lib/fichaDelPaciente';
+import { nombresDeClientes } from '../lib/nombresDeClientes';
 import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
 
 /* La sección Clientes es una sola para las dos modalidades: en la base el Cliente ya es uno solo
@@ -71,23 +72,34 @@ export function Clientes() {
           .order('created_at', { ascending: false }),
         supabase.from('servicios').select('id, estado, cliente_id').eq('prestadora_id', prestadoraId),
         verMatch ? llamarApiIntermediacion('/accesos') : Promise.resolve({ accesos: [] }),
+        nombresDeClientes(supabase),
       ]);
     } catch (errorAccesos) {
       setError(mensajeDeError(errorAccesos, t));
       setEstado('error');
       return;
     }
-    const [{ data, error: errorConsulta }, { data: serviciosData, error: errorServicios }, { accesos: accesosData }] =
-      respuestas;
+    const [
+      { data, error: errorConsulta },
+      { data: serviciosData, error: errorServicios },
+      { accesos: accesosData },
+      { nombres, error: errorNombres },
+    ] = respuestas;
 
-    const falla = errorConsulta || errorServicios;
+    const falla = errorConsulta || errorServicios || errorNombres;
     if (falla) {
       setError(mensajeDeError(falla, t));
       setEstado('error');
       return;
     }
 
-    setFilas((data ?? []).map((cliente) => ({ ...cliente, pacientes: conSusFichas(cliente.pacientes) })));
+    setFilas(
+      (data ?? []).map((cliente) => ({
+        ...cliente,
+        nombre: nombres.get(cliente.id) ?? null,
+        pacientes: conSusFichas(cliente.pacientes),
+      })),
+    );
     setServicios(serviciosData ?? []);
     setAccesos(accesosData ?? []);
     setEstado('listo');
@@ -193,7 +205,7 @@ export function Clientes() {
                       aria-current={abierto ? 'true' : undefined}
                     >
                       <td>
-                        <strong>{fam.personas?.nombre_visible || '—'}</strong>
+                        <strong>{fam.nombre || '—'}</strong>
                         <div className="panel-mini lista-ficha-solo-angosta">{textoPacientes}</div>
                       </td>
                       <td className="lista-ficha-extra">{textoPacientes}</td>

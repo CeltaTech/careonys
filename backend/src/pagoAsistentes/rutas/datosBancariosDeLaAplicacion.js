@@ -153,7 +153,7 @@ export function crearRutasDeDatosBancariosDeLaAplicacion(producto) {
       return res.status(500).json({ error: 'No se pudieron guardar los datos bancarios' });
     }
     if (!admitida) {
-      return res.status(400).json({ error: 'Esa clase de cuenta no se usa acá', motivo: 'clase_de_cuenta_invalida' });
+      return res.status(400).json({ error: 'Esa clase de cuenta no se usa acá', motivo: 'dato_invalido' });
     }
 
     const escrito = { identificador: numero, banco: nombreDelBanco, titular: nombreDelTitular };

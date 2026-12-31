@@ -320,6 +320,15 @@ const ARMADORES = {
     texto: t('emergencia_en_turno_guardia.texto', { fecha: d.fecha, horaInicio: d.horaInicio }),
   }),
 
+  // Ni lo que decía el mensaje, ni el nombre ni el teléfono de quien escribió: se lee en la
+  // conversación. El teléfono que va es el de emergencias médicas del lugar, si hay uno cargado.
+  emergencia_por_whatsapp: (t, d) => ({
+    asunto: t('emergencia_por_whatsapp.asunto'),
+    texto: d.telefono
+      ? t('emergencia_por_whatsapp.texto_con_telefono', { telefono: d.telefono })
+      : t('emergencia_por_whatsapp.texto'),
+  }),
+
   // Lo mismo: lo que escribió no entra acá. Y el texto no pide nada ni sugiere qué hacer — quien
   // decide es quien coordina.
   relevo_de_emergencia: (t, d) => ({

@@ -3,6 +3,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
+import { EnlaceWhatsapp } from '../../components/ui/EnlaceWhatsapp';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { RESULTADOS_DE_REFERENCIA, TOPE_DE_REFERENCIAS } from '../../lib/referenciasLaborales';
@@ -127,7 +128,7 @@ export function ReferenciasLaborales({ asistente }) {
             <div className="renglon-del-asistente">
             <b>{referencia.nombre}</b>
             <span className="panel-mini">
-              {referencia.telefono}{referencia.vinculo ? ` · ${referencia.vinculo}` : ''}
+              <EnlaceWhatsapp telefono={referencia.telefono} />{referencia.vinculo ? ` · ${referencia.vinculo}` : ''}
             </span>
             <div className="molde-formgrid">
             <FormField

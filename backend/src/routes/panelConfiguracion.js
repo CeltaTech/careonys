@@ -18,6 +18,7 @@ import {
 import { prestadoraVisible, prestadoraVisibleOContestar } from '../utils/prestadoraVisible.js';
 import { CLAVES_DE_LAS_CONDICIONES, condicionesDe, condicionesQueSePuedenGuardar } from '../utils/condicionesDelCliente.js';
 import { personasDelPanel, responsableDelReclutamiento } from '../utils/responsableDelReclutamiento.js';
+import { direccionDeVideollamadaQueSePuedeGuardar } from '../utils/videollamada.js';
 import {
   ACCION_BORRADO_DE_DATOS,
   ACCION_CAMBIO_DE_MONEDA,
@@ -215,6 +216,9 @@ panelConfiguracionRouter.patch('/empresa', async (req, res) => {
       // La fila que se cambia es la que la base acaba de dejar ver con la credencial de quien pide.
       const { error: errorNombre } = await enLaPrestadora(antes.id, 'cambio del nombre de fantasía', (dbDelTrabajo) =>
         dbDelTrabajo.from('prestadoras').update({ nombre_fantasia: nombre }).eq('id', antes.id));
+      // El único dato que cambia es el nombre, así que una clave repetida es siempre ese nombre: lo
+      // usa otra Prestadora.
+      if (errorNombre?.code === '23505') throw new ErrorConMotivo('nombre_en_uso', errorNombre.message);
       if (errorNombre) throw errorNombre;
       // Es el nombre que ven todos sus Clientes y Asistentes: queda registrado quién lo cambió.
       await registrarActividad(req.usuarioPanel, ACCION_MODIFICACION_CRITICA, {
@@ -494,6 +498,13 @@ panelConfiguracionRouter.patch('/moneda', async (req, res) => {
 // persona elegida es el Administrador se guarda vacío: así sigue siendo «el Administrador» aunque
 // la cuenta cambie.
 
+// La dirección base de las videollamadas. Vacía, las entrevistas se agendan sin enlace.
+async function direccionDeVideollamadaGuardada(db, prestadoraId) {
+  const { data, error } = await db.from('prestadoras').select('videollamada_base_url').eq('id', prestadoraId).single();
+  if (error) throw error;
+  return data.videollamada_base_url ?? null;
+}
+
 panelConfiguracionRouter.get('/reclutamiento', conReclutamiento, async (req, res) => {
   try {
     const db = clienteDelPedido(req);
@@ -504,6 +515,7 @@ panelConfiguracionRouter.get('/reclutamiento', conReclutamiento, async (req, res
     res.json({
       responsable_id: responsable,
       personas: personas.map(({ id, nombre }) => ({ id, nombre })),
+      videollamada_base_url: await direccionDeVideollamadaGuardada(db, prestadoraId),
     });
   } catch (error) {
     responderError(res, error);
@@ -551,6 +563,37 @@ panelConfiguracionRouter.put('/reclutamiento', conReclutamiento, async (req, res
     });
 
     res.json({ responsable_id: elegido });
+  } catch (error) {
+    responderError(res, error);
+  }
+});
+
+panelConfiguracionRouter.put('/reclutamiento/videollamada', conReclutamiento, async (req, res) => {
+  try {
+    const direccion = direccionDeVideollamadaQueSePuedeGuardar(req.body?.videollamada_base_url);
+    const db = clienteDelPedido(req);
+    const prestadoraId = await prestadoraVisibleOContestar(db, res);
+    if (!prestadoraId) return;
+    const anterior = await direccionDeVideollamadaGuardada(db, prestadoraId);
+
+    // Con el trabajo de la Prestadora: la administración no puede escribir su propia fila por RLS.
+    const { data, error } = await enLaPrestadora(prestadoraId, 'dirección de videollamada', (dbDelTrabajo) =>
+      dbDelTrabajo
+        .from('prestadoras')
+        .update({ videollamada_base_url: direccion })
+        .eq('id', prestadoraId)
+        .select('videollamada_base_url'));
+    if (error) throw error;
+    if (!data?.length) return responderError(res, new ErrorConMotivo('no_encontrado', 'la Prestadora de la sesión no existe'));
+
+    // Es la dirección a la que se manda a hablar a otras personas: queda registrado quién la cambió.
+    await registrarActividad(req.usuarioPanel, ACCION_MODIFICACION_CRITICA, {
+      tablaAfectada: 'prestadoras',
+      registroId: prestadoraId,
+      camposCambiados: ['videollamada_base_url'],
+      detalle: { direccion_anterior: anterior, direccion_nueva: direccion },
+    });
+    res.json({ videollamada_base_url: direccion });
   } catch (error) {
     responderError(res, error);
   }
@@ -1678,7 +1721,7 @@ panelConfiguracionRouter.put('/facturacion-clientes', async (req, res) => {
   );
   const condiciones = condicionesQueSePuedenGuardar(entradaDeCondiciones);
   if (!condiciones.ok) {
-    return res.status(400).json({ error: 'Una de las condiciones de cobro no es válida. Revise los valores e intente nuevamente.' });
+    return res.status(400).json({ error: 'Una de las condiciones de cobro no es válida. Revise los valores.' });
   }
 
   // Vacío se guarda como objeto vacío y no como un cero: cero es «paga el mismo día» y vacío es

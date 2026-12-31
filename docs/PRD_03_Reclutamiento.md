@@ -207,13 +207,17 @@ esa Prestadora, con enlace temporal.
 
 **Al incorporar, todo pasa al Legajo.** El Legajo del Asistente tiene los mismos datos que la
 postulación: fecha de nacimiento, nacionalidad, obra social, situación fiscal, experiencia clínica,
-estudios, experiencia laboral, distancia máxima y los tres datos de disponibilidad.
+estudios, experiencia laboral, distancia máxima y los tres datos de disponibilidad. Se ven en el
+Perfil del Legajo (`panel/src/pages/asistentes/DatosDeLaPostulacion.jsx`), sin poder cambiarlos ahí.
+Los ve sólo la administración, obra social incluida.
 
 **La mayoría de edad no son dieciocho escritos en el código.** La edad mínima para trabajar es un
 valor legal y vive en `escalas_legales` (`tipo = 'edad_minima_para_trabajar'`), resuelta a la
 fecha de la postulación y en la jurisdicción de la Prestadora. Si no hay escala vigente, **no se
 rechaza a nadie por edad**: la postulación entra con su fecha de nacimiento y quien la revisa
-decide.
+decide. Se aplica al recibirla (`backend/src/utils/edadMinimaParaTrabajar.js`), en la API por la que
+entran todas, también las de un formulario externo. A quien no alcanza la edad se le contesta
+`edad_minima_no_alcanzada` con su frase y la postulación no se guarda.
 
 ## Panel de administración — sección Postulantes
 
@@ -308,7 +312,8 @@ se le carga el informe (`panel/src/components/EntrevistaDePostulacion.jsx`,
   una falla.
 - **Sin dirección de videollamada la entrevista se agenda igual.** La dirección base es
   configuración de cada Prestadora (`prestadoras.videollamada_base_url`), y el producto le agrega
-  un nombre de sala imposible de adivinar. Vacía esa dirección, la pantalla del Panel avisa que va
+  un nombre de sala imposible de adivinar. La carga la administración en Configuración →
+  Reclutamiento, y tiene que ser `https`. Vacía esa dirección, la pantalla del Panel avisa que va
   a haber que comunicarse por otro medio y la del postulante también: el producto avisa, no
   prohíbe (`celtatech/CLAUDE.md`, «El riesgo legal»).
 - **El día y la hora se convierten en un solo lugar**

@@ -58,6 +58,8 @@
 //   cambio_de_asistente            → utils/avisoCambioDeAsistente.js (notificarCoordinador + push
 //                                    al Cliente), pedido por routes/panelTurnosGuardia.js
 //   emergencia_en_turno_guardia          → routes/appAsistentes.js (notificarCoordinador)
+//   emergencia_por_whatsapp        → utils/emergenciaPorWhatsapp.js (notificarCoordinador + push al
+//                                    teléfono del Coordinador), al entrar el mensaje y en cada repetición
 //   relevo_de_emergencia           → routes/appAsistentes.js y utils/revisarNotificacionesCoordinador.js (notificarCoordinador)
 //   ausencia_avisada_con_tiempo    → utils/revisarAusenciasAvisadas.js (notificarCoordinador)
 //   ausencia_de_golpe              → utils/revisarAusenciasAvisadas.js (notificarCoordinador)
@@ -249,6 +251,15 @@ export const CATALOGO_MENSAJES = [
     admite_cliente: false,
     // No se puede apagar, por lo mismo que el código de las personas autorizadas: hay una persona esperando del
     // otro lado. La configuración elige por qué canal sale y a qué dirección, nunca si sale.
+    se_puede_apagar: false,
+  },
+  {
+    evento: 'emergencia_por_whatsapp',
+    descripcion: 'Llegó un mensaje de emergencia por WhatsApp',
+    admite_whatsapp: true,
+    // Quien escribió puede ser el propio Cliente, y a quien hay que avisarle es a la Prestadora.
+    admite_cliente: false,
+    // Hay una persona esperando del otro lado: se elige por qué canal sale, nunca si sale.
     se_puede_apagar: false,
   },
   {

@@ -38,6 +38,7 @@ import { mensajeDeError, errorDeLaRespuesta } from '../../lib/errores';
 import { llamarApiPanel } from '../../lib/apiPanel';
 import { con } from '../../lib/textos';
 import { FICHA_COMPLETA, conSusFichas } from '../../lib/fichaDelPaciente';
+import { nombresDeClientes } from '../../lib/nombresDeClientes';
 import { informacionDeSalud } from '../../lib/informacionDeSalud';
 import { abrirAccesoDeEmergencia, pacientesSinAlcance } from '../../lib/accesoDeEmergencia';
 import { horaDelMomento } from '../../lib/horarios';
@@ -130,8 +131,7 @@ export function FichaDelCliente({ id, onCerrar }) {
       .from('clientes')
       .select(
         `id, prestadora_id, created_at, pacientes(*, ${FICHA_COMPLETA}), ` +
-          // Quién es el Cliente se lee de los datos de quien contrata, en Contactos, y se
-          // corrige allá.
+          // Los datos de contacto son los de quien contrata, en Contactos, y se corrigen allá.
           'personas!clientes_contratante_de_la_misma_prestadora(nombre_visible, email, lugares!personas_lugar_fkey(nombre), ' +
           'telefonos_de_la_persona!el_telefono_es_de_una_persona_de_esta_prestadora(telefono))',
       )
@@ -170,12 +170,18 @@ export function FichaDelCliente({ id, onCerrar }) {
       setEstado('error');
       return;
     }
+    const { nombres, error: errorNombres } = await nombresDeClientes(supabase, [id]);
+    if (errorNombres) {
+      setError(mensajeDeError(errorNombres, t));
+      setEstado('error');
+      return;
+    }
     setServiciosDelCliente(servicios ?? []);
 
     const pacientes = (data.pacientes ?? []).map((p) => ({ ...p, salud: saludPorPaciente.get(p.id) ?? null }));
     setSinAlcance(await pacientesSinAlcance(ids.filter((pid) => !saludPorPaciente.has(pid))));
 
-    setCliente({ ...data, pacientes: conSusFichas(pacientes, palabrasDelDomicilio(t)) });
+    setCliente({ ...data, nombre: nombres.get(id) ?? null, pacientes: conSusFichas(pacientes, palabrasDelDomicilio(t)) });
     setEstado('listo');
   }, [id, t]);
 
@@ -310,7 +316,7 @@ export function FichaDelCliente({ id, onCerrar }) {
     <section className="panel-tarjeta lista-ficha-ficha">
       <div className="ficha-cabecera">
         <div className="ficha-cabecera-titulo">
-          <h2>{persona?.nombre_visible || '—'}</h2>
+          <h2>{cliente.nombre || '—'}</h2>
           <span className="panel-mini">
             {datosDeLaFichaDelCliente.join(' · ')}
             {telefono && (

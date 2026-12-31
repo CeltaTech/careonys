@@ -12,6 +12,7 @@
 // Qué filas ve cada persona lo decide la protección por fila de la base. Acá no se filtra por rol.
 
 import { supabase } from './supabaseClient';
+import { nombresDeClientes } from './nombresDeClientes';
 import { informacionDeSalud } from './informacionDeSalud';
 import { hoyISO, sumarDias } from './horarios';
 import { filtrarPorExcepcion } from './excepciones';
@@ -162,17 +163,8 @@ export async function cargarPendientes(prestadoraId) {
     consentimientosPagador: filas(cp),
     consentimientosMedicacion: filas(cm),
   });
-  const idsDeClientes = [...new Set(documentos.map((d) => d.clienteId))];
-  const clientes = idsDeClientes.length
-    ? filas(
-        await supabase
-          .from('clientes')
-          .select('id, personas!clientes_contratante_de_la_misma_prestadora(nombre_visible)')
-          .eq('prestadora_id', prestadoraId)
-          .in('id', idsDeClientes),
-      )
-    : [];
-  const nombres = Object.fromEntries(clientes.map((c) => [c.id, c.personas?.nombre_visible ?? null]));
+  const { nombres, error: errorNombres } = await nombresDeClientes(supabase, documentos.map((d) => d.clienteId));
+  if (errorNombres) throw errorNombres;
 
   return {
     cargas: filas(cargas).map((c) => ({
@@ -181,7 +173,7 @@ export async function cargarPendientes(prestadoraId) {
       paciente_nombre: conSuFicha(c.paciente)?.nombre ?? null,
       cargador_nombre: c.cargador?.nombre ?? null,
     })),
-    documentosDeClientes: documentos.map((d) => ({ ...d, nombre: nombres[d.clienteId] ?? null })),
+    documentosDeClientes: documentos.map((d) => ({ ...d, nombre: nombres.get(d.clienteId) ?? null })),
   };
 }
 

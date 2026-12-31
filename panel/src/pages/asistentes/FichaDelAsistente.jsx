@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../context/AuthContext';
@@ -27,6 +27,7 @@ import { hoyISO } from '../../lib/horarios';
 import { con } from '../../lib/textos';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
+import { EnlaceWhatsapp } from '../../components/ui/EnlaceWhatsapp';
 import { CAMPOS_DOMICILIO, CAMPOS_PAGO, CAMPOS_RELACION_LABORAL, CAMPOS_RESERVADOS, conDatosAparte } from '../../lib/datosAparteDelAsistente';
 import '../../styles/molde-paginas.css';
 import '../tarjetas.css';
@@ -121,7 +122,7 @@ export function FichaDelAsistente({ id, tiposPorId, estadoDeDocumentacion, onDes
   const datosDelAsistente = [
     asistente.numero_legajo && `${t.asistentes.numero_legajo} ${asistente.numero_legajo}`,
     asistente.tipo_asistente_id ? (tipo ? nombreTipo(tipo, t) : null) : t.asistentes.tipo_sin_asignar,
-    asistente.telefono,
+    asistente.telefono && <EnlaceWhatsapp telefono={asistente.telefono} />,
     asistente.email,
     asistente.fecha_alta && `${t.asistentes.fecha_alta} ${fechaVisible(asistente.fecha_alta, locale)}`,
   ].filter(Boolean);
@@ -156,7 +157,13 @@ export function FichaDelAsistente({ id, tiposPorId, estadoDeDocumentacion, onDes
             </Button>
           </span>
         </div>
-        {datosDelAsistente.length > 0 && <p className="panel-mini">{datosDelAsistente.join(' · ')}</p>}
+        {datosDelAsistente.length > 0 && (
+          <p className="panel-mini">
+            {datosDelAsistente.map((dato, indice) => (
+              <Fragment key={indice}>{indice > 0 && ' · '}{dato}</Fragment>
+            ))}
+          </p>
+        )}
         {pendientes.length > 0 && (
           <Alert variant="warning">
             {con(t.documentos_asistente.pendientes, { documentos: pendientes.join(', ') })}

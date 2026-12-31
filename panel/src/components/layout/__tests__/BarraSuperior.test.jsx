@@ -145,6 +145,9 @@ describe('adónde lleva cada alarma', () => {
     expect(destinoDeLaAlarma({ tipo: 'incidente_relevo', turno: 'a' })).toBe('/turnos-guardia?turno=a');
     expect(destinoDeLaAlarma({ tipo: 'emergencia_turno_guardia', turno: 'b' })).toBe('/turnos-guardia?vista=emergencias&turno=b');
     expect(destinoDeLaAlarma({ tipo: 'emergencia_turno_guardia' })).toBe('/turnos-guardia?vista=emergencias');
+    expect(destinoDeLaAlarma({ tipo: 'emergencia_por_whatsapp', id: 'w1', conversacion: 'c1' })).toBe(
+      '/comunicacion?conversacion=whatsapp%3Ac1',
+    );
     expect(destinoDeLaAlarma({ tipo: 'alarma_de_presencia' })).toBe('/turnos-guardia?vista=continuidad');
     expect(destinoDeLaAlarma({ tipo: 'emergencia_turno_guardia', turno: 'b', id: 'e1' })).toBe(
       '/turnos-guardia?vista=emergencias&turno=b&alarma=e1',

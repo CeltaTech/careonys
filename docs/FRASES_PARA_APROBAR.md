@@ -290,11 +290,11 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Qué puede hacer después** | elegir al Asistente que cubre. |
 | **Cómo se muestra** | etiqueta del casillero. |
 
-### 228. Mensaje al Asistente: el turno ya no necesita suplente
+### 228. Mensaje al Asistente: el turno ya no necesita reemplazo
 
 | | |
 |---|---|
-| **Texto actual** | «El turno de guardia por el que se le consultó ya no necesita suplente.» |
+| **Texto actual** | «El turno de guardia por el que se le consultó ya no necesita reemplazo.» |
 | **¿Aparece hoy?** | sí. |
 | **Quién lo lee** | el Asistente al que se le consultó. |
 | **Dónde está** | mensaje del sistema. |
@@ -562,3 +562,107 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Qué pasó** | aceptó un reemplazo que no tiene día de fin. |
 | **Qué puede hacer después** | nada. |
 | **Cómo se muestra** | renglón de la lista. |
+
+### 249. Nombre de la empresa en uso
+
+| | |
+|---|---|
+| **Texto actual** | «Ese nombre ya está en uso. Elija otro.» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración. |
+| **Dónde está** | Panel → Configuración, datos de la empresa. |
+| **Qué estaba haciendo** | cambiar el nombre de fantasía. |
+| **Qué pasó** | otra empresa ya usa ese nombre. |
+| **Qué puede hacer después** | elegir otro nombre. |
+| **Cómo se muestra** | mensaje de error. |
+
+### 250. Alcance de una Prestación
+
+| | |
+|---|---|
+| **Texto actual** | «Alcance» (botón y título) · «Incluye» · «No incluye» · «Agregar» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración y el Coordinador. |
+| **Dónde está** | Panel → Clientes → Prestaciones del Paciente, y Servicios → solapa Prestaciones. |
+| **Qué estaba haciendo** | cargar, corregir o mirar una Prestación. |
+| **Qué pasó** | nada: son los nombres de las dos listas que dicen qué abarca la Prestación. |
+| **Qué puede hacer después** | agregar, corregir o borrar renglones. |
+| **Cómo se muestra** | casilleros del formulario y columnas de la tabla. |
+
+### 251. Baja y vencimiento del Certificado de Aptitud
+
+| | |
+|---|---|
+| **Texto actual** | «Dar de baja» · «¿Dar de baja este Certificado de Aptitud?» · «Dado de baja» · «Vencido» · «Fecha de baja» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | la administración y el Coordinador. |
+| **Dónde está** | Panel → Padrón → Legajo, pestaña «Certificado de Aptitud». |
+| **Qué estaba haciendo** | mirar el certificado de un Asistente, ponerle fecha de vencimiento o darlo de baja. |
+| **Qué pasó** | nada: la pregunta aparece al tocar «Dar de baja» y pide el motivo. |
+| **Qué puede hacer después** | confirmar o cancelar; con el certificado dado de baja, emitir otro. |
+| **Cómo se muestra** | botón, ventana emergente, estado del certificado y dato de la pestaña. |
+
+### 252. Emergencia por WhatsApp
+
+| | |
+|---|---|
+| **Texto actual** | «Emergencia por WhatsApp» · «Llegó un mensaje de emergencia por WhatsApp. Léalo en el Panel, en Comunicación.» · con un teléfono cargado, agrega «Teléfono de emergencias médicas: 107.» · «Llegó un mensaje de emergencia por WhatsApp» · «Marcar atendida» |
+| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **Quién lo lee** | el Coordinador y la administración. |
+| **Dónde está** | mensaje del sistema; Panel → alarmas; Panel → Comunicación, en la conversación; Panel → Configuración → Mensajes, tarjeta «Notificaciones». |
+| **Qué estaba haciendo** | nada: la alarma llega sola. |
+| **Qué pasó** | alguien escribió por WhatsApp un mensaje de emergencia. |
+| **Qué puede hacer después** | abrir la conversación desde la alarma, contestar o elegir «Marcar atendida». |
+| **Cómo se muestra** | mensaje del sistema, alarma del Panel, nombre en la lista de notificaciones y botón. |
+
+### 253. Reemplazo en una ausencia imprevista
+
+| | |
+|---|---|
+| **Texto actual** | «Un reemplazo puede cubrir el turno de guardia» · «Elija el reemplazo o descarte la respuesta desde el Panel.» · «Candidatos a reemplazo» · «Cubierto por reemplazo» · «Descontar al titular el turno de guardia que cubre un reemplazo» · «Pagar un adicional a quien cubre el turno de guardia de otro Asistente» |
+| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **Quién lo lee** | el Coordinador y la administración. |
+| **Dónde está** | mensaje del sistema; Panel → Continuidad; Panel → Configuración, pago de las suplencias. |
+| **Qué estaba haciendo** | cubrir la ausencia imprevista de un Asistente o configurar su pago. |
+| **Qué pasó** | un Asistente contestó que puede cubrir el turno, o el turno quedó cubierto. |
+| **Qué puede hacer después** | elegir quién cubre o descartar la respuesta. |
+| **Cómo se muestra** | mensaje del sistema, título, estado y opciones de configuración. |
+
+### 254. Edad mínima en la postulación
+
+| | |
+|---|---|
+| **Texto actual** | «La edad mínima para trabajar es de 18 años. Revise la fecha de nacimiento.» |
+| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **Quién lo lee** | el postulante. |
+| **Dónde está** | sitio de la empresa, formulario de postulación. |
+| **Qué estaba haciendo** | enviar su postulación. |
+| **Qué pasó** | la fecha de nacimiento cargada no alcanza la edad mínima para trabajar del país, y la postulación no se guardó. |
+| **Qué puede hacer después** | corregir la fecha de nacimiento si la escribió mal. |
+| **Cómo se muestra** | mensaje del formulario; la edad sale de la escala legal del país. |
+
+### 255. Dirección de videollamada
+
+| | |
+|---|---|
+| **Texto actual** | «Dirección de videollamada» |
+| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **Quién lo lee** | la administración. |
+| **Dónde está** | Panel → Configuración → Reclutamiento. |
+| **Qué estaba haciendo** | configurar el reclutamiento. |
+| **Qué pasó** | nada: es la etiqueta de un casillero. |
+| **Qué puede hacer después** | escribir la dirección o dejarla vacía. |
+| **Cómo se muestra** | etiqueta de casillero. |
+
+### 256. Datos de la postulación en el Legajo
+
+| | |
+|---|---|
+| **Texto actual** | «Obra social» · «Distancia máxima» |
+| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **Quién lo lee** | la administración. |
+| **Dónde está** | Panel → Asistentes → Legajo, en Perfil. |
+| **Qué estaba haciendo** | mirar el Legajo de un Asistente. |
+| **Qué pasó** | nada: son etiquetas de datos que cargó el Asistente al postularse. |
+| **Qué puede hacer después** | leer el dato. |
+| **Cómo se muestra** | etiqueta y dato. |

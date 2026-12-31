@@ -276,10 +276,11 @@ async function despachar({ transporter, prestadoraId, mensaje }) {
   }
 }
 
+// Devuelve si el correo salió. Si el medio de envío lo rechaza, lanza.
 export async function enviarEmailCoordinador({ evento, prestadoraId, asunto, texto }) {
-  if (!hayMedioDeEnvio()) return;
+  if (!hayMedioDeEnvio()) return false;
   const destinatarios = await destinatariosEvento(evento, prestadoraId);
-  if (destinatarios.length === 0) return;
+  if (destinatarios.length === 0) return false;
 
   const { transporter, from } = await crearTransporterPara(prestadoraId);
   await despachar({
@@ -293,14 +294,15 @@ export async function enviarEmailCoordinador({ evento, prestadoraId, asunto, tex
       text: texto,
     },
   });
+  return true;
 }
 
 export { configuracionEvento };
 
 // `formato` es opcional: el mensaje que lo trae sale en las dos versiones —texto y formato—, y el
-// que no, sale como salía. nodemailer y el despachante lo entienden igual.
+// que no, sale como salía. Devuelve si salió. nodemailer y el despachante lo entienden igual.
 export async function enviarEmail({ to, asunto, texto, formato = null, prestadoraId }) {
-  if (!hayMedioDeEnvio()) return;
+  if (!hayMedioDeEnvio()) return false;
   const { transporter, from } = await crearTransporterPara(prestadoraId);
   await despachar({
     transporter,
@@ -314,4 +316,5 @@ export async function enviarEmail({ to, asunto, texto, formato = null, prestador
       ...(formato ? { html: formato } : {}),
     },
   });
+  return true;
 }

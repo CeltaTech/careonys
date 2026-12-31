@@ -25,7 +25,6 @@ const CAMPO_DEL_MOTIVO = {
   identificador_invalido: ['identificador', 'identificador_invalido'],
   nombre_del_banco_invalido: ['banco', 'nombre_largo'],
   titular_invalido: ['titular', 'nombre_largo'],
-  clase_de_cuenta_invalida: ['clase', 'clase_de_cuenta_invalida'],
 };
 // Los motivos que no son de un casillero sino de toda la pantalla.
 const MOTIVOS_GENERALES = ['pais_sin_configurar', 'cuenta_no_encontrada'];
@@ -252,16 +251,11 @@ export default function DatosBancarios() {
                   id="cuenta-clase"
                   value={clase}
                   onChange={(e) => elegirClase(e.target.value, datos.cuentas)}
-                  aria-invalid={errores.clase ? 'true' : undefined}
-                  aria-describedby={errores.clase ? 'cuenta-clase-error' : undefined}
                 >
                   {datos.clases.map((c) => (
                     <option key={c.codigo} value={c.codigo}>{c.sigla}</option>
                   ))}
                 </select>
-                {errores.clase && (
-                  <span className="form-error" id="cuenta-clase-error" role="alert">{errores.clase}</span>
-                )}
               </div>
               {casillero('identificador', textos.identificador, { autoComplete: 'off', inputMode: 'text', spellCheck: false })}
               {casillero('banco', textos.banco, { opcional: true, autoComplete: 'off' })}

@@ -4,7 +4,7 @@ import { exigirFuncion } from '../middleware/exigirFuncion.js';
 import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { enviarWhatsApp } from '../utils/whatsapp.js';
 import { clienteDelPedido } from '../db/connection.js';
-import { responderError } from '../utils/errorConMotivo.js';
+import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 
 export const panelWhatsappRouter = Router();
 
@@ -52,6 +52,16 @@ async function borradorPendiente(db, conversacionId) {
     .limit(1)
     .maybeSingle();
   return data ?? null;
+}
+
+/** Cierra la emergencia abierta de esa conversación, a nombre de quien la atiende. */
+function atenderLaEmergencia(req, db, conversacionId) {
+  return db
+    .from('emergencias_por_whatsapp')
+    .update({ atendida_at: new Date().toISOString(), atendida_por: req.usuarioPanel.id })
+    .eq('conversacion_id', conversacionId)
+    .is('atendida_at', null)
+    .select('id');
 }
 
 // Sin WhatsApp contratado, la bandeja no responde ni descarta.
@@ -118,6 +128,13 @@ panelWhatsappRouter.post('/conversaciones/:id/responder', requiereRolPanel, conW
     .eq('id', conversacion.id);
   if (errorConversacion) fallo = errorConversacion;
 
+  // Contestarle a quien escribió es atender su emergencia. Si la está atendiendo otra persona, la
+  // base no deja cerrarla, y sigue siendo de ella.
+  const { error: errorEmergencia } = await atenderLaEmergencia(req, db, conversacion.id);
+  if (errorEmergencia) {
+    console.error('La emergencia de la conversación quedó sin cerrar:', conversacion.id, errorEmergencia.message);
+  }
+
   if (fallo) {
     console.error(
       'El mensaje de WhatsApp salió pero no quedó registrado en el hilo. Conversación:',
@@ -160,6 +177,23 @@ panelWhatsappRouter.post('/conversaciones/:id/descartar', requiereRolPanel, conW
     .select('id');
   if (error) return responderError(res, error);
   if (!descartada?.length) return res.status(404).json({ error: 'Conversación inexistente' });
+
+  res.json({ ok: true });
+});
+
+// La emergencia se resolvió sin contestar por WhatsApp, por ejemplo con una llamada: se cierra la
+// alarma y la conversación deja de pedir atención.
+panelWhatsappRouter.post('/conversaciones/:id/emergencia-atendida', requiereRolPanel, conWhatsapp, async (req, res) => {
+  const db = clienteDelPedido(req);
+  const { data, error } = await atenderLaEmergencia(req, db, req.params.id);
+  if (error) return responderError(res, error);
+  if (!data?.length) return responderError(res, new ErrorConMotivo('no_encontrado'));
+
+  const { error: errorConversacion } = await db
+    .from('conversaciones_whatsapp')
+    .update({ requiere_atencion_coordinador: false })
+    .eq('id', req.params.id);
+  if (errorConversacion) return responderError(res, errorConversacion);
 
   res.json({ ok: true });
 });

@@ -5,6 +5,7 @@ import { configuracionEvento, enviarEmail } from './email.js';
 import { correoDe } from './correoDeUnaPersona.js';
 import { cuentasDeLasFilas } from './cuentaDeLaFila.js';
 import { escalonesYaAvisados, escalarSiCorresponde, URL_DE_CONTINUIDAD } from './avisosDeEscalon.js';
+import { revisarEmergenciasPorWhatsapp } from './emergenciaPorWhatsapp.js';
 import { necesitaNotificar, sinCorreoAlInsistir } from './insistencia.js';
 import { pacientesDeTurnoGuardia, pacientesDeTurnosGuardia } from './pacientesDeTurnoGuardia.js';
 import { avisarCierre } from './convocatoriaDeRelevo.js';
@@ -56,6 +57,7 @@ async function revisionAparte(clase, config, revisar) {
 export async function revisarEmergenciasSinTomar() {
   await recorrerLasConfiguraciones(async (config, ahora, idioma, reglaDeLasTomas) => {
     await revisionAparte('emergencias', config, () => revisarEmergencias(config, ahora, idioma, reglaDeLasTomas));
+    await revisionAparte('emergencias por WhatsApp', config, () => revisarEmergenciasPorWhatsapp(config, ahora, idioma, reglaDeLasTomas));
     await revisionAparte('egresos sin relevo', config, () => revisarEgresos(config, ahora, idioma, reglaDeLasTomas));
   });
 }
@@ -470,13 +472,15 @@ async function quienCoordinaCadaServicio(prestadoraId, servicioIds) {
 }
 
 // El aviso al teléfono de una persona del Panel: el mismo asunto y texto que le llega por los otros
-// medios, y al tocarlo se abre Continuidad. Un aparato que no contesta no frena el resto de la vuelta.
-export async function avisarAlTelefono({ prestadoraId, usuarioId, asunto, texto }) {
-  if (!usuarioId) return;
+// medios, y al tocarlo se abre Continuidad o la dirección que se pida. Un aparato que no contesta no
+// frena el resto de la vuelta. Devuelve si el aviso salió.
+export async function avisarAlTelefono({ prestadoraId, usuarioId, asunto, texto, url = URL_DE_CONTINUIDAD }) {
+  if (!usuarioId) return false;
   try {
-    await enviarPushUsuarioPanel(prestadoraId, usuarioId, { titulo: asunto, cuerpo: texto, url: URL_DE_CONTINUIDAD });
+    return await enviarPushUsuarioPanel(prestadoraId, usuarioId, { titulo: asunto, cuerpo: texto, url });
   } catch (e) {
     console.error(`Error mandando el aviso al teléfono (usuario ${usuarioId}):`, e.message);
+    return false;
   }
 }
 

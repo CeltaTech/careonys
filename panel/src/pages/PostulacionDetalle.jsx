@@ -26,10 +26,12 @@ import { supabase } from '../lib/supabaseClient';
 import { Button } from '../components/ui/Button';
 import { FormField } from '../components/ui/FormField';
 import { Alert } from '../components/ui/Alert';
+import { EnlaceWhatsapp } from '../components/ui/EnlaceWhatsapp';
 import { mensajeDeError, errorDeLaRespuesta } from '../lib/errores';
 import { Cabecera } from '../components/ui/Cabecera';
 import { claseBadge } from '../lib/tonos';
 import { formatearImporte } from '../lib/dinero';
+import { Estudios, ExperienciaLaboral, Renglones, juntar } from '../components/RenglonesDeLaPostulacion';
 import { EntrevistaDePostulacion } from '../components/EntrevistaDePostulacion';
 import '../styles/molde-paginas.css';
 import './tarjetas.css';
@@ -39,32 +41,6 @@ import './postulaciones.css';
 // del catálogo de la Prestadora y se escribe la resolución.
 const TABLA = 'postulaciones';
 const API_URL = import.meta.env.VITE_API_URL;
-
-// Un mes del formulario («2024-03») con el nombre del mes en el idioma de quien mira. Lo que no
-// tiene esa forma se muestra como vino.
-function mesVisible(valor, locale) {
-  const partes = /^(\d{4})-(\d{2})$/.exec(String(valor ?? ''));
-  if (!partes) return valor || '';
-  return new Date(Number(partes[1]), Number(partes[2]) - 1, 1).toLocaleDateString(locale, { month: 'short', year: 'numeric' });
-}
-
-// Los renglones de una parte repetible del formulario: estudios, experiencia laboral, referencias.
-// Cada renglón junta sus datos en una línea; sin renglones, un guion como cualquier otro dato.
-function Renglones({ filas, armar }) {
-  const lista = (Array.isArray(filas) ? filas : []).map(armar).filter(Boolean);
-  if (lista.length === 0) return <b>—</b>;
-  return (
-    <ul className="postulaciones-renglones">
-      {lista.map((texto, i) => (
-        <li key={i}>{texto}</li>
-      ))}
-    </ul>
-  );
-}
-
-function juntar(...partes) {
-  return partes.map((parte) => String(parte ?? '').trim()).filter(Boolean).join(' · ');
-}
 
 export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
   const { t, locale } = useLocale();
@@ -220,7 +196,7 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
       </Cabecera>
       <div className="panel-mini tarjeta-ficha-datos">
         <span className={claseBadge(postulacion.estado)}>{losEstados.nombreDe(postulacion.estado)}</span>
-        {' '}· {postulacion.telefono} · {postulacion.email}
+        {' '}· <EnlaceWhatsapp telefono={postulacion.telefono} /> · {postulacion.email}
       </div>
 
       {error && <Alert variant="error">{error}</Alert>}
@@ -265,7 +241,7 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
             </div>
             <div className="tarjeta-dato">
               <div className="panel-mini">{t.postulaciones.telefono}</div>
-              <b>{postulacion.telefono}</b>
+              <b><EnlaceWhatsapp telefono={postulacion.telefono} /></b>
             </div>
             <div className="tarjeta-dato">
               <div className="panel-mini">{t.postulaciones.email}</div>
@@ -317,26 +293,21 @@ export function PostulacionDetalle({ postulacion, onClose, onActualizada }) {
             </div>
             <div className="tarjeta-dato postulaciones-dato-ancho">
               <div className="panel-mini">{t.postulaciones.estudios}</div>
-              <Renglones
-                filas={postulacion.estudios}
-                armar={(fila) => juntar(fila?.titulo, fila?.institucion, fila?.anio)}
-              />
+              <Estudios filas={postulacion.estudios} />
             </div>
             <div className="tarjeta-dato postulaciones-dato-ancho">
               <div className="panel-mini">{t.postulaciones.experiencia_laboral}</div>
-              <Renglones
-                filas={postulacion.experiencia_laboral}
-                armar={(fila) => {
-                  const periodo = [mesVisible(fila?.desde, locale), mesVisible(fila?.hasta, locale)].filter(Boolean).join(' – ');
-                  return juntar(fila?.puesto, fila?.lugar, periodo);
-                }}
-              />
+              <ExperienciaLaboral filas={postulacion.experiencia_laboral} />
             </div>
             <div className="tarjeta-dato postulaciones-dato-ancho">
               <div className="panel-mini">{t.postulaciones.referencias}</div>
               <Renglones
                 filas={postulacion.referencias_laborales}
-                armar={(fila) => juntar(fila?.nombre, fila?.vinculo, fila?.telefono)}
+                armar={(fila) => {
+                  const quien = juntar(fila?.nombre, fila?.vinculo);
+                  if (!fila?.telefono) return quien;
+                  return <>{quien && `${quien} · `}<EnlaceWhatsapp telefono={fila.telefono} /></>;
+                }}
               />
             </div>
             <div className="tarjeta-dato postulaciones-dato-ancho">

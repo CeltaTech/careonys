@@ -431,7 +431,7 @@ describe('el Asistente informa adónde se le paga', () => {
   it('una manera de identificar la cuenta que no se usa en el país no se guarda', async () => {
     const { estado, cuerpo } = await guardarCuenta('iban', { identificador: NUMERO_CORREGIDO });
     assert.equal(estado, 400);
-    assert.equal(cuerpo.motivo, 'clase_de_cuenta_invalida');
+    assert.equal(cuerpo.motivo, 'dato_invalido');
     assert.equal(escriturasA('datos_bancarios_asistente', 'PATCH').length, 0);
     assert.equal(escriturasA('datos_bancarios_asistente', 'POST').length, 0);
   });

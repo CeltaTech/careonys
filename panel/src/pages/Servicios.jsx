@@ -123,12 +123,14 @@ export function Servicios() {
       const idsPaciente = [
         ...new Set([...prestaciones, ...turnos_guardia].map((r) => r.paciente_id).filter(Boolean)),
       ];
+      const { contacto } = clienteDelServicio(s, contactos);
       return {
         id: s.id,
         estado: s.estado,
         servicio: s.etiqueta || '—',
         pacientes: idsPaciente.map((idPaciente) => nombresPaciente[idPaciente] || '—'),
-        cliente: clienteDelServicio(s, contactos).contacto?.nombre || '—',
+        cliente: contacto?.nombre || '—',
+        contratante: contacto?.contratante || '',
         responsables: separarPorVigencia(s.pagadores ?? [], hoy)
           .vigentes.map((r) => r.personas?.nombre_visible)
           .filter(Boolean),
@@ -143,7 +145,7 @@ export function Servicios() {
       if (f.estado !== 'todos' && r.estado !== f.estado) return false;
       if (!f.busqueda) return true;
       const b = f.busqueda.toLowerCase();
-      return r.servicio.toLowerCase().includes(b) || r.cliente.toLowerCase().includes(b);
+      return [r.servicio, r.cliente, r.contratante].some((texto) => texto.toLowerCase().includes(b));
     });
   }, [renglones, f]);
 

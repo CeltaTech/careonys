@@ -1009,6 +1009,7 @@ appClientesRouter.get('/pacientes/:id/asistente', requiereRolCliente, exigirFunc
           .select('activo, fecha_vencimiento')
           .eq('asistente_id', vigente.asistente_id)
           .eq('activo', true)
+          .or(`fecha_vencimiento.is.null,fecha_vencimiento.gte.${hoy}`)
           .order('fecha_vencimiento', { ascending: false })
           .limit(1)
           .maybeSingle(),

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { Button } from '../../components/ui/Button';
 import { Alert } from '../../components/ui/Alert';
+import { EnlaceWhatsapp } from '../../components/ui/EnlaceWhatsapp';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { avisar } from '../../lib/mensajeEmergente';
@@ -168,7 +169,13 @@ export function ContactosDeEmergencia({ clienteId, puedeEditar }) {
                 <td>{i + 1}</td>
                 <td><b>{contacto.nombre || '—'}</b></td>
                 <td>{lugaresDe(contacto, textosDeLaBase).join(' · ') || '—'}</td>
-                <td>{contacto.telefonos.join(' · ') || '—'}</td>
+                <td>
+                  {contacto.telefonos.length === 0
+                    ? '—'
+                    : contacto.telefonos.map((telefono, indice) => (
+                      <Fragment key={telefono}>{indice > 0 && ' · '}<EnlaceWhatsapp telefono={telefono} /></Fragment>
+                    ))}
+                </td>
                 {puedeEditar && (
                   <td>
                     <div className="molde-acciones">

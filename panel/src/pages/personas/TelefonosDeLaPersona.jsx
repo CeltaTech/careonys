@@ -3,6 +3,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
+import { EnlaceWhatsapp } from '../../components/ui/EnlaceWhatsapp';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
 import { propsDeFilaQueAbre } from '../../lib/filaQueAbre';
@@ -170,7 +171,7 @@ export function TelefonosDeLaPersona({ personaId, puedeEditar }) {
                 </form>
               ) : (
                 <>
-                  <span className="panel-telefono-numero">{fila.telefono}</span>
+                  <span className="panel-telefono-numero"><EnlaceWhatsapp telefono={fila.telefono} /></span>
                   {fila.preferido && <span className="panel-telefono-preferido">{tr.preferido}</span>}
                   {fila.fuera_de_uso_at && (
                     <span className="panel-telefono-fuera-de-uso">{tr.marca_fuera_de_uso}</span>

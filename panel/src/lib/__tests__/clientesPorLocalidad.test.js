@@ -26,6 +26,7 @@ const FILAS = [
   },
   {
     id: 'f2',
+    nombre: 'Méndez, Olga',
     personas: { nombre_visible: 'Salas, Bruno', email: 'bruno@ejemplo.test', telefonos_de_la_persona: [{ telefono: '11 5555 0002' }] },
     pacientes: [
       { id: 'p2', lugar_id: BELGRANO_SAN_ISIDRO, deleted_at: null },
@@ -88,6 +89,11 @@ describe('buscar por localidad', () => {
     expect(cuales(filtrarClientes(CLIENTES, { busqueda: 'belgrano' }))).toEqual([]);
     expect(cuales(filtrarClientes(CLIENTES, { busqueda: 'salas' }))).toEqual(['f2']);
     expect(cuales(filtrarClientes(CLIENTES, { busqueda: '5555 0003' }))).toEqual(['f3']);
+  });
+
+  it('encuentra al Cliente por su nombre visible y también por su Contratante', () => {
+    expect(cuales(filtrarClientes(CLIENTES, { busqueda: 'méndez' }))).toEqual(['f2']);
+    expect(cuales(filtrarClientes(CLIENTES, { busqueda: 'bruno' }))).toEqual(['f2']);
   });
 
   it('los dos filtros se cumplen a la vez', () => {

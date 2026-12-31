@@ -8,6 +8,7 @@ import { mensajeDeError } from '../lib/errores';
 import { formatearImporte } from '../lib/dinero';
 import EstadoDocumental from '../components/EstadoDocumental';
 import EnlaceAlMapa from '../components/EnlaceAlMapa';
+import { linkWhatsapp } from '../lib/telefono';
 
 // El perfil público de una persona de la vidriera, antes de contratarla.
 //
@@ -152,7 +153,10 @@ export default function PerfilPublicoAsistente() {
           <>
             {contacto.contacto.telefono && (
               <p className="pwa-card-dato">
-                {t.vidriera.contacto_telefono}: {contacto.contacto.telefono}
+                {t.vidriera.contacto_telefono}:{' '}
+                <a href={linkWhatsapp(contacto.contacto.telefono)} target="_blank" rel="noreferrer">
+                  {contacto.contacto.telefono}
+                </a>
               </p>
             )}
             {contacto.contacto.email && (

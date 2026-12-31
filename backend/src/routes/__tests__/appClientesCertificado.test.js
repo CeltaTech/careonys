@@ -157,6 +157,18 @@ describe('el Asistente que ve el Cliente', () => {
     assert.ok(!consulta.url.includes('telefono') && !consulta.url.includes('domicilio'), consulta.url);
   });
 
+  it('el certificado se pide vigente: ni dado de baja ni vencido', async () => {
+    respuestas.set('GET /rest/v1/turnos_guardia', [
+      { id: 'g-1', estado: 'activa', asistente_id: ASISTENTE },
+    ]);
+
+    await pedir(`/pacientes/${PACIENTE}/asistente`);
+
+    const consulta = decodeURIComponent(llamadas.find((l) => l.clave === 'GET /rest/v1/certificados').url);
+    assert.ok(consulta.includes('activo=eq.true'), consulta);
+    assert.match(consulta, /or=\(fecha_vencimiento\.is\.null,fecha_vencimiento\.gte\.\d{4}-\d{2}-\d{2}\)/);
+  });
+
   it('busca sólo la guardia en curso o una próxima', async () => {
     respuestas.set('GET /rest/v1/turnos_guardia', ({ url }) =>
       (url.includes('estado=eq.activa') ? [] : [{ id: 'g-2', estado: 'programada', asistente_id: ASISTENTE }]));

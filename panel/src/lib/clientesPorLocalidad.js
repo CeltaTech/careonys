@@ -50,7 +50,8 @@ export function filtrarClientes(clientes, f = {}) {
     if (f.lugar && !(fam.lugares ?? []).includes(f.lugar)) return false;
     if (!buscado) return true;
     const persona = fam.personas;
-    return [persona?.nombre_visible, persona?.email, ...(persona?.telefonos_de_la_persona ?? []).map((t) => t.telefono)].some(
+    // Se lo encuentra por su nombre visible y también por el de quien contrata.
+    return [fam.nombre, persona?.nombre_visible, persona?.email, ...(persona?.telefonos_de_la_persona ?? []).map((t) => t.telefono)].some(
       (texto) => texto?.toLowerCase().includes(buscado),
     );
   });

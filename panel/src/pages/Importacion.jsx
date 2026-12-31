@@ -6,6 +6,7 @@ import { usePuestaEnMarchaAlDia } from '../context/PuestaEnMarchaContext';
 import { Button } from '../components/ui/Button';
 import { FormField } from '../components/ui/FormField';
 import { Alert } from '../components/ui/Alert';
+import { EnlaceWhatsapp } from '../components/ui/EnlaceWhatsapp';
 import { Cabecera } from '../components/ui/Cabecera';
 import { mensajeDeError } from '../lib/errores';
 import { con } from '../lib/textos';
@@ -487,7 +488,7 @@ export function Importacion() {
                         <td><b>{fila.nombre}</b></td>
                         <td>{fila.dni}</td>
                         <td>{fila.email}</td>
-                        <td>{fila.telefono}</td>
+                        <td><EnlaceWhatsapp telefono={fila.telefono} /></td>
                       </tr>
                     ) : (
                       (fila.pacientes || []).map((paciente) => (

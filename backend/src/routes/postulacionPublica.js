@@ -8,6 +8,7 @@ import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
 import { responderError } from '../utils/errorConMotivo.js';
 import { declaracionDeFormulario, validarContraLaDeclaracion } from '../utils/declaracionDeFormulario.js';
 import { opcionesDeLasListas } from '../utils/opcionesDeLasListas.js';
+import { edadMinimaNoAlcanzada } from '../utils/edadMinimaParaTrabajar.js';
 import { topeDePedidosPublicos } from '../utils/topeDePedidosPublicos.js';
 import { enMemoriaSiEsDelTipo, extensionDeArchivo } from '../utils/archivosSubidos.js';
 import { IDIOMAS_SOPORTADOS, idiomaDePais, normalizarIdioma } from '../i18n/idiomas.js';
@@ -44,10 +45,10 @@ function idiomaDeLaRespuesta(req) {
 }
 
 /** La frase de un código, en el idioma del pedido y con el texto propio de la Prestadora si lo tiene. */
-function fraseDelMotivo(motivo, idioma, prestadoraId) {
+function fraseDelMotivo(motivo, idioma, prestadoraId, datos = {}) {
   const clave = `postulacion_publica.${motivo}`;
   const conocida = clavesCargadas().includes(clave) ? clave : 'postulacion_publica.falla_del_sistema';
-  return frase(conocida, idioma, {}, prestadoraId);
+  return frase(conocida, idioma, datos, prestadoraId);
 }
 
 // Toda respuesta de error sale con la frase ya traducida al lado de cada código: la general y la de
@@ -62,7 +63,7 @@ postulacionPublicaRouter.use((req, res, next) => {
     const prestadoraId = req.prestadoraPublica?.prestadora_id ?? null;
     return json({
       ...cuerpo,
-      mensaje: fraseDelMotivo(motivo, idioma, prestadoraId),
+      mensaje: fraseDelMotivo(motivo, idioma, prestadoraId, cuerpo.datos),
       ...(Array.isArray(cuerpo.campos)
         ? { campos: cuerpo.campos.map((campo) => ({ ...campo, mensaje: fraseDelMotivo(campo.motivo, idioma, prestadoraId) })) }
         : {}),
@@ -412,6 +413,12 @@ postulacionPublicaRouter.post('/', resolverPrestadoraPublica, conReclutamiento, 
         malCargados.push({ seccion: 'zonas', indice: 0, campo: 'distancia_maxima_km', motivo: 'numero_no_valido' });
       }
       if (malCargados.length > 0) return contestarCampos(res, malCargados);
+
+      const edad = await edadMinimaNoAlcanzada(db, prestadoraId, texto(limpia.datos_personales?.fecha_nacimiento));
+      if (edad !== null) {
+        const motivo = 'edad_minima_no_alcanzada';
+        return res.status(400).json({ error: motivo, motivo, datos: { edad } });
+      }
 
       const idioma = IDIOMAS_SOPORTADOS.includes(req.body?.idioma)
         ? req.body.idioma

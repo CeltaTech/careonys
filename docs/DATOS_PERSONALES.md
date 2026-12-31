@@ -94,11 +94,9 @@ Hoy no hay ninguna postulación cargada. La postulación entra desde el sitio de
 
 ## Propuesta: datos sin uso
 
-Ninguno de estos cambios está aplicado. Sacar un dato es borrarlo, y lo decide el Desarrollador.
+Este cambio no está aplicado. Sacar un dato es borrarlo, y lo decide el Desarrollador.
 
 1. **Datos del navegador en los avisos de la aplicación.** Se escriben en dos lugares y nadie los lee. Hay 1 caso. Propuesta: dejar de guardarlos y sacarlos. Se pierde: el nombre del navegador de 1 cuenta de prueba.
-2. **Persona atendida dentro de la guardia.** Ya está marcada para retirar. Propuesta: terminar de sacarla. Se pierde: nada, porque el mismo dato está en el Servicio.
-3. **Notas de la Persona.** El Panel la muestra pero hoy está vacía en las 40 Personas. Propuesta: preguntarle al Desarrollador si queda. Un casillero libre junta datos de salud sin control.
 
 ## Para quien programa
 

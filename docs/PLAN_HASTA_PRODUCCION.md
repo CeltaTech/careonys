@@ -87,14 +87,12 @@ la nombra.
 
 ### Las dos aplicaciones
 
-**74. Usted** — La alerta por salida del domicilio, dos decisiones que no puedo tomar yo. Hoy la cuenta se hace con una velocidad media única y distancia en línea recta corregida con un factor de recorrido (`backend/src/utils/llegadaEstimada.js`), se dispara recién cuando alguien marcó la salida, y mide llegada tarde, no que el Asistente siga en su casa.
+**74. Usted** — La alerta por salida del domicilio, dos decisiones que no puedo tomar yo. Hoy la cuenta se hace con una velocidad media única y distancia en línea recta corregida con un factor de recorrido (`backend/src/utils/llegadaEstimada.js`), y sin salida marcada se calcula como si el Asistente saliera en ese momento de su domicilio: no se comprueba que siga en su casa.
 
 - **El tiempo de viaje real sale de un servicio de mapas ajeno.** Cuál se contrata, con qué cuenta y qué se le manda en cada consulta —las coordenadas de la casa de una persona salen del producto— es decisión suya, y la credencial la pone usted.
 - **Y exige mirar el teléfono antes de que la guardia empiece.** Hoy el GPS se sigue sólo durante el viaje, desde «Salgo ahora» hasta que escanea la entrada, y con consentimiento vigente (`pwa-asistentes/src/pages/TurnoGuardiaActivo.jsx:324-335`). Leerlo antes, mientras todavía no empezó a trabajar, es seguir a alguien fuera de su horario: hay que decidir si se hace, con qué advertencia y con qué permiso.
 
 **76. Usted** — El botón de contacto de «Asistente Asignado»: ¿a quién llama? Hoy la pantalla no tiene ninguno (`pwa-clientes/src/pages/AsistenteAsignado.jsx`), y las dos salidas tienen consecuencias. Darle al Cliente el teléfono del Asistente es entregar el dato personal de quien trabaja, y es exactamente lo que Match cobra por abrir: ahí el contacto va tapado hasta que alguien paga. La otra salida es que el botón lleve a la Prestadora, que es con quien el Cliente tiene el trato en prestación directa, usando el contacto que ella misma configura. Hay una tercera: el hilo interno, que hoy existe sólo para Match y con el tapado puesto.
-
-**79.** Construirlo según lo contestado.
 
 ### Configuración que todavía está escrita en el código
 
@@ -189,17 +187,15 @@ suya y se cambia, lo que se levante encima mientras tanto se tira.
 contestada sale de esta lista:
 
 - El Cliente está en el Padrón y no hay Solicitudes (`docs/claude_history.md:568`).
-- Lista en vez de texto libre, y nombre calculado del Cliente (`docs/claude_history.md:527`).
-- Matrícula obligatoria y cómo se verifica (`docs/claude_history.md:305`).
+- Lista en vez de texto libre (`docs/claude_history.md:527`).
+- Cómo se verifica una matrícula (`docs/claude_history.md:305`).
 - Marca de la Prestadora y marca compartida (`docs/claude_history.md:240`).
 - La asignación recorta lo que ve cada Coordinadora (`docs/claude_history.md:574`).
 - Identificadores nombrados por su función (`docs/claude_history.md:222`).
-- Alcance de cada prestación en dos listas (`docs/claude_history.md:357`).
 - Cliente es la palabra, y quien firma es el Contratante a secas (`docs/claude_history.md:550`).
 - Número nuevo de teléfono con código (`docs/claude_history.md:545`).
 - El nombre «Estado actual» (`docs/claude_history.md:325`).
 - La definición del Servicio dejada en manos de Claude Code (`docs/claude_history.md:346`).
-- Escanear al Asistente desde la aplicación del Cliente (`docs/claude_history.md:611`).
 - El Panel hecho con Vite (`docs/claude_history.md:461`).
 - La frontera entre CeltaTech y Careonys (`docs/EXPLICANDO_CLAUDE.md:43`).
 - La IA de los mensajes ayuda pero no decide (`docs/PRD_06_WhatsApp_IA.md:34`).
@@ -450,17 +446,13 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 
 **46. Usted** — ¿Cómo se le presenta la Asistente nueva al Cliente — mensaje sin respuesta, aceptación explícita, o fuera del sistema? **Cuelga del acto de armar el Servicio**, más arriba en esta lista: sin Servicio armado no hay a qué Cliente presentarle a nadie.
 
-**47. Usted** — Las dos observaciones de apariencia que quedan, porque las dos son decisiones de diseño: ¿con qué pantalla abre la aplicación del Cliente cuando hay más de un Paciente — hoy abre en la lista, y con uno solo ya se saltea al detalle? ¿Y cuál es la identidad visual de las dos aplicaciones, que nunca pasaron por su etapa de diseño? Esa identidad tiene que cumplir el nivel visual de `docs/DESIGN_SYSTEM.md`, que hoy no cumple ninguna pantalla: fondos de color pleno, fotografía propia, pequeñas animaciones, íconos propios e identidad para las redes sociales.
+**47. Usted** — ¿Cuál es la identidad visual de las dos aplicaciones, que nunca pasaron por su etapa de diseño? Esa identidad tiene que cumplir el nivel visual de `docs/DESIGN_SYSTEM.md`, que hoy no cumple ninguna pantalla: fondos de color pleno, fotografía propia, pequeñas animaciones, íconos propios e identidad para las redes sociales.
 
 El Desarrollador está preparando una maqueta orientativa de cómo tienen que verse y cómo se recorren. **La maqueta mejora lo que ya está construido: no es condición para construirlo.** Las pantallas que faltan se hacen ahora, con la apariencia que el producto ya tiene, y cuando la maqueta llegue se acomoda lo que haya que acomodar. Ningún paso de esta lista espera por ella.
 
 **48. Usted** — Rotación y retención de Asistentes: ¿cuál es la fórmula y cuál el umbral?
 
 **49.** Ponerlo en el tablero de Inicio. Se calcula desde `asistentes`, sin tabla nueva.
-
-**156. Usted** — El teléfono del Asistente en el Legajo y en las postulaciones se muestra sin enlace
-a WhatsApp, y en la Ficha del cliente sí lo tiene (`linkWhatsapp`, `panel/src/lib/telefono.js:3`).
-¿Se le pone el mismo enlace? Es interfaz, así que espera su sí.
 
 ---
 
@@ -491,8 +483,7 @@ muestra el tablero de los Clientes. Las etapas son:
 **La etapa no la marca nadie: sale de lo que pasa.** Cargar un presupuesto convierte al Prospecto
 en Oportunidad; cerrar la negociación de forma positiva lo convierte en Cliente; si la negociación
 fracasa, vuelve a ser Prospecto con todo su historial. Es la misma persona de Contactos en
-las tres etapas, nunca una tabla aparte. Sin presupuesto aprobado no hay Cliente, y no hay alta manual de
-Cliente desde el Panel; la cartera que una Prestadora ya tenía se migra aparte, por Configuración › Importación.
+las tres etapas, nunca una tabla aparte. Hoy el Cliente se crea desde el Panel con «Nuevo servicio»; la cartera que una Prestadora ya tenía se migra aparte, por Configuración › Importación.
 
 Prospectos y Oportunidades son asunto de la comercialización, que es la administración. Los Clientes
 les importan a la administración y a la coordinación, y a los Asistentes involucrados en lo suyo.
@@ -577,9 +568,9 @@ vía por la que el Asistente podía retirar su consentimiento por su cuenta.
 El reclutamiento va dentro de Careonys, con la base de Careonys. La base de Asistentes de cada
 Prestadora es una sola para las dos modalidades.
 
-**67. Usted** — ¿Se le bloquea la asignación de guardias a quien no está inscripto en monotributo, o se avisa y decide la Prestadora? La regla del producto dice avisar, no bloquear. **Lo que se asigna es un turno de guardia**, y asignarlo supone el Servicio armado, más arriba en esta lista.
+**67.** Avisar, sin bloquear, cuando se le asigna un turno de guardia a quien no está inscripto en monotributo. Decide la Prestadora.
 
-**68.** Construirlo según lo contestado. Incluye un número más en los totales de Postulaciones: las aprobadas sin monotributo.
+**68.** Sumar a los totales de Postulaciones las aprobadas sin monotributo.
 
 **142. Usted** — Dos cosas del reclutamiento que no tienen definición:
 
@@ -614,9 +605,6 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 
 **80.** El Panel se instala también en el teléfono, sin dejar de ser lo que es. En la computadora sigue igual. En el teléfono se instala desde el navegador y abre primero lo urgente del día —quién no llegó, qué guardia quedó sin cubrir, a quién mandar de reemplazo—, sin perder el resto. Es el mismo programa, con la misma dirección, la misma cuenta y los mismos permisos: no es una tercera aplicación. En el iPhone los avisos llegan sólo con el Panel instalado en la pantalla de inicio, igual que en las dos aplicaciones. Las alarmas del relevo que no llega se apoyan en estos avisos: sección «El Paciente nunca queda solo». Los avisos con el Panel cerrado ya llegan y la entrada ya muestra primero lo pendiente; falta que se pueda instalar.
 
-**171.** **Datos bancarios: sólo los tipos de cuenta válidos en el país de la empresa.** Con eso el
-error «Esa manera de identificar la cuenta no se usa en este país» deja de hacer falta y se borra.
-
 **Usted, al terminar de configurar las dos aplicaciones** — El nombre de la sección Perfil → Privacidad de la aplicación del Asistente. Tiene que abarcar todas las condiciones de trabajo que el Asistente aceptó. Textual del Desarrollador: *«deberia ser algo que abarque todas las condiciones de trabajo que el asistente acepto»*.
 
 ---
@@ -645,10 +633,9 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 
 **95. Usted** — **Guardar sólo lo que hace falta.** La revisión está hecha y escrita en
 `docs/DATOS_PERSONALES.md`: cada dato personal dice para qué sirve y quién lo lee, qué sale hacia
-terceros y que los registros de actividad y de errores no guardan valores personales. Quedan tres
-grupos de datos que nadie usa y que hay que decidir si se sacan, porque sacarlos borra columnas: el
-dato del navegador de los avisos de la aplicación, la Persona dentro de la guardia y las notas de la Persona. Se cierra
-cuando usted decide cada uno y se aplica.
+terceros y que los registros de actividad y de errores no guardan valores personales. Queda un
+dato que nadie usa y que hay que decidir si se saca, porque sacarlo borra una columna: el
+navegador que se guarda al activar los avisos de la aplicación.
 
 ---
 
@@ -849,25 +836,16 @@ casillero, y los nueve casilleros que están mal hechos y por eso necesitaban es
 su decisión: qué carteles lleva se decide después de analizar el procedimiento y su lógica, no
 antes.
 
-**60. Usted** — Tres cosas que son texto visible y no se pueden decidir de mi lado: la
-contradicción del certificado, donde dos textos dicen cosas distintas del mismo código; las cuatro
-frases que le nombran al usuario el permiso de acceso, que la regla del producto dice que la
-Prestadora no ve ni sabe que existe; y la advertencia legal escrita adentro del
-código de la aplicación del Asistente, que según la regla tiene que salir del documento legal de ese
-país.
-
 **168.** **«Faltan datos obligatorios» sobra donde la pantalla ya marca el casillero.** El motivo
 `faltan_datos` sale en muchos lugares. Revisar formulario por formulario: donde el casillero vacío ya se
 marca, el mensaje general no aparece. Ningún mensaje repite lo que la pantalla ya muestra.
 
-**169.** **Tres errores que dicen lo mismo para situaciones distintas.** Cada uno se separa para que
+**169.** **Dos errores que dicen lo mismo para situaciones distintas.** Cada uno se separa para que
 diga lo que pasó:
 - `ya_cerrada` («Ya se encuentra autorizada.»): sale también para un resumen de pago ya pagado
   (`pagoAsistentes/rutas/liquidaciones.js`).
 - `periodo_invalido` («Cada cuántos se cobra…»): sale también en la Auditoría por un rango de
   fechas mal puesto (`routes/panelAuditoria.js`).
-- `codigo_incorrecto` («Este QR no corresponde.»): sale también para el código que llega al teléfono
-  al activar la aplicación del Asistente (`utils/telefonoAlActivar.js`).
 
 **170.** **El texto de prueba de los consentimientos no se le muestra al Asistente.** La aplicación
 muestra «Este texto es un borrador de prueba y no tiene validez legal» cuando el texto es borrador

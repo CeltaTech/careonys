@@ -1,14 +1,16 @@
 // Cómo se lee el Cliente de un Servicio. Escrito una sola vez porque lo necesitan la lista de
 // Servicios, el Estado actual y el Detalle del servicio.
 //
-// El Servicio dice de qué Cliente es con `cliente_id`. Los datos de contacto salen de los datos
-// de quien contrata, en Contactos, y llegan aparte, en un mapa que cada
-// pantalla arma con `contactosDeClientes`.
+// El Servicio dice de qué Cliente es con `cliente_id`. Lo que se muestra del Cliente llega aparte,
+// en un mapa que cada pantalla arma con `contactosDeClientes`: su nombre visible, y los datos de
+// contacto de quien contrata, que salen de Contactos.
+
+import { nombresDeClientes } from './nombresDeClientes';
 
 /**
  * @param {object|null} servicio Una fila de `servicios` que traiga `cliente_id`.
  * @param {Map<string, object>} [contactos] Mapa de identificador de Cliente a sus datos de
- *   contacto —nombre, localidad, teléfono, correo—. Puede venir vacío mientras se carga.
+ *   contacto —nombre, contratante, localidad, teléfono, correo—. Puede venir vacío mientras se carga.
  * @returns {{id: string|null, contacto: object|null, ruta: string|null}}
  *   `contacto` es lo que se muestra, y `ruta` adónde lleva el botón que abre la Ficha del cliente.
  */
@@ -31,29 +33,38 @@ export async function contactosDeClientes(supabase, servicios) {
 
   if (idsCliente.length === 0) return { contactos: new Map(), error: null };
 
-  const { data, error } = await supabase
-    .from('clientes')
-    .select(
-      'id, personas!clientes_contratante_de_la_misma_prestadora(nombre_visible, email, ' +
-        'lugares!personas_lugar_fkey(nombre), ' +
-        'telefonos_de_la_persona!el_telefono_es_de_una_persona_de_esta_prestadora(telefono))',
-    )
-    .in('id', idsCliente);
+  const [{ data, error }, { nombres, error: errorNombres }] = await Promise.all([
+    supabase
+      .from('clientes')
+      .select(
+        'id, personas!clientes_contratante_de_la_misma_prestadora(nombre_visible, email, ' +
+          'lugares!personas_lugar_fkey(nombre), ' +
+          'telefonos_de_la_persona!el_telefono_es_de_una_persona_de_esta_prestadora(telefono))',
+      )
+      .in('id', idsCliente),
+    nombresDeClientes(supabase, idsCliente),
+  ]);
 
-  if (error) return { contactos: new Map(), error };
+  const falla = error ?? errorNombres;
+  if (falla) return { contactos: new Map(), error: falla };
 
   return {
-    contactos: new Map((data ?? []).filter((f) => f.personas).map((f) => [f.id, contactoDeLaPersona(f.personas)])),
+    contactos: new Map(
+      (data ?? [])
+        .filter((f) => f.personas || nombres.get(f.id))
+        .map((f) => [f.id, contactoDelCliente(nombres.get(f.id), f.personas)]),
+    ),
     error: null,
   };
 }
 
-/** Lo que se muestra de una persona de Contactos como contacto del Cliente. */
-function contactoDeLaPersona(persona) {
+/** Lo que se muestra del Cliente: su nombre visible y los datos de quien contrata. */
+function contactoDelCliente(nombre, contratante) {
   return {
-    nombre: persona.nombre_visible ?? null,
-    email: persona.email ?? null,
-    localidad: persona.lugares?.nombre ?? null,
-    telefono: persona.telefonos_de_la_persona?.[0]?.telefono ?? null,
+    nombre: nombre ?? null,
+    contratante: contratante?.nombre_visible ?? null,
+    email: contratante?.email ?? null,
+    localidad: contratante?.lugares?.nombre ?? null,
+    telefono: contratante?.telefonos_de_la_persona?.[0]?.telefono ?? null,
   };
 }

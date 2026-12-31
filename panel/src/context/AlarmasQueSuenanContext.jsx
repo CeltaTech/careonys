@@ -16,7 +16,7 @@ import { FILTRO_DE_LAS_ALARMAS_EN_PIE } from '../lib/decisionDelRelevo';
    preguntara por separado, el Panel podría sonar sin mostrar por qué.
 
    QUÉ MIRA. Los incidentes de relevo y de turno de guardia sin cubrir abiertos, los Egresos sin
-   relevo sin atender y las alarmas de presencia abiertas, que pregunta cada
+   relevo y las emergencias por WhatsApp sin atender y las alarmas de presencia abiertas, que pregunta cada
    30 segundos y al volver a mirar la pestaña; las emergencias, que ya trae el contexto de
    emergencias sin atender; los Asistentes que esperan en la puerta, que ya trae el contexto de
    pedidos de autorización; y las tomas, que pregunta en la misma vuelta. La protección por fila de
@@ -36,7 +36,7 @@ import { FILTRO_DE_LAS_ALARMAS_EN_PIE } from '../lib/decisionDelRelevo';
 
 const CADA_CUANTO_SE_PREGUNTA_MS = 30000;
 
-const NINGUNA = { incidentesRelevo: [], sinCubrir: [], egresosSinRelevo: [], presencia: [] };
+const NINGUNA = { incidentesRelevo: [], sinCubrir: [], egresosSinRelevo: [], presencia: [], emergenciasPorWhatsapp: [] };
 
 const AlarmasQueSuenanContext = createContext(null);
 
@@ -82,11 +82,12 @@ export function AlarmasQueSuenanProvider({ children }) {
       if (enVuelo) return;
       enVuelo = true;
       try {
-        const [relevo, sinCubrir, egresos, presencia, configuracion, listas] = await Promise.all([
+        const [relevo, sinCubrir, egresos, presencia, porWhatsapp, configuracion, listas] = await Promise.all([
           supabase.from('incidentes_relevo').select('id, iniciado_at, turno_guardia_entrante_id, turno_guardia_saliente_id, titular_llego_at, titular_decision').eq('prestadora_id', prestadoraId).or(FILTRO_DE_LAS_ALARMAS_EN_PIE),
           supabase.from('incidentes_turno_guardia_sin_cubrir').select('id, abierto_at, turno_guardia_id').eq('prestadora_id', prestadoraId).is('resuelto_at', null),
           supabase.from('egresos_sin_relevo').select('id, detectado_at, origen, turno_guardia_id').eq('prestadora_id', prestadoraId).is('atendido_at', null),
           supabase.from('alarmas_de_presencia').select('id, abierta_at, turno_guardia_id').eq('prestadora_id', prestadoraId).is('resuelta_at', null),
+          supabase.from('emergencias_por_whatsapp').select('id, reportado_at, conversacion_id').eq('prestadora_id', prestadoraId).is('atendida_at', null),
           supabase.from('configuracion_escalada_coordinador').select([...COLUMNAS_DE_LOS_TIEMPOS, ...COLUMNAS_DE_LA_ESCALADA, 'sonido_de_alarma_activo'].join(', ')).eq('prestadora_id', prestadoraId).maybeSingle(),
           supabase.from('situaciones_de_alarma').select('id, clave, clase, activo, acciones:acciones_de_situacion(accion, modo, minutos)').eq('prestadora_id', prestadoraId),
         ]);
@@ -97,13 +98,14 @@ export function AlarmasQueSuenanProvider({ children }) {
           sinCubrir: sinCubrir.error ? anterior.sinCubrir : sinCubrir.data ?? [],
           egresosSinRelevo: egresos.error ? anterior.egresosSinRelevo : egresos.data ?? [],
           presencia: presencia.error ? anterior.presencia : presencia.data ?? [],
+          emergenciasPorWhatsapp: porWhatsapp.error ? anterior.emergenciasPorWhatsapp : porWhatsapp.data ?? [],
         }));
         const traidos = configuracion.error ? null : tiemposDelSonido(configuracion.data);
         if (traidos) setTiempos(traidos);
         if (!configuracion.error) setEscalada(escaladaDeLaFila(configuracion.data));
         if (!listas.error) setSituaciones(listas.data);
         if (!configuracion.error) setSonidoActivo(configuracion.data?.sonido_de_alarma_activo !== false);
-        const fallo = [relevo, sinCubrir, egresos, presencia].some((r) => r.error);
+        const fallo = [relevo, sinCubrir, egresos, presencia, porWhatsapp].some((r) => r.error);
         setEstado((anterior) => (fallo ? (anterior === 'cargando' ? 'error' : anterior) : 'listo'));
         setAhora(new Date());
       } finally {

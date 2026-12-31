@@ -228,6 +228,7 @@ const DATOS_MINIMOS = {
     cubrenFrancos: ['Rita Solano'], candidatos: ['Rita Solano', 'Marta Ruiz'],
   },
   emergencia_en_turno_guardia: { fecha: '2026-10-07', horaInicio: '08:00' },
+  emergencia_por_whatsapp: { telefono: '107' },
   relevo_de_emergencia: { fecha: '2026-10-07', horaInicio: '22:00', horaFin: '06:00' },
   alerta_ia_coordinador: { esRoja: true },
   alerta_ia_cliente: { esRoja: false },

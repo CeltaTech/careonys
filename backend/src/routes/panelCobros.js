@@ -43,6 +43,7 @@ import { generarFacturasDelTramo } from '../utils/generarFacturasDelTramo.js';
 import { condicionDe } from '../utils/condicionesDelCliente.js';
 import { CLASES_DE_DESCUENTO, descuentosDelPeriodo } from '../utils/descuentosDelPeriodo.js';
 import { DATOS_PARA_FACTURAR } from '../utils/datosParaFacturar.js';
+import { nombresDeClientes } from '../utils/nombresDeClientes.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { anularPendientesDeQuienYaNoEs } from '../utils/consentimientoPagador.js';
 import { requierePermiso, tienePermiso } from '../utils/permisos.js';
@@ -140,15 +141,10 @@ export {
  * Se buscan aparte en vez de traerlos colgados de la factura, con la credencial de quien pide: un
  * Cliente que la base no le deja ver —el pendiente de conformidad— sale sin nombre.
  */
-async function nombresDeClientes(db, ids) {
-  const unicos = [...new Set(ids)];
-  if (unicos.length === 0) return new Map();
-  const { data, error } = await db
-    .from('clientes')
-    .select('id, personas!clientes_contratante_de_la_misma_prestadora(nombre_visible)')
-    .in('id', unicos);
+async function nombresParaMostrar(db, ids) {
+  const { nombres, error } = await nombresDeClientes(db, ids);
   if (error) throw new Error(error.message);
-  return new Map((data || []).map((f) => [f.id, f.personas?.nombre_visible ?? null]));
+  return nombres;
 }
 
 /**
@@ -349,7 +345,7 @@ panelCobrosRouter.get('/restricciones', requiereRolPanel, conLaFacturacion, asyn
 
   let nombres;
   try {
-    nombres = await nombresDeClientes(clienteDelPedido(req), vigentes.map((a) => a.cliente_id));
+    nombres = await nombresParaMostrar(clienteDelPedido(req), vigentes.map((a) => a.cliente_id));
   } catch (e) {
     return responderError(res, e);
   }
@@ -385,7 +381,7 @@ panelCobrosRouter.get('/estados-de-cuenta', requiereRolPanel, conLaFacturacion, 
 
   let nombres;
   try {
-    nombres = await nombresDeClientes(db, (data || []).map((e) => e.cliente_id));
+    nombres = await nombresParaMostrar(db, (data || []).map((e) => e.cliente_id));
   } catch (e) {
     return responderError(res, e);
   }
@@ -455,7 +451,7 @@ panelCobrosRouter.patch('/avisos-baja-con-deuda/:id/visto', requiereRolPanel, co
 panelCobrosRouter.get('/saldos', requiereRolPanel, conLaFacturacion, veElEstadoDeCuenta, async (req, res) => {
   const tramo = tramoPedido(req.query);
   if (!tramo) {
-    return res.status(400).json({ error: 'Falta el período. Indique un mes, o las fechas desde y hasta, e intente nuevamente.' });
+    return res.status(400).json({ error: 'Falta el período. Indique un mes, o las fechas desde y hasta.' });
   }
 
   try {
@@ -475,7 +471,7 @@ panelCobrosRouter.get('/saldos', requiereRolPanel, conLaFacturacion, veElEstadoD
 
   let nombres;
   try {
-    nombres = await nombresDeClientes(db, (data || []).map((s) => s.cliente_id));
+    nombres = await nombresParaMostrar(db, (data || []).map((s) => s.cliente_id));
   } catch (e) {
     return responderError(res, e);
   }
@@ -523,7 +519,7 @@ panelCobrosRouter.get('/facturas/:facturaId', requiereRolPanel, conLaFacturacion
   let factura;
   let items;
   try {
-    nombres = await nombresDeClientes(db, [saldo.cliente_id]);
+    nombres = await nombresParaMostrar(db, [saldo.cliente_id]);
     factura = await facturaVisible(db, saldo.factura_id);
     items = await itemsDeLaFactura(prestadoraId, db, saldo.factura_id);
   } catch (e) {
@@ -730,7 +726,7 @@ panelCobrosRouter.put(
 panelCobrosRouter.post('/facturas/generar', requiereRolPanel, conLaFacturacion, veLaFacturacion, async (req, res) => {
   const tramo = tramoPedido(req.body);
   if (!tramo) {
-    return res.status(400).json({ error: 'Falta el período. Indique un mes, o las fechas desde y hasta, e intente nuevamente.' });
+    return res.status(400).json({ error: 'Falta el período. Indique un mes, o las fechas desde y hasta.' });
   }
   try {
     const cuenta = await generarFacturasDelTramo({
@@ -1051,7 +1047,7 @@ panelCobrosRouter.post(
 panelCobrosRouter.get('/para-facturar', requiereRolPanel, conLaFacturacion, veLaFacturacion, anotarExportacion(), async (req, res) => {
   const tramo = tramoPedido(req.query);
   if (!tramo) {
-    return res.status(400).json({ error: 'Falta el período. Indique un mes, o las fechas desde y hasta, e intente nuevamente.' });
+    return res.status(400).json({ error: 'Falta el período. Indique un mes, o las fechas desde y hasta.' });
   }
 
   // La lectura la hace la exportación de la base: comprueba que quien pide puede exportar, y sigue

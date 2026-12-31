@@ -61,7 +61,11 @@ export default function Documentos() {
     setCargando(true);
     setError('');
     return Promise.all([api.documentos(), api.perfil()])
-      .then(([documentos, perfil]) => setDatos({ ...documentos, certificado: perfil?.certificado ?? null }))
+      .then(([documentos, perfil]) => setDatos({
+        ...documentos,
+        certificado: perfil?.certificado ?? null,
+        diasAviso: perfil?.dias_aviso_vencimiento_documentos ?? undefined,
+      }))
       .catch((e) => setError(mensajeDeError(e, t, 'documentos')))
       .finally(() => setCargando(false));
   }
@@ -103,7 +107,7 @@ export default function Documentos() {
 
   const documentos = ordenarDocumentos(datos?.documentos);
   const certificado = datos?.certificado ?? null;
-  const estadoCertificado = estadoDelCertificado(certificado);
+  const estadoCertificado = estadoDelCertificado(certificado, { diasAviso: datos?.diasAviso });
 
   return (
     <div>

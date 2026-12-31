@@ -131,11 +131,11 @@ function cuantosAsistentes(t, n) {
 
 /** El renglón de la ausencia, con fecha de vuelta o sin ella. */
 /** La pregunta por una vuelta que nadie anotó: la de un Asistente y la de un Coordinador. */
-function preguntaDeVuelta(t, d, clave, nombre) {
+function preguntaDeVuelta(t, d, clave, nombre, cuerpo = `${clave}.cuerpo`) {
   return {
     asunto: t(`${clave}.asunto`, { nombre }),
     texto: [
-      t(`${clave}.cuerpo`, { nombre, fecha: d.fecha }),
+      t(cuerpo, { nombre, fecha: d.fecha }),
       d.veces > 1 ? t('comun.aviso_repetido_ausencia', { veces: d.veces }) : null,
     ].filter(Boolean).join('\n'),
   };
@@ -472,6 +472,14 @@ const ARMADORES = {
 
   vuelta_de_coordinador_sin_confirmar: (t, d) => preguntaDeVuelta(t, d, 'vuelta_de_coordinador_sin_confirmar',
     d.nombre ?? ''),
+
+  vuelta_de_vacaciones_sin_confirmar: (t, d) => preguntaDeVuelta(t, d, 'vuelta_de_vacaciones_sin_confirmar',
+    d.nombre ?? t('comun.un_asistente'),
+    d.vencida ? 'vuelta_de_vacaciones_sin_confirmar.cuerpo_vencida' : undefined),
+
+  vuelta_de_vacaciones_de_coordinador_sin_confirmar: (t, d) => preguntaDeVuelta(t, d,
+    'vuelta_de_vacaciones_de_coordinador_sin_confirmar', d.nombre ?? '',
+    d.vencida ? 'vuelta_de_vacaciones_de_coordinador_sin_confirmar.cuerpo_vencida' : undefined),
 
   plazo_ubicacion_sin_aceptar: (t, d) => {
     const nombre = d.nombre ?? t('comun.un_asistente');

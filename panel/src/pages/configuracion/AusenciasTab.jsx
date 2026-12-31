@@ -70,6 +70,13 @@ export function AusenciasTab() {
             maximo={REGLA_QUE_SE_PUEDE_TOCAR.horas_entre_avisos.maximo}
             guardar={(v) => guardarRegla('horas_entre_avisos', v)}
           />
+          <Numero
+            etiqueta={t.configuracion.ausencias_dias_para_confirmar_la_vuelta}
+            valor={regla.dias_para_confirmar_la_vuelta}
+            minimo={REGLA_QUE_SE_PUEDE_TOCAR.dias_para_confirmar_la_vuelta.minimo}
+            maximo={REGLA_QUE_SE_PUEDE_TOCAR.dias_para_confirmar_la_vuelta.maximo}
+            guardar={(v) => guardarRegla('dias_para_confirmar_la_vuelta', v)}
+          />
           </>
         )}
       </EstadoLista>

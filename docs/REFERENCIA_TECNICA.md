@@ -199,6 +199,15 @@ Contenido trasladado sin cambios desde la sección 5 del `CLAUDE.md` anterior.
   trabajo automático sigue después con la convocatoria: relee el pedido en cada vuelta y no le
   pregunta a nadie por uno resuelto. Cada consulta se marca antes de avisar que el pedido se cerró,
   y así nadie recibe ese aviso dos veces.
+- **La vuelta de una ausencia:** de un franco, la pone la base al cargarlo (disparador `poner_la_vuelta`),
+  al día siguiente del último, y no hay mensaje. De unas vacaciones la confirma la propia persona con
+  `public.confirmar_mi_vuelta`, el Asistente en Inicio de su aplicación y el Coordinador en Estado
+  actual del Panel; `public.mi_vuelta_de_vacaciones` dice si hay una por confirmar. Una
+  `fecha_vuelta_real` futura es una vuelta confirmada que todavía no llegó (`todaviaNoVolvio`,
+  `panel/src/lib/ausenciaQueTapa.js`), y se borra si se corren las fechas. Sin confirmar,
+  `revisarAusenciasAvisadas.js` pide que llamen a la persona desde `dias_para_confirmar_la_vuelta` antes
+  (Configuración), una vez por día hasta la fecha y después cada `horas_entre_avisos`. Las demás
+  ausencias preguntan por la vuelta pasada la fecha prevista.
 - **La ausencia automática** (`ausenciaAutomatica.js`) espera al reemplazo elegido desde que el
   turno pasó a él, más los minutos que indicó al contestar. El aviso de demora del titular anterior
   no le cuenta.

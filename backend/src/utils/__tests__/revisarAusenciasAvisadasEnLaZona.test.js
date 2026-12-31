@@ -178,3 +178,64 @@ describe('los días y las horas son los de la Prestadora', () => {
     assert.deepEqual(consultadas, [PRESTADORA], 'revisó la Prestadora sin zona horaria');
   });
 });
+
+describe('la vuelta de las vacaciones y de los francos', () => {
+  const preguntas = () => mensajesPedidos().map((m) => m.evento).filter((e) => e.startsWith('vuelta_'));
+  const vacaciones = (datos) => ausencia(PRESTADORA, { tipo: 'vacaciones', ...datos });
+
+  // Hoy es 1 de marzo. De fábrica se pide la confirmación tres días antes de volver.
+  it('cuatro días antes de volver todavía no se pide la confirmación', async () => {
+    ausenciasEnLaBase.push(vacaciones({ fecha_fin: '2026-03-04' }));
+    await revisarAusenciasAvisadas();
+    assert.deepEqual(preguntas(), []);
+  });
+
+  it('tres días antes de volver se pide llamar al Asistente', async () => {
+    ausenciasEnLaBase.push(vacaciones({ fecha_fin: '2026-03-03' }));
+    await revisarAusenciasAvisadas();
+    assert.deepEqual(preguntas(), ['vuelta_de_vacaciones_sin_confirmar']);
+  });
+
+  it('los días de anticipación los decide la Prestadora', async () => {
+    respuestas.set('GET /rest/v1/configuracion_ausencias', () => [{ regla: { dias_para_confirmar_la_vuelta: 10 } }]);
+    ausenciasEnLaBase.push(vacaciones({ fecha_fin: '2026-03-10' }));
+    await revisarAusenciasAvisadas();
+    assert.deepEqual(preguntas(), ['vuelta_de_vacaciones_sin_confirmar']);
+  });
+
+  it('antes de la fecha se repite una vez por día, no cada pocas horas', async () => {
+    ausenciasEnLaBase.push(vacaciones({ fecha_fin: '2026-03-03', pregunta_vuelta_at: '2026-03-01T20:30:00Z', pregunta_vuelta_veces: 1 }));
+    await revisarAusenciasAvisadas();
+    assert.deepEqual(preguntas(), []);
+  });
+
+  it('pasada la fecha se repite cada tantas horas', async () => {
+    ausenciasEnLaBase.push(vacaciones({ fecha_fin: '2026-02-28', pregunta_vuelta_at: '2026-03-01T20:30:00Z', pregunta_vuelta_veces: 1 }));
+    await revisarAusenciasAvisadas();
+    assert.deepEqual(preguntas(), ['vuelta_de_vacaciones_sin_confirmar']);
+  });
+
+  it('con la vuelta confirmada no se pide nada', async () => {
+    ausenciasEnLaBase.push(vacaciones({ fecha_fin: '2026-03-02', fecha_vuelta_real: '2026-03-03' }));
+    await revisarAusenciasAvisadas();
+    assert.deepEqual(preguntas(), []);
+  });
+
+  it('las vacaciones que no empezaron no se preguntan', async () => {
+    ausenciasEnLaBase.push(vacaciones({ fecha_inicio: '2026-03-02', fecha_fin: '2026-03-02' }));
+    await revisarAusenciasAvisadas();
+    assert.deepEqual(preguntas(), []);
+  });
+
+  it('por un Coordinador sale su propio mensaje, el de la administración', async () => {
+    ausenciasEnLaBase.push(vacaciones({ fecha_fin: '2026-03-03', asistente_id: null, usuario_id: ASISTENTE }));
+    await revisarAusenciasAvisadas();
+    assert.deepEqual(preguntas(), ['vuelta_de_vacaciones_de_coordinador_sin_confirmar']);
+  });
+
+  it('un franco nunca pregunta por la vuelta', async () => {
+    ausenciasEnLaBase.push(ausencia(PRESTADORA, { tipo: 'franco', fecha_fin: '2026-02-28', fecha_vuelta_real: '2026-03-01' }));
+    await revisarAusenciasAvisadas();
+    assert.deepEqual(preguntas(), []);
+  });
+});

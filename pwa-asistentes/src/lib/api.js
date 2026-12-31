@@ -179,6 +179,9 @@ export const api = {
   consentimientos: () => pedido('/consentimientos'),
   // Los turnos de guardia que se le asignaron y todavía no respondió, con la lista de motivos de rechazo de
   // su Prestadora. Rechazar pide uno de esos motivos, y el detalle cuando el motivo lo pide.
+  // Las vacaciones en curso que todavía no tienen la vuelta confirmada, y su confirmación.
+  miVuelta: () => pedido('/vuelta'),
+  confirmarMiVuelta: (ausenciaId) => pedido(`/vuelta/${encodeURIComponent(ausenciaId)}`, { method: 'POST' }),
   asignaciones: () => pedido('/asignaciones'),
   responderAsignacion: (id, respuesta, { motivoId, detalle } = {}) =>
     pedido(`/asignaciones/${id}/responder`, {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { api } from '../lib/api';
+import ConfirmarLaVuelta from '../components/ConfirmarLaVuelta';
 import { useLocale } from '../i18n/LocaleContext';
 import { mensajeDeError } from '../lib/errores';
 import { nombreTipo } from '../lib/tipoDeAsistente';
@@ -103,6 +104,8 @@ export default function Inicio() {
           )}
         </Link>
       )}
+
+      <ConfirmarLaVuelta t={t} locale={locale} alConfirmar={pedirTurnosGuardia} />
 
       <section className="pwa-card">
         <h2>{enCurso ? t.inicio.turno_guardia_en_curso : t.inicio.proxima_turno_guardia}</h2>

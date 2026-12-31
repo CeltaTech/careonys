@@ -104,6 +104,7 @@ import { panelDecisionesRouter } from './routes/panelDecisiones.js';
 import { panelRelevoRouter } from './routes/panelRelevo.js';
 import { panelEleccionesDeHorasRouter } from './routes/panelEleccionesDeHoras.js';
 import { appAsistentesConfirmacionRouter } from './routes/appAsistentesConfirmacion.js';
+import { appAsistentesVueltaRouter } from './routes/appAsistentesVuelta.js';
 import { panelAvisosAlTelefonoRouter } from './routes/panelAvisosAlTelefono.js';
 import { revisarConvocatoriasDeRelevo } from './utils/convocatoriaDeRelevo.js';
 import { panelComprobacionesRouter } from './routes/panelComprobaciones.js';
@@ -241,6 +242,7 @@ app.use('/api/app-asistentes/consentimientos', appAsistentesConsentimientosRoute
 app.use('/api/app-asistentes/documentos', appAsistentesDocumentosRouter);
 app.use('/api/app-asistentes/asignaciones', appAsistentesAsignacionesRouter);
 app.use('/api/app-asistentes/confirmacion', appAsistentesConfirmacionRouter);
+app.use('/api/app-asistentes/vuelta', appAsistentesVueltaRouter);
 app.use('/api/app-asistentes/cuenta-segura', appAsistentesCuentaSeguraRouter);
 // Agregar, ver y sacar las llaves propias sí pide sesión: son cosas de alguien que ya entró. El
 // mismo juego de rutas se monta dos veces, una por aplicación, cada una detrás del rol que le toca.

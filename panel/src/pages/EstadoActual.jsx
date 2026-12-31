@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale } from '../i18n/LocaleContext';
 import { Cabecera } from '../components/ui/Cabecera';
 import { AlarmaDeAjustesPorIndice } from '../components/AlarmaDeAjustesPorIndice';
+import { ConfirmarLaVuelta } from './inicio/ConfirmarLaVuelta';
 import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
 import { useAuth } from '../context/AuthContext';
 import { usePermisos } from '../context/PermisosContext';
@@ -158,6 +159,7 @@ export function EstadoActual() {
     <div className="inicio">
       <Cabecera titulo={t.nav.sec_panel_control} />
       <AlarmaDeAjustesPorIndice />
+      <ConfirmarLaVuelta />
 
       <Pendientes
         estado={estadoPendientes.estado}

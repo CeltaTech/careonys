@@ -19,7 +19,7 @@
 import { ausenciaQueTapa, ultimoDiaDelTurnoGuardia } from './ausenciaQueTapa.js';
 
 /** Las ausencias que tienen justificación: con una de éstas, al titular no se le descuenta nada. */
-export const AUSENCIAS_JUSTIFICADAS = ['enfermedad_inculpable', 'accidente_inculpable', 'otra_licencia'];
+export const AUSENCIAS_JUSTIFICADAS = ['enfermedad_inculpable', 'accidente_inculpable', 'vacaciones', 'franco', 'otra_licencia'];
 
 /** La única ausencia que da lugar al descuento al titular. */
 export const AUSENCIA_NO_JUSTIFICADA = 'ausencia_no_justificada';

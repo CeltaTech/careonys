@@ -7,6 +7,7 @@ import { FormField } from '../components/ui/FormField';
 import { Alert } from '../components/ui/Alert';
 import { EstadoLista } from '../components/layout/EstadoLista';
 import { diasComputados } from '../lib/diasDeAusencia';
+import { FRANCO, VACACIONES, todaviaNoVolvio } from '../lib/ausenciaQueTapa';
 import { mensajeDeError } from '../lib/errores';
 import { con } from '../lib/textos';
 import { hoyISO, sumarDias } from '../lib/horarios';
@@ -26,7 +27,7 @@ import './ausencias-coordinador.css';
    La fecha prevista es obligatoria y cada cambio queda en el historial, que anota la base. La
    vuelta deja el último día de ausencia en el anterior, igual que la de un Asistente. */
 
-const TIPOS = ['enfermedad_inculpable', 'accidente_inculpable', 'otra_licencia', 'ausencia_no_justificada'];
+const TIPOS = ['enfermedad_inculpable', 'accidente_inculpable', VACACIONES, FRANCO, 'otra_licencia', 'ausencia_no_justificada'];
 const VACIA = { tipo: 'enfermedad_inculpable', fecha_inicio: '', fecha_fin: '', coordinador_que_cubre_id: '' };
 
 export function AusenciasDelCoordinador({ usuario, otrosCoordinadores }) {
@@ -146,7 +147,7 @@ export function AusenciasDelCoordinador({ usuario, otrosCoordinadores }) {
                   <span className="panel-mini">
                     {fechaVisible(a.fecha_inicio)}
                     {a.fecha_vuelta_real
-                      ? ` · ${con(textos.volvio_el, { fecha: fechaVisible(a.fecha_vuelta_real) })}`
+                      ? ` · ${con(todaviaNoVolvio(a) ? textos.vuelve_el : textos.volvio_el, { fecha: fechaVisible(a.fecha_vuelta_real) })}`
                       : ` → ${fechaVisible(a.fecha_fin)}`}
                   </span>
                   {a.coordinador_que_cubre_id && (
@@ -163,7 +164,7 @@ export function AusenciasDelCoordinador({ usuario, otrosCoordinadores }) {
               {!a.fecha_vuelta_real && a.fecha_fin < hoyISO() && (
                 <Alert variant="warning">{textos.vuelta_sin_confirmar}</Alert>
               )}
-              {!a.fecha_vuelta_real && (
+              {todaviaNoVolvio(a) && (
                 <>
                   <div className="molde-formgrid">
                     <FormField

@@ -19,6 +19,17 @@ const lista = (x) => (Array.isArray(x) ? x : []);
  */
 export const SUSPENSION_POR_DOCUMENTOS = 'suspension_por_documentos';
 
+/** Las vacaciones: la persona confirma la vuelta antes de que terminen. */
+export const VACACIONES = 'vacaciones';
+
+/** El franco: termina solo y la base pone la vuelta al día siguiente del último. */
+export const FRANCO = 'franco';
+
+/** Si la persona sigue ausente: no tiene la vuelta anotada, o la tiene para un día que no llegó. */
+export function todaviaNoVolvio(ausencia, hoy = hoyISO()) {
+  return !ausencia?.fecha_vuelta_real || ausencia.fecha_vuelta_real > hoy;
+}
+
 /**
  * Hasta qué día dura de verdad una ausencia, o `null` si sigue abierta.
  *

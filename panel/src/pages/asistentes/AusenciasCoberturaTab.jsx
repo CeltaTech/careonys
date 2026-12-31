@@ -11,7 +11,7 @@ import { generarConstanciaAusencia, descargarPDF } from '../../lib/constanciaDeA
 import { prepararMembrete } from '../../lib/membrete';
 import { ElegirAsistente } from '../../components/turnos_guardia/ElegirAsistente';
 import { turnosGuardiaAfectados, turnosGuardiaSinCubrir, sumarLasYaCubiertas } from '../../lib/turnosGuardiaAfectados';
-import { SUSPENSION_POR_DOCUMENTOS } from '../../lib/ausenciaQueTapa';
+import { FRANCO, SUSPENSION_POR_DOCUMENTOS, VACACIONES, todaviaNoVolvio } from '../../lib/ausenciaQueTapa';
 import { diasComputados } from '../../lib/diasDeAusencia';
 import { mensajeDeError } from '../../lib/errores';
 import { con } from '../../lib/textos';
@@ -36,7 +36,11 @@ import { hoyISO, momentoDelCampo, momentoParaElCampo, sumarDias } from '../../li
 import '../../styles/molde-paginas.css';
 import './renglonDelAsistente.css';
 
-const TIPOS =['enfermedad_inculpable', 'accidente_inculpable', 'otra_licencia', 'ausencia_no_justificada'];
+const TIPOS =['enfermedad_inculpable', 'accidente_inculpable', VACACIONES, FRANCO, 'otra_licencia', 'ausencia_no_justificada'];
+
+// Cómo se llama quien cubre, según la ausencia: la programada, un suplente; el franco, el franquero;
+// la imprevista, un reemplazo.
+const QUIEN_CUBRE = { [VACACIONES]: 'asignar_suplente', otra_licencia: 'asignar_suplente', [FRANCO]: 'asignar_franquero' };
 
 // El momento de ahora con la forma que pide una caja de fecha y hora (`2026-09-16T14:30`), en el
 // reloj de la Prestadora. Es lo que viene puesto en «cuándo avisó»: el caso corriente es que la
@@ -559,7 +563,7 @@ export function AusenciasCoberturaTab({ asistente }) {
                     ? fechaVisible(a.fecha_inicio)
                     : con(t.asistentes.ausencias.suspension_desde, { fecha: fechaVisible(a.fecha_inicio) })}
                   {!a.fecha_fin ? null : a.fecha_vuelta_real
-                    ? ` · ${con(t.asistentes.ausencias.volvio_el, { fecha: fechaVisible(a.fecha_vuelta_real) })}`
+                    ? ` · ${con(todaviaNoVolvio(a) ? t.asistentes.ausencias.vuelve_el : t.asistentes.ausencias.volvio_el, { fecha: fechaVisible(a.fecha_vuelta_real) })}`
                     : ` → ${fechaVisible(a.fecha_fin)} (${t.asistentes.ausencias.prevista})`}
                 </b>
                 {a.dias_computados !== null && a.dias_computados !== undefined && (
@@ -574,7 +578,7 @@ export function AusenciasCoberturaTab({ asistente }) {
                 )}
 
                 {/* Mientras no volvió, se puede correr la fecha prevista o anotar la vuelta. */}
-                {!esSuspension && !a.fecha_vuelta_real && (
+                {!esSuspension && todaviaNoVolvio(a) && (
                   <div className="molde-formgrid">
                     <div>
                       <FormField
@@ -692,7 +696,7 @@ export function AusenciasCoberturaTab({ asistente }) {
                           exigeLugar={false}
                           refAdvertencias={(advertenciasDe) => { refsAdvertencias.current[a.id] = advertenciasDe; }}
                           excluir={[asistente.id]}
-                          label={a.tipo === 'otra_licencia' ? t.asistentes.ausencias.asignar_suplente : t.asistentes.ausencias.asignar_reemplazo}
+                          label={t.asistentes.ausencias[QUIEN_CUBRE[a.tipo] ?? 'asignar_reemplazo']}
                           name={`sustituto-${a.id}`}
                           value={coberturaForm[a.id]?.asistente_sustituto_id || ''}
                           onChange={(id) => setCoberturaForm((prev) => ({ ...prev, [a.id]: { ...prev[a.id], asistente_sustituto_id: id } }))}

@@ -10,7 +10,8 @@ import {
   comoLlegoLaAusencia,
   reglaDeAvisoDe,
 } from './avisoDeAusencia.js';
-import { SUSPENSION_POR_DOCUMENTOS } from './ausenciaQueTapa.js';
+import { SUSPENSION_POR_DOCUMENTOS, VACACIONES } from './ausenciaQueTapa.js';
+import { sumarDias } from './horarios.js';
 import { FICHA_NOMBRE } from './fichaDelPaciente.js';
 import { diaEnLaZona, inicioDeTurnoGuardiaEnLaZona } from './relojDeLaPrestadora.js';
 
@@ -33,7 +34,8 @@ import { diaEnLaZona, inicioDeTurnoGuardiaEnLaZona } from './relojDeLaPrestadora
 // Corre como tarea programada, adentro del trabajo de una sola Prestadora por vez
 // (`paraCadaPrestadora`, en `server.js`): la base no le deja ver ninguna otra.
 
-const MS_POR_DIA = 24 * 60 * 60 * 1000;
+const HORAS_POR_DIA = 24;
+const MS_POR_DIA = HORAS_POR_DIA * 60 * 60 * 1000;
 
 // Cuánto se sigue avisando una ausencia después del turno que dejó sin nadie. No es una regla de
 // negocio sino el borde de la ventana: pasado un día ese turno ya no se puede tapar y el mensaje
@@ -87,7 +89,7 @@ async function revisarPrestadora({ prestadoraId, zona, desde, hasta, ahora }) {
   // haya pasado (`finEfectivoDeLaAusencia`, utils/ausenciaQueTapa.js).
   const { data: todas, error: errorAusencias } = await supabase
     .from('ausencias')
-    .select('id, asistente_id, usuario_id, fecha_inicio, fecha_fin, fecha_vuelta_real, avisada_en, created_at, aviso_ausencia_at, aviso_ausencia_veces, aviso_ausencia_clase, pregunta_vuelta_at, pregunta_vuelta_veces')
+    .select('id, tipo, asistente_id, usuario_id, fecha_inicio, fecha_fin, fecha_vuelta_real, avisada_en, created_at, aviso_ausencia_at, aviso_ausencia_veces, aviso_ausencia_clase, pregunta_vuelta_at, pregunta_vuelta_veces')
     .eq('prestadora_id', prestadoraId)
     .neq('tipo', SUSPENSION_POR_DOCUMENTOS)
     .lte('fecha_inicio', hasta)
@@ -207,8 +209,34 @@ async function revisarPrestadora({ prestadoraId, zona, desde, hasta, ahora }) {
   }
 }
 
+/** Qué mensaje sale por una vuelta sin confirmar, según la clase de ausencia y de quién es. */
+function eventoDeLaVuelta(ausencia) {
+  if (ausencia.tipo === VACACIONES) {
+    return ausencia.asistente_id
+      ? 'vuelta_de_vacaciones_sin_confirmar'
+      : 'vuelta_de_vacaciones_de_coordinador_sin_confirmar';
+  }
+  return ausencia.asistente_id ? 'vuelta_de_ausencia_sin_confirmar' : 'vuelta_de_coordinador_sin_confirmar';
+}
+
+/** Desde qué día se pregunta por la vuelta: la de vacaciones, antes de que terminen. */
+function desdeCuandoSePregunta(ausencia, regla) {
+  const vuelve = sumarDias(ausencia.fecha_fin, 1);
+  return ausencia.tipo === VACACIONES ? sumarDias(vuelve, -regla.dias_para_confirmar_la_vuelta) : vuelve;
+}
+
+/** Cada cuántas horas se repite: una vez por día hasta la fecha, y después como una falta urgente. */
+function horasEntrePreguntas(ausencia, regla, hoy) {
+  return ausencia.fecha_fin < hoy ? regla.horas_entre_avisos : HORAS_POR_DIA;
+}
+
 /**
- * Pasada la fecha prevista sin vuelta anotada, se pregunta si la persona volvió, y se insiste cada
+ * Se le pide a quien corresponde que confirme la vuelta de una persona ausente.
+ *
+ * Vacaciones: la persona confirma sola. Si faltan los días que fijó la Prestadora y no lo hizo, sale
+ * el mensaje para que la llamen, una vez por día hasta la fecha y cada tantas horas después.
+ * Franco: nunca hay mensaje, porque la base le pone la vuelta al cargarlo.
+ * Las demás ausencias: pasada la fecha prevista se pregunta si la persona volvió, y se insiste cada
  * tantas horas —las mismas de la ausencia urgente— hasta que alguien anote la vuelta o una nueva
  * fecha prevista. Cambiar la fecha vuelve a poner la cuenta en cero (lo hace la base).
  *
@@ -216,22 +244,22 @@ async function revisarPrestadora({ prestadoraId, zona, desde, hasta, ahora }) {
  * mensajes distintos para que la Prestadora pueda mandar cada uno a quien corresponde.
  */
 async function preguntarLaVuelta({ prestadoraId, ausencias, regla, idioma, hoy, ahora }) {
-  const vencidas = ausencias.filter((a) =>
-    !a.fecha_vuelta_real && a.fecha_fin < hoy
+  const sinConfirmar = ausencias.filter((a) =>
+    !a.fecha_vuelta_real && a.fecha_fin && a.fecha_inicio <= hoy && desdeCuandoSePregunta(a, regla) <= hoy
     && necesitaNotificar({
       ultimaNotificacionAt: a.pregunta_vuelta_at,
-      intervaloMinutos: regla.horas_entre_avisos * 60,
+      intervaloMinutos: horasEntrePreguntas(a, regla, hoy) * 60,
       ahora,
     }));
-  if (!vencidas.length) return;
+  if (!sinConfirmar.length) return;
 
   const nombresAsistentes = await nombresDeAsistentes(
-    [...new Set(vencidas.map((a) => a.asistente_id).filter(Boolean))], prestadoraId);
+    [...new Set(sinConfirmar.map((a) => a.asistente_id).filter(Boolean))], prestadoraId);
   const nombresUsuarios = await nombresDeUsuarios(
-    [...new Set(vencidas.map((a) => a.usuario_id).filter(Boolean))], prestadoraId);
+    [...new Set(sinConfirmar.map((a) => a.usuario_id).filter(Boolean))], prestadoraId);
 
-  for (const ausencia of vencidas) {
-    const evento = ausencia.asistente_id ? 'vuelta_de_ausencia_sin_confirmar' : 'vuelta_de_coordinador_sin_confirmar';
+  for (const ausencia of sinConfirmar) {
+    const evento = eventoDeLaVuelta(ausencia);
     const veces = (ausencia.pregunta_vuelta_veces ?? 0) + 1;
     await notificarCoordinador({
       evento,
@@ -241,6 +269,7 @@ async function preguntarLaVuelta({ prestadoraId, ausencias, regla, idioma, hoy, 
           ? nombresAsistentes.get(ausencia.asistente_id)
           : nombresUsuarios.get(ausencia.usuario_id),
         fecha: ausencia.fecha_fin,
+        vencida: ausencia.fecha_fin < hoy,
         veces,
       }),
     });

@@ -49,6 +49,8 @@ export const REGLA_DE_AVISO_DE_AUSENCIA = {
   horas_para_considerarla_con_tiempo: 24,
   /** Cada cuántas horas se vuelve a avisar mientras el turno siga sin nadie. */
   horas_entre_avisos: 2,
+  /** Cuántos días antes de volver de vacaciones la persona tiene que tener confirmada la vuelta. */
+  dias_para_confirmar_la_vuelta: 3,
 };
 
 /** Entre qué valores se puede correr cada número de la regla. */
@@ -57,6 +59,7 @@ export const REGLA_QUE_SE_PUEDE_TOCAR = {
   // avisan con el turno ya empezado.
   horas_para_considerarla_con_tiempo: { minimo: 1, maximo: 720 },
   horas_entre_avisos: { minimo: 1, maximo: 72 },
+  dias_para_confirmar_la_vuelta: { minimo: 1, maximo: 30 },
 };
 
 /**

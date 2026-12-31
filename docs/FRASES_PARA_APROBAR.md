@@ -679,3 +679,81 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Qué pasó** | nada: son el título de la tarjeta y la etiqueta de la lista. |
 | **Qué puede hacer después** | elegir a la persona; se guarda al elegirla. |
 | **Cómo se muestra** | tarjeta con una lista para elegir. |
+
+### 258. Vuelta de vacaciones del Asistente
+
+| | |
+|---|---|
+| **Texto actual** | «Vacaciones» · «Vuelve a trabajar el {fecha}» · «Confirmar la vuelta» · «Vuelta confirmada» |
+| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **Quién lo lee** | el Asistente que está de vacaciones. |
+| **Dónde está** | aplicación de los Asistentes → Inicio. |
+| **Qué estaba haciendo** | abrir la aplicación durante sus vacaciones. |
+| **Qué pasó** | sus vacaciones empezaron y todavía no confirmó que vuelve. |
+| **Qué puede hacer después** | elegir «Confirmar la vuelta». |
+| **Cómo se muestra** | tarjeta con un botón; confirmada, el botón deja lugar al aviso. |
+
+### 259. Vuelta de vacaciones del Coordinador
+
+| | |
+|---|---|
+| **Texto actual** | «Vacaciones» · «Vuelve a trabajar el {fecha}» · «Confirmar la vuelta» · «Vuelta confirmada» |
+| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **Quién lo lee** | el Coordinador que está de vacaciones. |
+| **Dónde está** | Panel → Estado actual. |
+| **Qué estaba haciendo** | entrar al Panel durante sus vacaciones. |
+| **Qué pasó** | sus vacaciones empezaron y todavía no confirmó que vuelve. |
+| **Qué puede hacer después** | elegir «Confirmar la vuelta». |
+| **Cómo se muestra** | tarjeta con un botón; confirmada, el botón deja lugar al aviso. |
+
+### 260. Vuelta de vacaciones sin confirmar
+
+| | |
+|---|---|
+| **Texto actual** | «Vuelta de vacaciones sin confirmar: {nombre}» · «Las vacaciones de {nombre} terminan el {fecha} y no confirmó la vuelta. Llame para confirmarla.» · «Las vacaciones de {nombre} terminaron el {fecha} y no confirmó la vuelta. Llame para confirmarla.» |
+| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **Quién lo lee** | el Coordinador, si es un Asistente; la administración, si es un Coordinador. |
+| **Dónde está** | mensaje del sistema, por los canales configurados. |
+| **Qué estaba haciendo** | nada: el mensaje llega solo. |
+| **Qué pasó** | faltan los días de anticipación configurados, o ya pasó la fecha, y la persona no confirmó. |
+| **Qué puede hacer después** | llamar a la persona y registrar la vuelta. |
+| **Cómo se muestra** | asunto y texto; se repite una vez por día hasta la fecha. |
+
+### 261. Clases de ausencia y quién las cubre
+
+| | |
+|---|---|
+| **Texto actual** | «Vacaciones» · «Franco» · «vuelve el {fecha}» · «Fecha de vuelta» · «Franquero» |
+| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **Quién lo lee** | el Coordinador y la administración. |
+| **Dónde está** | Panel → Asistentes → Legajo, en Ausencias, y ausencias de un Coordinador. |
+| **Qué estaba haciendo** | registrar o mirar una ausencia. |
+| **Qué pasó** | nada: son opciones y etiquetas. «Fecha de vuelta» reemplaza a «Volvió el», porque ahora la fecha puede ser futura. |
+| **Qué puede hacer después** | elegir la clase, cargar la fecha o elegir quién cubre. |
+| **Cómo se muestra** | opciones de una lista, etiquetas de casillero y dato. |
+
+### 262. Anticipación para confirmar la vuelta
+
+| | |
+|---|---|
+| **Texto actual** | «Días de anticipación para confirmar la vuelta de vacaciones» |
+| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **Quién lo lee** | la administración. |
+| **Dónde está** | Panel → Configuración, junto a los números de las ausencias. |
+| **Qué estaba haciendo** | configurar las ausencias. |
+| **Qué pasó** | nada: es la etiqueta de un casillero. |
+| **Qué puede hacer después** | cambiar el número; se guarda al salir del casillero. |
+| **Cómo se muestra** | etiqueta de casillero. |
+
+### 263. Vuelta de vacaciones en la lista de mensajes
+
+| | |
+|---|---|
+| **Texto actual** | «Un Asistente no confirmó la vuelta de sus vacaciones» · «Un Coordinador no confirmó la vuelta de sus vacaciones» |
+| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **Quién lo lee** | la administración. |
+| **Dónde está** | Panel → Configuración, en la lista de mensajes del sistema. |
+| **Qué estaba haciendo** | elegir a quién y por dónde sale cada mensaje. |
+| **Qué pasó** | nada: es el nombre de cada mensaje. |
+| **Qué puede hacer después** | activarlo o cambiar sus destinatarios. |
+| **Cómo se muestra** | renglón de la lista. |

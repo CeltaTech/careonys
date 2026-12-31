@@ -273,6 +273,12 @@ export const T = {
       objecion_enviada: 'Aviso enviado a su Coordinador.',
       dias: { lunes: 'Lun', martes: 'Mar', miercoles: 'Mié', jueves: 'Jue', viernes: 'Vie', sabado: 'Sáb', domingo: 'Dom' },
     },
+    vuelta: {
+      titulo: 'Vacaciones',
+      vuelve_el: 'Vuelve a trabajar el {fecha}',
+      confirmar: 'Confirmar la vuelta',
+      confirmada: 'Vuelta confirmada',
+    },
     // Los turnos de guardia que se le asignaron y todavía no respondió. Están en una pantalla aparte de
     // "Turnos de guardia" a propósito: un turno de guardia sin aceptar todavía no es un turno de guardia suyo.
     asignaciones: {
@@ -1085,6 +1091,12 @@ export const T = {
       objecion_enviada: 'Your Coordinator has been notified.',
       dias: { lunes: 'Mon', martes: 'Tue', miercoles: 'Wed', jueves: 'Thu', viernes: 'Fri', sabado: 'Sat', domingo: 'Sun' },
     },
+    vuelta: {
+      titulo: 'Vacation',
+      vuelve_el: 'Back to work on {fecha}',
+      confirmar: 'Confirm return',
+      confirmada: 'Return confirmed',
+    },
     asignaciones: {
       titulo: 'Unanswered assignments',
       sin_asignaciones: 'No guard shifts awaiting a reply.',
@@ -1835,6 +1847,12 @@ export const T = {
       confirmar_objecion: 'Não pode cobrir este turno?',
       objecion_enviada: 'Aviso enviado ao Coordenador.',
       dias: { lunes: 'Seg', martes: 'Ter', miercoles: 'Qua', jueves: 'Qui', viernes: 'Sex', sabado: 'Sáb', domingo: 'Dom' },
+    },
+    vuelta: {
+      titulo: 'Férias',
+      vuelve_el: 'Volta a trabalhar em {fecha}',
+      confirmar: 'Confirmar o retorno',
+      confirmada: 'Retorno confirmado',
     },
     asignaciones: {
       titulo: 'Atribuições sem resposta',

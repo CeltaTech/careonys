@@ -49,8 +49,14 @@ export const REGLA_DE_AVISO_DE_AUSENCIA = {
   horas_para_considerarla_con_tiempo: 24,
   /** Cada cuántas horas se vuelve a avisar mientras el turno siga sin nadie. */
   horas_entre_avisos: 2,
-  /** Cuántos días antes de volver de vacaciones la persona tiene que tener confirmada la vuelta. */
+  /** Si la persona confirma que vuelve de esa clase de ausencia. Si no, la ausencia termina sola. */
+  confirmar_la_vuelta_de_vacaciones: true,
+  confirmar_la_vuelta_de_franco: false,
+  /** Cuántos días antes de volver la persona tiene que tener confirmada la vuelta. */
   dias_para_confirmar_la_vuelta: 3,
+  /** Cada cuántas horas se repite el mensaje por una vuelta sin confirmar, antes y después de la fecha. */
+  horas_entre_mensajes_antes_de_la_vuelta: 24,
+  horas_entre_mensajes_pasada_la_vuelta: 2,
 };
 
 /** Entre qué valores se puede correr cada número de la regla. */
@@ -60,7 +66,12 @@ export const REGLA_QUE_SE_PUEDE_TOCAR = {
   horas_para_considerarla_con_tiempo: { minimo: 1, maximo: 720 },
   horas_entre_avisos: { minimo: 1, maximo: 72 },
   dias_para_confirmar_la_vuelta: { minimo: 1, maximo: 30 },
+  horas_entre_mensajes_antes_de_la_vuelta: { minimo: 1, maximo: 168 },
+  horas_entre_mensajes_pasada_la_vuelta: { minimo: 1, maximo: 168 },
 };
+
+/** Las opciones de sí o no de la regla. La base las lee por su nombre (`interno.se_confirma_la_vuelta`). */
+export const OPCIONES_DE_LA_REGLA = ['confirmar_la_vuelta_de_vacaciones', 'confirmar_la_vuelta_de_franco'];
 
 /**
  * Cómo llegó la ausencia.
@@ -77,7 +88,7 @@ export const COMO_LLEGO = {
 
 const MS_POR_HORA = 60 * 60 * 1000;
 
-/** Los números con los que se clasifica, con lo que esta Prestadora haya corrido encima. */
+/** La regla entera, con lo que esta Prestadora haya corrido encima. */
 export function reglaDeAvisoDe(configuracion) {
   const regla = { ...REGLA_DE_AVISO_DE_AUSENCIA };
   for (const [clave, borde] of Object.entries(REGLA_QUE_SE_PUEDE_TOCAR)) {
@@ -86,12 +97,19 @@ export function reglaDeAvisoDe(configuracion) {
     if (valor < borde.minimo || valor > borde.maximo) continue;
     regla[clave] = valor;
   }
+  for (const clave of OPCIONES_DE_LA_REGLA) {
+    if (typeof configuracion?.[clave] === 'boolean') regla[clave] = configuracion[clave];
+  }
   return regla;
 }
 
 /** Comprueba lo que llega de afuera antes de guardarlo. */
 export function revisarRegla(cambios) {
   for (const [clave, valor] of Object.entries(cambios ?? {})) {
+    if (OPCIONES_DE_LA_REGLA.includes(clave)) {
+      if (typeof valor !== 'boolean') return { ok: false, clave };
+      continue;
+    }
     const borde = REGLA_QUE_SE_PUEDE_TOCAR[clave];
     if (!borde) return { ok: false, clave };
     const numero = Number(valor);
@@ -110,6 +128,10 @@ export function soloLoQueCorreDeLaRegla(cambios) {
     if (!Number.isFinite(valor)) continue;
     if (valor === REGLA_DE_AVISO_DE_AUSENCIA[clave]) continue;
     corridos[clave] = valor;
+  }
+  for (const clave of OPCIONES_DE_LA_REGLA) {
+    const valor = cambios?.[clave];
+    if (typeof valor === 'boolean' && valor !== REGLA_DE_AVISO_DE_AUSENCIA[clave]) corridos[clave] = valor;
   }
   return corridos;
 }

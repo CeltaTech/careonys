@@ -8,13 +8,15 @@
 //
 // QUÉ PRUEBA. Que el franco anota solo la vuelta; que el Asistente y el Coordinador confirman la
 // vuelta de sus vacaciones, y sólo de las suyas; que correr las vacaciones obliga a confirmar otra
-// vez; y que las demás ausencias siguen como estaban. Todo corre en una transacción que se deshace.
+// vez; que cada Prestadora puede pedir o no la confirmación de cada clase, y su elección alcanza a las
+// ausencias ya cargadas; y que las demás ausencias siguen como estaban. Todo corre en una transacción que se deshace.
 // ---------------------------------------------------------------------------
 
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { REGLA_DE_AVISO_DE_AUSENCIA } from '../panel/src/lib/avisoDeAusencia.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -94,6 +96,33 @@ UPDATE ausencias a SET fecha_fin = hoy, fecha_vuelta_real = hoy + 1 FROM v WHERE
 SELECT pg_temp.anotar('la vuelta anotada desde el Panel queda', '1', (fecha_vuelta_real - hoy)::text)
   FROM ausencias, v WHERE id = 'a0000000-0000-4000-8000-000000000002';
 
+-- La Prestadora cambia qué se confirma: el franco sí y las vacaciones no.
+INSERT INTO ausencias (id, prestadora_id, asistente_id, tipo, fecha_inicio, fecha_fin)
+  SELECT 'a0000000-0000-4000-8000-000000000006', prestadora, asistente, 'vacaciones', hoy - 90, hoy - 80 FROM v;
+INSERT INTO configuracion_ausencias (prestadora_id, regla)
+  SELECT prestadora, '{"confirmar_la_vuelta_de_franco": true, "confirmar_la_vuelta_de_vacaciones": false}' FROM v
+  ON CONFLICT (prestadora_id) DO UPDATE SET regla = excluded.regla;
+SELECT pg_temp.anotar('las vacaciones cargadas pasan a terminar solas', '1', (fecha_vuelta_real - fecha_fin)::text)
+  FROM ausencias WHERE id = 'a0000000-0000-4000-8000-000000000004';
+SELECT pg_temp.anotar('las que ya pasaron su fecha siguen esperando la vuelta', 'nada', coalesce(fecha_vuelta_real::text, 'nada'))
+  FROM ausencias WHERE id = 'a0000000-0000-4000-8000-000000000006';
+SELECT pg_temp.anotar('el franco que no empezó pasa a confirmarse', 'nada', coalesce(fecha_vuelta_real::text, 'nada'))
+  FROM ausencias WHERE id = 'a0000000-0000-4000-8000-000000000001';
+DELETE FROM ausencias WHERE id = 'a0000000-0000-4000-8000-000000000006';
+INSERT INTO ausencias (id, prestadora_id, asistente_id, tipo, fecha_inicio, fecha_fin)
+  SELECT 'a0000000-0000-4000-8000-000000000007', prestadora, asistente, 'franco', hoy, hoy FROM v;
+SELECT pg_temp.como(usuario_id) FROM v;
+SELECT pg_temp.anotar('el Asistente ve su franco por confirmar', 'franco 1', (SELECT tipo || ' ' || (vuelve_el - hoy) FROM mi_vuelta_de_vacaciones(), v));
+SELECT pg_temp.anotar('el Asistente confirma la vuelta del franco', (hoy + 1)::text, pg_temp.confirmar('a0000000-0000-4000-8000-000000000007')) FROM v;
+SELECT pg_temp.como(admin) FROM v;
+UPDATE configuracion_ausencias SET regla = '{}' WHERE prestadora_id = (SELECT prestadora FROM v);
+SELECT pg_temp.anotar('al volver a los valores de fábrica, cada clase vuelve a la suya', '1 nada',
+  (SELECT (fecha_vuelta_real - fecha_fin)::text FROM ausencias WHERE id = 'a0000000-0000-4000-8000-000000000001') || ' ' ||
+  (SELECT coalesce(fecha_vuelta_real::text, 'nada') FROM ausencias WHERE id = 'a0000000-0000-4000-8000-000000000004'));
+RESET ROLE;
+SELECT pg_temp.anotar('los valores de fábrica son los del programa', '${REGLA_DE_AVISO_DE_AUSENCIA.confirmar_la_vuelta_de_vacaciones} ${REGLA_DE_AVISO_DE_AUSENCIA.confirmar_la_vuelta_de_franco}',
+  interno.la_regla_pide_confirmar_la_vuelta(NULL, 'vacaciones')::text || ' ' || interno.la_regla_pide_confirmar_la_vuelta(NULL, 'franco')::text);
+
 SET LOCAL ROLE anon;
 SELECT set_config('request.jwt.claims', '{"role":"anon"}', true);
 SELECT pg_temp.anotar('sin sesión no se pregunta', 'permission denied for function mi_vuelta_de_vacaciones', pg_temp.intentar('SELECT count(*) FROM mi_vuelta_de_vacaciones()'));
@@ -104,7 +133,7 @@ SELECT 'PASO:' || json_build_object('caso', caso, 'esperado', esperado, 'recibid
 ROLLBACK;
 `;
 
-const CASOS = 19;
+const CASOS = 26;
 
 const corrida = spawnSync(
   'docker',
@@ -129,4 +158,4 @@ if (fallas.length) {
   for (const f of fallas) console.error(f);
   process.exit(1);
 }
-console.log(`Los francos vuelven solos y cada persona confirma sólo la vuelta de sus vacaciones (${CASOS} casos).`);
+console.log(`Cada Prestadora decide cómo se vuelve y cada persona confirma sólo la suya (${CASOS} casos).`);

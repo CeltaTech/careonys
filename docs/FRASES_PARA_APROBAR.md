@@ -685,7 +685,7 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | | |
 |---|---|
 | **Texto actual** | «Vacaciones» · «Vuelve a trabajar el {fecha}» · «Confirmar la vuelta» · «Vuelta confirmada» |
-| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **¿Aparece hoy?** | sí. |
 | **Quién lo lee** | el Asistente que está de vacaciones. |
 | **Dónde está** | aplicación de los Asistentes → Inicio. |
 | **Qué estaba haciendo** | abrir la aplicación durante sus vacaciones. |
@@ -698,7 +698,7 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | | |
 |---|---|
 | **Texto actual** | «Vacaciones» · «Vuelve a trabajar el {fecha}» · «Confirmar la vuelta» · «Vuelta confirmada» |
-| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **¿Aparece hoy?** | sí. |
 | **Quién lo lee** | el Coordinador que está de vacaciones. |
 | **Dónde está** | Panel → Estado actual. |
 | **Qué estaba haciendo** | entrar al Panel durante sus vacaciones. |
@@ -711,7 +711,7 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | | |
 |---|---|
 | **Texto actual** | «Vuelta de vacaciones sin confirmar: {nombre}» · «Las vacaciones de {nombre} terminan el {fecha} y no confirmó la vuelta. Llame para confirmarla.» · «Las vacaciones de {nombre} terminaron el {fecha} y no confirmó la vuelta. Llame para confirmarla.» |
-| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **¿Aparece hoy?** | sí. |
 | **Quién lo lee** | el Coordinador, si es un Asistente; la administración, si es un Coordinador. |
 | **Dónde está** | mensaje del sistema, por los canales configurados. |
 | **Qué estaba haciendo** | nada: el mensaje llega solo. |
@@ -724,7 +724,7 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | | |
 |---|---|
 | **Texto actual** | «Vacaciones» · «Franco» · «vuelve el {fecha}» · «Fecha de vuelta» · «Franquero» |
-| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **¿Aparece hoy?** | sí. |
 | **Quién lo lee** | el Coordinador y la administración. |
 | **Dónde está** | Panel → Asistentes → Legajo, en Ausencias, y ausencias de un Coordinador. |
 | **Qué estaba haciendo** | registrar o mirar una ausencia. |
@@ -737,7 +737,7 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | | |
 |---|---|
 | **Texto actual** | «Días de anticipación para confirmar la vuelta de vacaciones» |
-| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **¿Aparece hoy?** | sí. |
 | **Quién lo lee** | la administración. |
 | **Dónde está** | Panel → Configuración, junto a los números de las ausencias. |
 | **Qué estaba haciendo** | configurar las ausencias. |
@@ -750,7 +750,7 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | | |
 |---|---|
 | **Texto actual** | «Un Asistente no confirmó la vuelta de sus vacaciones» · «Un Coordinador no confirmó la vuelta de sus vacaciones» |
-| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **¿Aparece hoy?** | sí. |
 | **Quién lo lee** | la administración. |
 | **Dónde está** | Panel → Configuración, en la lista de mensajes del sistema. |
 | **Qué estaba haciendo** | elegir a quién y por dónde sale cada mensaje. |

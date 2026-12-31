@@ -349,12 +349,6 @@ turno de guardia está en `docs/REFERENCIA_TECNICA.md`.
 **El mensaje de texto** como canal de las alarmas tiene el lugar hecho y no sale, porque no tiene
 proveedor.
 
-**174.** **La vuelta de una enfermedad o de otra licencia.** Espera al Desarrollador, que tiene que
-decir cómo es. Hoy no se le pide nada a la persona: pasada la fecha prevista, el sistema le pregunta
-a quien coordina, o a la administración, si volvió. Cuando esté decidido se borran los mensajes
-`vuelta_de_ausencia_sin_confirmar` y `vuelta_de_coordinador_sin_confirmar`
-(`backend/src/utils/revisarAusenciasAvisadas.js`), que hoy usan esas ausencias.
-
 ---
 
 ## La entrada y el restablecimiento de la contraseña

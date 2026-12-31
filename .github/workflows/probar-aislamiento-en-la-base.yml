@@ -86,6 +86,11 @@ jobs:
         if: always()
         run: node scripts/probar_lo_que_no_se_borra.mjs
 
+      # El nombre visible del Cliente sale de su Paciente. Usa dos Prestadoras inventadas y se deshace.
+      - name: Probar el nombre visible del Cliente
+        if: always()
+        run: node scripts/probar_nombre_visible_del_cliente.mjs
+
       # Los textos que escribió la plataforma en la base —advertencias legales, consentimientos,
       # catálogos generales— no están en ningún archivo de pantalla. Se revisan acá, sobre la
       # base recién levantada, porque es la única que no pide entrar a la de verdad.

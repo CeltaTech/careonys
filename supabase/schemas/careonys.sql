@@ -303,6 +303,9 @@ BEGIN
   ELSIF p_tipo = 'egreso_sin_relevo' THEN
     SELECT array_agg(x.id) INTO v_abiertas FROM egresos_sin_relevo x
      WHERE x.id = ANY (p_referencias) AND x.atendido_at IS NULL;
+  ELSIF p_tipo = 'emergencia_por_whatsapp' THEN
+    SELECT array_agg(x.id) INTO v_abiertas FROM emergencias_por_whatsapp x
+     WHERE x.id = ANY (p_referencias) AND x.atendida_at IS NULL;
   END IF;
   RETURN coalesce(v_abiertas, '{}');
 END;
@@ -2664,7 +2667,7 @@ CREATE OR REPLACE FUNCTION "interno"."columnas_que_decide"("p_tabla" "text") RET
       'precio_lista_id', 'precio_lista_snapshot', 'tipo_descuento', 'valor_descuento', 'precio_final',
       'nota', 'estado', 'moneda', 'vigente_desde', 'vigente_hasta', 'forma_de_precio',
       'sentido_del_ajuste', 'prestacion_anterior_id', 'precio_turno_guardia_adicional',
-      'precio_hora_adicional']
+      'precio_hora_adicional', 'incluye', 'no_incluye']
     WHEN 'equipo_servicio' THEN ARRAY['servicio_id', 'asistente_id', 'usuario_id', 'situacion',
       'cubre_francos', 'motivo']
     WHEN 'tareas_del_servicio' THEN ARRAY['servicio_id', 'tarea_id', 'tipo_asistente_id']
@@ -6431,6 +6434,7 @@ DECLARE
     WHEN 'emergencia_turno_guardia' THEN 'emergencias_turno_guardia'
     WHEN 'turno_guardia_sin_cerrar' THEN 'turnos_guardia'
     WHEN 'egreso_sin_relevo' THEN 'egresos_sin_relevo'
+    WHEN 'emergencia_por_whatsapp' THEN 'emergencias_por_whatsapp'
   END;
   v_antes text := coalesce(current_setting('careonys.lectura_de_salud', true), '');
   v_la_ve boolean;
@@ -6482,6 +6486,10 @@ BEGIN
     v_tipo := 'egreso_sin_relevo';
     v_resuelve := OLD.atendido_at IS NULL AND NEW.atendido_at IS NOT NULL;
     v_actor := coalesce(v_actor, NEW.atendido_por);
+  ELSIF TG_TABLE_NAME = 'emergencias_por_whatsapp' THEN
+    v_tipo := 'emergencia_por_whatsapp';
+    v_resuelve := OLD.atendida_at IS NULL AND NEW.atendida_at IS NOT NULL;
+    v_actor := coalesce(v_actor, NEW.atendida_por);
   ELSIF TG_TABLE_NAME = 'turnos_guardia' THEN
     v_tipo := 'turno_guardia_sin_cerrar';
     v_resuelve := OLD.estado = 'activa' AND NEW.estado IS DISTINCT FROM 'activa';
@@ -7376,6 +7384,26 @@ $$;
 
 
 ALTER FUNCTION "interno"."la_postulacion_es_valida"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "interno"."la_prestacion_lleva_su_alcance"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO ''
+    AS $$
+BEGIN
+  IF current_user <> 'authenticated' OR cardinality(NEW.incluye) > 0 THEN
+    RETURN NEW;
+  END IF;
+  IF (TG_OP = 'INSERT' AND NEW.prestacion_anterior_id IS NULL)
+     OR (TG_OP = 'UPDATE' AND cardinality(OLD.incluye) > 0) THEN
+    RAISE EXCEPTION 'prestacion_sin_alcance' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION "interno"."la_prestacion_lleva_su_alcance"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "interno"."la_prestadora_pide_la_firma_de_la_medicacion"("p_prestadora_id" "uuid") RETURNS boolean
@@ -9061,6 +9089,17 @@ $function$;
 
 
 ALTER FUNCTION "interno"."relevo_configurado"("p_prestadora" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "interno"."renglones_completos"("p_renglones" "text"[]) RETURNS boolean
+    LANGUAGE "sql" IMMUTABLE
+    SET "search_path" TO ''
+    AS $$
+  SELECT coalesce(bool_and(coalesce(r, '') ~ '\S'), true) FROM unnest(p_renglones) AS r
+$$;
+
+
+ALTER FUNCTION "interno"."renglones_completos"("p_renglones" "text"[]) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "interno"."responsable_de_pagos_no_cambia_de_persona"() RETURNS "trigger"
@@ -19762,7 +19801,7 @@ CREATE TABLE IF NOT EXISTS "public"."alarmas_tomadas" (
     "vence_at" timestamp with time zone NOT NULL,
     "soltada_at" timestamp with time zone,
     "nota" "text",
-    CONSTRAINT "alarmas_tomadas_tipo_conocido" CHECK (("tipo" = ANY (ARRAY['alerta_temprana_turno_guardia'::"text", 'incidente_relevo'::"text", 'turno_guardia_sin_cerrar'::"text", 'incidente_turno_guardia_sin_cubrir'::"text", 'emergencia_turno_guardia'::"text", 'alarma_de_presencia'::"text", 'egreso_sin_relevo'::"text"]))),
+    CONSTRAINT "alarmas_tomadas_tipo_conocido" CHECK (("tipo" = ANY (ARRAY['alerta_temprana_turno_guardia'::"text", 'incidente_relevo'::"text", 'turno_guardia_sin_cerrar'::"text", 'incidente_turno_guardia_sin_cubrir'::"text", 'emergencia_turno_guardia'::"text", 'alarma_de_presencia'::"text", 'egreso_sin_relevo'::"text", 'emergencia_por_whatsapp'::"text"]))),
     CONSTRAINT "alarmas_tomadas_vence_despues_de_tomarse" CHECK (("vence_at" > "tomada_at"))
 );
 
@@ -20747,7 +20786,12 @@ CREATE TABLE IF NOT EXISTS "public"."certificados" (
     "fecha_vencimiento" "date",
     "activo" boolean DEFAULT true,
     "created_at" timestamp with time zone DEFAULT "now"(),
-    "prestadora_id" "uuid" NOT NULL
+    "prestadora_id" "uuid" NOT NULL,
+    "dado_de_baja_en" timestamp with time zone,
+    "dado_de_baja_por" "uuid",
+    "motivo_de_la_baja" "text",
+    CONSTRAINT "certificados_la_baja_lleva_motivo" CHECK ((("activo" IS DISTINCT FROM false) OR (("dado_de_baja_en" IS NOT NULL) AND ("motivo_de_la_baja" IS NOT NULL)))),
+    CONSTRAINT "certificados_vence_despues_de_emitido" CHECK (("fecha_vencimiento" >= "fecha_emision"))
 );
 
 
@@ -22457,6 +22501,32 @@ ALTER TABLE ONLY "public"."elecciones_de_horas" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "public"."elecciones_de_horas" OWNER TO "postgres";
 
 
+CREATE TABLE IF NOT EXISTS "public"."emergencias_por_whatsapp" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prestadora_id" "uuid" NOT NULL,
+    "conversacion_id" "uuid" NOT NULL,
+    "coordinador_id" "uuid",
+    "reportado_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "atendida_at" timestamp with time zone,
+    "atendida_por" "uuid",
+    "ultima_notificacion_at" timestamp with time zone,
+    "veces_notificado" integer DEFAULT 0 NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "emergencias_por_whatsapp_atendida_completa" CHECK ((("atendida_at" IS NULL) = ("atendida_por" IS NULL)))
+);
+
+
+ALTER TABLE "public"."emergencias_por_whatsapp" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."emergencias_por_whatsapp" IS 'Los mensajes de emergencia que llegaron por WhatsApp. Una abierta por conversación. No guarda el texto ni el teléfono: están en la conversación.';
+
+
+
+COMMENT ON COLUMN "public"."emergencias_por_whatsapp"."coordinador_id" IS 'El Coordinador de los Servicios del Cliente que escribió. Vacío si no se lo reconoce o si hay más de uno: entonces la ven todos los Coordinadores.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."emergencias_turno_guardia" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "prestadora_id" "uuid" NOT NULL,
@@ -22634,7 +22704,7 @@ CREATE TABLE IF NOT EXISTS "public"."escalones_de_alarma_avisados" (
     "avisado_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "destinatarios" integer DEFAULT 0 NOT NULL,
     CONSTRAINT "escalones_de_alarma_avisados_escalon_conocido" CHECK (("escalon" = ANY (ARRAY['coordinador_respaldo'::"text", 'todos_los_coordinadores'::"text", 'administracion'::"text"]))),
-    CONSTRAINT "escalones_de_alarma_avisados_tipo_conocido" CHECK (("tipo" = ANY (ARRAY['alerta_temprana_turno_guardia'::"text", 'incidente_relevo'::"text", 'turno_guardia_sin_cerrar'::"text", 'incidente_turno_guardia_sin_cubrir'::"text", 'emergencia_turno_guardia'::"text", 'egreso_sin_relevo'::"text"])))
+    CONSTRAINT "escalones_de_alarma_avisados_tipo_conocido" CHECK (("tipo" = ANY (ARRAY['alerta_temprana_turno_guardia'::"text", 'incidente_relevo'::"text", 'turno_guardia_sin_cerrar'::"text", 'incidente_turno_guardia_sin_cubrir'::"text", 'emergencia_turno_guardia'::"text", 'egreso_sin_relevo'::"text", 'emergencia_por_whatsapp'::"text"])))
 );
 
 
@@ -24712,9 +24782,12 @@ CREATE TABLE IF NOT EXISTS "public"."prestaciones" (
     "prestacion_anterior_id" bigint,
     "precio_turno_guardia_adicional" numeric(12,2),
     "precio_hora_adicional" numeric(12,2),
+    "incluye" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
+    "no_incluye" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
     CONSTRAINT "prestaciones_adicionales_no_negativos" CHECK (((("precio_turno_guardia_adicional" IS NULL) OR ("precio_turno_guardia_adicional" >= (0)::numeric)) AND (("precio_hora_adicional" IS NULL) OR ("precio_hora_adicional" >= (0)::numeric)))),
     CONSTRAINT "prestaciones_ajuste_completo" CHECK (((("tipo_descuento" IS NULL) AND ("valor_descuento" IS NULL) AND ("sentido_del_ajuste" IS NULL)) OR (("tipo_descuento" IS NOT NULL) AND ("valor_descuento" IS NOT NULL) AND ("sentido_del_ajuste" IS NOT NULL)))),
     CONSTRAINT "prestaciones_ajuste_no_negativo" CHECK ((("valor_descuento" IS NULL) OR ("valor_descuento" >= (0)::numeric))),
+    CONSTRAINT "prestaciones_alcance_sin_renglones_vacios" CHECK (("interno"."renglones_completos"("incluye") AND "interno"."renglones_completos"("no_incluye"))),
     CONSTRAINT "prestaciones_estado_check" CHECK (("estado" = ANY (ARRAY['vigente'::"text", 'de_baja'::"text"]))),
     CONSTRAINT "prestaciones_forma_de_precio_valida" CHECK (("forma_de_precio" = ANY (ARRAY['lista'::"text", 'directo'::"text"]))),
     CONSTRAINT "prestaciones_no_se_reemplaza_a_si_misma" CHECK ((("prestacion_anterior_id" IS NULL) OR ("prestacion_anterior_id" <> "id"))),
@@ -24765,6 +24838,14 @@ COMMENT ON COLUMN "public"."prestaciones"."precio_hora_adicional" IS 'Precio pac
 
 
 
+COMMENT ON COLUMN "public"."prestaciones"."incluye" IS 'Qué incluye la Prestación, de a un renglón por cosa. Va separado de lo que no incluye para que no haya confusiones con el Cliente.';
+
+
+
+COMMENT ON COLUMN "public"."prestaciones"."no_incluye" IS 'Qué no incluye la Prestación, de a un renglón por cosa.';
+
+
+
 ALTER TABLE "public"."prestaciones" ALTER COLUMN "id" ADD GENERATED ALWAYS AS IDENTITY (
     SEQUENCE NAME "public"."prestaciones_id_seq"
     START WITH 1
@@ -24789,7 +24870,9 @@ CREATE OR REPLACE VIEW "public"."prestaciones_sin_importes" WITH ("security_barr
     "vigente_hasta",
     "prestacion_anterior_id",
     "created_at",
-    ("forma_de_precio" IS NOT NULL) AS "tiene_precio"
+    ("forma_de_precio" IS NOT NULL) AS "tiene_precio",
+    "incluye",
+    "no_incluye"
    FROM "public"."prestaciones" "p"
   WHERE (("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."ve_la_prestacion"("paciente_id") AND (( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension") OR (CURRENT_USER = 'exportacion'::"name")));
 
@@ -27601,6 +27684,11 @@ ALTER TABLE ONLY "public"."elecciones_de_horas"
 
 
 
+ALTER TABLE ONLY "public"."emergencias_por_whatsapp"
+    ADD CONSTRAINT "emergencias_por_whatsapp_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."emergencias_turno_guardia"
     ADD CONSTRAINT "emergencias_turno_guardia_pkey" PRIMARY KEY ("id");
 
@@ -29117,6 +29205,14 @@ CREATE INDEX "elecciones_de_horas_por_prestadora" ON "public"."elecciones_de_hor
 
 
 
+CREATE UNIQUE INDEX "emergencias_por_whatsapp_una_abierta" ON "public"."emergencias_por_whatsapp" USING "btree" ("conversacion_id") WHERE ("atendida_at" IS NULL);
+
+
+
+CREATE INDEX "emergencias_por_whatsapp_sin_atender" ON "public"."emergencias_por_whatsapp" USING "btree" ("prestadora_id") WHERE ("atendida_at" IS NULL);
+
+
+
 CREATE INDEX "emergencias_turno_guardia_por_situacion" ON "public"."emergencias_turno_guardia" USING "btree" ("situacion_id");
 
 
@@ -30418,6 +30514,10 @@ CREATE UNIQUE INDEX "usuarios_nombre_de_usuario_unico" ON "public"."usuarios" US
 
 
 
+CREATE UNIQUE INDEX "usuarios_un_solo_administrador_por_prestadora" ON "public"."usuarios" USING "btree" ("prestadora_id") WHERE (("rol" = 'admin_prestadora'::"text") AND ("desactivada_en" IS NULL));
+
+
+
 CREATE INDEX "valores_acordados_del_servicio_por_asistente" ON "public"."valores_acordados_del_servicio" USING "btree" ("asistente_id", "prestadora_id");
 
 
@@ -30775,6 +30875,10 @@ CREATE OR REPLACE TRIGGER "la_alarma_la_resuelve_quien_la_tomo" BEFORE UPDATE ON
 
 
 
+CREATE OR REPLACE TRIGGER "la_alarma_la_resuelve_quien_la_tomo" BEFORE UPDATE ON "public"."emergencias_por_whatsapp" FOR EACH ROW EXECUTE FUNCTION "interno"."la_alarma_la_resuelve_quien_la_tomo"();
+
+
+
 CREATE OR REPLACE TRIGGER "la_alarma_la_resuelve_quien_la_tomo" BEFORE UPDATE ON "public"."emergencias_turno_guardia" FOR EACH ROW EXECUTE FUNCTION "interno"."la_alarma_la_resuelve_quien_la_tomo"();
 
 
@@ -30902,6 +31006,10 @@ CREATE OR REPLACE TRIGGER "la_persona_del_rol_tiene_documento_quien_se_quedo" BE
 
 
 CREATE OR REPLACE TRIGGER "la_persona_del_rol_tiene_documento_titular" BEFORE INSERT OR UPDATE OF "persona_id" ON "public"."solicitudes_de_derechos" FOR EACH ROW EXECUTE FUNCTION "interno"."la_persona_del_rol_tiene_documento"('persona_id');
+
+
+
+CREATE OR REPLACE TRIGGER "la_prestacion_lleva_su_alcance" BEFORE INSERT OR UPDATE OF "incluye" ON "public"."prestaciones" FOR EACH ROW EXECUTE FUNCTION "interno"."la_prestacion_lleva_su_alcance"();
 
 
 
@@ -31070,6 +31178,10 @@ CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDAT
 
 
 CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."alarmas_de_presencia" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_auditoria_acceso" AFTER INSERT OR DELETE OR UPDATE ON "public"."emergencias_por_whatsapp" FOR EACH ROW EXECUTE FUNCTION "public"."fn_auditoria_de_acceso_mutacion"();
 
 
 
@@ -32368,6 +32480,11 @@ ALTER TABLE ONLY "public"."certificados"
 
 
 ALTER TABLE ONLY "public"."certificados"
+    ADD CONSTRAINT "certificados_dado_de_baja_por_fkey" FOREIGN KEY ("dado_de_baja_por") REFERENCES "public"."usuarios"("id");
+
+
+
+ALTER TABLE ONLY "public"."certificados"
     ADD CONSTRAINT "certificados_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id");
 
 
@@ -33198,6 +33315,26 @@ ALTER TABLE ONLY "public"."elecciones_de_horas"
 
 ALTER TABLE ONLY "public"."elecciones_de_horas"
     ADD CONSTRAINT "elecciones_de_horas_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."emergencias_por_whatsapp"
+    ADD CONSTRAINT "emergencias_por_whatsapp_atendida_por_fkey" FOREIGN KEY ("atendida_por") REFERENCES "public"."usuarios"("id");
+
+
+
+ALTER TABLE ONLY "public"."emergencias_por_whatsapp"
+    ADD CONSTRAINT "emergencias_por_whatsapp_conversacion_id_fkey" FOREIGN KEY ("conversacion_id") REFERENCES "public"."conversaciones_whatsapp"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."emergencias_por_whatsapp"
+    ADD CONSTRAINT "emergencias_por_whatsapp_coordinador_id_fkey" FOREIGN KEY ("coordinador_id") REFERENCES "public"."usuarios"("id");
+
+
+
+ALTER TABLE ONLY "public"."emergencias_por_whatsapp"
+    ADD CONSTRAINT "emergencias_por_whatsapp_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
 
 
 
@@ -35564,6 +35701,10 @@ CREATE POLICY "administracion_atiende_alarmas_de_presencia" ON "public"."alarmas
 
 
 
+CREATE POLICY "administracion_atiende_emergencias_por_whatsapp" ON "public"."emergencias_por_whatsapp" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_la_administracion_de_la_prestadora"("prestadora_id") AND ("atendida_at" IS NULL))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_la_administracion_de_la_prestadora"("prestadora_id") AND ("atendida_at" IS NOT NULL) AND ("atendida_por" = "auth"."uid"())));
+
+
+
 CREATE POLICY "administracion_atiende_egresos_sin_relevo" ON "public"."egresos_sin_relevo" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_la_administracion_de_la_prestadora"("prestadora_id") AND ("atendido_at" IS NULL))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_la_administracion_de_la_prestadora"("prestadora_id") AND ("atendido_at" IS NOT NULL) AND ("atendido_por" = "auth"."uid"())));
 
 
@@ -35613,6 +35754,10 @@ CREATE POLICY "administracion_lee_alarmas_de_presencia" ON "public"."alarmas_de_
 
 
 CREATE POLICY "administracion_lee_controles_de_ubicacion" ON "public"."controles_de_ubicacion_del_turno_guardia" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_la_administracion_de_la_prestadora"("prestadora_id")));
+
+
+
+CREATE POLICY "administracion_lee_emergencias_por_whatsapp" ON "public"."emergencias_por_whatsapp" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_la_administracion_de_la_prestadora"("prestadora_id")));
 
 
 
@@ -36602,6 +36747,12 @@ CREATE POLICY "coordinador_atiende_alarmas_de_presencia" ON "public"."alarmas_de
 
 
 
+CREATE POLICY "coordinador_atiende_emergencias_por_whatsapp" ON "public"."emergencias_por_whatsapp" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND ("atendida_at" IS NULL) AND ((("coordinador_id" = ANY (( SELECT "interno"."coordinadores_que_represento"() AS "coordinadores_que_represento")::"uuid"[])) OR (("coordinador_id" IS NULL) AND (EXISTS ( SELECT 1
+   FROM "public"."conversaciones_whatsapp" "c"
+  WHERE ("c"."id" = "emergencias_por_whatsapp"."conversacion_id"))))) OR ("id" = ANY (( SELECT "interno"."alarmas_a_la_vista_del_coordinador"('emergencia_por_whatsapp'::"text") AS "alarmas_a_la_vista_del_coordinador")::"uuid"[]))))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND ("atendida_at" IS NOT NULL) AND ("atendida_por" = "auth"."uid"())));
+
+
+
 CREATE POLICY "coordinador_atiende_egresos_sin_relevo" ON "public"."egresos_sin_relevo" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND ("atendido_at" IS NULL) AND ("interno"."coordinador_ve_el_turno_guardia"("turno_guardia_id") OR ("id" = ANY (( SELECT "interno"."alarmas_que_tengo_tomadas"('egreso_sin_relevo'::"text") AS "alarmas_que_tengo_tomadas")::"uuid"[]))))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND ("atendido_at" IS NOT NULL) AND ("atendido_por" = "auth"."uid"())));
 
 
@@ -36816,6 +36967,12 @@ CREATE POLICY "coordinador_lee_documentos_asistente_de_su_zona" ON "public"."doc
 
 
 
+CREATE POLICY "coordinador_lee_emergencias_por_whatsapp" ON "public"."emergencias_por_whatsapp" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND (("coordinador_id" = ANY (( SELECT "interno"."coordinadores_que_represento"() AS "coordinadores_que_represento")::"uuid"[])) OR (("coordinador_id" IS NULL) AND (EXISTS ( SELECT 1
+   FROM "public"."conversaciones_whatsapp" "c"
+  WHERE ("c"."id" = "emergencias_por_whatsapp"."conversacion_id")))))));
+
+
+
 CREATE POLICY "coordinador_lee_egresos_sin_relevo" ON "public"."egresos_sin_relevo" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."coordinador_ve_el_turno_guardia"("turno_guardia_id")));
 
 
@@ -37001,6 +37158,10 @@ CREATE POLICY "coordinador_ve_la_alarma_que_llego_a_todos" ON "public"."alertas_
 
 
 CREATE POLICY "coordinador_ve_la_alarma_que_llego_a_todos" ON "public"."egresos_sin_relevo" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("id" = ANY (( SELECT "interno"."alarmas_a_la_vista_del_coordinador"('egreso_sin_relevo'::"text") AS "alarmas_a_la_vista_del_coordinador")::"uuid"[]))));
+
+
+
+CREATE POLICY "coordinador_ve_la_alarma_que_llego_a_todos" ON "public"."emergencias_por_whatsapp" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("id" = ANY (( SELECT "interno"."alarmas_a_la_vista_del_coordinador"('emergencia_por_whatsapp'::"text") AS "alarmas_a_la_vista_del_coordinador")::"uuid"[]))));
 
 
 
@@ -37222,6 +37383,9 @@ CREATE POLICY "el_trabajo_sin_persona_lee_los_cortes_de_su_prestadora" ON "publi
 
 
 ALTER TABLE "public"."elecciones_de_horas" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."emergencias_por_whatsapp" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."emergencias_turno_guardia" ENABLE ROW LEVEL SECURITY;
@@ -39295,6 +39459,10 @@ CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."egresos_sin_
 
 
 CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."elecciones_de_horas" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
+
+
+
+CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."emergencias_por_whatsapp" TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"())) WITH CHECK (("prestadora_id" = "interno"."prestadora_actual"()));
 
 
 
@@ -41910,6 +42078,11 @@ GRANT ALL ON FUNCTION "interno"."la_postulacion_es_valida"() TO "trabajo_sin_per
 
 
 
+REVOKE ALL ON FUNCTION "interno"."la_prestacion_lleva_su_alcance"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."la_prestacion_lleva_su_alcance"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "interno"."la_prestadora_pide_la_firma_de_la_medicacion"("p_prestadora_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "interno"."la_prestadora_pide_la_firma_de_la_medicacion"("p_prestadora_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "interno"."la_prestadora_pide_la_firma_de_la_medicacion"("p_prestadora_id" "uuid") TO "service_role";
@@ -42319,6 +42492,13 @@ REVOKE ALL ON FUNCTION "interno"."relevo_configurado"("p_prestadora" "uuid") FRO
 GRANT ALL ON FUNCTION "interno"."relevo_configurado"("p_prestadora" "uuid") TO "service_role";
 GRANT ALL ON FUNCTION "interno"."relevo_configurado"("p_prestadora" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "interno"."relevo_configurado"("p_prestadora" "uuid") TO "trabajo_sin_persona";
+
+
+
+REVOKE ALL ON FUNCTION "interno"."renglones_completos"("p_renglones" "text"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."renglones_completos"("p_renglones" "text"[]) TO "service_role";
+GRANT ALL ON FUNCTION "interno"."renglones_completos"("p_renglones" "text"[]) TO "authenticated";
+GRANT ALL ON FUNCTION "interno"."renglones_completos"("p_renglones" "text"[]) TO "trabajo_sin_persona";
 
 
 
@@ -45515,6 +45695,28 @@ GRANT SELECT ON TABLE "public"."elecciones_de_horas" TO "trabajo_sin_persona";
 
 
 
+GRANT ALL ON TABLE "public"."emergencias_por_whatsapp" TO "service_role";
+GRANT SELECT ON TABLE "public"."emergencias_por_whatsapp" TO "authenticated";
+GRANT SELECT,INSERT ON TABLE "public"."emergencias_por_whatsapp" TO "trabajo_sin_persona";
+
+
+
+GRANT UPDATE("atendida_at") ON TABLE "public"."emergencias_por_whatsapp" TO "authenticated";
+
+
+
+GRANT UPDATE("atendida_por") ON TABLE "public"."emergencias_por_whatsapp" TO "authenticated";
+
+
+
+GRANT UPDATE("ultima_notificacion_at") ON TABLE "public"."emergencias_por_whatsapp" TO "trabajo_sin_persona";
+
+
+
+GRANT UPDATE("veces_notificado") ON TABLE "public"."emergencias_por_whatsapp" TO "trabajo_sin_persona";
+
+
+
 GRANT ALL ON TABLE "public"."emergencias_turno_guardia" TO "service_role";
 GRANT SELECT,INSERT ON TABLE "public"."emergencias_turno_guardia" TO "authenticated";
 GRANT SELECT ON TABLE "public"."emergencias_turno_guardia" TO "trabajo_sin_persona";
@@ -46931,6 +47133,10 @@ GRANT UPDATE("minutos_de_aplicacion_cerrada_tolerados") ON TABLE "public"."prest
 
 
 GRANT UPDATE("minutos_maximos_de_salida_con_el_paciente") ON TABLE "public"."prestadoras" TO "trabajo_sin_persona";
+
+
+
+GRANT UPDATE("videollamada_base_url") ON TABLE "public"."prestadoras" TO "trabajo_sin_persona";
 
 
 
@@ -49251,6 +49457,8 @@ CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."egresos_sin_relevo
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."elecciones_de_horas" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
+CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."emergencias_por_whatsapp" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
+
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."emergencias_turno_guardia" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."enlaces_consentimiento_pagador" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
@@ -49633,6 +49841,7 @@ CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR 
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."domicilios_temporales_paciente" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."egresos_sin_relevo" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."elecciones_de_horas" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
+CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."emergencias_por_whatsapp" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."emergencias_turno_guardia" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."enlaces_consentimiento_pagador" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."entrevistas_postulacion" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
@@ -49999,3 +50208,119 @@ REVOKE ALL ON FUNCTION "public"."revisar_suspensiones_por_documentos"() FROM PUB
 REVOKE ALL ON FUNCTION "public"."revisar_suspensiones_por_documentos"() FROM "anon", "authenticated";
 GRANT ALL ON FUNCTION "public"."revisar_suspensiones_por_documentos"() TO "service_role";
 GRANT ALL ON FUNCTION "public"."revisar_suspensiones_por_documentos"() TO "trabajo_sin_persona";
+
+CREATE OR REPLACE FUNCTION "interno"."la_baja_del_certificado"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'interno'
+    AS $$
+BEGIN
+  -- La baja es definitiva: para volver a tenerlo se emite otro.
+  IF OLD.activo IS FALSE THEN
+    RAISE EXCEPTION 'no_encontrado' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF NEW.activo IS DISTINCT FROM FALSE THEN
+    NEW.dado_de_baja_en := NULL;
+    NEW.dado_de_baja_por := NULL;
+    NEW.motivo_de_la_baja := NULL;
+    RETURN NEW;
+  END IF;
+
+  NEW.motivo_de_la_baja := btrim(coalesce(NEW.motivo_de_la_baja, ''));
+  IF NEW.motivo_de_la_baja = '' THEN
+    RAISE EXCEPTION 'falta_el_motivo' USING ERRCODE = 'P0001';
+  END IF;
+  -- Quién y cuándo los pone la base, nunca el pedido.
+  NEW.dado_de_baja_en := now();
+  NEW.dado_de_baja_por := auth.uid();
+
+  INSERT INTO registro_actividad (prestadora_id, usuario_id, accion, tabla_afectada, registro_id, campos_cambiados)
+  VALUES (NEW.prestadora_id, auth.uid(), 'modificacion_critica', 'certificados', NEW.id,
+          ARRAY['activo', 'motivo_de_la_baja']);
+  RETURN NEW;
+END;
+$$;
+
+ALTER FUNCTION "interno"."la_baja_del_certificado"() OWNER TO "postgres";
+REVOKE ALL ON FUNCTION "interno"."la_baja_del_certificado"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "interno"."la_baja_del_certificado"() TO "service_role";
+
+CREATE OR REPLACE TRIGGER "la_baja_del_certificado" BEFORE UPDATE ON "public"."certificados" FOR EACH ROW EXECUTE FUNCTION "interno"."la_baja_del_certificado"();
+
+
+CREATE OR REPLACE FUNCTION "interno"."como_se_nombra_a_cada_cliente"() RETURNS TABLE("cliente_id" "uuid", "paciente_id" "uuid", "con_lugar" boolean, "con_numero" boolean)
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  WITH sesion AS (
+    SELECT p.id AS prestadora_id, interno.hoy_de_la_prestadora(p.id) AS hoy
+      FROM public.prestadoras p
+     WHERE p.id = interno.prestadora_actual()
+       AND interno.es_personal_de_la_prestadora()
+  ), elegido AS (
+    SELECT DISTINCT ON (c.id)
+           c.id AS cliente_id, pa.id AS paciente_id,
+           lower(coalesce(pe.nombre_visible, co.nombre_visible)) AS nombre,
+           lower(lu.nombre) AS lugar
+      FROM sesion s
+      JOIN public.clientes c ON c.prestadora_id = s.prestadora_id AND NOT c.pendiente_conformidad
+      LEFT JOIN public.pacientes pa
+        ON pa.cliente_id = c.id AND pa.prestadora_id = c.prestadora_id
+       AND pa.deleted_at IS NULL AND NOT pa.pendiente_conformidad
+      LEFT JOIN public.personas pe ON pe.id = pa.persona_id AND pe.prestadora_id = c.prestadora_id
+      LEFT JOIN public.lugares lu ON lu.id = pe.lugar_id AND lu.prestadora_id = c.prestadora_id
+      LEFT JOIN public.personas co ON co.id = c.contratante_persona_id AND co.prestadora_id = c.prestadora_id
+     ORDER BY c.id,
+              EXISTS (SELECT 1
+                        FROM public.prestaciones pr
+                        LEFT JOIN public.servicios sv ON sv.id = pr.servicio_id
+                       WHERE pr.paciente_id = pa.id
+                         AND pr.estado = 'vigente'
+                         AND pr.vigente_desde <= s.hoy
+                         AND (pr.vigente_hasta IS NULL OR pr.vigente_hasta >= s.hoy)
+                         AND (sv.id IS NULL OR sv.estado = 'vigente')) DESC,
+              pa.created_at, pa.id
+  ), con_su_lugar AS (
+    SELECT e.*,
+           e.paciente_id IS NOT NULL AND e.lugar IS NOT NULL
+             AND count(*) OVER (PARTITION BY e.nombre) > 1 AS con_lugar
+      FROM elegido e
+  )
+  SELECT l.cliente_id, l.paciente_id, l.con_lugar,
+         l.paciente_id IS NOT NULL
+           AND count(*) OVER (PARTITION BY l.nombre, CASE WHEN l.con_lugar THEN l.lugar END) > 1
+    FROM con_su_lugar l;
+$$;
+
+ALTER FUNCTION "interno"."como_se_nombra_a_cada_cliente"() OWNER TO "postgres";
+COMMENT ON FUNCTION "interno"."como_se_nombra_a_cada_cliente"() IS 'De qué Paciente toma su nombre visible cada Cliente de la Prestadora, y si lleva la localidad y el Número de Cliente porque coincide con otro. No devuelve ningún nombre. Contesta sólo al personal de la Prestadora.';
+REVOKE ALL ON FUNCTION "interno"."como_se_nombra_a_cada_cliente"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION "interno"."como_se_nombra_a_cada_cliente"() FROM "anon";
+GRANT ALL ON FUNCTION "interno"."como_se_nombra_a_cada_cliente"() TO "service_role";
+GRANT ALL ON FUNCTION "interno"."como_se_nombra_a_cada_cliente"() TO "authenticated";
+
+CREATE OR REPLACE FUNCTION "public"."nombres_de_los_clientes"("p_clientes" "uuid"[] DEFAULT NULL::"uuid"[]) RETURNS TABLE("cliente_id" "uuid", "nombre" "text")
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO ''
+    AS $$
+  SELECT c.id,
+         coalesce(
+           CASE WHEN n.con_numero THEN c.numero_cliente::text || ' - ' ELSE '' END
+             || pe.nombre_visible
+             || CASE WHEN n.con_lugar THEN coalesce(' (' || lu.nombre || ')', '') ELSE '' END,
+           co.nombre_visible)
+    FROM public.clientes c
+    LEFT JOIN interno.como_se_nombra_a_cada_cliente() n ON n.cliente_id = c.id
+    LEFT JOIN public.pacientes pa ON pa.id = n.paciente_id
+    LEFT JOIN public.personas pe ON pe.id = pa.persona_id
+    LEFT JOIN public.lugares lu ON lu.id = pe.lugar_id
+    LEFT JOIN public.personas co ON co.id = c.contratante_persona_id
+   WHERE p_clientes IS NULL OR c.id = ANY (p_clientes);
+$$;
+
+ALTER FUNCTION "public"."nombres_de_los_clientes"("p_clientes" "uuid"[]) OWNER TO "postgres";
+COMMENT ON FUNCTION "public"."nombres_de_los_clientes"("p_clientes" "uuid"[]) IS 'El nombre visible de los Clientes que se piden, o de todos si no se pide ninguno. Punto único de verdad de cómo se nombra a un Cliente. Lee con los permisos de quien pregunta.';
+REVOKE ALL ON FUNCTION "public"."nombres_de_los_clientes"("p_clientes" "uuid"[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION "public"."nombres_de_los_clientes"("p_clientes" "uuid"[]) FROM "anon";
+GRANT ALL ON FUNCTION "public"."nombres_de_los_clientes"("p_clientes" "uuid"[]) TO "service_role";
+GRANT ALL ON FUNCTION "public"."nombres_de_los_clientes"("p_clientes" "uuid"[]) TO "authenticated";

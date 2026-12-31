@@ -268,6 +268,7 @@ async function probarLasAltas({ base, llavePublica }, token, d) {
         paciente_id: d.paciente,
         tipo_servicio: 'Prueba de altas con sesión',
         precio_final: 1234.56,
+        incluye: ['Renglón inventado de prueba'],
       },
       completa: (f) => (f.moneda === d.moneda
         ? null

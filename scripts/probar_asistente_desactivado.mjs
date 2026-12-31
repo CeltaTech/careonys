@@ -79,6 +79,11 @@ BEGIN
       v_cuenta::text || '@acceso.careonys.invalid', '', now(), now(), '', '', '', '', '', '', '', '');
   END LOOP;
 
+  -- Cada Prestadora tiene un solo Administrador en actividad: el que haya deja su lugar al de la
+  -- prueba. Vuelve con el ROLLBACK.
+  UPDATE usuarios SET desactivada_en = now(), motivo_de_la_desactivacion = 'Motivo inventado'
+   WHERE prestadora_id = v_prestadora AND rol = 'admin_prestadora' AND desactivada_en IS NULL;
+
   INSERT INTO usuarios (id, rol, nombre, prestadora_id, email, nombre_de_usuario) VALUES
     (v_admin, 'admin_prestadora', 'Admin inventado', v_prestadora, 'admin.' || v_marca || '@ejemplo.invalid', NULL),
     (v_coord, 'coordinador', 'Coordinador inventado', v_prestadora, 'coord.' || v_marca || '@ejemplo.invalid', 'coord' || v_marca || '_prueba');

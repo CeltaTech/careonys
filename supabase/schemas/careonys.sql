@@ -1788,7 +1788,7 @@ BEGIN
   SELECT coalesce(array_agg(s.id), '{}') INTO v_servicios
     FROM servicios s
    WHERE s.prestadora_id = v_prestadora
-     AND s.coordinador_id = ANY (interno.coordinadores_que_represento());
+     AND (s.coordinador_id = ANY (interno.coordinadores_que_represento()) OR interno.es_coordinador_general());
 
   v_tomadas := interno.turnos_guardia_a_la_vista_por_una_alarma(true);
 
@@ -3005,7 +3005,7 @@ CREATE OR REPLACE FUNCTION "interno"."coordina_al_paciente"("p_paciente" "uuid")
         WHERE p.id = p_paciente
           AND p.prestadora_id = interno.prestadora_actual()
           AND s.estado = 'vigente'
-          AND s.coordinador_id = ANY (interno.coordinadores_que_represento())
+          AND (s.coordinador_id = ANY (interno.coordinadores_que_represento()) OR interno.es_coordinador_general())
      );
 $$;
 
@@ -3023,7 +3023,7 @@ CREATE OR REPLACE FUNCTION "interno"."coordina_el_servicio"("p_servicio" "uuid")
        SELECT 1 FROM servicios s
         WHERE s.id = p_servicio
           AND s.prestadora_id = interno.prestadora_actual()
-          AND s.coordinador_id = ANY (interno.coordinadores_que_represento())
+          AND (s.coordinador_id = ANY (interno.coordinadores_que_represento()) OR interno.es_coordinador_general())
      );
 $$;
 
@@ -3057,7 +3057,7 @@ CREATE OR REPLACE FUNCTION "interno"."coordina_un_servicio_del_cliente"("p_clien
        SELECT 1 FROM servicios s
         WHERE s.prestadora_id = interno.prestadora_actual()
           AND s.cliente_id = p_cliente
-          AND s.coordinador_id = ANY (interno.coordinadores_que_represento())
+          AND (s.coordinador_id = ANY (interno.coordinadores_que_represento()) OR interno.es_coordinador_general())
      );
 $$;
 
@@ -3069,7 +3069,11 @@ CREATE OR REPLACE FUNCTION "interno"."coordinador_alcanza_asistente"("p_asistent
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'interno'
     AS $$
-  SELECT interno.coordinador_alcanza_asistente_de(auth.uid(), p_asistente_id);
+  SELECT interno.coordinador_alcanza_asistente_de(auth.uid(), p_asistente_id)
+      OR (interno.es_coordinador_general()
+          AND EXISTS (SELECT 1 FROM asistentes a
+                       WHERE a.id = p_asistente_id
+                         AND a.prestadora_id = interno.prestadora_actual()));
 $$;
 
 
@@ -4154,10 +4158,10 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  -- Una persona con sesión sólo asigna si administra la Prestadora. Lo que corre sin persona —el
+  -- Una persona con sesión sólo asigna si administra la Prestadora o es su Coordinador general. Lo que corre sin persona —el
   -- trabajo de la Prestadora, la carga de datos inventados— no pasa por esta pregunta.
   IF COALESCE(auth.jwt() ->> 'role', '') = 'authenticated'
-     AND NOT (interno.es_admin_prestadora() OR interno.es_superadmin()) THEN
+     AND NOT (interno.es_admin_prestadora() OR interno.es_superadmin() OR interno.es_coordinador_general()) THEN
     RAISE EXCEPTION 'el_coordinador_lo_asigna_la_administracion';
   END IF;
 
@@ -5079,6 +5083,65 @@ $$;
 
 
 ALTER FUNCTION "interno"."es_coordinador"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION interno.es_coordinador_general() RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'interno'
+    AS $$
+  SELECT EXISTS (
+    SELECT 1
+      FROM configuracion_coordinacion c
+      JOIN usuarios u ON u.id = c.coordinador_general_id
+                     AND u.prestadora_id = c.prestadora_id
+     WHERE c.prestadora_id = interno.prestadora_actual()
+       AND c.coordinador_general_id = auth.uid()
+       AND u.rol = 'coordinador'
+       AND u.desactivada_en IS NULL
+  );
+$$;
+
+ALTER FUNCTION interno.es_coordinador_general() OWNER TO "postgres";
+COMMENT ON FUNCTION interno.es_coordinador_general() IS 'Si quien pide es el Coordinador general que nombró el Administrador. Alcanza todo lo que alcanzan los coordinadores de su Prestadora.';
+REVOKE ALL ON FUNCTION interno.es_coordinador_general() FROM PUBLIC;
+REVOKE ALL ON FUNCTION interno.es_coordinador_general() FROM "anon";
+GRANT ALL ON FUNCTION interno.es_coordinador_general() TO "service_role";
+GRANT ALL ON FUNCTION interno.es_coordinador_general() TO "authenticated";
+
+CREATE OR REPLACE FUNCTION public.soy_coordinador_general() RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'interno'
+    AS $$
+  SELECT interno.es_coordinador_general();
+$$;
+
+ALTER FUNCTION public.soy_coordinador_general() OWNER TO "postgres";
+REVOKE ALL ON FUNCTION public.soy_coordinador_general() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.soy_coordinador_general() FROM "anon";
+GRANT ALL ON FUNCTION public.soy_coordinador_general() TO "service_role";
+GRANT ALL ON FUNCTION public.soy_coordinador_general() TO "authenticated";
+
+CREATE OR REPLACE FUNCTION interno.el_coordinador_general_coordina_en_la_prestadora() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'interno'
+    AS $$
+BEGIN
+  IF NEW.coordinador_general_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM usuarios u
+     WHERE u.id = NEW.coordinador_general_id
+       AND u.prestadora_id = NEW.prestadora_id
+       AND u.rol = 'coordinador'
+       AND u.desactivada_en IS NULL
+  ) THEN
+    RAISE EXCEPTION 'el_asignado_no_coordina_en_la_prestadora';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+ALTER FUNCTION interno.el_coordinador_general_coordina_en_la_prestadora() OWNER TO "postgres";
+REVOKE ALL ON FUNCTION interno.el_coordinador_general_coordina_en_la_prestadora() FROM PUBLIC;
+REVOKE ALL ON FUNCTION interno.el_coordinador_general_coordina_en_la_prestadora() FROM "anon";
 
 
 CREATE OR REPLACE FUNCTION "interno"."es_coordinador_de"("p_usuario" "uuid") RETURNS boolean
@@ -13032,7 +13095,7 @@ CREATE OR REPLACE FUNCTION "public"."coordinadores_sugeridos_para_el_servicio"("
       FROM public.servicios s
      WHERE s.id = p_servicio
        AND s.prestadora_id = interno.prestadora_actual()
-       AND (interno.es_admin_prestadora() OR interno.es_superadmin())
+       AND (interno.es_admin_prestadora() OR interno.es_superadmin() OR interno.es_coordinador_general())
   ),
   pacientes AS (
     SELECT x.paciente_id
@@ -14176,6 +14239,8 @@ BEGIN
   -- La responsabilidad del reclutamiento queda libre, como quedaba al borrar la cuenta.
   UPDATE configuracion_reclutamiento SET responsable_id = NULL
    WHERE responsable_id = p_usuario AND prestadora_id = v_prestadora;
+  UPDATE configuracion_coordinacion SET coordinador_general_id = NULL
+   WHERE coordinador_general_id = p_usuario AND prestadora_id = v_prestadora;
 
   RETURN true;
 END;
@@ -18161,7 +18226,7 @@ CREATE OR REPLACE FUNCTION "public"."servicios_que_coordino"() RETURNS "uuid"[]
   SELECT coalesce(array_agg(s.id), '{}'::uuid[])
     FROM servicios s
    WHERE s.prestadora_id = interno.prestadora_actual()
-     AND s.coordinador_id = ANY (interno.coordinadores_que_represento());
+     AND (s.coordinador_id = ANY (interno.coordinadores_que_represento()) OR interno.es_coordinador_general());
 $$;
 
 
@@ -18535,6 +18600,15 @@ BEGIN
 
   SELECT * INTO v_cfg FROM permisos_prestadora
     WHERE prestadora_id = v_prestadora_id AND accion = p_accion;
+
+  -- El Coordinador general maneja los Servicios de todos los coordinadores. Sólo se lo quita el
+  -- Administrador, nombrándolo en la excepción.
+  IF p_accion IN ('gestionar_servicios', 'modificar_asistentes_del_servicio')
+     AND EXISTS (SELECT 1 FROM configuracion_coordinacion c
+                  WHERE c.prestadora_id = v_prestadora_id AND c.coordinador_general_id = p_usuario)
+     AND NOT (p_usuario = ANY (coalesce(v_cfg.excepciones_denegar, '{}'))) THEN
+    RETURN TRUE;
+  END IF;
 
   -- La Prestadora no configuró nada para esta acción: manda el valor por defecto del
   -- catálogo. Si la acción ni siquiera está en el catálogo, la respuesta es que no: un
@@ -19003,7 +19077,7 @@ DECLARE
   v_salteados    integer := 0;
   v_quedan       boolean;
 BEGIN
-  IF v_prest IS NULL OR v_usuario IS NULL OR NOT interno.es_admin_prestadora() THEN
+  IF v_prest IS NULL OR v_usuario IS NULL OR NOT (interno.es_admin_prestadora() OR interno.es_coordinador_general()) THEN
     RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
   END IF;
   IF p_motivo IS NULL OR btrim(p_motivo) = '' THEN
@@ -19016,6 +19090,10 @@ BEGIN
    FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'decision_inexistente' USING ERRCODE = 'P0002';
+  END IF;
+  -- Las del Coordinador general las veta sólo la administración.
+  IF NOT interno.es_admin_prestadora() AND v_decision.decidida_por = v_usuario THEN
+    RAISE EXCEPTION 'sin_permiso' USING ERRCODE = '42501';
   END IF;
   IF v_decision.vetada_at IS NOT NULL THEN
     RAISE EXCEPTION 'decision_ya_vetada' USING ERRCODE = 'P0001';
@@ -21533,6 +21611,19 @@ CREATE TABLE IF NOT EXISTS "public"."configuracion_reclutamiento" (
 
 
 ALTER TABLE "public"."configuracion_reclutamiento" OWNER TO "postgres";
+
+CREATE TABLE IF NOT EXISTS "public"."configuracion_coordinacion" (
+    "prestadora_id" "uuid" NOT NULL,
+    "coordinador_general_id" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."configuracion_coordinacion" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."configuracion_coordinacion" IS 'Quién es el Coordinador general de cada Prestadora. Sin fila o vacío, es el Administrador.';
 
 
 CREATE TABLE IF NOT EXISTS "public"."configuracion_referencias_laborales" (
@@ -27385,6 +27476,9 @@ ALTER TABLE ONLY "public"."configuracion_prestadora"
 ALTER TABLE ONLY "public"."configuracion_reclutamiento"
     ADD CONSTRAINT "configuracion_reclutamiento_pkey" PRIMARY KEY ("prestadora_id");
 
+ALTER TABLE ONLY "public"."configuracion_coordinacion"
+    ADD CONSTRAINT "configuracion_coordinacion_pkey" PRIMARY KEY ("prestadora_id");
+
 
 
 ALTER TABLE ONLY "public"."configuracion_referencias_laborales"
@@ -32788,10 +32882,16 @@ ALTER TABLE ONLY "public"."configuracion_prestadora"
 ALTER TABLE ONLY "public"."configuracion_reclutamiento"
     ADD CONSTRAINT "configuracion_reclutamiento_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
 
+ALTER TABLE ONLY "public"."configuracion_coordinacion"
+    ADD CONSTRAINT "configuracion_coordinacion_prestadora_id_fkey" FOREIGN KEY ("prestadora_id") REFERENCES "public"."prestadoras"("id") ON DELETE CASCADE;
+
 
 
 ALTER TABLE ONLY "public"."configuracion_reclutamiento"
     ADD CONSTRAINT "configuracion_reclutamiento_responsable_id_fkey" FOREIGN KEY ("responsable_id") REFERENCES "public"."usuarios"("id") ON DELETE SET NULL;
+
+ALTER TABLE ONLY "public"."configuracion_coordinacion"
+    ADD CONSTRAINT "configuracion_coordinacion_coordinador_general_id_fkey" FOREIGN KEY ("coordinador_general_id") REFERENCES "public"."usuarios"("id") ON DELETE SET NULL;
 
 
 
@@ -36630,6 +36730,8 @@ ALTER TABLE "public"."configuracion_prestadora" ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE "public"."configuracion_reclutamiento" ENABLE ROW LEVEL SECURITY;
 
+ALTER TABLE "public"."configuracion_coordinacion" ENABLE ROW LEVEL SECURITY;
+
 
 ALTER TABLE "public"."configuracion_referencias_laborales" ENABLE ROW LEVEL SECURITY;
 
@@ -36747,7 +36849,7 @@ CREATE POLICY "coordinador_atiende_alarmas_de_presencia" ON "public"."alarmas_de
 
 
 
-CREATE POLICY "coordinador_atiende_emergencias_por_whatsapp" ON "public"."emergencias_por_whatsapp" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND ("atendida_at" IS NULL) AND ((("coordinador_id" = ANY (( SELECT "interno"."coordinadores_que_represento"() AS "coordinadores_que_represento")::"uuid"[])) OR (("coordinador_id" IS NULL) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_atiende_emergencias_por_whatsapp" ON "public"."emergencias_por_whatsapp" FOR UPDATE TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND ("atendida_at" IS NULL) AND ((("coordinador_id" = ANY (( SELECT "interno"."coordinadores_que_represento"() AS "coordinadores_que_represento")::"uuid"[])) OR "interno"."es_coordinador_general"() OR (("coordinador_id" IS NULL) AND (EXISTS ( SELECT 1
    FROM "public"."conversaciones_whatsapp" "c"
   WHERE ("c"."id" = "emergencias_por_whatsapp"."conversacion_id"))))) OR ("id" = ANY (( SELECT "interno"."alarmas_a_la_vista_del_coordinador"('emergencia_por_whatsapp'::"text") AS "alarmas_a_la_vista_del_coordinador")::"uuid"[]))))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND ("atendida_at" IS NOT NULL) AND ("atendida_por" = "auth"."uid"())));
 
@@ -36863,7 +36965,7 @@ CREATE POLICY "coordinador_gestiona_series_turnos_guardia_de_sus_servicios" ON "
 
 
 
-CREATE POLICY "coordinador_gestiona_sus_servicios" ON "public"."servicios" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND ("coordinador_id" = ANY ("interno"."coordinadores_que_represento"())))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND ("coordinador_id" = ANY ("interno"."coordinadores_que_represento"()))));
+CREATE POLICY "coordinador_gestiona_sus_servicios" ON "public"."servicios" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND (("coordinador_id" = ANY ("interno"."coordinadores_que_represento"())) OR "interno"."es_coordinador_general"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND (("coordinador_id" = ANY ("interno"."coordinadores_que_represento"())) OR "interno"."es_coordinador_general"())));
 
 
 
@@ -36967,7 +37069,7 @@ CREATE POLICY "coordinador_lee_documentos_asistente_de_su_zona" ON "public"."doc
 
 
 
-CREATE POLICY "coordinador_lee_emergencias_por_whatsapp" ON "public"."emergencias_por_whatsapp" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND (("coordinador_id" = ANY (( SELECT "interno"."coordinadores_que_represento"() AS "coordinadores_que_represento")::"uuid"[])) OR (("coordinador_id" IS NULL) AND (EXISTS ( SELECT 1
+CREATE POLICY "coordinador_lee_emergencias_por_whatsapp" ON "public"."emergencias_por_whatsapp" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_coordinador"() AND (("coordinador_id" = ANY (( SELECT "interno"."coordinadores_que_represento"() AS "coordinadores_que_represento")::"uuid"[])) OR "interno"."es_coordinador_general"() OR (("coordinador_id" IS NULL) AND (EXISTS ( SELECT 1
    FROM "public"."conversaciones_whatsapp" "c"
   WHERE ("c"."id" = "emergencias_por_whatsapp"."conversacion_id")))))));
 
@@ -37498,6 +37600,8 @@ CREATE POLICY "gestiona_conceptos_solo_la_administracion" ON "public"."conceptos
 
 CREATE POLICY "gestiona_configuracion_reclutamiento_la_administracion" ON "public"."configuracion_reclutamiento" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
 
+CREATE POLICY "gestiona_configuracion_coordinacion_la_administracion" ON "public"."configuracion_coordinacion" TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
+
 
 
 CREATE POLICY "gestiona_configuracion_referencias_la_administracion" ON "public"."configuracion_referencias_laborales" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"()))) WITH CHECK ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_superadmin"() OR "interno"."es_admin_prestadora"())));
@@ -37650,6 +37754,9 @@ CREATE POLICY "la_administracion_lee_los_plazos_de_su_pais" ON "public"."plazos_
    FROM "public"."prestadoras" "p"
   WHERE ("p"."id" = "interno"."prestadora_actual"())))));
 
+
+
+CREATE POLICY "el_coordinador_general_ve_a_los_coordinadores" ON "public"."usuarios" FOR SELECT TO "authenticated" USING ((("rol" = 'coordinador'::"text") AND ("prestadora_id" = "interno"."prestadora_actual"()) AND ("desactivada_en" IS NULL) AND "interno"."es_coordinador_general"()));
 
 
 CREATE POLICY "la_administracion_ve_las_cuentas_del_panel_de_su_prestadora" ON "public"."usuarios" FOR SELECT TO "authenticated" USING ((("rol" = ANY (ARRAY['admin_prestadora'::"text", 'coordinador'::"text"])) AND "interno"."es_la_administracion_de_la_prestadora"("prestadora_id") AND (("desactivada_en" IS NULL) OR "interno"."es_admin_prestadora"())));
@@ -37885,6 +37992,8 @@ CREATE POLICY "lee_conceptos_quien_tiene_el_permiso" ON "public"."conceptos_liqu
 
 
 CREATE POLICY "lee_configuracion_reclutamiento_el_panel" ON "public"."configuracion_reclutamiento" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_personal_de_la_prestadora"()));
+
+CREATE POLICY "lee_configuracion_coordinacion_el_panel" ON "public"."configuracion_coordinacion" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_personal_de_la_prestadora"()));
 
 
 
@@ -38401,7 +38510,7 @@ CREATE POLICY "panel_lee_historia_anterior_del_paciente" ON "public"."historia_a
 
 
 
-CREATE POLICY "panel_lee_las_decisiones_de_coordinacion" ON "public"."decisiones_de_coordinacion" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_admin_prestadora"() OR ("decidida_por" = "interno"."usuario_de_la_sesion"()))));
+CREATE POLICY "panel_lee_las_decisiones_de_coordinacion" ON "public"."decisiones_de_coordinacion" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_admin_prestadora"() OR "interno"."es_coordinador_general"() OR ("decidida_por" = "interno"."usuario_de_la_sesion"()))));
 
 
 
@@ -38417,7 +38526,7 @@ CREATE POLICY "panel_lee_lista_precios" ON "public"."lista_precios" FOR SELECT T
 
 
 
-CREATE POLICY "panel_lee_los_cambios_de_la_decision" ON "public"."cambios_de_la_decision" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND "interno"."es_admin_prestadora"()));
+CREATE POLICY "panel_lee_los_cambios_de_la_decision" ON "public"."cambios_de_la_decision" FOR SELECT TO "authenticated" USING ((("prestadora_id" = "interno"."prestadora_actual"()) AND ("interno"."es_admin_prestadora"() OR "interno"."es_coordinador_general"())));
 
 
 
@@ -39403,6 +39512,8 @@ CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."configuracio
 
 
 CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."configuracion_reclutamiento" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
+
+CREATE POLICY "trabajo_sin_persona_de_esta_prestadora" ON "public"."configuracion_coordinacion" FOR SELECT TO "trabajo_sin_persona" USING (("prestadora_id" = "interno"."prestadora_actual"()));
 
 
 
@@ -45171,6 +45282,10 @@ GRANT ALL ON TABLE "public"."configuracion_reclutamiento" TO "service_role";
 GRANT SELECT,INSERT,UPDATE ON TABLE "public"."configuracion_reclutamiento" TO "authenticated";
 GRANT SELECT ON TABLE "public"."configuracion_reclutamiento" TO "trabajo_sin_persona";
 
+GRANT ALL ON TABLE "public"."configuracion_coordinacion" TO "service_role";
+GRANT SELECT,INSERT,UPDATE ON TABLE "public"."configuracion_coordinacion" TO "authenticated";
+GRANT SELECT ON TABLE "public"."configuracion_coordinacion" TO "trabajo_sin_persona";
+
 
 
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."configuracion_referencias_laborales" TO "authenticated";
@@ -49383,6 +49498,8 @@ CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."configuracion_pres
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."configuracion_reclutamiento" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
+CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."configuracion_coordinacion" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
+
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."configuracion_referencias_laborales" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
 
 CREATE POLICY "zz_lectura_durante_la_suspension" ON "public"."configuracion_respuesta_automatica_whatsapp" AS RESTRICTIVE FOR SELECT TO "authenticated" USING (((CURRENT_USER = 'exportacion'::"name") OR ( SELECT "interno"."puede_leer_en_la_suspension"() AS "puede_leer_en_la_suspension")));
@@ -49809,6 +49926,9 @@ CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR 
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."configuracion_pago_asistentes" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."configuracion_prestadora" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."configuracion_reclutamiento" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
+
+CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."configuracion_coordinacion" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
+CREATE OR REPLACE TRIGGER "el_coordinador_general_coordina_en_la_prestadora" BEFORE INSERT OR UPDATE ON "public"."configuracion_coordinacion" FOR EACH ROW EXECUTE FUNCTION interno.el_coordinador_general_coordina_en_la_prestadora();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."configuracion_referencias_laborales" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."configuracion_respuesta_automatica_whatsapp" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();
 CREATE OR REPLACE TRIGGER "zz_freno_de_solo_lectura" BEFORE INSERT OR DELETE OR UPDATE ON "public"."configuracion_visibilidad_app" FOR EACH ROW EXECUTE FUNCTION "interno"."frenar_si_esta_en_solo_lectura"();

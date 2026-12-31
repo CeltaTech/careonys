@@ -91,6 +91,11 @@ jobs:
         if: always()
         run: node scripts/probar_nombre_visible_del_cliente.mjs
 
+      # Hasta dónde llega el Coordinador general, y que nadie más llega. Se deshace al final.
+      - name: Probar el alcance del Coordinador general
+        if: always()
+        run: node scripts/probar_coordinador_general.mjs
+
       # Los textos que escribió la plataforma en la base —advertencias legales, consentimientos,
       # catálogos generales— no están en ningún archivo de pantalla. Se revisan acá, sobre la
       # base recién levantada, porque es la única que no pide entrar a la de verdad.

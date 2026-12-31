@@ -128,7 +128,12 @@ Contenido trasladado sin cambios desde la sección 5 del `CLAUDE.md` anterior.
   - El turno sin cerrar no está en las listas y conserva su alarma.
   - Los permisos y las listas con las que nace una Prestadora se comprueban contra la base local con
     `node scripts/probar_emergencias_y_urgencias.mjs`.
-- **Quién modifica un turno asignado.** El Administrador, el Coordinador del Servicio, su suplente
+- **El Coordinador general** (`configuracion_coordinacion`, `interno.es_coordinador_general`) alcanza lo de
+  todos los coordinadores de su Prestadora: ve sus Servicios, Clientes, Pacientes y turnos, asigna y
+  cambia el Coordinador de cada Servicio, y veta decisiones ajenas. Sin elección es el Administrador, que
+  es el único que lo nombra, en Configuración → Servicios. No recibe la facturación, los precios ni las
+  cuentas. Lo prueba `scripts/probar_coordinador_general.mjs`.
+- **Quién modifica un turno asignado.** El Administrador, el Coordinador general, el Coordinador del Servicio, su suplente
   mientras dura la suplencia (`interno.coordinadores_que_represento`), y quien tomó una emergencia o
   una urgencia de ese turno, únicamente hasta que se resuelve
   (`interno.turnos_guardia_que_modifico_por_una_alarma`). Resuelta, todavía ve el turno mientras dure

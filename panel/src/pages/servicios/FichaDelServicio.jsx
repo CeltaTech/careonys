@@ -66,11 +66,11 @@ export function FichaDelServicio({ id, onCerrar }) {
   const navigate = useNavigate();
   const prestadoraId = usePrestadoraActual();
   const { usuario } = useAuth();
-  // Al Coordinador lo asigna la administración; el Coordinador asignado sólo lo ve. La base dice
+  // Al Coordinador lo asigna la administración o el Coordinador general; el asignado sólo lo ve. La base dice
   // lo mismo: esto sólo decide si se muestra la lista o el nombre.
-  const asignaCoordinador = esAdminOSuperior(usuario?.rol);
-  const { puede, cargado } = usePermisos();
-  const esAdmin = asignaCoordinador;
+  const { puede, cargado, esCoordinadorGeneral } = usePermisos();
+  const esAdmin = esAdminOSuperior(usuario?.rol);
+  const asignaCoordinador = esAdmin || esCoordinadorGeneral;
   // El precio de cada Prestación lo ven la administración y quien gestiona la facturación de los
   // Clientes. Los demás leen las Prestaciones sin importes. La base aplica el mismo corte.
   const veLosPrecios = esAdmin || puede('ver_facturacion_cliente');
@@ -360,7 +360,7 @@ export function FichaDelServicio({ id, onCerrar }) {
     ['seguimiento', d.tab_seguimiento],
     ['incidencias', d.tab_incidencias],
     ...(veLosPagos ? [['pagos', d.tab_pagos]] : []),
-    ...(esAdmin ? [['decisiones', d.tab_decisiones]] : []),
+    ...(asignaCoordinador ? [['decisiones', d.tab_decisiones]] : []),
   ];
   // Una pestaña recordada que esta persona ya no puede ver vuelve al Resumen.
   const tab = pestanas.some(([tabId]) => tabId === vista.solapa) ? vista.solapa : 'resumen';
@@ -724,7 +724,7 @@ export function FichaDelServicio({ id, onCerrar }) {
               onGuardado={recargar}
             />
           )}
-          {tab === 'decisiones' && esAdmin && <DecisionesDelServicio servicio={servicio} />}
+          {tab === 'decisiones' && asignaCoordinador && <DecisionesDelServicio servicio={servicio} />}
         </div>
 
         <aside className="ficha-relacionado" aria-label={d.relacionado}>

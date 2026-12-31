@@ -23,6 +23,8 @@ const API_URL = import.meta.env.VITE_API_URL;
 export function PermisosProvider({ children }) {
   const { usuario } = useAuth();
   const [permisos, setPermisos] = useState({});
+  // Si quien entró es el Coordinador general. Lo dice la base; sin respuesta, no.
+  const [esCoordinadorGeneral, setEsCoordinadorGeneral] = useState(false);
   const [estado, setEstado] = useState('cargando');
 
   const cargar = useCallback(
@@ -30,12 +32,14 @@ export function PermisosProvider({ children }) {
       if (!usuario) {
         if (sigueValiendo()) {
           setPermisos({});
+          setEsCoordinadorGeneral(false);
           setEstado('cargando');
         }
         return;
       }
       if (sigueValiendo()) {
         setPermisos({});
+        setEsCoordinadorGeneral(false);
         setEstado('cargando');
       }
       try {
@@ -47,10 +51,12 @@ export function PermisosProvider({ children }) {
         const resultado = await respuesta.json();
         if (!sigueValiendo()) return;
         setPermisos(resultado.permisos || {});
+        setEsCoordinadorGeneral(resultado.coordinador_general === true);
         setEstado('listo');
       } catch {
         if (!sigueValiendo()) return;
         setPermisos({});
+        setEsCoordinadorGeneral(false);
         setEstado('error');
       }
     },
@@ -72,7 +78,7 @@ export function PermisosProvider({ children }) {
 
   return (
     <PermisosContext.Provider
-      value={{ permisos, puede, estado, cargado: estado === 'listo', recargar: () => cargar() }}
+      value={{ permisos, puede, esCoordinadorGeneral, estado, cargado: estado === 'listo', recargar: () => cargar() }}
     >
       {children}
     </PermisosContext.Provider>

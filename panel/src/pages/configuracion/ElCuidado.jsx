@@ -16,6 +16,7 @@ import { propsDelRenglonQueActua } from '../../lib/filaQueAbre';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 import { usePrestadoraActual } from '../../hooks/usePrestadoraActual';
 import { useFunciones } from '../../context/FuncionesContext';
+import { ElCoordinadorGeneral } from './ElCoordinadorGeneral';
 import { ElCalculoDeCandidatos } from './ElCalculoDeCandidatos';
 import { LaFirmaDelResponsableDePagos } from './LaFirmaDelResponsableDePagos';
 import { TurnosGuardiaSinCubrirTab } from './TurnosGuardiaSinCubrirTab';
@@ -55,6 +56,7 @@ export function ConfiguracionCuidado() {
     <div className="config-grilla">
       {conPrestacionDirecta && (
         <>
+          <ElCoordinadorGeneral />
           <TabServicios />
           <PagoDeLasSuplencias />
           <LaFirmaDelResponsableDePagos />

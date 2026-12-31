@@ -4,12 +4,13 @@
 // Cada decisión que toma un Coordinador en un Servicio la anota la base sola, con el estado de
 // antes de cada cosa que cambió (`decisiones_de_coordinacion` y `cambios_de_la_decision`). Acá:
 //
-//   - la administración lee las decisiones de un Servicio y veta una, con motivo;
+//   - la administración y el Coordinador general leen las decisiones de un Servicio y vetan una,
+//     con motivo; las del Coordinador general las veta sólo la administración;
 //   - el Coordinador lee las decisiones suyas que le vetaron y todavía no vio, y las marca vistas.
 //
 // CON LA CREDENCIAL DE QUIEN PIDE. Qué decisiones ve cada uno lo decide la RLS por la membresía de
-// esa persona, y quién puede vetar lo decide `vetar_decision` adentro: sólo la administración de
-// la misma Prestadora. El candado de acá adelante es el mismo, y no lo reemplaza.
+// esa persona, y quién puede vetar lo decide `vetar_decision` adentro: siempre en la
+// misma Prestadora. El candado de acá adelante es el mismo, y no lo reemplaza.
 
 import { Router } from 'express';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
@@ -17,7 +18,8 @@ import { clienteDelPedido, enLaPrestadora } from '../db/connection.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
 import { exigirFuncion } from '../middleware/exigirFuncion.js';
 import { claveDeFuncion } from '../config/codigoEnCeltaTech.js';
-import { exigirAdministracion } from '../middleware/exigirAdministracion.js';
+import { esAdminOSuperior } from '../utils/roles.js';
+import { esCoordinadorGeneral } from '../utils/coordinadorGeneral.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 import { avisarElVeto } from '../utils/avisoVetoDeDecision.js';
 
@@ -28,7 +30,12 @@ panelDecisionesRouter.use(exigirOrganizacionActiva);
 // Las decisiones son de la prestación directa: sin ella contratada, ninguna ruta abre.
 panelDecisionesRouter.use(exigirFuncion(claveDeFuncion('directa.habilitado')));
 
-const soloAdministracion = exigirAdministracion('sin_permiso');
+// La administración o el Coordinador general, que lo dice la base. Si no contesta, no entra.
+async function soloQuienDirige(req, res, next) {
+  if (esAdminOSuperior(req.usuarioPanel?.rol)) return next();
+  if (req.usuarioPanel?.rol === 'coordinador' && await esCoordinadorGeneral(clienteDelPedido(req))) return next();
+  return res.status(403).json({ error: 'sin_permiso' });
+}
 
 const MOTIVOS_DEL_VETO = ['sin_permiso', 'dato_invalido', 'decision_inexistente', 'decision_ya_vetada', 'decision_cambiada_despues'];
 
@@ -68,7 +75,7 @@ async function nombresDe(prestadoraId, tabla, ids, trabajo) {
 }
 
 // Las decisiones de un Servicio, de la más nueva a la más vieja, con lo que cambió cada una.
-panelDecisionesRouter.get('/servicio/:servicioId', soloAdministracion, async (req, res) => {
+panelDecisionesRouter.get('/servicio/:servicioId', soloQuienDirige, async (req, res) => {
   if (!UUID.test(req.params.servicioId)) return responderError(res, new ErrorConMotivo('dato_invalido'));
   const db = clienteDelPedido(req);
   const { data: decisiones, error } = await db
@@ -116,7 +123,7 @@ panelDecisionesRouter.get('/servicio/:servicioId', soloAdministracion, async (re
 
 // El veto. La base deshace la decisión de ahora en adelante, en una sola operación, y deja la
 // constancia en el registro de actividad. Los avisos salen después de contestar.
-panelDecisionesRouter.post('/:id/vetar', soloAdministracion, async (req, res) => {
+panelDecisionesRouter.post('/:id/vetar', soloQuienDirige, async (req, res) => {
   try {
     if (!UUID.test(req.params.id)) throw new ErrorConMotivo('dato_invalido');
     const motivo = String(req.body?.motivo ?? '').trim();

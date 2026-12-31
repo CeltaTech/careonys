@@ -666,3 +666,16 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Qué pasó** | nada: son etiquetas de datos que cargó el Asistente al postularse. |
 | **Qué puede hacer después** | leer el dato. |
 | **Cómo se muestra** | etiqueta y dato. |
+
+### 257. Coordinador general en Configuración
+
+| | |
+|---|---|
+| **Texto actual** | «Coordinadores» · «Coordinador general» |
+| **¿Aparece hoy?** | no: aparece con la próxima publicación. |
+| **Quién lo lee** | la administración. |
+| **Dónde está** | Panel → Configuración → Servicios. |
+| **Qué estaba haciendo** | configurar los Servicios. |
+| **Qué pasó** | nada: son el título de la tarjeta y la etiqueta de la lista. |
+| **Qué puede hacer después** | elegir a la persona; se guarda al elegirla. |
+| **Cómo se muestra** | tarjeta con una lista para elegir. |

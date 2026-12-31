@@ -775,3 +775,9 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 - **Antes:** el nombre `Sandbox` quedaba reservado y ninguna Prestadora real podía usarlo.
 - **Ahora:** es sólo el nombre de la organización ficticia de pruebas, y no se reserva.
 - **Motivo:** el Desarrollador: «Sandbox es uno que te inventaste vos para hacer pruebas, yo no le veo ninguna otra utilidad».
+
+## El Coordinador general ve y maneja lo de todos los coordinadores
+
+- **Antes:** sólo el Administrador asignaba el Coordinador de cada Servicio y veía los de todos. El Coordinador general estaba en el glosario y no se podía nombrar.
+- **Ahora:** el Administrador nombra al Coordinador general en Configuración, en Servicios. Esa persona ve lo de todos los coordinadores, les asigna y les quita Servicios, y veta sus decisiones; las suyas las veta sólo el Administrador. Sin nadie nombrado, es el Administrador. La facturación, los precios, las cuentas y los permisos no cambian.
+- **Motivo:** el Desarrollador: «Es la persona a la que el administrador le dio la responsabilidad de la coordinación de todos los coordinadores, su autoridad sobre los mismos y sobre los servicios solo es superada por el administrador».

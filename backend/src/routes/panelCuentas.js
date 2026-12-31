@@ -1,3 +1,4 @@
+import { esCoordinadorGeneral } from '../utils/coordinadorGeneral.js';
 import { randomUUID } from 'node:crypto';
 import {
   copiarLaFoto,
@@ -110,7 +111,12 @@ const soloAdministracion = exigirAdministracion('Solo Admin puede crear cuentas'
 // única fuente de verdad sigue siendo este chequeo del lado del servidor.
 panelCuentasRouter.get('/permisos-efectivos', requiereRolPanel, async (req, res) => {
   try {
-    res.json({ permisos: await permisosEfectivos(clienteDelPedido(req)) });
+    const db = clienteDelPedido(req);
+    const [permisos, general] = await Promise.all([
+      permisosEfectivos(db),
+      req.usuarioPanel.rol === 'coordinador' ? esCoordinadorGeneral(db) : false,
+    ]);
+    res.json({ permisos, coordinador_general: general });
   } catch (e) {
     responderError(res, e);
   }

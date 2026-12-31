@@ -148,6 +148,16 @@ describe('las decisiones de un Servicio', () => {
     assert.equal(llamadas.some((l) => l.clave === 'GET /rest/v1/decisiones_de_coordinacion'), false);
   });
 
+  it('el Coordinador general entra, y sólo si la base dice que lo es', async () => {
+    rolDelUsuario = 'coordinador';
+    respuestas.set('GET /rest/v1/decisiones_de_coordinacion', () => []);
+    respuestas.set('POST /rest/v1/rpc/soy_coordinador_general', () => true);
+    assert.equal((await pedir('GET', `/servicio/${SERVICIO}`)).estado, 200);
+    assert.equal(llamadaA('POST /rest/v1/rpc/soy_coordinador_general').credencial, sesionDePrueba(USUARIO));
+    respuestas.set('POST /rest/v1/rpc/soy_coordinador_general', () => false);
+    assert.equal((await pedir('GET', `/servicio/${SERVICIO}`)).estado, 403);
+  });
+
   it('un Servicio mal escrito no llega a la base', async () => {
     const { estado } = await pedir('GET', '/servicio/no-es-un-servicio');
     assert.equal(estado, 400);

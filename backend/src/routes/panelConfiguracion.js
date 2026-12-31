@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { coordinadorGeneral } from '../utils/coordinadorGeneral.js';
 import multer from 'multer';
 import { requiereRolPanel } from '../middleware/requiereRolPanel.js';
 import { exigirOrganizacionActiva } from '../middleware/alcancePrestadora.js';
@@ -482,6 +483,65 @@ panelConfiguracionRouter.patch('/moneda', async (req, res) => {
     });
 
     res.json({ moneda: data[0].moneda });
+  } catch (error) {
+    responderError(res, error);
+  }
+});
+
+// --- El Coordinador general ---
+//
+// Quién reparte los Servicios entre los coordinadores. El casillero muestra al que rige hoy: sin
+// elección, el Administrador, y elegirlo a él se guarda vacío.
+panelConfiguracionRouter.get('/coordinador-general', async (req, res) => {
+  try {
+    const prestadoraId = await prestadoraVisibleOContestar(clienteDelPedido(req), res);
+    if (!prestadoraId) return;
+    const personas = await personasDelPanel(prestadoraId);
+    res.json({
+      coordinador_general_id: await coordinadorGeneral(prestadoraId, personas),
+      personas: personas.map(({ id, nombre }) => ({ id, nombre })),
+    });
+  } catch (error) {
+    responderError(res, error);
+  }
+});
+
+panelConfiguracionRouter.put('/coordinador-general', async (req, res) => {
+  try {
+    const elegido = String(req.body?.coordinador_general_id ?? '').trim();
+    if (!elegido) {
+      return responderError(res, new ErrorConMotivo('faltan_datos', 'Coordinador general sin elegir'));
+    }
+    const db = clienteDelPedido(req);
+    const prestadoraId = await prestadoraVisibleOContestar(db, res);
+    if (!prestadoraId) return;
+
+    const personas = await personasDelPanel(prestadoraId);
+    const persona = personas.find((p) => p.id === elegido);
+    if (!persona) {
+      return responderError(res, new ErrorConMotivo('faltan_datos', 'El Coordinador general elegido no es del Panel de la Prestadora'));
+    }
+    const anterior = await coordinadorGeneral(prestadoraId, personas);
+
+    // La fila la escribe la sesión de quien pide: la base sólo se lo deja a la administración.
+    const { error } = await db.from('configuracion_coordinacion').upsert(
+      {
+        prestadora_id: prestadoraId,
+        coordinador_general_id: persona.rol === 'coordinador' ? elegido : null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'prestadora_id' },
+    );
+    if (error) throw error;
+
+    // Es un permiso sobre todos los Servicios: queda registrado quién lo dio y a quién.
+    await registrarActividad(req.usuarioPanel, ACCION_CAMBIO_DE_PERMISOS, {
+      tablaAfectada: 'configuracion_coordinacion',
+      registroId: prestadoraId,
+      camposCambiados: ['coordinador_general_id'],
+      detalle: { coordinador_general_anterior: anterior, coordinador_general_nuevo: elegido },
+    });
+    res.json({ coordinador_general_id: elegido });
   } catch (error) {
     responderError(res, error);
   }

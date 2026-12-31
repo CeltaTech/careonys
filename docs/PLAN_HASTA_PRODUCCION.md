@@ -190,7 +190,6 @@ contestada sale de esta lista:
 - Lista en vez de texto libre (`docs/claude_history.md:527`).
 - Cómo se verifica una matrícula (`docs/claude_history.md:305`).
 - Marca de la Prestadora y marca compartida (`docs/claude_history.md:240`).
-- La asignación recorta lo que ve cada Coordinadora (`docs/claude_history.md:574`).
 - Identificadores nombrados por su función (`docs/claude_history.md:222`).
 - Cliente es la palabra, y quien firma es el Contratante a secas (`docs/claude_history.md:550`).
 - Número nuevo de teléfono con código (`docs/claude_history.md:545`).

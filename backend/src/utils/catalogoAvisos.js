@@ -126,14 +126,14 @@ export const CATALOGO_MENSAJES = [
   },
   {
     evento: 'vuelta_de_vacaciones_sin_confirmar',
-    descripcion: 'Un Asistente no confirmó la vuelta de sus vacaciones',
+    descripcion: 'Un Asistente no confirmó la vuelta de sus vacaciones o de su franco',
     admite_whatsapp: true,
     admite_cliente: false,
   },
   {
     // Separado del de arriba por lo mismo: a la administración, y no a quien está ausente.
     evento: 'vuelta_de_vacaciones_de_coordinador_sin_confirmar',
-    descripcion: 'Un Coordinador no confirmó la vuelta de sus vacaciones',
+    descripcion: 'Un Coordinador no confirmó la vuelta de sus vacaciones o de su franco',
     admite_whatsapp: true,
     admite_cliente: false,
   },

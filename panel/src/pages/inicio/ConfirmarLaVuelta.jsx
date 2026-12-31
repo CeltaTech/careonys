@@ -7,12 +7,12 @@ import { con } from '../../lib/textos';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 
-/* El Coordinador que está de vacaciones confirma que vuelve.
+/* El Coordinador que está de vacaciones o de franco confirma que vuelve.
    ==========================================================================
 
    La misma rutina que la del Asistente en su aplicación, con las mismas funciones de la base, que
-   sólo miran las vacaciones de quien pide. Si no confirma a tiempo, la administración recibe el
-   mensaje para llamarlo. Sin vacaciones por confirmar no se ve nada. */
+   sólo miran las ausencias de quien pide. Si no confirma a tiempo, la administración recibe el
+   mensaje para llamarlo. Sin nada por confirmar no se ve nada. */
 export function ConfirmarLaVuelta() {
   const { t, locale } = useLocale();
   const textos = t.inicio;
@@ -61,7 +61,7 @@ export function ConfirmarLaVuelta() {
   return (
     <section className="panel-tarjeta">
       <div className="panel-tarjeta-titulo">
-        <h2>{textos.vuelta_titulo}</h2>
+        <h2>{textos[`vuelta_titulo_${vuelta.tipo}`]}</h2>
       </div>
       <p>{con(textos.vuelta_vuelve_el, { fecha: fechaVisible(vuelta.vuelve_el, locale) })}</p>
       {errorAlConfirmar && <Alert variant="error">{errorAlConfirmar}</Alert>}

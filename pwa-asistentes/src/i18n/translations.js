@@ -274,7 +274,8 @@ export const T = {
       dias: { lunes: 'Lun', martes: 'Mar', miercoles: 'Mié', jueves: 'Jue', viernes: 'Vie', sabado: 'Sáb', domingo: 'Dom' },
     },
     vuelta: {
-      titulo: 'Vacaciones',
+      titulo_vacaciones: 'Vacaciones',
+      titulo_franco: 'Franco',
       vuelve_el: 'Vuelve a trabajar el {fecha}',
       confirmar: 'Confirmar la vuelta',
       confirmada: 'Vuelta confirmada',
@@ -1092,7 +1093,8 @@ export const T = {
       dias: { lunes: 'Mon', martes: 'Tue', miercoles: 'Wed', jueves: 'Thu', viernes: 'Fri', sabado: 'Sat', domingo: 'Sun' },
     },
     vuelta: {
-      titulo: 'Vacation',
+      titulo_vacaciones: 'Vacation',
+      titulo_franco: 'Day off',
       vuelve_el: 'Back to work on {fecha}',
       confirmar: 'Confirm return',
       confirmada: 'Return confirmed',
@@ -1849,7 +1851,8 @@ export const T = {
       dias: { lunes: 'Seg', martes: 'Ter', miercoles: 'Qua', jueves: 'Qui', viernes: 'Sex', sabado: 'Sáb', domingo: 'Dom' },
     },
     vuelta: {
-      titulo: 'Férias',
+      titulo_vacaciones: 'Férias',
+      titulo_franco: 'Folga',
       vuelve_el: 'Volta a trabalhar em {fecha}',
       confirmar: 'Confirmar o retorno',
       confirmada: 'Retorno confirmado',

@@ -6,9 +6,9 @@ import { clienteDelPedido } from '../db/connection.js';
 import { ErrorConMotivo, responderError } from '../utils/errorConMotivo.js';
 
 // ============================================================================
-// El Asistente que está de vacaciones confirma que vuelve.
+// El Asistente que está de vacaciones o de franco confirma que vuelve, si su Prestadora lo pide.
 //
-// Todo va con la credencial del Asistente. Cuáles son sus vacaciones y qué día vuelve lo contesta la
+// Todo va con la credencial del Asistente. Qué ausencia tiene por confirmar y qué día vuelve lo contesta la
 // base (`mi_vuelta_de_vacaciones`, `confirmar_mi_vuelta`), que sólo mira las de quien pide. Si no
 // confirma a tiempo, el mensaje para que lo llamen sale de `utils/revisarAusenciasAvisadas.js`.
 // ============================================================================
@@ -18,7 +18,7 @@ export const appAsistentesVueltaRouter = Router();
 const AUSENCIAS = claveDeFuncion('directa.ausencias');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Sin la función contratada no hay vacaciones que confirmar. Contesta vacío y no un rechazo: lo
+// Sin la función contratada no hay vuelta que confirmar. Contesta vacío y no un rechazo: lo
 // pide la primera sección de la aplicación, que es igual para todos.
 appAsistentesVueltaRouter.get('/', requiereRolAsistente, async (req, res) => {
   try {

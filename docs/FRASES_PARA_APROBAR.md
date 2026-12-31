@@ -710,14 +710,14 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 
 | | |
 |---|---|
-| **Texto actual** | «Vuelta de vacaciones sin confirmar: {nombre}» · «Las vacaciones de {nombre} terminan el {fecha} y no confirmó la vuelta. Llame para confirmarla.» · «Las vacaciones de {nombre} terminaron el {fecha} y no confirmó la vuelta. Llame para confirmarla.» |
+| **Texto actual** | «Vuelta de vacaciones sin confirmar: {nombre}» · «Vuelta de franco sin confirmar: {nombre}» · «El franco de {nombre} termina el {fecha} y no confirmó la vuelta. Llame para confirmarla.» · «El franco de {nombre} terminó el {fecha} y no confirmó la vuelta. Llame para confirmarla.» · «Las vacaciones de {nombre} terminan el {fecha} y no confirmó la vuelta. Llame para confirmarla.» · «Las vacaciones de {nombre} terminaron el {fecha} y no confirmó la vuelta. Llame para confirmarla.» |
 | **¿Aparece hoy?** | sí. |
 | **Quién lo lee** | el Coordinador, si es un Asistente; la administración, si es un Coordinador. |
 | **Dónde está** | mensaje del sistema, por los canales configurados. |
 | **Qué estaba haciendo** | nada: el mensaje llega solo. |
 | **Qué pasó** | faltan los días de anticipación configurados, o ya pasó la fecha, y la persona no confirmó. |
 | **Qué puede hacer después** | llamar a la persona y registrar la vuelta. |
-| **Cómo se muestra** | asunto y texto; se repite una vez por día hasta la fecha. |
+| **Cómo se muestra** | asunto y texto; cada cuánto se repite lo configura la empresa. |
 
 ### 261. Clases de ausencia y quién las cubre
 
@@ -732,24 +732,24 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Qué puede hacer después** | elegir la clase, cargar la fecha o elegir quién cubre. |
 | **Cómo se muestra** | opciones de una lista, etiquetas de casillero y dato. |
 
-### 262. Anticipación para confirmar la vuelta
+### 262. Vuelta al trabajo en Configuración
 
 | | |
 |---|---|
-| **Texto actual** | «Días de anticipación para confirmar la vuelta de vacaciones» |
+| **Texto actual** | «Vuelta al trabajo» · «Confirmar la vuelta de las vacaciones» · «Confirmar la vuelta de los francos» · «Días de anticipación para confirmar la vuelta» · «Horas entre un mensaje y el siguiente, antes de la fecha de vuelta» · «Horas entre un mensaje y el siguiente, después de la fecha de vuelta» |
 | **¿Aparece hoy?** | sí. |
 | **Quién lo lee** | la administración. |
 | **Dónde está** | Panel → Configuración, junto a los números de las ausencias. |
 | **Qué estaba haciendo** | configurar las ausencias. |
-| **Qué pasó** | nada: es la etiqueta de un casillero. |
-| **Qué puede hacer después** | cambiar el número; se guarda al salir del casillero. |
-| **Cómo se muestra** | etiqueta de casillero. |
+| **Qué pasó** | nada: son el título de la tarjeta y las etiquetas de sus controles. |
+| **Qué puede hacer después** | encender, apagar o cambiar el número; se guarda en el momento. |
+| **Cómo se muestra** | tarjeta con dos interruptores y tres casilleros. |
 
 ### 263. Vuelta de vacaciones en la lista de mensajes
 
 | | |
 |---|---|
-| **Texto actual** | «Un Asistente no confirmó la vuelta de sus vacaciones» · «Un Coordinador no confirmó la vuelta de sus vacaciones» |
+| **Texto actual** | «Un Asistente no confirmó la vuelta de sus vacaciones o de su franco» · «Un Coordinador no confirmó la vuelta de sus vacaciones o de su franco» |
 | **¿Aparece hoy?** | sí. |
 | **Quién lo lee** | la administración. |
 | **Dónde está** | Panel → Configuración, en la lista de mensajes del sistema. |

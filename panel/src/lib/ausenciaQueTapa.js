@@ -19,10 +19,8 @@ const lista = (x) => (Array.isArray(x) ? x : []);
  */
 export const SUSPENSION_POR_DOCUMENTOS = 'suspension_por_documentos';
 
-/** Las vacaciones: la persona confirma la vuelta antes de que terminen. */
+/** Las dos ausencias que terminan solas o piden confirmar la vuelta, según lo que elija la Prestadora. */
 export const VACACIONES = 'vacaciones';
-
-/** El franco: termina solo y la base pone la vuelta al día siguiente del último. */
 export const FRANCO = 'franco';
 
 /** Si la persona sigue ausente: no tiene la vuelta anotada, o la tiene para un día que no llegó. */

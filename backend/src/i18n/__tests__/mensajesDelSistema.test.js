@@ -80,6 +80,23 @@ test('todas las claves que pide el código están sembradas, en los tres idiomas
   }
 });
 
+test('la vuelta sin confirmar tiene su frase para el franco y para las vacaciones, antes y después de la fecha', () => {
+  sembrarMensajesDelSistema(FILAS);
+  for (const idioma of IDIOMAS_SOPORTADOS) {
+    for (const clave of ['vuelta_de_vacaciones_sin_confirmar', 'vuelta_de_vacaciones_de_coordinador_sin_confirmar']) {
+      const textos = new Set();
+      for (const esFranco of [true, false]) {
+        for (const vencida of [true, false]) {
+          const { asunto, texto } = mensajeDelSistema(clave, idioma, { nombre: 'Rita Solano', fecha: '2026-10-14', esFranco, vencida, veces: 1 });
+          assert.ok(!`${asunto}${texto}`.includes('[falta:'), `${clave} en ${idioma}: ${asunto} ${texto}`);
+          textos.add(texto);
+        }
+      }
+      assert.equal(textos.size, 4, `${clave} en ${idioma} repite una frase`);
+    }
+  }
+});
+
 test('un marcador sin valor no deja un hueco mudo', () => {
   sembrarMensajesDelSistema(FILAS);
   const salida = frase('comun.marca', IDIOMA_POR_DEFECTO, {});

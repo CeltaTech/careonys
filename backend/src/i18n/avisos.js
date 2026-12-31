@@ -131,14 +131,25 @@ function cuantosAsistentes(t, n) {
 
 /** El renglón de la ausencia, con fecha de vuelta o sin ella. */
 /** La pregunta por una vuelta que nadie anotó: la de un Asistente y la de un Coordinador. */
-function preguntaDeVuelta(t, d, clave, nombre, cuerpo = `${clave}.cuerpo`) {
+function preguntaDeVuelta(t, d, clave, nombre, { asunto = `${clave}.asunto`, cuerpo = `${clave}.cuerpo` } = {}) {
   return {
-    asunto: t(`${clave}.asunto`, { nombre }),
+    asunto: t(asunto, { nombre }),
     texto: [
       t(cuerpo, { nombre, fecha: d.fecha }),
       d.veces > 1 ? t('comun.aviso_repetido_ausencia', { veces: d.veces }) : null,
     ].filter(Boolean).join('\n'),
   };
+}
+
+/** La vuelta de unas vacaciones o de un franco que la persona no confirmó, antes o después de la fecha. */
+function vueltaPorConfirmar(t, d, clave, nombre) {
+  if (d.esFranco) {
+    return preguntaDeVuelta(t, d, clave, nombre, {
+      asunto: `${clave}.asunto_franco`,
+      cuerpo: d.vencida ? `${clave}.cuerpo_franco_vencida` : `${clave}.cuerpo_franco`,
+    });
+  }
+  return preguntaDeVuelta(t, d, clave, nombre, d.vencida ? { cuerpo: `${clave}.cuerpo_vencida` } : {});
 }
 
 function lineaDeAusencia(t, d) {
@@ -473,13 +484,11 @@ const ARMADORES = {
   vuelta_de_coordinador_sin_confirmar: (t, d) => preguntaDeVuelta(t, d, 'vuelta_de_coordinador_sin_confirmar',
     d.nombre ?? ''),
 
-  vuelta_de_vacaciones_sin_confirmar: (t, d) => preguntaDeVuelta(t, d, 'vuelta_de_vacaciones_sin_confirmar',
-    d.nombre ?? t('comun.un_asistente'),
-    d.vencida ? 'vuelta_de_vacaciones_sin_confirmar.cuerpo_vencida' : undefined),
+  vuelta_de_vacaciones_sin_confirmar: (t, d) => vueltaPorConfirmar(t, d,
+    'vuelta_de_vacaciones_sin_confirmar', d.nombre ?? t('comun.un_asistente')),
 
-  vuelta_de_vacaciones_de_coordinador_sin_confirmar: (t, d) => preguntaDeVuelta(t, d,
-    'vuelta_de_vacaciones_de_coordinador_sin_confirmar', d.nombre ?? '',
-    d.vencida ? 'vuelta_de_vacaciones_de_coordinador_sin_confirmar.cuerpo_vencida' : undefined),
+  vuelta_de_vacaciones_de_coordinador_sin_confirmar: (t, d) => vueltaPorConfirmar(t, d,
+    'vuelta_de_vacaciones_de_coordinador_sin_confirmar', d.nombre ?? ''),
 
   plazo_ubicacion_sin_aceptar: (t, d) => {
     const nombre = d.nombre ?? t('comun.un_asistente');

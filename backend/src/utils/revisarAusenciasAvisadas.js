@@ -10,7 +10,7 @@ import {
   comoLlegoLaAusencia,
   reglaDeAvisoDe,
 } from './avisoDeAusencia.js';
-import { SUSPENSION_POR_DOCUMENTOS, VACACIONES } from './ausenciaQueTapa.js';
+import { FRANCO, SUSPENSION_POR_DOCUMENTOS, VACACIONES } from './ausenciaQueTapa.js';
 import { sumarDias } from './horarios.js';
 import { FICHA_NOMBRE } from './fichaDelPaciente.js';
 import { diaEnLaZona, inicioDeTurnoGuardiaEnLaZona } from './relojDeLaPrestadora.js';
@@ -34,8 +34,7 @@ import { diaEnLaZona, inicioDeTurnoGuardiaEnLaZona } from './relojDeLaPrestadora
 // Corre como tarea programada, adentro del trabajo de una sola Prestadora por vez
 // (`paraCadaPrestadora`, en `server.js`): la base no le deja ver ninguna otra.
 
-const HORAS_POR_DIA = 24;
-const MS_POR_DIA = HORAS_POR_DIA * 60 * 60 * 1000;
+const MS_POR_DIA = 24 * 60 * 60 * 1000;
 
 // Cuánto se sigue avisando una ausencia después del turno que dejó sin nadie. No es una regla de
 // negocio sino el borde de la ventana: pasado un día ese turno ya no se puede tapar y el mensaje
@@ -209,9 +208,12 @@ async function revisarPrestadora({ prestadoraId, zona, desde, hasta, ahora }) {
   }
 }
 
+/** Las que la persona confirma antes de volver. Si terminan solas, la base ya les puso la vuelta. */
+const conVueltaAConfirmar = (ausencia) => ausencia.tipo === VACACIONES || ausencia.tipo === FRANCO;
+
 /** Qué mensaje sale por una vuelta sin confirmar, según la clase de ausencia y de quién es. */
 function eventoDeLaVuelta(ausencia) {
-  if (ausencia.tipo === VACACIONES) {
+  if (conVueltaAConfirmar(ausencia)) {
     return ausencia.asistente_id
       ? 'vuelta_de_vacaciones_sin_confirmar'
       : 'vuelta_de_vacaciones_de_coordinador_sin_confirmar';
@@ -219,25 +221,24 @@ function eventoDeLaVuelta(ausencia) {
   return ausencia.asistente_id ? 'vuelta_de_ausencia_sin_confirmar' : 'vuelta_de_coordinador_sin_confirmar';
 }
 
-/** Desde qué día se pregunta por la vuelta: la de vacaciones, antes de que terminen. */
+/** Desde qué día se pregunta por la vuelta: la que se confirma, antes de que termine. */
 function desdeCuandoSePregunta(ausencia, regla) {
   const vuelve = sumarDias(ausencia.fecha_fin, 1);
-  return ausencia.tipo === VACACIONES ? sumarDias(vuelve, -regla.dias_para_confirmar_la_vuelta) : vuelve;
+  return conVueltaAConfirmar(ausencia) ? sumarDias(vuelve, -regla.dias_para_confirmar_la_vuelta) : vuelve;
 }
 
-/** Cada cuántas horas se repite: una vez por día hasta la fecha, y después como una falta urgente. */
+/** Cada cuántas horas se repite, antes de la fecha de vuelta y después. */
 function horasEntrePreguntas(ausencia, regla, hoy) {
-  return ausencia.fecha_fin < hoy ? regla.horas_entre_avisos : HORAS_POR_DIA;
+  return ausencia.fecha_fin < hoy ? regla.horas_entre_mensajes_pasada_la_vuelta : regla.horas_entre_mensajes_antes_de_la_vuelta;
 }
 
 /**
  * Se le pide a quien corresponde que confirme la vuelta de una persona ausente.
  *
- * Vacaciones: la persona confirma sola. Si faltan los días que fijó la Prestadora y no lo hizo, sale
- * el mensaje para que la llamen, una vez por día hasta la fecha y cada tantas horas después.
- * Franco: nunca hay mensaje, porque la base le pone la vuelta al cargarlo.
- * Las demás ausencias: pasada la fecha prevista se pregunta si la persona volvió, y se insiste cada
- * tantas horas —las mismas de la ausencia urgente— hasta que alguien anote la vuelta o una nueva
+ * Vacaciones y francos: la Prestadora decide, para cada clase, si la persona confirma la vuelta. Si no
+ * la pide, la base pone la vuelta y no hay mensaje. Si la pide y faltan los días que fijó, sale el
+ * mensaje para que la llamen, y se repite cada tantas horas, distintas antes y después de la fecha.
+ * Las demás ausencias: pasada la fecha prevista se pregunta si la persona volvió, y se insiste hasta que alguien anote la vuelta o una nueva
  * fecha prevista. Cambiar la fecha vuelve a poner la cuenta en cero (lo hace la base).
  *
  * Por un Asistente se le pregunta a quien coordina; por un Coordinador, a la administración. Son dos
@@ -270,6 +271,7 @@ async function preguntarLaVuelta({ prestadoraId, ausencias, regla, idioma, hoy, 
           : nombresUsuarios.get(ausencia.usuario_id),
         fecha: ausencia.fecha_fin,
         vencida: ausencia.fecha_fin < hoy,
+        esFranco: ausencia.tipo === FRANCO,
         veces,
       }),
     });

@@ -240,6 +240,16 @@ describe('la Prestadora corre los números', () => {
     expect(REGLA_QUE_SE_PUEDE_TOCAR.horas_entre_avisos.minimo).toBeGreaterThan(0);
   });
 
+  it('de fábrica se confirman las vacaciones y no los francos, y cada Prestadora lo cambia', () => {
+    const clave = 'confirmar_la_vuelta_de_franco';
+    expect(reglaDeAvisoDe(null)).toMatchObject({ confirmar_la_vuelta_de_vacaciones: true, [clave]: false });
+    expect(reglaDeAvisoDe({ [clave]: true })[clave]).toBe(true);
+    expect(reglaDeAvisoDe({ [clave]: 'true' })[clave]).toBe(false);
+    expect(revisarRegla({ [clave]: true }).ok).toBe(true);
+    expect(revisarRegla({ [clave]: 1 })).toEqual({ ok: false, clave });
+    expect(soloLoQueCorreDeLaRegla({ ...REGLA_DE_AVISO_DE_AUSENCIA, [clave]: true })).toEqual({ [clave]: true });
+  });
+
   it('una clave que nadie puede tocar se rechaza', () => {
     expect(revisarRegla({ lo_que_sea: 3 })).toEqual({ ok: false, clave: 'lo_que_sea' });
   });

@@ -5,7 +5,7 @@ import { mensajeDeError } from '../lib/errores';
 import { fechaVisible } from '../lib/fechaVisible';
 
 /**
- * El Asistente que está de vacaciones confirma que vuelve. Sin vacaciones por confirmar no se ve
+ * El Asistente que está de vacaciones o de franco confirma que vuelve. Sin nada por confirmar no se ve
  * nada. Si no confirma a tiempo, el Coordinador recibe el mensaje para llamarlo.
  */
 export default function ConfirmarLaVuelta({ t, locale, alConfirmar }) {
@@ -63,7 +63,7 @@ export default function ConfirmarLaVuelta({ t, locale, alConfirmar }) {
 
   return (
     <section className="pwa-card">
-      <h2>{t.vuelta.titulo}</h2>
+      <h2>{t.vuelta[`titulo_${vuelta.tipo}`]}</h2>
       <div className="pwa-card-dato">{con(t.vuelta.vuelve_el, { fecha: fechaVisible(vuelta.vuelve_el, locale) })}</div>
       {errorAlConfirmar && <div className="alert alert-error" role="alert">{errorAlConfirmar}</div>}
       {confirmada ? (

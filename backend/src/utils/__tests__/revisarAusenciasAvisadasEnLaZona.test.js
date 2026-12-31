@@ -233,7 +233,28 @@ describe('la vuelta de las vacaciones y de los francos', () => {
     assert.deepEqual(preguntas(), ['vuelta_de_vacaciones_de_coordinador_sin_confirmar']);
   });
 
-  it('un franco nunca pregunta por la vuelta', async () => {
+  it('la Prestadora decide cada cuánto se repite, antes y después de la fecha', async () => {
+    respuestas.set('GET /rest/v1/configuracion_ausencias', () => [{
+      regla: { horas_entre_mensajes_antes_de_la_vuelta: 4, horas_entre_mensajes_pasada_la_vuelta: 12 },
+    }]);
+    const avisada = { pregunta_vuelta_at: '2026-03-01T20:30:00Z', pregunta_vuelta_veces: 1 };
+    ausenciasEnLaBase.push(vacaciones({ fecha_fin: '2026-03-03', ...avisada }));
+    await revisarAusenciasAvisadas();
+    assert.equal(preguntas().length, 1, 'a las cinco horas no repitió con cuatro configuradas');
+
+    llamadas = [];
+    ausenciasEnLaBase = [vacaciones({ fecha_fin: '2026-02-28', ...avisada })];
+    await revisarAusenciasAvisadas();
+    assert.equal(preguntas().length, 0, 'a las cinco horas repitió con doce configuradas');
+  });
+
+  it('un franco que se confirma pide llamar, como las vacaciones', async () => {
+    ausenciasEnLaBase.push(vacaciones({ tipo: 'franco', fecha_fin: '2026-03-03' }));
+    await revisarAusenciasAvisadas();
+    assert.deepEqual(preguntas(), ['vuelta_de_vacaciones_sin_confirmar']);
+  });
+
+  it('un franco que termina solo no pregunta por la vuelta', async () => {
     ausenciasEnLaBase.push(ausencia(PRESTADORA, { tipo: 'franco', fecha_fin: '2026-02-28', fecha_vuelta_real: '2026-03-01' }));
     await revisarAusenciasAvisadas();
     assert.deepEqual(preguntas(), []);

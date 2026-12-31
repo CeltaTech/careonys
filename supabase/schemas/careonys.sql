@@ -5142,6 +5142,7 @@ $$;
 ALTER FUNCTION interno.el_coordinador_general_coordina_en_la_prestadora() OWNER TO "postgres";
 REVOKE ALL ON FUNCTION interno.el_coordinador_general_coordina_en_la_prestadora() FROM PUBLIC;
 REVOKE ALL ON FUNCTION interno.el_coordinador_general_coordina_en_la_prestadora() FROM "anon";
+GRANT ALL ON FUNCTION interno.el_coordinador_general_coordina_en_la_prestadora() TO "service_role";
 
 
 CREATE OR REPLACE FUNCTION "interno"."es_coordinador_de"("p_usuario" "uuid") RETURNS boolean

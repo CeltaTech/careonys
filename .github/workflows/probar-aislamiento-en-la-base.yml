@@ -96,6 +96,11 @@ jobs:
         if: always()
         run: node scripts/probar_coordinador_general.mjs
 
+      # Los francos vuelven solos y cada persona confirma sólo la vuelta de sus vacaciones.
+      - name: Probar la vuelta de los francos y de las vacaciones
+        if: always()
+        run: node scripts/probar_vuelta_de_ausencias.mjs
+
       # Los textos que escribió la plataforma en la base —advertencias legales, consentimientos,
       # catálogos generales— no están en ningún archivo de pantalla. Se revisan acá, sobre la
       # base recién levantada, porque es la única que no pide entrar a la de verdad.

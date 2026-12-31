@@ -681,7 +681,7 @@ describe('la revisión del registro de accesos', () => {
       for (const ruta of ['/accesos-fuera-de-lo-normal', '/resumen-por-persona']) {
         const { estado, cuerpo } = await pedir(`${ruta}${consulta}`);
         assert.equal(estado, 400);
-        assert.equal(cuerpo.motivo, 'periodo_invalido');
+        assert.equal(cuerpo.motivo, consulta.includes('hasta=2026-11-01') ? 'fechas_al_reves' : 'fecha_invalida');
       }
       assert.equal(llamadas.some((l) => l.clave.startsWith('POST /rest/v1/rpc/')), false);
     });

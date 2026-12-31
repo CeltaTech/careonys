@@ -757,8 +757,6 @@ export const T = {
     // La tarjeta Privacidad de Perfil: lo que el Asistente firmó.
     consentimientos: {
       titulo: 'Privacidad',
-      aviso_borrador:
-        'Este texto es un borrador de prueba y no tiene validez legal. El seguimiento no se activa con él. Sirve sólo para mostrar cómo va a funcionar esta sección.',
     },
     // Los documentos que le pide la Prestadora, la Matrícula entre ellos, y su Certificado de
     // Aptitud. Acá sí va el nombre de cada uno: el que mira es el dueño.
@@ -1520,8 +1518,6 @@ export const T = {
     },
     consentimientos: {
       titulo: 'Privacy',
-      aviso_borrador:
-        'This text is a draft for testing and has no legal validity. Tracking is not turned on with it. It only shows how this section will work.',
     },
     documentos: {
       titulo: 'Documents',
@@ -2278,8 +2274,6 @@ export const T = {
     },
     consentimientos: {
       titulo: 'Privacidade',
-      aviso_borrador:
-        'Este texto é um rascunho de teste e não tem validade legal. O rastreamento não é ativado com ele. Serve só para mostrar como esta seção vai funcionar.',
     },
     documentos: {
       titulo: 'Documentos',

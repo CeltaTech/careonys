@@ -757,3 +757,29 @@ aplicadas con sus reglas, y se borraron. La 47 espera la mudanza; las siguientes
 | **Qué pasó** | nada: es el nombre de cada mensaje. |
 | **Qué puede hacer después** | activarlo o cambiar sus destinatarios. |
 | **Cómo se muestra** | renglón de la lista. |
+
+### 264. Tipo de cambio de un resumen de pago
+
+| | |
+|---|---|
+| **Texto actual** | «El resumen de pago ya está pagado. Actualice la página.» · «El resumen de pago cambió. Actualice la página.» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | quien paga a los Asistentes. |
+| **Dónde está** | Panel → Pagos a Asistentes, al pie del tipo de cambio. |
+| **Qué estaba haciendo** | cargar el tipo de cambio de un resumen de pago en otra moneda. |
+| **Qué pasó** | otra persona ya lo pagó, o volvió a generar el período. |
+| **Qué puede hacer después** | actualizar la página. |
+| **Cómo se muestra** | texto al pie del casillero. |
+
+### 265. Archivo que no se puede usar, en la aplicación del Cliente
+
+| | |
+|---|---|
+| **Texto actual** | «El archivo no se puede usar. Suba un PDF o una imagen.» |
+| **¿Aparece hoy?** | sí. |
+| **Quién lo lee** | el Cliente. |
+| **Dónde está** | aplicación del Cliente, al subir el poder de un apoderado. |
+| **Qué estaba haciendo** | subir un archivo. |
+| **Qué pasó** | el archivo es de otro tipo o supera el tamaño admitido. |
+| **Qué puede hacer después** | elegir otro archivo. |
+| **Cómo se muestra** | mensaje de error. |

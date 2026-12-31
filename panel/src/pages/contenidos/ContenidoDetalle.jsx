@@ -14,6 +14,7 @@ import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { mensajeDeError } from '../../lib/errores';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
+import { useObligatorios } from '../../hooks/useObligatorios';
 import '../../styles/molde-paginas.css';
 
 /* Una pieza de la biblioteca, para escribirla o cambiarla.
@@ -51,6 +52,12 @@ export function ContenidoDetalle({ contenido, soloLectura, onClose, onGuardado }
   const [borrando, setBorrando] = useState(false);
   const [confirmandoBorrado, setConfirmandoBorrado] = useState(false);
   const [error, setError] = useState(null);
+  const { errorDe, estanCompletos } = useObligatorios({
+    titulo,
+    cuerpo,
+    // Sólo hacen falta para publicar.
+    destinatarios: publicado ? destinatarios.join() : 'sin publicar',
+  });
   const [archivos, setArchivos] = useState(contenido?.archivos ?? []);
   const [subiendo, setSubiendo] = useState(false);
   const [abriendo, setAbriendo] = useState(null);
@@ -122,8 +129,9 @@ export function ContenidoDetalle({ contenido, soloLectura, onClose, onGuardado }
   }
 
   async function guardar() {
-    setGuardando(true);
     setError(null);
+    if (!estanCompletos()) return;
+    setGuardando(true);
     try {
       await llamarApiContenidos(esNuevo ? '/' : `/${contenido.id}`, {
         method: esNuevo ? 'POST' : 'PATCH',
@@ -169,6 +177,7 @@ export function ContenidoDetalle({ contenido, soloLectura, onClose, onGuardado }
             <FormField
               label={t.contenidos.campo_titulo}
               name="titulo"
+              error={errorDe('titulo')}
               value={titulo}
               onChange={(e) => setTitulo(e.target.value)}
               disabled={soloLectura}
@@ -180,6 +189,7 @@ export function ContenidoDetalle({ contenido, soloLectura, onClose, onGuardado }
             <FormField
               label={t.contenidos.campo_cuerpo}
               name="cuerpo"
+              error={errorDe('cuerpo')}
               type="textarea"
               rows={10}
               value={cuerpo}
@@ -265,7 +275,7 @@ export function ContenidoDetalle({ contenido, soloLectura, onClose, onGuardado }
             disabled={soloLectura}
           />
 
-          <fieldset className="molde-ancho">
+          <fieldset className="molde-ancho" id="field-destinatarios" tabIndex={-1}>
             <legend>{t.contenidos.campo_destinatarios}</legend>
             {DESTINATARIOS_DE_CONTENIDOS.map((destinatario) => (
               <FormField
@@ -278,6 +288,7 @@ export function ContenidoDetalle({ contenido, soloLectura, onClose, onGuardado }
                 disabled={soloLectura}
               />
             ))}
+            {errorDe('destinatarios') && <span className="form-error" role="alert">{errorDe('destinatarios')}</span>}
           </fieldset>
 
           <div className="molde-ancho">

@@ -68,6 +68,10 @@ const ESTADO_POR_MOTIVO = {
   emergencia_ya_atendida: 409,
   sin_turno_guardia_en_curso: 409,
   ya_cerrada: 409,
+  // El tipo de cambio de un resumen de pago que otra persona ya pagó, o que ya no está como se lo
+  // veía en la pantalla.
+  resumen_de_pago_ya_pagado: 409,
+  resumen_de_pago_cambiado: 409,
   codigo_incorrecto: 400,
   codigo_vencido: 400,
   // La salida queda siempre comprobada: sin el código QR ni la autorización del Coordinador, el

@@ -112,6 +112,7 @@ export const T = {
         // problemas distintos y cada uno se sale de una manera: el enlace equivocado o
         // vencido obliga a pedir uno nuevo, y el ya usado se saltea entrando derecho.
         faltan_datos: 'Faltan datos obligatorios.',
+        archivo_de_documento_invalido: 'El archivo no se puede usar. Suba un PDF o una imagen.',
         ya_hay_una_autorizacion: 'Ya hay una autorización cargada. Actualice la página.',
         sin_texto: 'No hay texto de autorización para este país.',
         el_texto_cambio: 'El texto de la autorización cambió. Léalo nuevamente antes de firmar.',
@@ -912,6 +913,7 @@ export const T = {
         acceso_no_vigente: 'Service expired. Renew it to see these details.',
         saldo_agotado: 'You used all your contacts. Request another package.',
         faltan_datos: 'Required data is missing.',
+        archivo_de_documento_invalido: 'The file cannot be used. Upload a PDF or an image.',
         ya_hay_una_autorizacion: 'An authorization is already on file. Reload the page.',
         sin_texto: 'There is no authorization text for this country.',
         el_texto_cambio: 'The authorization text changed. Read it again before signing.',
@@ -1639,6 +1641,7 @@ export const T = {
         acceso_no_vigente: 'Serviço vencido. Renove-o para ver estes dados.',
         saldo_agotado: 'Você usou todos os contatos. Peça outro pacote.',
         faltan_datos: 'Faltam dados obrigatórios.',
+        archivo_de_documento_invalido: 'O arquivo não pode ser usado. Envie um PDF ou uma imagem.',
         ya_hay_una_autorizacion: 'Já existe uma autorização registrada. Atualize a página.',
         sin_texto: 'Não há texto de autorização para este país.',
         el_texto_cambio: 'O texto da autorização mudou. Leia-o novamente antes de assinar.',

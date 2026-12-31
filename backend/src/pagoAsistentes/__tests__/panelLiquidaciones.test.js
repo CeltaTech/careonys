@@ -1287,12 +1287,18 @@ describe('generar el mes', () => {
       assert.equal(llamadas.some((l) => l.clave === 'POST /rest/v1/tipos_de_cambio_del_resumen_de_pago'), false);
     });
 
-    it('un resumen de pago pagado no se toca', async () => {
+    it('un resumen de pago pagado no se toca, y uno que cambió lo dice', async () => {
+      const rechazo = async () => {
+        const { estado, cuerpo } = await pedir('POST', '/liq-ars/tipo-de-cambio', { tipo_de_cambio: 0.001 });
+        return [estado, cuerpo.motivo];
+      };
       prepararLaRuta({ resumen: { ...EN_PESOS, estado: 'pagada' } });
-      assert.equal((await pedir('POST', '/liq-ars/tipo-de-cambio', { tipo_de_cambio: 0.001 })).estado, 409);
+      assert.deepEqual(await rechazo(), [409, 'resumen_de_pago_ya_pagado']);
       llamadas.length = 0;
       prepararLaRuta({ principalPagado: { id: 'liq-usd' } });
-      assert.equal((await pedir('POST', '/liq-ars/tipo-de-cambio', { tipo_de_cambio: 0.001 })).estado, 409);
+      assert.deepEqual(await rechazo(), [409, 'resumen_de_pago_ya_pagado']);
+      prepararLaRuta({ resumen: { ...EN_PESOS, moneda_del_resumen_principal: null } });
+      assert.deepEqual(await rechazo(), [409, 'resumen_de_pago_cambiado']);
       assert.equal(llamadas.some((l) => l.clave === 'POST /rest/v1/tipos_de_cambio_del_resumen_de_pago'), false);
       assert.equal(llamadas.some((l) => l.clave === 'DELETE /rest/v1/liquidaciones_asistente'), false);
     });

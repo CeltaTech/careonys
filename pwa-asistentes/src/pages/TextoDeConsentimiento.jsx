@@ -41,7 +41,6 @@ export default function TextoDeConsentimiento() {
         <>
           <h1>{item.texto.titulo}</h1>
           <section className="pwa-card">
-            {item.texto.es_borrador && <div className="alert alert-error">{t.consentimientos.aviso_borrador}</div>}
             <p className="texto-con-renglones">{item.texto.cuerpo}</p>
           </section>
         </>

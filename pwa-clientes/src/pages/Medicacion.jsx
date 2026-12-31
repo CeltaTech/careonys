@@ -21,8 +21,7 @@ const ESTADO_CLASE = {
   finalizada: '',
 };
 
-// Los cinco que hay que completar sí o sí. Están acá y no repartidos por el formulario para
-// que la advertencia general de arriba y la que se cuelga de cada campo digan siempre lo mismo.
+// Los cinco que hay que completar sí o sí. El que falta se señala en su propio campo.
 const CAMPOS_OBLIGATORIOS = ['medicamento', 'dosis', 'frecuencia', 'via', 'fecha_desde'];
 
 // Un campo del formulario, con su etiqueta atada al control (`htmlFor`/`id`) y, cuando falta
@@ -141,7 +140,7 @@ export default function Medicacion() {
   const faltaEn = (campo) => (faltantes.includes(campo) ? t.medicacion.falta[campo] : undefined);
 
   function revisarCompletos() {
-    const sinCompletar = CAMPOS_OBLIGATORIOS.filter((campo) => !valores[campo]);
+    const sinCompletar = CAMPOS_OBLIGATORIOS.filter((campo) => !String(valores[campo] ?? '').trim());
     setFaltantes(sinCompletar);
     if (sinCompletar.length > 0) {
       document.getElementById(`medicacion-${sinCompletar[0]}`)?.focus();

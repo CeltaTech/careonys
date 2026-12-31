@@ -177,6 +177,7 @@ describe('la decisión de consentimiento que ya tomó', () => {
 
     const lectura = llamadas.find((l) => l.clave === 'GET /rest/v1/consentimientos_asistente');
     assert.ok(lectura, 'no se leyó la decisión');
+    assert.ok(lectura.url.includes('textos_consentimiento.es_borrador=eq.false'), 'se mostraría un texto en borrador');
     assert.equal(lectura.credencial, credencial, 'la lectura del consentimiento no fue con la credencial de quien pide');
     assert.ok(lectura.url.includes(`asistente_id=eq.${LEGAJO}`), lectura.url);
   });

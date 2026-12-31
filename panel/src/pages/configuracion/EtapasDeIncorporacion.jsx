@@ -6,6 +6,7 @@ import { FormField } from '../../components/ui/FormField';
 import { Alert } from '../../components/ui/Alert';
 import { EstadoLista } from '../../components/layout/EstadoLista';
 import { mensajeDeError } from '../../lib/errores';
+import { claveDesdeElTexto } from '../../lib/listasDeOpciones';
 import { con } from '../../lib/textos';
 import { useModalAccesible } from '../../hooks/useModalAccesible';
 import { InterruptorDeFila } from './Interruptor';
@@ -21,7 +22,6 @@ export function EtapasDeIncorporacion() {
   const [estado, setEstado] = useState('cargando');
   const [error, setError] = useState(null);
   const [creandoNueva, setCreandoNueva] = useState(false);
-  const [claveNueva, setClaveNueva] = useState('');
   const [nombreNueva, setNombreNueva] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [actualizandoId, setActualizandoId] = useState(null);
@@ -69,8 +69,7 @@ export function EtapasDeIncorporacion() {
     setGuardando(true);
     setError(null);
     try {
-      await llamarApi('/etapas-incorporacion', { method: 'POST', body: JSON.stringify({ clave: claveNueva, nombre: nombreNueva }) });
-      setClaveNueva('');
+      await llamarApi('/etapas-incorporacion', { method: 'POST', body: JSON.stringify({ clave: claveDesdeElTexto(nombreNueva), nombre: nombreNueva }) });
       setNombreNueva('');
       setCreandoNueva(false);
       recargar();
@@ -144,11 +143,10 @@ export function EtapasDeIncorporacion() {
         <div className="panel-modal-fondo" onClick={() => setCreandoNueva(false)}>
           <div className="panel-modal" onClick={(e) => e.stopPropagation()} {...modal.props}>
             <h2 id={modal.idTitulo}>{t.configuracion.etapas_incorporacion_nueva}</h2>
-            <FormField label={t.configuracion.etapas_incorporacion_col_clave} name="clave" value={claveNueva} onChange={(e) => setClaveNueva(e.target.value)} required />
             <FormField label={t.configuracion.etapas_incorporacion_col_nombre} name="nombre" value={nombreNueva} onChange={(e) => setNombreNueva(e.target.value)} required />
             <div className="panel-modal-acciones">
               <Button variant="secondary" onClick={() => setCreandoNueva(false)} disabled={guardando}>{t.comun.cancelar}</Button>
-              <Button onClick={crear} disabled={guardando || !claveNueva || !nombreNueva}>{guardando ? t.comun.guardando : t.comun.guardar}</Button>
+              <Button onClick={crear} disabled={guardando || !claveDesdeElTexto(nombreNueva)}>{guardando ? t.comun.guardando : t.comun.guardar}</Button>
             </div>
           </div>
         </div>

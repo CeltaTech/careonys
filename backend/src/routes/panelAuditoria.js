@@ -299,8 +299,10 @@ export function periodoDelPedido({ desde, hasta } = {}) {
   return { desde, hasta };
 }
 
-function periodoInvalido(res) {
-  return res.status(400).json({ error: 'periodo_invalido', motivo: 'periodo_invalido' });
+// Dice cuál de las dos cosas pasó: terminó antes de empezar, o alguna no es una fecha.
+function periodoInvalido(res, { desde, hasta } = {}) {
+  const motivo = esDia(desde) && esDia(hasta) ? 'fechas_al_reves' : 'fecha_invalida';
+  return res.status(400).json({ error: motivo, motivo });
 }
 
 // Una función de la base que devuelve un conjunto se lee de a tandas, para no cortarse en el tope
@@ -319,7 +321,7 @@ async function todoLoQueDevuelve(db, funcion, parametros) {
 panelAuditoriaRouter.get('/accesos-fuera-de-lo-normal', requiereRolPanel, async (req, res) => {
   if (!soloAdministracion(req, res)) return;
   const periodo = periodoDelPedido(req.query);
-  if (!periodo) return periodoInvalido(res);
+  if (!periodo) return periodoInvalido(res, req.query);
   try {
     const filas = await todoLoQueDevuelve(clienteDelPedido(req), 'accesos_fuera_de_lo_normal', {
       p_desde: periodo.desde, p_hasta: periodo.hasta,
@@ -344,7 +346,7 @@ panelAuditoriaRouter.get('/accesos-fuera-de-lo-normal', requiereRolPanel, async 
 panelAuditoriaRouter.get('/resumen-por-persona', requiereRolPanel, async (req, res) => {
   if (!soloAdministracion(req, res)) return;
   const periodo = periodoDelPedido(req.query);
-  if (!periodo) return periodoInvalido(res);
+  if (!periodo) return periodoInvalido(res, req.query);
   try {
     const filas = await todoLoQueDevuelve(clienteDelPedido(req), 'resumen_del_registro_de_accesos_por_persona', {
       p_desde: periodo.desde, p_hasta: periodo.hasta,
@@ -372,7 +374,7 @@ const LARGO_MAXIMO_DE_OBSERVACIONES = 2000;
 panelAuditoriaRouter.post('/constancias-de-revision', requiereRolPanel, async (req, res) => {
   if (!soloAdministracion(req, res)) return;
   const periodo = periodoDelPedido(req.body);
-  if (!periodo) return periodoInvalido(res);
+  if (!periodo) return periodoInvalido(res, req.body);
   const { observaciones } = req.body ?? {};
   if (observaciones != null && typeof observaciones !== 'string') {
     return res.status(400).json({ error: 'faltan_datos', motivo: 'faltan_datos' });
@@ -406,7 +408,7 @@ panelAuditoriaRouter.get('/constancias-de-revision', requiereRolPanel, async (re
   const { prestadoraId } = req.usuarioPanel;
   const conPeriodo = req.query.desde !== undefined || req.query.hasta !== undefined;
   const periodo = conPeriodo ? periodoDelPedido(req.query) : null;
-  if (conPeriodo && !periodo) return periodoInvalido(res);
+  if (conPeriodo && !periodo) return periodoInvalido(res, req.query);
 
   try {
     let consulta = clienteDelPedido(req)

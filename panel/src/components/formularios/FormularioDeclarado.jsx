@@ -227,6 +227,13 @@ export function FormularioDeclarado({
               </div>
             ))}
 
+            {/* Lo que falla en la sección entera no tiene casillero donde señalarse: va acá. */}
+            {faltantes
+              .filter((falta) => falta.seccion === seccion.clave && falta.campo === null)
+              .map((falta) => (
+                <span key={falta.motivo} className="form-error" role="alert">{t.formularios[falta.motivo]}</span>
+              ))}
+
             {seccion.repetible && (tope === 0 || bloques.length < tope) && (
               <Button variant="secondary" disabled={guardando} onClick={() => agregarRenglon(seccion)}>
                 {t.formularios.agregar_renglon}
@@ -236,7 +243,6 @@ export function FormularioDeclarado({
         );
       })}
 
-      {faltantes.length > 0 && <Alert variant="error">{t.formularios.formulario_incompleto}</Alert>}
       {errorAlGuardar && <Alert variant="error">{errorAlGuardar}</Alert>}
 
       {/* El botón se apaga mientras el envío corre: nunca dos envíos. */}

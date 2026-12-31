@@ -8,6 +8,7 @@ import { Alert } from '../components/ui/Alert';
 import { useModalAccesible } from '../hooks/useModalAccesible';
 import { usePrestadoraActual } from '../hooks/usePrestadoraActual';
 import { useMonedaActual } from '../hooks/useMonedaActual';
+import { useObligatorios } from '../hooks/useObligatorios';
 import { mensajeDeError } from '../lib/errores';
 import { hoyISO } from '../lib/horarios';
 import '../styles/molde-paginas.css';
@@ -33,6 +34,9 @@ export function ListaPrecioDetalle({ precio, soloLectura, onClose, onActualizada
   const [activo, setActivo] = useState(precio?.activo ?? true);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
+  const { errorDe, estanCompletos } = useObligatorios({
+    tipo_servicio: tipoServicio, modalidad, precio: valorPrecio, vigente_desde: vigenteDesde,
+  });
 
   // Un renglón que ya fue reemplazado por otro precio es historia: se mira, no se cambia.
   const cerrado = !esNuevo && Boolean(precio.vigente_hasta);
@@ -51,13 +55,14 @@ export function ListaPrecioDetalle({ precio, soloLectura, onClose, onActualizada
   }
 
   async function handleGuardar() {
+    setError(null);
+    if (!estanCompletos()) return;
     if (cambiaElPrecio) {
       const confirmado = await confirmarDestructivo(t.lista_precios.confirmar_cambio_precio);
       if (!confirmado) return;
     }
 
     setGuardando(true);
-    setError(null);
 
     try {
       if (esNuevo) {
@@ -109,6 +114,7 @@ export function ListaPrecioDetalle({ precio, soloLectura, onClose, onActualizada
           <FormField
             label={t.lista_precios.col_tipo_servicio}
             name="tipo_servicio"
+            error={errorDe('tipo_servicio')}
             value={tipoServicio}
             onChange={(e) => setTipoServicio(e.target.value)}
             disabled={bloqueado}
@@ -118,6 +124,7 @@ export function ListaPrecioDetalle({ precio, soloLectura, onClose, onActualizada
           <FormField
             label={t.lista_precios.col_modalidad}
             name="modalidad"
+            error={errorDe('modalidad')}
             value={modalidad}
             onChange={(e) => setModalidad(e.target.value)}
             disabled={bloqueado}
@@ -127,6 +134,7 @@ export function ListaPrecioDetalle({ precio, soloLectura, onClose, onActualizada
           <FormField
             label={moneda ? `${t.lista_precios.col_precio} (${moneda})` : t.lista_precios.col_precio}
             name="precio"
+            error={errorDe('precio')}
             type="number"
             step="0.01"
             value={valorPrecio}
@@ -138,6 +146,7 @@ export function ListaPrecioDetalle({ precio, soloLectura, onClose, onActualizada
           <FormField
             label={t.lista_precios.col_vigente_desde}
             name="vigente_desde"
+            error={errorDe('vigente_desde')}
             type="date"
             value={vigenteDesde}
             onChange={(e) => setVigenteDesde(e.target.value)}

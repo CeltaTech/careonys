@@ -352,7 +352,7 @@ describe('el documento firmado que sube la Prestadora', () => {
     const { estado, cuerpo } = await subirDocumentoFirmado(PACIENTE, { tipo: 'text/plain' });
 
     assert.equal(estado, 400);
-    assert.equal(cuerpo.motivo, 'faltan_datos');
+    assert.equal(cuerpo.motivo, 'archivo_de_documento_invalido');
     assert.equal(subidas().length, 0);
   });
 });

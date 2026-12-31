@@ -33,7 +33,7 @@ const MOTIVOS_DE_LA_BASE = {
   faltan_datos: 'faltan_datos',
   no_encontrado: 'no_encontrado',
   numero_no_valido: 'numero_no_valido',
-  archivo_invalido: 'faltan_datos',
+  archivo_invalido: 'archivo_de_documento_invalido',
   documento_no_corresponde: 'numero_no_valido',
 };
 
@@ -46,12 +46,13 @@ const upload = multer({
   storage: enMemoriaSiEsDelTipo(),
   limits: { fileSize: TAMANO_MAXIMO },
   fileFilter(req, file, cb) {
-    cb(null, TIPOS_PERMITIDOS.includes(file.mimetype));
+    if (TIPOS_PERMITIDOS.includes(file.mimetype)) return cb(null, true);
+    cb(new ErrorConMotivo('archivo_de_documento_invalido', `tipo ${file.mimetype}`));
   },
 });
 
 function manejarErrorDeLaSubida(err, req, res, next) {
-  if (err) return responderError(res, new ErrorConMotivo('faltan_datos', err.message));
+  if (err) return responderError(res, err instanceof ErrorConMotivo ? err : new ErrorConMotivo('archivo_de_documento_invalido', err.message));
   next();
 }
 

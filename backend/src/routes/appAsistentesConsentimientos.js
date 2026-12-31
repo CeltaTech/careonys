@@ -35,15 +35,17 @@ async function decisionViva(db, asistenteId, clave) {
 
 // ============================================================================
 // GET / — lo firmado y vigente. El cuerpo es la fotografía guardada al firmar, no el texto del
-// catálogo, que pudo cambiar después.
+// catálogo, que pudo cambiar después. Un texto en borrador no se muestra: no tiene valor ni activa
+// el seguimiento.
 // ============================================================================
 appAsistentesConsentimientosRouter.get('/', requiereRolAsistente, async (req, res) => {
   const db = clienteDelPedido(req);
   const { data, error } = await db
     .from('consentimientos_asistente')
-    .select('clave, texto_mostrado, version_mostrada, idioma_mostrado, textos_consentimiento(titulo, es_borrador)')
+    .select('clave, texto_mostrado, version_mostrada, idioma_mostrado, textos_consentimiento!inner(titulo, es_borrador)')
     .eq('asistente_id', req.usuarioAsistente.asistenteId)
     .in('clave', CLAVES)
+    .eq('textos_consentimiento.es_borrador', false)
     .eq('decision', 'otorgado')
     .is('retirado_at', null);
   if (error) {
@@ -57,7 +59,6 @@ appAsistentesConsentimientosRouter.get('/', requiereRolAsistente, async (req, re
       idioma: fila.idioma_mostrado,
       titulo: fila.textos_consentimiento?.titulo || '',
       cuerpo: fila.texto_mostrado,
-      es_borrador: Boolean(fila.textos_consentimiento?.es_borrador),
     },
   }));
 

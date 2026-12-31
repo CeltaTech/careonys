@@ -828,25 +828,6 @@ casillero, y los nueve casilleros que están mal hechos y por eso necesitaban es
 su decisión: qué carteles lleva se decide después de analizar el procedimiento y su lógica, no
 antes.
 
-**168.** **«Faltan datos obligatorios» sobra donde la pantalla ya marca el casillero.** El motivo
-`faltan_datos` sale en muchos lugares. Revisar formulario por formulario: donde el casillero vacío ya se
-marca, el mensaje general no aparece. Ningún mensaje repite lo que la pantalla ya muestra.
-
-**169.** **Dos errores que dicen lo mismo para situaciones distintas.** Cada uno se separa para que
-diga lo que pasó:
-- `ya_cerrada` («Ya se encuentra autorizada.»): sale también para un resumen de pago ya pagado
-  (`pagoAsistentes/rutas/liquidaciones.js`).
-- `periodo_invalido` («Cada cuántos se cobra…»): sale también en la Auditoría por un rango de
-  fechas mal puesto (`routes/panelAuditoria.js`).
-
-**170.** **El texto de prueba de los consentimientos no se le muestra al Asistente.** La aplicación
-muestra «Este texto es un borrador de prueba y no tiene validez legal» cuando el texto es borrador
-(`pwa-asistentes/src/pages/TextoDeConsentimiento.jsx`). Decisión del Desarrollador: se carga el
-texto legal real o se esconde la sección mientras sea borrador.
-
-**172.** **Etapas de incorporación sin «Identificador interno (sin espacios)».** El sistema lo arma
-solo a partir del nombre y el casillero se saca (Configuración › Reclutamiento).
-
 **61.** Aplicar todo lo contestado.
 
 **167.** **Los textos que ven los usuarios viven en la base.** Decisión del Desarrollador: todo

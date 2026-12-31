@@ -651,9 +651,10 @@ export function crearRutasDeLiquidaciones(producto) {
         .eq('id', req.params.id)
         .maybeSingle();
       if (error) throw error;
-      if (!resumen) throw new producto.ErrorConMotivo('no_encontrado');
-      // Lo pagado no se toca, y un resumen sin principal no tiene a qué sumarse.
-      if (resumen.estado === 'pagada' || !resumen.moneda_del_resumen_principal) throw new producto.ErrorConMotivo('ya_cerrada');
+      // Un resumen pagado no se toca. Uno que ya no existe o que no tiene principal cambió desde que se
+      // abrió la pantalla: no hay a qué sumarlo.
+      if (resumen?.estado === 'pagada') throw new producto.ErrorConMotivo('resumen_de_pago_ya_pagado');
+      if (!resumen?.moneda_del_resumen_principal) throw new producto.ErrorConMotivo('resumen_de_pago_cambiado');
 
       const { data: principalPagado, error: errorPrincipal } = await db
         .from('liquidaciones_asistente')
@@ -664,7 +665,7 @@ export function crearRutasDeLiquidaciones(producto) {
         .eq('estado', 'pagada')
         .maybeSingle();
       if (errorPrincipal) throw errorPrincipal;
-      if (principalPagado) throw new producto.ErrorConMotivo('ya_cerrada');
+      if (principalPagado) throw new producto.ErrorConMotivo('resumen_de_pago_ya_pagado');
 
       const { data: guardado, error: errorGuardar } = await db
         .from('tipos_de_cambio_del_resumen_de_pago')

@@ -172,7 +172,7 @@ Vale la regla de la empresa: **el producto avisa, no bloquea**, y el aviso sale 
 
 ### Cierre
 
-**134. Usted** — Entrar con la huella en un Android real y en un iPhone real. En la computadora no se puede probar. Espera a que usted tenga un teléfono de cada uno a mano.
+**134. Usted** — Entrar con la huella en un Android real y en un iPhone real, e instalar ahí el Panel y encender sus avisos. En la computadora no se puede probar. Espera a que usted tenga un teléfono de cada uno a mano.
 
 ---
 
@@ -590,7 +590,7 @@ Los pasos ya comenzados de este tema están al principio, en la sección «Los p
 
 **145.** Construirlo según lo contestado.
 
-**80.** El Panel se instala también en el teléfono, sin dejar de ser lo que es. En la computadora sigue igual. En el teléfono se instala desde el navegador y abre primero lo urgente del día —quién no llegó, qué guardia quedó sin cubrir, a quién mandar de reemplazo—, sin perder el resto. Es el mismo programa, con la misma dirección, la misma cuenta y los mismos permisos: no es una tercera aplicación. En el iPhone los avisos llegan sólo con el Panel instalado en la pantalla de inicio, igual que en las dos aplicaciones. Las alarmas del relevo que no llega se apoyan en estos avisos: sección «El Paciente nunca queda solo». Los avisos con el Panel cerrado ya llegan y la entrada ya muestra primero lo pendiente; falta que se pueda instalar.
+**80.** El Coordinador trabaja con su parte del Panel desde un smartphone o una tablet. El Panel ya se instala como PWA desde el navegador. Falta recorrer con la cuenta de un Coordinador, en los dos tamaños, todas las secciones que él usa, y corregir lo que no se pueda hacer con el dedo.
 
 **Usted, al terminar de configurar las dos aplicaciones** — El nombre de la sección Perfil → Privacidad de la aplicación del Asistente. Tiene que abarcar todas las condiciones de trabajo que el Asistente aceptó. Textual del Desarrollador: *«deberia ser algo que abarque todas las condiciones de trabajo que el asistente acepto»*.
 

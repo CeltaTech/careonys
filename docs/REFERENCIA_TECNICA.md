@@ -11,6 +11,8 @@ Contenido trasladado sin cambios desde la sección 5 del `CLAUDE.md` anterior.
 
 - **Funciones compradas:** cada ruta del backend con candado usa `backend/src/middleware/exigirFuncion.js`, que lee `public.funciones_habilitadas()`. El Panel lee lo mismo una vez por sesión desde `/api/panel/funciones-habilitadas` con `panel/src/context/FuncionesContext.jsx` (`useFunciones().tieneFuncion('directa.medicacion')`, falla cerrado) y esconde en Configuración los interruptores y secciones de lo no comprado. El nombre completo de cada función lo arma `claveDeFuncion` de `backend/src/config/codigoEnCeltaTech.js`; el Panel usa su copia.
 
+- **El Panel se instala como PWA desde el navegador.** El manifiesto sale de `panel/src/config/manifiesto.js` y lo escribe `panel/vite.config.js` al compilar. El Panel no guarda copia de sí mismo en el aparato: `panel/public/sw.js` sirve sólo para los avisos y se registra al encenderlos.
+
 ### Idiomas, traducciones y manejo de errores
 - **Idioma inicial:** `src/i18n/idiomaInicial.js` decide según elección previa del usuario, luego dominio (`.com.br` y `.pt` -> portugués, `.co.uk` -> inglés) y luego navegador comparando la primera parte de la etiqueta (`pt-PT` -> `pt-BR`, `en-GB` -> `en`). Los idiomas por país están en `i18n/idiomas.js` (compartido entre pantallas y backend). Solo se guarda lo elegido a mano por el usuario para que los cambios de idioma del navegador sigan notándose.
 - **Frases faltantes:** `src/i18n/faltaLaFrase.js` avisa una vez por consola ante clave inexistente y muestra `-` en producción o `[falta: la.ruta]` en desarrollo, manteniendo la lectura de `t` como objeto.

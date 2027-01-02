@@ -25,7 +25,7 @@ self.addEventListener('push', (evento) => {
   evento.waitUntil(
     self.registration.showNotification(datos.titulo, {
       body: datos.cuerpo || '',
-      icon: '/favicon.svg',
+      icon: '/icon-192.png',
       data: { url: datos.url || '/' },
     }),
   );

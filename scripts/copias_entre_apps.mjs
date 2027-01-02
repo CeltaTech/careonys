@@ -66,7 +66,7 @@ export const GRUPOS = [
   ].map((archivo) => ({
     que: 'el ícono de la aplicación instalada en el teléfono',
     original: `marca/archivos/${archivo}`,
-    copias: [`pwa-asistentes/public/${archivo}`, `pwa-clientes/public/${archivo}`],
+    copias: [`panel/public/${archivo}`, `pwa-asistentes/public/${archivo}`, `pwa-clientes/public/${archivo}`],
   })),
   {
     que: 'lo que el navegador tiene prohibido hacer con cada aplicación',

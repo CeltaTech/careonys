@@ -787,3 +787,9 @@ Las que siguen se tomaron al arrancar el proyecto y quedaron anotadas fuera de e
 - **Antes:** las personas en las que el Administrador delegara funciones propias llevaban otro nombre, sin decidir, que no podía ser Administrador ni Coordinador.
 - **Ahora:** llevan el nombre de la función que reciben, como Coordinador general o Responsable del reclutamiento, y nunca Administrador.
 - **Motivo:** el Desarrollador ya había nombrado así al Coordinador general, y la regla anterior prohibía ese nombre.
+
+## «Salida sin registrar» no muestra las horas de los turnos
+
+- **Antes:** el plan pedía que, al abrir «Salida sin registrar» en el tablero de Inicio, se vieran las horas de entrada y de salida del turno y del siguiente.
+- **Ahora:** la lista queda como está y no se vuelve a proponer.
+- **Motivo:** el relevo escanea el código QR del saliente, y esa lectura marca la salida de uno y la entrada del otro. En un relevo normal el turno no llega a esa lista, y las horas ya se ven al abrir el turno.

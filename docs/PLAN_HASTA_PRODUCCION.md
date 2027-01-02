@@ -452,11 +452,7 @@ El Desarrollador está preparando una maqueta orientativa de cómo tienen que ve
 
 **141.** Lo que falta del tablero de Inicio:
 
-- **El detalle de «Salida sin registrar».** Al hacer clic tiene que mostrar las horas de entrada y
-  de salida registradas y las que faltan, del turno y del siguiente, sin ninguna frase que las
-  interprete. Hoy muestra el momento, el Asistente, los Pacientes y el enlace al turno.
-- **Un solo nombre.** El tablero dice «Salida sin registrar», y otras partes del Panel siguen
-  diciendo «Sin cerrar la salida».
+- **Un solo nombre en inglés.** «Salida sin registrar» tiene tres traducciones distintas en el Panel.
 - **Nada aparece dos veces.** Los gráficos de abajo del tablero repiten los turnos en curso, los
   Asistentes ausentes sin relevo, la documentación por vencer y las alertas.
 - **El renglón de Prospecto, Oportunidad o Cliente**, que espera al paso 53.

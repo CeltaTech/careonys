@@ -452,7 +452,6 @@ El Desarrollador está preparando una maqueta orientativa de cómo tienen que ve
 
 **141.** Lo que falta del tablero de Inicio:
 
-- **Un solo nombre en inglés.** «Salida sin registrar» tiene tres traducciones distintas en el Panel.
 - **Nada aparece dos veces.** Los gráficos de abajo del tablero repiten los turnos en curso, los
   Asistentes ausentes sin relevo, la documentación por vencer y las alertas.
 - **El renglón de Prospecto, Oportunidad o Cliente**, que espera al paso 53.
